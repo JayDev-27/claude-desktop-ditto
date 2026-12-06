@@ -83,6 +83,9 @@ export type Message = {
   /** Thumbs up or down on a reply, with an optional note. Kept on this Mac. */
   feedback?: "up" | "down";
   feedbackNote?: string;
+  /** Every version of a retried reply, like Claude's ‹ 2 / 2 ›; altAt is the one shown. */
+  alts?: Omit<Message, "id" | "alts" | "altAt">[];
+  altAt?: number;
   /** How long the model thought before answering. */
   thoughtMs?: number;
   error?: string;

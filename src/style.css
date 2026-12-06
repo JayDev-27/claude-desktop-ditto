@@ -4015,3 +4015,16 @@ html.quick-window #root {
   justify-content: space-between;
   font-size: 12px;
 }
+
+/* Claude's ‹ 2 / 2 › between versions of a retried reply. */
+.versions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+.version-count {
+  font-size: 12px;
+  color: var(--muted, #8d8a84);
+  font-variant-numeric: tabular-nums;
+  padding: 0 2px;
+}

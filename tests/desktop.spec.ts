@@ -1517,3 +1517,32 @@ test("Web search asks OpenRouter for live results", async ({ page }) => {
   const body = await page.evaluate(() => (window as any).chatBodies.at(-1));
   expect(body.plugins).toEqual([{ id: "web" }]);
 });
+
+test("retried replies keep earlier versions with ‹ n / N › arrows", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  const up = page.getByRole("button", { name: "Give positive feedback" });
+  await up.click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).chats.length)).toBe(2);
+  const versions = page.getByRole("group", { name: "Response versions" });
+  await expect(versions).toContainText("2 / 2");
+  // The new version has no feedback; the first one kept its thumbs up.
+  await expect(up).not.toHaveClass(/selected/);
+  await versions.getByRole("button", { name: "Previous version" }).click();
+  await expect(versions).toContainText("1 / 2");
+  await expect(up).toHaveClass(/selected/);
+  await expect(versions.getByRole("button", { name: "Previous version" })).toBeDisabled();
+  await versions.getByRole("button", { name: "Next version" }).click();
+  await expect(versions).toContainText("2 / 2");
+  await expect(up).not.toHaveClass(/selected/);
+  // A third try adds a third version, and it survives a reload.
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(versions).toContainText("3 / 3");
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(page.getByRole("group", { name: "Response versions" })).toContainText("3 / 3");
+});

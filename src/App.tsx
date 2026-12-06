@@ -30,6 +30,7 @@ import {
   Box,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Clock3,
   Code2,
@@ -1074,6 +1075,8 @@ export function App({
       mid = resume?.id ?? uid();
     jobs.current[t.id] = rid;
     setRunning({ ...jobs.current });
+    const earlier = resume ? undefined : priorAlts.current[t.id];
+    delete priorAlts.current[t.id];
     modifyThread(t.id, (v) => ({
       ...v,
       at: Date.now(),
@@ -1090,6 +1093,7 @@ export function App({
               model: selected,
               provider: provider.id,
               error: "Interrupted before the reply finished.",
+              ...(earlier ? { alts: [...earlier, {} as NonNullable<Message["alts"]>[number]], altAt: earlier.length } : {}),
             },
           ],
     }));
@@ -1666,8 +1670,29 @@ export function App({
       ),
     }));
   /** Regenerates the last reply on another model, like Claude's "Retry with". */
+  /** Earlier versions handed from a retry to the reply that replaces it. */
+  const priorAlts = useRef<Record<string, Message["alts"]>>({});
+  const snapshot = ({ id: _id, alts: _a, altAt: _at, ...rest }: Message) => rest;
+  const keepVersions = (threadId: string, last?: Message) => {
+    if (!last || last.role !== "assistant" || !last.content.trim()) return;
+    const all = last.alts?.length ? [...last.alts] : [];
+    if (all.length) all[last.altAt ?? all.length - 1] = snapshot(last);
+    else all.push(snapshot(last));
+    priorAlts.current[threadId] = all;
+  };
+  const showVersion = (threadId: string, messageId: string, to: number) =>
+    modifyThread(threadId, (v) => ({
+      ...v,
+      messages: v.messages.map((m) => {
+        if (m.id !== messageId || !m.alts || !m.alts[to]) return m;
+        const alts = [...m.alts];
+        alts[m.altAt ?? alts.length - 1] = snapshot(m);
+        return { ...alts[to], id: m.id, alts, altAt: to };
+      }),
+    }));
   const retryWith = (other: string) => {
     if (!thread || busy) return;
+    keepVersions(thread.id, thread.messages.at(-1));
     const t = { ...thread, messages: thread.messages.slice(0, -1) };
     modifyThread(t.id, () => t);
     void generate(t, p.id, other);
@@ -1678,6 +1703,7 @@ export function App({
     const t = { ...thread, messages: thread.messages.slice(0, -1) };
     // Like Claude, a reply that stopped partway continues instead of starting over.
     if (cutOff(last)) return void generate(t, undefined, undefined, last);
+    keepVersions(t.id, last);
     modifyThread(t.id, () => t);
     void generate(t);
   };
@@ -3906,6 +3932,27 @@ export function App({
                                   >
                                     <Pencil />
                                   </IconButton>
+                                )}
+                                {m.role === "assistant" && (m.alts?.length ?? 0) > 1 && (
+                                  <span className="versions" role="group" aria-label="Response versions">
+                                    <IconButton
+                                      label="Previous version"
+                                      disabled={busy || (m.altAt ?? 0) === 0}
+                                      onClick={() => showVersion(thread.id, m.id, (m.altAt ?? 0) - 1)}
+                                    >
+                                      <ChevronLeft />
+                                    </IconButton>
+                                    <span className="version-count">
+                                      {(m.altAt ?? 0) + 1} / {m.alts!.length}
+                                    </span>
+                                    <IconButton
+                                      label="Next version"
+                                      disabled={busy || (m.altAt ?? 0) >= m.alts!.length - 1}
+                                      onClick={() => showVersion(thread.id, m.id, (m.altAt ?? 0) + 1)}
+                                    >
+                                      <ChevronRight />
+                                    </IconButton>
+                                  </span>
                                 )}
                                 {m.role === "assistant" &&
                                   i === thread.messages.length - 1 &&
