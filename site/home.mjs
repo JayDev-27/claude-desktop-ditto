@@ -123,8 +123,8 @@ export function homeProviders() {
     ["ollama", "Ollama", "docs/providers/"],
     ["openrouter", "OpenRouter", "docs/providers/"],
     ["lm-studio", "LM Studio", "docs/providers/"],
-    ["codex", "OpenAI Codex", "docs/harness/"],
-    ["claude-code", "Claude Code", "docs/harness/"],
+    ["codex", "Codex", "docs/harness/"],
+    ["claude-code", "Claude", "docs/harness/"],
   ];
   return `<section class="provider-strip" data-provider-strip aria-labelledby="provider-strip-title"><div class="provider-strip-inner content-width">
   <h2 id="provider-strip-title">Connects with</h2>
