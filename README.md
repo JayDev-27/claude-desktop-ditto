@@ -71,3 +71,7 @@ Ditto is an independent implementation. Feature coverage includes local chat, pr
 In the Claude style Code layout, hold the microphone beside the composer and release to insert a local Whisper transcription into the draft. Ditto asks macOS for microphone access only when recording starts. The recording is stored temporarily and removed after transcription. Build the bundled, CPU-only Whisper command and model with `npm run prepare:voice`. For a source build, install CMake first with `brew install cmake`.
 
 Open the side panel and choose Browser to add tabs, navigate HTTP or HTTPS pages, reload, and move back or forward. Each page runs in its own native WebKit view without access to Ditto's project file tools or harness commands. Cookies are shared by browser tabs for the current app session.
+
+## Website and documentation
+
+Run `npm run site:build` followed by `npm run site:preview` to preview the static site at `http://127.0.0.1:4173/claude-desktop-ditto/`. Edit the guides in `site/content/`. The GitHub Pages workflow publishes only the generated `site/dist/` directory.

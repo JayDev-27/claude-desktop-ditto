@@ -1,0 +1,189 @@
+const canvas = document.querySelector("[data-scene]");
+if (canvas) import("./scene.js").then(({ mountScene }) => mountScene(canvas));
+
+const tabs = [...document.querySelectorAll("[role=tab]")];
+function selectTab(chosen) {
+  for (const tab of tabs) {
+    const selected = chosen === tab;
+    tab.setAttribute("aria-selected", selected);
+    tab.tabIndex = selected ? 0 : -1;
+    document.getElementById(tab.getAttribute("aria-controls")).hidden =
+      !selected;
+  }
+}
+tabs.forEach((tab, index) => {
+  tab.addEventListener("click", () => selectTab(tab));
+  tab.addEventListener("keydown", (event) => {
+    const direction = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    let next;
+    if (direction) next = (index + direction + tabs.length) % tabs.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    selectTab(tabs[next]);
+    tabs[next].focus();
+  });
+});
+
+const menu = document.querySelector("[data-menu]");
+const sidebar = document.getElementById("docs-sidebar");
+function closeMenu() {
+  sidebar?.removeAttribute("data-open");
+  menu?.setAttribute("aria-expanded", "false");
+}
+menu?.addEventListener("click", () => {
+  const open = sidebar.toggleAttribute("data-open");
+  menu.setAttribute("aria-expanded", open);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && sidebar?.hasAttribute("data-open")) {
+    closeMenu();
+    menu.focus();
+  }
+});
+
+const dialog = document.querySelector(".search-dialog");
+if (dialog) {
+  const field = dialog.querySelector("input");
+  const results = dialog.querySelector("[data-results]");
+  const { catalog, docsRoot } = document.body.dataset;
+  let load;
+  async function showResults() {
+    const query = field.value.trim().toLowerCase();
+    try {
+      load ??= fetch(catalog)
+        .then((response) => {
+          if (!response.ok) throw new Error("Search index unavailable");
+          return response.json();
+        })
+        .catch((error) => {
+          load = undefined;
+          throw error;
+        });
+      const pages = await load;
+      if (query !== field.value.trim().toLowerCase()) return;
+      const words = query.split(/\s+/).filter(Boolean);
+      const hits = pages
+        .flatMap((page) => {
+          const label = (page.title + " " + page.name).toLowerCase();
+          const candidates = [
+            {
+              title: page.name,
+              subtitle: page.description,
+              url: page.path,
+              score: 0,
+              haystack: label + " " + page.description + " " + page.text,
+            },
+            ...page.sections.map(([id, title]) => ({
+              title,
+              subtitle: page.name,
+              url: page.path + "#" + id,
+              score: 0,
+              haystack: title,
+            })),
+          ];
+          return candidates.filter((item, i) => {
+            if (!words.length) return i === 0;
+            const haystack = item.haystack.toLowerCase();
+            if (!words.every((word) => haystack.includes(word))) return false;
+            item.score =
+              (i === 0 && label.includes(query) ? 4 : 0) +
+              (item.title.toLowerCase().includes(query) ? 3 : 0);
+            return true;
+          });
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 8);
+      results.replaceChildren(
+        ...hits.map(({ title, subtitle, url }) => {
+          const a = document.createElement("a");
+          a.href = docsRoot + url;
+          a.textContent = title;
+          const sub = document.createElement("small");
+          sub.textContent = subtitle;
+          a.append(sub);
+          a.addEventListener("click", () => dialog.close());
+          return a;
+        }),
+      );
+      if (!hits.length) results.textContent = "No results found.";
+    } catch {
+      results.textContent =
+        "Search is unavailable. Use the documentation menu to find a guide.";
+    }
+  }
+  function openSearch() {
+    if (dialog.open) return;
+    dialog.showModal();
+    field.focus();
+    void showResults();
+  }
+  document
+    .querySelectorAll("[data-search]")
+    .forEach((button) => button.addEventListener("click", openSearch));
+  dialog
+    .querySelector("[data-close]")
+    .addEventListener("click", () => dialog.close());
+  document.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      openSearch();
+    }
+  });
+  field.addEventListener("input", showResults);
+  dialog.addEventListener("keydown", (event) => {
+    if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+    const links = [...results.querySelectorAll("a")];
+    if (!links.length) return;
+    const current = links.indexOf(document.activeElement);
+    const next =
+      event.key === "ArrowDown"
+        ? (current + 1) % links.length
+        : current <= 0
+          ? links.length - 1
+          : current - 1;
+    event.preventDefault();
+    links[next].focus();
+  });
+  field.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") results.querySelector("a")?.click();
+  });
+}
+
+const copy = document.querySelector("[data-copy]");
+copy?.addEventListener("click", async () => {
+  copy.disabled = true;
+  try {
+    const response = await fetch(copy.dataset.copy);
+    if (!response.ok) throw new Error("Markdown unavailable");
+    await navigator.clipboard.writeText(await response.text());
+    copy.textContent = "Copied";
+  } catch {
+    copy.textContent = "Copy unavailable";
+  } finally {
+    window.setTimeout(() => {
+      copy.disabled = false;
+      copy.textContent = "Copy page";
+    }, 1500);
+  }
+});
+
+const toc = [...document.querySelectorAll(".toc nav a")];
+if (toc.length) {
+  const sections = toc.map((link) =>
+    document.getElementById(link.hash.slice(1)),
+  );
+  function currentSection() {
+    let active = 0;
+    sections.forEach((section, index) => {
+      if (section && section.getBoundingClientRect().top <= 140) active = index;
+    });
+    toc.forEach((link, index) => {
+      if (index === active) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    });
+  }
+  document.addEventListener("scroll", currentSection, { passive: true });
+  currentSection();
+}

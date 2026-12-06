@@ -9,7 +9,9 @@
     "desktop": "tauri dev",
     "bundle": "npm run prepare:voice && tauri build --bundles app",
     "test": "playwright test",
-    "prepare:voice": "scripts/prepare-voice.sh"
+    "prepare:voice": "scripts/prepare-voice.sh",
+    "site:build": "node site/build.mjs",
+    "site:preview": "node site/preview.mjs"
   },
   "dependencies": {
     "@fontsource-variable/source-serif-4": "^5.3.1",
