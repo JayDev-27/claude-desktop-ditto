@@ -205,7 +205,8 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
 </figure>
 <div class="cat-dialog" id="studio-cat-dialog" data-cat-dialog hidden>
   <div class="cat-dialog-copy" aria-live="polite"><strong data-cat-name></strong><p data-cat-line></p></div>
-  <div class="cat-dialog-actions"><button type="button" data-cat-listen aria-label="Hear cat message" title="Hear message"><span aria-hidden="true">♪</span></button><button type="button" data-cat-close aria-label="Dismiss cat message" title="Close message"><span aria-hidden="true">×</span></button></div>
+  <span class="cat-thought" aria-hidden="true"><i></i><i></i><i></i></span>
+  <div class="cat-dialog-actions"><button type="button" data-cat-close aria-label="Dismiss cat message" title="Close message"><span aria-hidden="true">×</span></button></div>
 </div>
 </section>
 ${homeProviders()}
@@ -234,6 +235,7 @@ for (const file of [
   "workshop-layout.js",
   "workshop-cats.js",
   "workshop-interactions.js",
+  "footer-cats.js",
   "home.js",
   "home.css",
 ])
@@ -252,14 +254,13 @@ ${Object.entries(theme)
 ${stylesheet}`,
 );
 await mkdir(new URL("media/", out), { recursive: true });
-for (const image of [
+for (const asset of [
   "cat-workshop.webp",
-  "ditto-footer.webp",
-  "ditto-footer-motion-small.webp",
-  "ditto-footer-motion.webp",
+  "ditto-footer-atlas.webp",
+  "ditto-meow.mp3",
   "github-mark.png",
 ])
-  await cp(new URL(image, import.meta.url), new URL("media/" + image, out));
+  await cp(new URL(asset, import.meta.url), new URL("media/" + asset, out));
 await cp(new URL("fonts/", import.meta.url), new URL("fonts/", out), {
   recursive: true,
 });

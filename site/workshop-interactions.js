@@ -7,24 +7,22 @@ export function mountCatInteractions(stage, onAction) {
   const dialog = hero.querySelector("[data-cat-dialog]");
   const name = dialog.querySelector("[data-cat-name]");
   const line = dialog.querySelector("[data-cat-line]");
-  const listen = dialog.querySelector("[data-cat-listen]");
   const close = dialog.querySelector("[data-cat-close]");
+  const meow = new Audio(new URL("./media/ditto-meow.mp3", import.meta.url));
+  meow.preload = "none";
+  meow.volume = 0.45;
   const targets = new Map();
   const linesSeen = new Map();
   let current;
-  let utterance;
-
-  listen.hidden = !(
-    "speechSynthesis" in window && "SpeechSynthesisUtterance" in window
-  );
+  let thinkingTimer;
 
   function hide(returnFocus = false) {
     const prior = current;
     dialog.hidden = true;
     current = undefined;
     targets.get(prior)?.button.setAttribute("aria-expanded", "false");
-    if (utterance) speechSynthesis.cancel();
-    utterance = undefined;
+    clearTimeout(thinkingTimer);
+    delete dialog.dataset.thinking;
     if (returnFocus)
       targets.get(prior)?.button.focus({ preventScroll: true });
   }
@@ -47,8 +45,8 @@ export function mountCatInteractions(stage, onAction) {
 
   function show(id) {
     const character = characters[id];
-    if (utterance) speechSynthesis.cancel();
-    utterance = undefined;
+    meow.currentTime = 0;
+    void meow.play().catch(() => {});
     const count = linesSeen.get(id) ?? 0;
     linesSeen.set(id, count + 1);
     targets.get(current)?.button.setAttribute("aria-expanded", "false");
@@ -57,6 +55,9 @@ export function mountCatInteractions(stage, onAction) {
     name.textContent = character.name;
     line.textContent = character.lines[count % character.lines.length];
     dialog.hidden = false;
+    clearTimeout(thinkingTimer);
+    dialog.dataset.thinking = "";
+    thinkingTimer = setTimeout(() => delete dialog.dataset.thinking, 720);
     positionDialog();
     onAction(id, character.duration);
     const clearance = (header?.getBoundingClientRect().bottom ?? 0) + 6;
@@ -102,14 +103,6 @@ export function mountCatInteractions(stage, onAction) {
   hero.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !dialog.hidden) hide(true);
   });
-  listen.addEventListener("click", () => {
-    if (utterance) speechSynthesis.cancel();
-    utterance = new SpeechSynthesisUtterance(line.textContent);
-    utterance.rate = 0.94;
-    utterance.pitch = 1.12;
-    speechSynthesis.speak(utterance);
-  });
-
   return {
     layout(areas) {
       for (const [id, target] of targets) {

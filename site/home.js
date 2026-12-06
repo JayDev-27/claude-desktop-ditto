@@ -1,3 +1,5 @@
+import { mountFooterCats } from "./footer-cats.js";
+
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const hero = document.querySelector(".hero");
 const banner = document.querySelector(".final-banner");
@@ -8,6 +10,9 @@ const rail = nav.querySelector(".chapter-progress");
 const repositoryLink = document.querySelector("[data-repo-api]");
 let scheduled = 0;
 let active = -1;
+
+const footer = document.querySelector("[data-footer-playground]");
+if (footer) mountFooterCats(footer, motion);
 
 if (repositoryLink) {
   fetch(repositoryLink.dataset.repoApi, {

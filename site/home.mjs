@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
+import { readFileSync } from "node:fs";
 import {
   Box,
   CircuitBoard,
@@ -19,6 +20,46 @@ const icon = (Icon, size = 18) =>
   renderToStaticMarkup(
     createElement(Icon, { size, "aria-hidden": true, focusable: false }),
   );
+const footerArt = JSON.parse(
+  readFileSync(new URL("footer-sprites.json", import.meta.url), "utf8"),
+);
+const footerCats = [
+  ["miso", "Miso", "D", "One little hop, fresh from the oven!"],
+  ["tofu", "Tofu", "I", "I bookmarked my landing."],
+  ["ember", "Ember", "the first T", "I can bounce in my sleep. Watch!"],
+  ["pebble", "Pebble", "the second T", "Boop. Landing check passed."],
+  ["moss", "Moss", "O", "A tiny hop for my tiny sprouts!"],
+];
+const percent = (part, whole) => `${((part / whole) * 100).toFixed(4)}%`;
+
+function footerSprite(key, className) {
+  const [x, y, width, height, spriteX, spriteY] = footerArt.sprites[key];
+  const [sceneWidth, sceneHeight] = footerArt.scene;
+  const [atlasWidth, atlasHeight] = footerArt.atlas;
+  const frame = `left:${percent(x, sceneWidth)};top:${percent(y, sceneHeight)};width:${percent(width, sceneWidth)};height:${percent(height, sceneHeight)}`;
+  const crop = `left:${percent(-spriteX, width)};top:${percent(-spriteY, height)};width:${percent(atlasWidth, width)};height:${percent(atlasHeight, height)}`;
+  return `<span class="footer-sprite ${className}" style="${frame}" aria-hidden="true"><img src="media/ditto-footer-atlas.webp" style="${crop}" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
+}
+
+function footerPlayground() {
+  const [width, height] = footerArt.scene;
+  return `<div class="footer-art"><div class="footer-scene" data-footer-playground role="group" aria-label="Play with the Ditto cats" style="aspect-ratio:${width}/${height}">
+    ${footerSprite("platform", "footer-platform")}
+    ${footerCats.map(([id, name, letter, message]) => {
+      const [x, y, w, h] = footerArt.sprites[id + "-cat"];
+      const position = `left:${percent(x + w / 2, width)};top:${percent(y + h / 2, height)}`;
+      return `<div data-footer-pair>
+        ${footerSprite(id + "-letter", "footer-letter")}
+        ${footerSprite(id + "-cat", "footer-pet")}
+        <button type="button" class="footer-cat-target" data-footer-cat data-name="${name}" data-message="${message}" aria-label="${name}: hop on ${letter}" aria-controls="footer-cat-dialog" aria-expanded="false" style="${position}" hidden></button>
+      </div>`;
+    }).join("")}
+    <div id="footer-cat-dialog" class="cat-dialog footer-cat-dialog" hidden>
+      <div aria-live="polite"><strong data-footer-cat-name></strong><p data-footer-cat-line></p></div>
+      <div class="cat-dialog-actions"><button type="button" data-footer-cat-close aria-label="Dismiss footer cat message" title="Close message"><span aria-hidden="true">×</span></button></div>
+    </div>
+  </div></div>`;
+}
 const providers = [
   {
     name: "Ollama",
@@ -208,12 +249,6 @@ export function homeFooter(repo, mark, brand) {
       </div>
       <div class="footer-base"><span>${icon(Check, 14)} Built for macOS</span><a href="#top">Back to top ↑</a></div>
     </div>
-    <div class="footer-art" aria-hidden="true">
-      <picture>
-        <source media="(max-width: 660px) and (prefers-reduced-motion: no-preference)" srcset="media/ditto-footer-motion-small.webp">
-        <source media="(prefers-reduced-motion: no-preference)" srcset="media/ditto-footer-motion.webp">
-        <img src="media/ditto-footer.webp" alt="" width="1280" height="468" loading="lazy" decoding="async">
-      </picture>
-    </div>
+    ${footerPlayground()}
   </footer>`;
 }
