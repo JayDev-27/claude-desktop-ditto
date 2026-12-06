@@ -10,6 +10,9 @@ const out = new URL("./dist/", import.meta.url);
 const repo = "https://github.com/JayDev-27/claude-desktop-ditto";
 const repoApi = repo.replace("https://github.com/", "https://api.github.com/repos/");
 const siteUrl = "https://jaydev-27.github.io/claude-desktop-ditto/";
+const previewImage = "ditto-landing-preview.jpg";
+const previewUrl = new URL("media/" + previewImage, siteUrl).href;
+const previewAlt = "Ditto’s homepage showing Your models. Your workspace. above the animated cat workshop.";
 const groups = [
   [
     "Get started",
@@ -155,13 +158,23 @@ const head = (
   title,
   description,
   base,
-) => `<!doctype html><html lang="en"><head>
+  path,
+) => {
+  const canonical = path === undefined ? "" : new URL(path, siteUrl).href;
+  return `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="${theme.bg}"><meta name="description" content="${escape(description)}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Ditto">
+${canonical ? `<meta property="og:url" content="${canonical}"><link rel="canonical" href="${canonical}">` : ""}
 <meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">
-<meta property="og:image" content="${siteUrl}media/code-home.png">
+<meta property="og:image" content="${previewUrl}">
+<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${escape(previewAlt)}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${escape(title)}">
+<meta name="twitter:description" content="${escape(description)}"><meta name="twitter:image" content="${previewUrl}"><meta name="twitter:image:alt" content="${escape(previewAlt)}">
 <title>${escape(title)}</title><link rel="icon" href="${base}media/icon.png"><link rel="stylesheet" href="${base}style.css">${base === "./" || base === "../" ? `<link rel="stylesheet" href="${base}home.css"><link rel="stylesheet" href="${base}pages.css">` : ""}
 <script type="module" src="${base}site.js"></script></head>`;
+};
 const previews = [
   [
     "code",
@@ -185,7 +198,7 @@ const previews = [
     "See a local Qwen model answer directly in Ditto.",
   ],
 ];
-const landing = `${head("Ditto — Your models. Your workspace.", "An open source macOS workspace for chat, coding, and project work with the models you choose.", "./")}
+const landing = `${head("Ditto — Your models. Your workspace.", "An open source macOS workspace for chat, coding, and project work with the models you choose.", "./", "")}
 <body class="landing" id="top">
 <a href="#main" class="skip">Skip to content</a>
 ${siteHeader("./", brand, repo, repoApi)}
@@ -264,6 +277,7 @@ for (const asset of [
   "workshop-meow-soft.mp3",
   "workshop-meow-long.mp3",
   "github-mark.png",
+  previewImage,
 ])
   await cp(new URL(asset, import.meta.url), new URL("media/" + asset, out));
 await cp(new URL("fonts/", import.meta.url), new URL("fonts/", out), {
@@ -288,7 +302,7 @@ for (const p of productPages) {
   await mkdir(folder, { recursive: true });
   await writeFile(
     new URL("index.html", folder),
-    `${head(p.title, p.description, "../")}
+    `${head(p.title, p.description, "../", p.slug + "/")}
 <body class="landing product-page" id="top" data-page="${p.slug}">
 <a href="#main" class="skip">Skip to content</a>
 ${siteHeader("../", brand, repo, repoApi, p.slug)}
@@ -350,7 +364,8 @@ for (const [i, page] of pages.entries()) {
     ),
   );
   const crumbs = `<a href="${docsRoot}">Docs</a><span>/</span><span>${escape(page.group)}</span><span>/</span><b>${escape(page.name)}</b>`;
-  const html = `${head(page.title + " · Ditto Docs", page.description, root)}
+  const path = `docs/${page.path ? page.path + "/" : ""}`;
+  const html = `${head(page.title + " · Ditto Docs", page.description, root, path)}
   <body class="docs" data-catalog="${docsRoot}search.json" data-docs-root="${docsRoot}">
   <a href="#main" class="skip">Skip to content</a>
   <header class="docs-mobile">${brand(root, true)}<button class="icon-button" type="button" data-menu aria-label="Toggle docs navigation" aria-expanded="false" aria-controls="docs-sidebar">☰</button><button class="icon-button" type="button" data-search aria-label="Search docs">⌕</button></header>
@@ -379,7 +394,7 @@ for (const [i, page] of pages.entries()) {
   </main><aside class="toc"><nav aria-label="On this page"><p>On this page</p>${sections.map(([id, title]) => `<a href="#${id}">${escape(title)}</a>`).join("")}</nav><a class="markdown-link" href="${docsRoot}${page.file}.md">View as Markdown ${arrow}</a></aside></div></div>
   <dialog class="search-dialog" aria-labelledby="search-title"><div class="search-dialog-top"><label id="search-title" for="query">Search docs</label><button type="button" data-close aria-label="Close search">×</button></div><input id="query" type="search" placeholder="Try Ollama, Codex, or browser…" autocomplete="off"><div data-results class="search-results" aria-live="polite"></div></dialog>
   </body></html>`;
-  const folder = new URL(`docs/${page.path ? page.path + "/" : ""}`, out);
+  const folder = new URL(path, out);
   await mkdir(folder, { recursive: true });
   await writeFile(new URL("index.html", folder), html);
   const absoluteMarkdown = markdown.replace(

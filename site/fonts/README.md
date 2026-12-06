@@ -1,8 +1,12 @@
 # Typography in the integration strip
 
-- Ollama and LM Studio use their websites’ system font stacks.
-- OpenRouter uses Plus Jakarta Sans in its site navigation. The bundled variable Latin subset is from Google Fonts.
-- Geist is the Open Font License fallback for OpenAI Sans.
-- Claude Code uses Georgia, the display fallback listed by its docs.
+- [Ollama](https://ollama.com/) and [LM Studio](https://lmstudio.ai/) use their websites’ system font stacks.
+- [OpenRouter](https://openrouter.ai/) uses Plus Jakarta Sans for navigation and body text. The bundled Latin subset is from Google Fonts.
+- [Codex](https://openai.com/brand/) uses Geist as a fallback for OpenAI Sans.
+- [Claude](https://claude.com/) uses Georgia as a fallback for Anthropic Serif.
+- [DeepSeek](https://www.deepseek.com/en/) uses DM Sans for navigation. The bundled font contains the glyphs for its name.
+- [NVIDIA](https://www.nvidia.com/en-us/) uses a proprietary typeface. Barlow Semi Condensed is the bundled substitute, with only the glyphs for NVIDIA.
+- [Gemini](https://gemini.google/overview/) uses [Google Sans](https://github.com/googlefonts/googlesans). The bundled font contains the glyphs for Gemini.
+- [OpenCode](https://opencode.ai/) uses [OpenMono](https://openmono.com/). The bundled regular Latin webfont comes from the OpenCode repository.
 
-Plus Jakarta Sans and Geist ship with their respective Open Font License notices.
+The bundled fonts ship with their SIL Open Font License notices.
