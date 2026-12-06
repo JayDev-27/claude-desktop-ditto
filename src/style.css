@@ -2932,18 +2932,6 @@ html.companion #root {
   color: var(--muted);
   animation: fade-in 0.18s ease;
 }
-.thinking-peek {
-  margin-top: 2px;
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--quiet);
-  font-size: 12.5px;
-  -webkit-mask-image: linear-gradient(90deg, #000 80%, transparent);
-  mask-image: linear-gradient(90deg, #000 80%, transparent);
-  animation: fade-in 0.25s ease;
-}
 @keyframes fade-in {
   from {
     opacity: 0;

@@ -23,9 +23,9 @@ import {
 import type { Approval } from "./bridge";
 
 /**
- * Claude's thinking row: "Thinking" shimmers with a running timer and a
- * one-line peek at the latest thought, then settles to "Thought for 6s".
- * Click to read the whole thought process.
+ * Claude's thinking row: "Thinking" shimmers with a running timer, then
+ * settles to "Thought for 6s". The thought itself stays hidden until you
+ * click the row, so raw reasoning never streams across the screen.
  */
 export function ThinkingBlock({
   text,
@@ -53,7 +53,6 @@ export function ThinkingBlock({
     : ms
       ? "Thought for " + (secs < 60 ? secs + "s" : Math.floor(secs / 60) + "m " + (secs % 60) + "s")
       : "Thought process";
-  const peek = text.trim().split("\n").filter(Boolean).at(-1) ?? "";
   return (
     <div className={"thinking-block" + (active ? " active" : "") + (shown ? " open" : "")}>
       <button
@@ -66,11 +65,7 @@ export function ThinkingBlock({
         {active && <small>{secs}s</small>}
         <ChevronRight className="chev" />
       </button>
-      {shown ? (
-        <div className="thinking-text">{text}</div>
-      ) : (
-        active && peek && <div className="thinking-peek">{peek}</div>
-      )}
+      {shown && <div className="thinking-text">{text}</div>}
     </div>
   );
 }

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="160" height="160" role="img" aria-label="Ditto">
+<title>Ditto</title>
+<style>
+  .card { transform-origin: 512px 512px; animation: float 6s ease-in-out infinite; }
+  .p { transform-box: fill-box; transform-origin: 50% 100%; animation: hop 2.4s cubic-bezier(.3,.7,.4,1) infinite; }
+  .p1 { animation-delay: .15s } .p2 { animation-delay: .45s } .p3 { animation-delay: .3s }
+  .glow { animation: glow 2.4s ease-in-out infinite; }
+  @keyframes hop {
+    0%, 55%, 100% { transform: translateY(0) scale(1,1) }
+    8% { transform: translateY(6px) scale(1.08,.86) }
+    20% { transform: translateY(-46px) scale(.94,1.08) }
+    32% { transform: translateY(0) scale(1.1,.88) }
+    42% { transform: translateY(0) scale(.97,1.03) }
+  }
+  @keyframes float { 0%,100% { transform: translateY(0) rotate(-1.5deg) } 50% { transform: translateY(-14px) rotate(1.5deg) } }
+  @keyframes glow { 0%,100% { opacity: .25 } 50% { opacity: .6 } }
+  @media (prefers-reduced-motion: reduce) { .p, .card, .glow { animation: none } }
+</style>
+<defs>
+  <radialGradient id="g" cx="50%" cy="45%" r="50%"><stop offset="0" stop-color="#F2AA87" stop-opacity=".55"/><stop offset="1" stop-color="#F2AA87" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse class="glow" cx="512" cy="530" rx="470" ry="420" fill="url(#g)"/>
+<g class="card">
+  <rect x="48" y="48" width="928" height="928" rx="210" fill="#22201E" stroke="#45403B" stroke-width="10"/>
+  <rect class="p p0" x="248" y="295" width="241" height="188" rx="94" fill="#F2AA87"/><rect class="p p1" x="526" y="295" width="241" height="188" rx="94" fill="#F2AA87"/><rect class="p p2" x="248" y="536" width="241" height="188" rx="94" fill="#F2AA87"/><rect class="p p3" x="526" y="536" width="241" height="188" rx="94" fill="#F2AA87"/>
+</g>
+</svg>

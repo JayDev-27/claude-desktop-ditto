@@ -4,10 +4,11 @@
 // the Codex App Server's JSON-RPC. Each run starts in a fresh copy of the
 // task's files; afterwards a hidden check decides pass or fail.
 //
-//   node bench/run.mjs [--trials 2] [--only claude|codex] [--task name]
+//   node bench/run.mjs [--trials 2] [--only claude|codex|opencode] [--task name]
+//                      [--opencode-model provider/model]
 //
-// Both CLIs use their own login (Claude subscription, ChatGPT), each with its
-// default model. Results go to bench/results.json.
+// Each CLI uses its own login and default model (Claude subscription, ChatGPT,
+// OpenCode's free models). Results go to bench/results.json.
 import { spawn, execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -213,9 +214,78 @@ function runCodex(prompt, dir) {
   });
 }
 
+
+/** OpenCode over the Agent Client Protocol, as Ditto runs it, approving every request. */
+function runOpencode(prompt, dir) {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    const r = { harness: "opencode", tools: 0, first: null, model: "", error: "", turns: 1 };
+    const child = spawn("opencode", ["acp"], { cwd: dir, stdio: ["pipe", "pipe", "pipe"] });
+    let err = "";
+    child.stderr.on("data", (d) => (err += d));
+    const send = (v) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...v }) + "\n");
+    const timer = setTimeout(() => {
+      r.error = "timeout";
+      child.kill("SIGKILL");
+    }, TIMEOUT);
+    const seen = new Set();
+    let sid = "";
+    const model = arg("opencode-model", "");
+    const prompt_ = () => send({ id: 4, method: "session/prompt", params: { sessionId: sid, prompt: [{ type: "text", text: prompt }] } });
+    lines(child, (v) => {
+      if (v.id !== undefined && !v.method) {
+        if (v.error) {
+          r.error = v.error.message + (v.error.data?.message ? ": " + v.error.data.message : "");
+          return child.kill();
+        }
+        if (v.id === 1) send({ id: 2, method: "session/new", params: { cwd: dir, mcpServers: [] } });
+        else if (v.id === 2) {
+          sid = v.result.sessionId;
+          r.model = v.result.configOptions?.find((o) => o.id === "model")?.currentValue ?? "";
+          if (model) {
+            r.model = model;
+            send({ id: 3, method: "session/set_config_option", params: { sessionId: sid, configId: "model", value: model } });
+          } else prompt_();
+        } else if (v.id === 3) prompt_();
+        else if (v.id === 4) {
+          const u = v.result?.usage ?? {};
+          r.inputTokens = (u.inputTokens ?? 0) + (u.cachedReadTokens ?? 0) + (u.cachedWriteTokens ?? 0);
+          r.cachedTokens = u.cachedReadTokens ?? 0;
+          r.outputTokens = (u.outputTokens ?? 0) + (u.thoughtTokens ?? 0);
+          if (v.result?.stopReason !== "end_turn") r.error = "stop: " + v.result?.stopReason;
+          child.stdin.end();
+          setTimeout(() => child.kill(), 300);
+        }
+        return;
+      }
+      if (v.method === "session/request_permission") {
+        const o = v.params.options.find((x) => x.kind === "allow_once" || x.kind === "allow_always") ?? v.params.options[0];
+        send({ id: v.id, result: { outcome: { outcome: "selected", optionId: o.optionId } } });
+        return;
+      }
+      if (v.id !== undefined && v.method) return send({ id: v.id, error: { code: -32601, message: "unsupported" } });
+      const u = v.params?.update;
+      const k = u?.sessionUpdate;
+      if (r.first === null && /^(agent_message_chunk|agent_thought_chunk|tool_call)$/.test(k ?? "")) r.first = Date.now() - t0;
+      if (k === "tool_call" && !seen.has(u.toolCallId)) {
+        seen.add(u.toolCallId);
+        r.tools++;
+      }
+      if (k === "usage_update" && u.cost) r.costUsd = u.cost.amount;
+    });
+    child.on("close", () => {
+      clearTimeout(timer);
+      r.ms = Date.now() - t0;
+      if (!r.error && r.inputTokens === undefined) r.error = err.slice(-400) || "no result";
+      resolve(r);
+    });
+    send({ id: 1, method: "initialize", params: { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "ditto-bench", version: "1" } } });
+  });
+}
+
 const out = join(here, "results.json");
 const results = existsSync(out) && (only || onlyTask) ? JSON.parse(readFileSync(out, "utf8")) : [];
-const harnesses = [["claude", runClaude], ["codex", runCodex]].filter(([n]) => !only || n === only);
+const harnesses = [["claude", runClaude], ["codex", runCodex], ["opencode", runOpencode]].filter(([n]) => !only || n === only);
 for (let trial = 1; trial <= trials; trial++)
   for (const task of tasks)
     for (const [name, run] of harnesses) {
