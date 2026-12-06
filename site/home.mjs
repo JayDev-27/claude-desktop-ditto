@@ -1,0 +1,187 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+import {
+  Box,
+  CircuitBoard,
+  FolderOpen,
+  Workflow,
+  Terminal,
+  Plug,
+  GitPullRequest,
+  GitFork,
+  CircleDot,
+  Github,
+  Check,
+  Laptop,
+} from "lucide-react";
+
+const icon = (Icon, size = 18) =>
+  renderToStaticMarkup(
+    createElement(Icon, { size, "aria-hidden": true, focusable: false }),
+  );
+const providers = [
+  {
+    name: "Ollama",
+    location: "Local",
+    endpoint: "http://127.0.0.1:11434/v1",
+    detail:
+      "Run an installed model on your Mac. Ditto can discover models from the Ollama server.",
+  },
+  {
+    name: "LM Studio",
+    location: "Local",
+    endpoint: "http://127.0.0.1:1234/v1",
+    detail:
+      "Load a model and start LM Studio’s local API server before connecting.",
+  },
+  {
+    name: "OpenRouter",
+    location: "Hosted",
+    endpoint: "https://openrouter.ai/api/v1",
+    detail:
+      "Use your own API key and select a model. OpenRouter Free uses zero price ceilings.",
+  },
+  {
+    name: "Custom",
+    location: "Your endpoint",
+    endpoint: "https://your-endpoint.example/v1",
+    detail: "Enter the base URL and the model ID supported by your API.",
+  },
+];
+const recipe =
+  "Read this project’s instructions and inspect the relevant tests. Propose one small improvement. Show the files you would change before editing.";
+const preview = (label, content) =>
+  `<div class="station-preview"><div class="station-window"><div class="station-bar"><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${label}</span><span class="sample-tag">Example</span></div><div class="station-body">${content}</div></div></div>`;
+const copyButton = (target, label) =>
+  `<button type="button" class="icon-button sample-copy" data-copy-text="${target}">${label}</button>`;
+const chapters = [
+  {
+    id: "connect",
+    short: "Connect",
+    title: "Pick a model.",
+    icon: CircuitBoard,
+    tone: "peach",
+    description:
+      "Choose a server on your Mac or bring a key for a hosted model. Start with a short chat to check the connection.",
+    link: "docs/providers/",
+    action: "Compare model providers",
+    display: preview(
+      "Settings / Providers",
+      `<div class="provider-tabs" role="tablist" aria-label="Model connection examples">${providers.map((p, i) => `<button id="provider-tab-${i}" type="button" role="tab" aria-controls="provider-${i}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${p.name}</button>`).join("")}</div>
+    ${providers.map((p, i) => `<div id="provider-${i}" class="provider-sample" role="tabpanel" aria-labelledby="provider-tab-${i}"${i ? " hidden" : ""}><div class="sample-row"><strong>${p.name}</strong><span class="sample-tag">${p.location}</span></div><p>${p.detail}</p><div class="copy-row"><code id="endpoint-${i}">${p.endpoint}</code>${copyButton("endpoint-" + i, "Copy URL")}</div></div>`).join("")}`,
+    ),
+  },
+  {
+    id: "open-project",
+    short: "Open",
+    title: "Open a project.",
+    icon: FolderOpen,
+    tone: "sage",
+    description:
+      "Point Ditto at a folder, choose Codex or Claude Code, and open a session in the project or a separate Git worktree.",
+    link: "docs/harness/",
+    action: "Choose a coding harness",
+    display: preview(
+      "Code / New session",
+      `<div class="sample-project"><div class="sample-row"><strong>${icon(FolderOpen)} <span>example-project</span></strong><span class="sample-tag">Local folder</span></div><div class="sample-divider"></div><div class="sample-row"><span>Project instructions</span><code>AGENTS.md</code></div><div class="sample-row"><span>Harness</span><code>Codex</code></div><div class="sample-row"><span>Permission mode</span><code>Plan</code></div></div><div class="sample-prompts"><p id="project-starter">${recipe}</p>${copyButton("project-starter", "Copy starter prompt")}</div>`,
+    ),
+  },
+  {
+    id: "review",
+    short: "Review",
+    title: "See what changed.",
+    icon: GitPullRequest,
+    tone: "amber",
+    description:
+      "Review the diff and check the files before approving work. Keep the terminal and browser beside your session when they help.",
+    link: "docs/workspace/",
+    action: "Explore the side panel",
+    display: preview(
+      "Side panel / Changes",
+      `<div class="sample-row file-row"><strong>${icon(GitPullRequest)} <span>src/greeting.ts</span></strong><span class="diff-count">+1 −1</span></div><pre class="diff-example"><code><span>  export function greet(name: string) {</span><del>−   return "Hello";</del><ins>+   return "Hello, " + name + "!";</ins><span>  }</span></code></pre><details class="sample-disclosure"><summary>What happens during review?</summary><p>Approval goes back to the active harness. Available permissions depend on the harness and permission mode you selected.</p></details>`,
+    ),
+  },
+  {
+    id: "extend",
+    short: "Extend",
+    title: "Bring your tools.",
+    icon: Plug,
+    tone: "rose",
+    description:
+      "Reuse skills, connect local MCP tools, and give the workspace a companion that responds to session activity.",
+    link: "docs/extensions/",
+    action: "Set up extensions and pets",
+    display: preview(
+      "Workspace / Plugins & companions",
+      `<div class="tool-list"><div>${icon(Terminal)}<strong>Skills</strong><code>SKILL.md</code></div><div>${icon(Plug)}<strong>MCP tools</strong><code>stdio</code></div><div>${icon(Box)}<strong>Local plugins</strong><span class="sample-tag">Manifest</span></div><div>${icon(Laptop)}<strong>Mini &amp; Pets</strong><span class="sample-tag">Companions</span></div></div>`,
+    ),
+  },
+];
+
+export function homeTour() {
+  return `<section class="feature-section content-width" id="features">
+  <div class="section-heading" data-reveal><div><div class="kicker">THE DITTO WORKSPACE</div><h2>Four parts. One desktop.</h2></div><p>Choose your own model, runtime, and tools. Keep the work in a project you control.</p></div>
+  <div class="layer-grid">${chapters.map((c) => `<a class="layer-card tone-${c.tone}" data-reveal href="#${c.id}"><span class="layer-icon">${icon(c.icon, 25)}</span><strong>${c.short}</strong><span>${c.title}</span><span class="layer-arrow" aria-hidden="true">↘</span></a>`).join("")}</div>
+</section>
+<section class="content-width walkthrough" id="walkthrough" aria-labelledby="walkthrough-title">
+ <div class="section-heading" data-reveal><div><div class="kicker">A WALKTHROUGH</div><h2 id="walkthrough-title">From first prompt to first change.</h2></div><p>Try the model picker, copy a starter prompt, and open a sample review.</p></div>
+ <nav class="chapter-nav" aria-label="Walkthrough sections">${chapters.map((c, i) => `<a class="tone-${c.tone}" href="#${c.id}"${i === 0 ? ' aria-current="location"' : ""}><span>0${i + 1}</span> ${c.short}</a>`).join("")}<span class="chapter-progress" aria-hidden="true"></span></nav>
+ <div class="chapter-list">${chapters.map((c, i) => `<article class="chapter tone-${c.tone}" id="${c.id}" data-chapter><div class="chapter-copy" data-reveal><div class="chapter-label"><span>0${i + 1}</span> ${c.short}</div><h3>${c.title}</h3><p>${c.description}</p><a class="button secondary" href="${c.link}">${c.action} <span aria-hidden="true">→</span></a></div><div class="chapter-demo" data-reveal>${c.display}</div></article>`).join("")}</div>
+</section>`;
+}
+
+export function homeEcosystem(repo, mark) {
+  const node = (label, href, graphic) =>
+    `<a class="stack-node" href="${href}">${graphic}<span>${label}</span><span aria-hidden="true">↗</span></a>`;
+  return `<section class="stack-section" aria-labelledby="stack-title">
+    <div class="content-width stack-inner">
+     <div class="section-heading" data-reveal><div><div class="kicker">YOUR SETUP</div><h2 id="stack-title">Keep the tools you already like.</h2></div><p>One desktop workspace connects the pieces you choose.</p></div>
+     <div class="stack-map" data-reveal><div class="stack-branches">
+       ${node("Model providers", "docs/providers/", icon(CircuitBoard))}
+       ${node("Coding harnesses", "docs/harness/", icon(Workflow))}
+       ${node("Skills & MCP", "docs/extensions/", icon(Plug))}
+     </div><div class="stack-hub">${mark}<span>Ditto Desktop</span></div></div>
+     <div class="setup-actions"><details><summary>Build Ditto from source</summary><pre><code id="source-setup">git clone ${repo}.git
+cd claude-desktop-ditto
+npm ci
+npm run desktop</code></pre>${copyButton("source-setup", "Copy setup commands")}</details><details><summary>See where your data goes</summary><p>Workspaces and conversation history live on your Mac. Hosted inference sends the prompt and selected context to the configured endpoint.</p><a href="docs/providers/#credentials-and-data">Read about providers and data →</a></details></div>
+    </div>
+  </section>
+  <section class="community content-width" aria-labelledby="community-title"><div data-reveal><div class="kicker">OPEN SOURCE</div><h2 id="community-title">Build with us.</h2><p>Explore the MIT-licensed source, report an issue, or propose a change.</p></div>
+  <div class="community-links" data-reveal>
+    ${node("Explore the repository", repo, icon(Github))}
+    ${node("Report an issue", repo + "/issues", icon(CircleDot))}
+    ${node("Fork Ditto", repo + "/fork", icon(GitFork))}
+  </div></section>`;
+}
+
+export function homeFooter(repo, mark, brand) {
+  const groups = [
+    [
+      "Explore",
+      [
+        ["Workspace", "#workspace"],
+        ["Walkthrough", "#walkthrough"],
+        ["Get started", "docs/quickstart/"],
+      ],
+    ],
+    [
+      "Documentation",
+      [
+        ["Installation", "docs/installation/"],
+        ["Model providers", "docs/providers/"],
+        ["Coding harnesses", "docs/harness/"],
+      ],
+    ],
+    [
+      "Open source",
+      [
+        ["GitHub", repo],
+        ["Issues", repo + "/issues"],
+        ["MIT license", repo + "/blob/main/LICENSE"],
+      ],
+    ],
+  ];
+  return `<section class="final-banner"><div class="content-width final-cta"><div data-reveal><div class="kicker">DITTO FOR MACOS</div><h2>Make it your workspace.</h2></div><div class="actions" data-reveal><a class="button primary" href="docs/quickstart/">Open the quickstart →</a><a class="button secondary" href="docs/installation/">Build the app</a></div><div class="banner-mark" aria-hidden="true">${mark}</div></div></section></main>
+  <footer class="home-footer content-width"><div class="footer-main"><div>${brand("./")}<p>Independent desktop software.<br>MIT licensed.</p></div>${groups.map(([label, links]) => `<nav aria-label="${label}"><h2>${label}</h2>${links.map(([text, url]) => `<a href="${url}">${text}</a>`).join("")}</nav>`).join("")}</div><div class="footer-base"><span>${icon(Check, 14)} Built for macOS</span><a href="#top">Back to top ↑</a></div></footer>`;
+}

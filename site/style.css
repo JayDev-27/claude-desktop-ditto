@@ -123,16 +123,14 @@ ol {
   gap: 42px;
 }
 .header-inner nav,
-.header-actions,
-.site-footer nav {
+.header-actions {
   display: flex;
   gap: 24px;
   align-items: center;
   font-size: 14px;
 }
 .header-inner nav,
-.github-link,
-.site-footer nav {
+.github-link {
   color: var(--muted);
 }
 .header-actions {
@@ -271,22 +269,6 @@ ol {
   gap: 10px;
   flex-wrap: wrap;
 }
-.spec-strip {
-  display: grid;
-  border-top: 1px solid var(--line);
-  grid-template-columns: repeat(3, 1fr);
-  border-bottom: 1px solid var(--line);
-}
-.spec-strip div {
-  text-align: center;
-  padding: 20px 10px;
-  color: var(--muted);
-  font-size: 14px;
-}
-.spec-strip div + div {
-  border-left: 1px solid var(--line);
-}
-
 .content-width {
   width: min(1152px, calc(100% - 64px));
   margin-inline: auto;
@@ -350,8 +332,7 @@ ol {
   border-color: var(--border);
   color: var(--text);
 }
-.product-caption,
-.card-top {
+.product-caption {
   color: var(--muted);
   font: 11px var(--mono);
   letter-spacing: 0.1em;
@@ -383,51 +364,6 @@ ol {
 .final-cta {
   border-top: 1px solid var(--line);
 }
-.feature-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-  margin-top: 30px;
-}
-.feature {
-  padding: 23px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--panel);
-  display: flex;
-  flex-direction: column;
-}
-.card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 32px;
-}
-.feature-icon,
-.docs-product-icon {
-  display: grid;
-  place-items: center;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  width: 36px;
-  height: 36px;
-  font-size: 20px;
-  color: var(--accent);
-}
-.feature h3 {
-  font-size: 20px;
-  letter-spacing: -0.035em;
-}
-.feature p {
-  color: var(--muted);
-  margin: 8px 0 18px;
-}
-.feature a {
-  margin-top: auto;
-  color: var(--accent);
-  font-weight: 600;
-}
 .faq {
   display: grid;
   grid-template-columns: 1fr 1.4fr;
@@ -455,19 +391,6 @@ ol {
   justify-content: space-between;
   gap: 20px;
   padding-block: 55px;
-}
-.site-footer {
-  border-top: 1px solid var(--line);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding-block: 26px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.site-footer .brand {
-  color: var(--text);
 }
 .missing {
   padding: 10vh 24px;
@@ -534,6 +457,12 @@ ol {
   font-size: 13px;
 }
 .docs-product-icon {
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--accent);
   width: 33px;
   height: 33px;
   font-size: 17px;
@@ -893,9 +822,6 @@ ol {
   .hero h1 {
     font-size: clamp(42px, 9vw, 66px);
   }
-  .spec-strip div {
-    font-size: 12px;
-  }
   .showcase,
   .feature-section,
   .faq {
@@ -907,19 +833,11 @@ ol {
     flex-direction: column;
     gap: 12px;
   }
-  .feature-grid,
   .faq {
     grid-template-columns: 1fr;
   }
-  .card-top {
-    margin-bottom: 13px;
-  }
   .product figure {
     padding: 8px;
-  }
-  .site-footer {
-    flex-wrap: wrap;
-    gap: 16px;
   }
   .docs {
     display: block;

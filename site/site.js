@@ -1,30 +1,34 @@
+if (document.querySelector("[data-chapter]")) import("./home.js");
+
 const canvas = document.querySelector("[data-scene]");
 if (canvas) import("./scene.js").then(({ mountScene }) => mountScene(canvas));
 
-const tabs = [...document.querySelectorAll("[role=tab]")];
-function selectTab(chosen) {
-  for (const tab of tabs) {
-    const selected = chosen === tab;
-    tab.setAttribute("aria-selected", selected);
-    tab.tabIndex = selected ? 0 : -1;
-    document.getElementById(tab.getAttribute("aria-controls")).hidden =
-      !selected;
+for (const list of document.querySelectorAll("[role=tablist]")) {
+  const tabs = [...list.querySelectorAll("[role=tab]")];
+  function selectTab(chosen) {
+    for (const tab of tabs) {
+      const selected = chosen === tab;
+      tab.setAttribute("aria-selected", selected);
+      tab.tabIndex = selected ? 0 : -1;
+      document.getElementById(tab.getAttribute("aria-controls")).hidden =
+        !selected;
+    }
   }
-}
-tabs.forEach((tab, index) => {
-  tab.addEventListener("click", () => selectTab(tab));
-  tab.addEventListener("keydown", (event) => {
-    const direction = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-    let next;
-    if (direction) next = (index + direction + tabs.length) % tabs.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = tabs.length - 1;
-    else return;
-    event.preventDefault();
-    selectTab(tabs[next]);
-    tabs[next].focus();
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => selectTab(tab));
+    tab.addEventListener("keydown", (event) => {
+      const direction = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      let next;
+      if (direction) next = (index + direction + tabs.length) % tabs.length;
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = tabs.length - 1;
+      else return;
+      event.preventDefault();
+      selectTab(tabs[next]);
+      tabs[next].focus();
+    });
   });
-});
+}
 
 const menu = document.querySelector("[data-menu]");
 const sidebar = document.getElementById("docs-sidebar");

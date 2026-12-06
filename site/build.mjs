@@ -3,6 +3,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
+import { homeTour, homeEcosystem, homeFooter } from "./home.mjs";
 
 const out = new URL("./dist/", import.meta.url);
 const repo = "https://github.com/JayDev-27/claude-desktop-ditto";
@@ -157,31 +158,8 @@ const head = (
 <meta name="theme-color" content="${theme.bg}"><meta name="description" content="${escape(description)}">
 <meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">
 <meta property="og:image" content="${siteUrl}media/code-home.png">
-<title>${escape(title)}</title><link rel="icon" href="${base}media/icon.png"><link rel="stylesheet" href="${base}style.css">
+<title>${escape(title)}</title><link rel="icon" href="${base}media/icon.png"><link rel="stylesheet" href="${base}style.css">${base === "./" ? '<link rel="stylesheet" href="./home.css">' : ""}
 <script type="module" src="${base}site.js"></script></head>`;
-const features = [
-  [
-    "⌘",
-    "Code in your projects",
-    "Run Codex or Claude Code against a local folder. Review Git changes and open files, browser tabs, or a terminal beside the session.",
-    "docs/workspace/",
-    "Explore the workspace",
-  ],
-  [
-    "◇",
-    "Switch model providers",
-    "Start with Ollama on your Mac or connect OpenRouter, NVIDIA NIM, and other supported endpoints through one model picker.",
-    "docs/providers/",
-    "Compare providers",
-  ],
-  [
-    "⊞",
-    "Keep your tools close",
-    "Bring skills, local plugins and MCP tools into a project. Add a floating companion that reflects session activity.",
-    "docs/extensions/",
-    "Meet the extensions",
-  ],
-];
 const previews = [
   [
     "code",
@@ -206,16 +184,16 @@ const previews = [
   ],
 ];
 const landing = `${head("Ditto — Your models. Your workspace.", "An open source macOS workspace for chat, coding, and project work with the models you choose.", "./")}
-<body class="landing">
+<body class="landing" id="top">
 <a href="#main" class="skip">Skip to content</a>
 <div class="topline"><span class="status-dot"></span> Built for macOS <span class="topline-sep">/</span> <a href="docs/quickstart/">Read the quickstart →</a></div>
 <header class="site-header"><div class="header-inner">${brand("./")}
-<nav aria-label="Main navigation"><a href="#workspace">Workspace</a><a href="#features">Features</a><a href="${docsLink}">Docs</a></nav>
+<nav aria-label="Main navigation"><a href="#features">Explore</a><a href="#walkthrough">Walkthrough</a><a href="${docsLink}">Docs</a></nav>
 <div class="header-actions"><a class="github-link" href="${repo}">GitHub ${arrow}</a><a class="button primary small" href="docs/quickstart/">Get started →</a></div></div></header>
 <main id="main">
 <section class="hero" aria-labelledby="hero-title">
 <div class="hero-content"><span class="eyebrow"><span class="status-dot"></span> INDEPENDENT AI WORKSPACE</span>
-<h1 id="hero-title">Your models.<br><em>Your workspace.</em></h1>
+<h1 id="hero-title"><span class="headline-line"><span>Your models.</span></span> <span class="headline-line"><em>Your workspace.</em></span></h1>
 <p>Chat, code, and work on local projects in one macOS app. Pick the model and coding harness that fit the task.</p>
 <div class="actions"><a class="button primary" href="docs/quickstart/">Get started on Mac <span aria-hidden="true">→</span></a><a class="button secondary" href="${docsLink}">Read the docs ${arrow}</a></div></div>
 <figure class="hero-studio" data-studio>
@@ -224,26 +202,25 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
 <figcaption>Ditto’s cat workshop <button class="icon-button" data-motion-toggle type="button" hidden>Pause animation</button></figcaption>
 </figure>
 </section>
-<div class="spec-strip" aria-label="App capabilities"><div>macOS desktop app</div><div>Local &amp; hosted models</div><div>Codex &amp; Claude Code</div></div>
+<div class="provider-strip"><div class="provider-strip-inner content-width"><span>Connects with</span><a href="docs/providers/">Ollama</a><a href="docs/providers/">OpenRouter</a><a href="docs/providers/">LM Studio</a><a href="docs/harness/">Codex</a><a href="docs/harness/">Claude Code</a></div></div>
+${homeTour()}
 <section class="content-width showcase" id="workspace">
-<div class="section-heading"><div><div class="kicker">THE DESKTOP</div><h2>A place to get to work.</h2></div><p>Start in Chat, open a project in Code, or run tasks in Cowork.</p></div>
-<div class="product"><div class="product-top">
+<div class="section-heading" data-reveal><div><div class="kicker">THE DESKTOP</div><h2>A place to get to work.</h2></div><p>Start in Chat, open a project in Code, or run tasks in Cowork.</p></div>
+<div class="product" data-reveal><div class="product-top">
 <div role="tablist" aria-label="Workspace previews">${previews.map(([id, label], i) => `<button type="button" id="tab-${id}" role="tab" aria-controls="preview-${id}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${label}</button>`).join("")}</div><span class="product-caption">DITTO ON MACOS</span></div>
 ${previews.map(([id, label, file, alt, caption], i) => `<figure id="preview-${id}" role="tabpanel" aria-labelledby="tab-${id}"${i ? " hidden" : ""}><img src="media/${file}" alt="${alt}" loading="lazy" decoding="async"><figcaption>${caption}</figcaption></figure>`).join("")}</div></section>
-<section class="content-width feature-section" id="features"><div class="kicker">BUILT FOR YOUR WORKFLOW</div><h2>Choose what runs underneath.</h2>
-<div class="feature-grid">${features.map(([icon, title, desc, link, label]) => `<article class="feature"><div class="card-top"><span class="feature-icon" aria-hidden="true">${icon}</span></div><h3>${title}</h3><p>${desc}</p><a href="${link}">${label} →</a></article>`).join("")}</div></section>
-<section class="content-width faq"><div><div class="kicker">GOOD TO KNOW</div><h2>Before you start.</h2></div><div>
+${homeEcosystem(repo, mark)}
+<section class="content-width faq"><div data-reveal><div class="kicker">GOOD TO KNOW</div><h2>Before you start.</h2></div><div>
 <details><summary>Can I run Ditto with a local model?</summary><p>Yes. Start an Ollama or LM Studio server on your Mac and connect to it in Settings → Providers.</p></details>
 <details><summary>Does Ditto include Codex or Claude Code?</summary><p>Install the CLI for the harness you want to use. Ditto connects to the executable and uses your selected connection for model inference when configured.</p></details>
 <details><summary>How do I install Ditto?</summary><p>Follow the source build instructions for macOS. The <a href="docs/installation/">installation guide</a> covers the app bundle and optional local dictation resources.</p></details></div></section>
-<section class="final-cta content-width"><div><div class="kicker">DITTO FOR MACOS</div><h2>Make it your workspace.</h2></div><a class="button primary" href="docs/quickstart/">Open the quickstart →</a></section></main>
-<footer class="site-footer content-width">${brand("./")}<span>Independent · MIT licensed</span><nav aria-label="Footer"><a href="docs/">Docs</a><a href="${repo}">GitHub ${arrow}</a></nav></footer>
+${homeFooter(repo, mark, brand)}
 </body></html>`;
 
 await mkdir(out, { recursive: true });
 await writeFile(new URL("index.html", out), landing);
 await writeFile(new URL(".nojekyll", out), "");
-for (const file of ["site.js", "scene.js"])
+for (const file of ["site.js", "scene.js", "home.js", "home.css"])
   await cp(new URL(file, import.meta.url), new URL(file, out));
 const stylesheet = await readFile(
   new URL("style.css", import.meta.url),
