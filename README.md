@@ -4,18 +4,16 @@
 
 # Ditto
 
-<a href="https://github.com/JayDev-27/claude-desktop-ditto"><img src="https://readme-typing-svg.demolab.com?font=Figtree&weight=600&size=22&duration=2600&pause=900&color=F2AA87&center=true&vCenter=true&width=560&lines=Chat+with+any+model.;Code+with+Claude+Code%2C+Codex+or+OpenCode.;Free+models+included.+No+account+needed.;Now+with+cats.+Obviously.+%F0%9F%90%BE" alt="Chat with any model. Code with Claude Code, Codex or OpenCode. Free models included. Now with cats."></a>
-
-**One cozy macOS workspace for chatting with any model and coding with the *real* agent harnesses.**
+**Chat with local or hosted models, run coding agents in your projects, and review their work in one macOS app.**
 
 [![macOS](https://img.shields.io/badge/macOS-Apple%20silicon-22201E?style=for-the-badge&logo=apple&logoColor=F2AA87)](#-quick-start)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-22201E?style=for-the-badge&logo=tauri&logoColor=F2AA87)](https://tauri.app)
 [![React + TypeScript](https://img.shields.io/badge/React-TypeScript-22201E?style=for-the-badge&logo=react&logoColor=F2AA87)](src)
 [![Rust](https://img.shields.io/badge/Rust-backend-22201E?style=for-the-badge&logo=rust&logoColor=F2AA87)](src-tauri)
-[![Benchmark](https://img.shields.io/badge/benchmark-30%2F30%20passed-22201E?style=for-the-badge&logoColor=F2AA87)](#-the-harness-showdown)
+[![Benchmark: 30 runs across three harnesses](https://img.shields.io/badge/benchmark-30%2F30%20passed-22201E?style=for-the-badge&logoColor=F2AA87)](#-the-harness-showdown)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22201E?style=for-the-badge)](LICENSE)
 
-[**Quick start**](#-quick-start) · [**Tour**](#-take-the-tour) · [**Benchmark**](#-the-harness-showdown) · [**Website**](https://jaydev-27.github.io/claude-desktop-ditto/) · [**Coverage**](docs/coverage.md)
+[**Website**](https://jaydev-27.github.io/claude-desktop-ditto/) · [**Docs**](https://jaydev-27.github.io/claude-desktop-ditto/docs/) · [**Quick start**](#-quick-start) · [**Tour**](#-take-the-tour) · [**Benchmark**](#-the-harness-showdown) · [**Coverage**](docs/coverage.md)
 
 </div>
 
@@ -24,20 +22,18 @@
 <p align="center">
   <img src="assets/readme/demo.gif" width="100%" alt="Typing a task into Ditto's Code mode: Claude Code reads src/cat.ts, edits it, runs npm test and ticks off its task list">
 </p>
-<p align="center"><sub>☝️ A real Ditto session (sample data): Claude Code reads, edits, runs the tests and checks off its own task list.</sub></p>
+<p align="center"><sub>The Ditto interface showing a sample Code session with file edits, test output, and task progress.</sub></p>
 
 ## ✨ Why Ditto?
 
-> **TL;DR:** Claude Desktop's polish + Codex's brains + OpenCode's free models, in one window, with a pet cat watching you work.
-
 | | |
 |:--|:--|
-| 🧠 **Real harnesses, not imitations** | Ditto drives the Claude Code, Codex and OpenCode CLIs you already have. Your skills, plugins, hooks, slash commands, `CLAUDE.md` and MCP servers just work. |
-| 🆓 **Free models out of the box** | Pick OpenCode, open the model menu and choose from **Free models**. No account, no API key, no credit card. |
-| 🔌 **Bring any model** | Ollama, LM Studio, OpenRouter, NVIDIA NIM, Gemini, DeepSeek or any OpenAI- or Anthropic-compatible endpoint. Any harness can run on any of them. |
-| 📊 **Honest usage numbers** | A context ring fills as the session fills: tokens used out of the model's real window, cache reads and writes, output, time and cost. |
-| 🪟 **Feels like Claude Desktop** | Right-click sessions, split view, pop-out windows, ⌘/ shortcuts, inline tool steps, a thinking trail that stays tucked away until you open it. |
-| 🐈 **Companions** | Pixel pets that type while Claude codes, cook while chats stream, and nap when you go quiet. Import your Codex pets too. |
+| **Five coding harnesses** | Use OpenCode, Claude Code, Codex, DeepSeek Harness, or Ditto Code. Each session remembers its harness. |
+| **Free models through OpenCode** | Install OpenCode, then choose **Free models** in the Code composer. That catalog can be used without an account. |
+| **Connect your own models** | Choose Ollama, LM Studio, OpenRouter, NVIDIA NIM, Gemini, DeepSeek, or a compatible custom endpoint. Coding harness support depends on the provider and protocol. |
+| **Review work beside the conversation** | Inspect a Git diff, open files or a browser tab, and run a local terminal in the side panel. Usage details include context, tokens, and cost where the runtime reports them. |
+| **Keep each project organized** | Chat, Cowork, and Code keep separate sessions. Use split view, pop-out windows, Git worktrees, and local workspace history. |
+| **Companions** | Watch a pet type, cook, or nap as the workspace changes state, or import a Codex pet atlas. |
 
 ## 🎬 Take the tour
 
@@ -59,16 +55,56 @@
     <td align="center"><b>💬 Chat</b><br><sub>Streaming replies in a reading serif, incognito, artifacts and projects</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="assets/readme/settings-harness.png" alt="Settings, Code: Claude Code, Codex and OpenCode installed and ready, and the coding harness picker"></td>
+    <td colspan="2"><img src="assets/readme/settings-harness.png" alt="Ditto Code settings with the harness picker and setup rows for Claude Code, Codex, OpenCode, DeepSeek Harness, and Ditto Code"></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><b>⚙️ One-click harnesses</b><br><sub>Settings → Code installs each CLI with the vendor's official installer, signs in and picks your harness</sub></td>
+    <td colspan="2" align="center"><b>⚙️ Coding harnesses</b><br><sub>Choose a runtime in Settings → Code and install the CLI you want to use</sub></td>
   </tr>
 </table>
 
+## 🌐 Website
+
+<p align="center">
+  <a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-desktop.webp" width="100%" alt="Ditto's dark homepage with the interactive cat workshop and the scrolling provider strip"></a>
+</p>
+
+<p align="center">
+  <a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-workshop.gif" width="100%" alt="Moss pours from a watering can and Tofu turns a page in Ditto's live website workshop"></a>
+</p>
+
+The homepage has an interactive cat workshop, one-time scroll reveals, and a provider strip with nine names, including OpenCode. On phones, swipe through the strip at your own pace. Tap a cat on the live site to hear its meow.
+
+<details>
+<summary><b>Mobile preview and local build</b></summary>
+
+<p align="center">
+  <a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-mobile.webp" width="340" alt="Ditto on a phone with the cat workshop and the Swipe to browse hint beside the provider strip"></a>
+</p>
+
+```sh
+npm run site:build
+npm run site:preview
+```
+
+The preview is available at `http://127.0.0.1:4173/claude-desktop-ditto/`. GitHub Pages publishes the site from `site/dist/`. For installation and model setup, see the [published documentation](https://jaydev-27.github.io/claude-desktop-ditto/docs/).
+
+</details>
+
+## Coding harnesses
+
+| Harness | How Ditto uses it |
+| --- | --- |
+| **OpenCode** (default) | Agent Client Protocol, with its free models and compatible provider routes. |
+| **Claude Code** | Native CLI streaming, with its settings, skills, and commands. |
+| **Codex** | Codex App Server sessions, streaming, and approval prompts. |
+| **DeepSeek Harness** | `dsh acp`, using the model selected in Ditto. |
+| **Ditto Code** | Pi in RPC mode, with a bundled extension for approval cards, read-only plan mode, and trimmed tool output. |
+
+**More harnesses** includes Claude Code + Codex for read-only Codex review and Direct model for individually approved workspace actions.
+
 ## 🏁 The harness showdown
 
-Same five coding tasks, same protocols Ditto uses, a fresh git copy every run and a hidden check the agent never sees. Two trials per task, 30 runs in total, on 6 December 2026 (Apple silicon, Claude Code 2.1.337, Codex CLI 0.174.0, OpenCode 2.3.0).
+This benchmark covered Claude Code, Codex, and OpenCode on 6 December 2026. Each ran the same five tasks twice with a fresh Git checkout and a hidden correctness check, for 30 runs on Apple silicon. The tested versions were Claude Code 2.1.337, Codex CLI 0.174.0, and OpenCode 2.3.0.
 
 ```text
 Median time per task (lower is better)
@@ -111,7 +147,7 @@ OpenCode     ████████████████████       
 - 🪙 **Price: OpenCode.** It ran on a free model at $0, read about a third of the input tokens of the others and changed the most lines.
 - 🛠️ **Working style.** Claude Code finished in about 2 tool calls per task (read, then edit). Codex and OpenCode took about 8 smaller steps: list, read, edit, re-run.
 
-**Verdict.** 🥇 **Claude Code** is the best default: fastest, and Ditto uses the most of it (skills, plugins, hooks, slash commands, `/btw` and permission modes). 🥈 Pick **Codex** if you live on a ChatGPT plan or care most about token efficiency. 🥉 Pick **OpenCode** when you want a capable agent that costs nothing. Ten runs per harness is a small sample and timings move with server load, so run it yourself:
+Claude Code was fastest in this sample, and OpenCode finished all ten runs on the free model. Timings can vary with the chosen model and server load. To reproduce the benchmark, run:
 
 ```sh
 node bench/run.mjs --trials 2   # add --only opencode to run one harness
@@ -142,7 +178,7 @@ Method and tasks: [`bench/README.md`](bench/README.md). Raw data: [`bench/result
 
 ## 🚀 Quick start
 
-You need macOS with Apple's command-line developer tools, **Node.js 22.12+** and a current stable **Rust** toolchain.
+You need macOS with the Xcode Command Line Tools, **Node.js 22.12+**, and stable **Rust**. Windows support is under development.
 
 ```sh
 git clone https://github.com/JayDev-27/claude-desktop-ditto.git
@@ -151,29 +187,30 @@ npm ci
 npm run desktop
 ```
 
-Then pick your brain:
+Choose a runtime or model in Settings:
 
 | I want to… | Do this |
 |:--|:--|
-| 🆓 Code for free, right now | Settings → Code → **Install** OpenCode, choose the OpenCode harness, pick a model under **Free models** |
+| 🆓 Try a free coding model | Settings → Code → **Install** OpenCode, then pick a model under **Free models** in the Code composer |
 | 🧡 Use my Claude subscription | Settings → Code → **Install** and **Sign in** for [Claude Code](https://code.claude.com/docs/en/overview) |
 | 💚 Use my ChatGPT plan | Settings → Code → **Install** and **Sign in** for [Codex](https://github.com/openai/codex) |
 | 🏠 Stay fully local | Start [Ollama](https://ollama.com), then Settings → Providers → Ollama → discover models |
 
-Build the app bundle with `npm run bundle`. It lands in `src-tauri/target/release/bundle/macos/Ditto.app`.
+Run `npm run bundle` to build `src-tauri/target/release/bundle/macos/Ditto.app`. Install CMake if you are building the bundled Whisper dictation engine. See the [installation guide](https://jaydev-27.github.io/claude-desktop-ditto/docs/installation/) for details.
 
 > [!TIP]
-> Ditto doesn't ship the CLIs inside the app. Claude Code can't be redistributed, and the Codex binaries alone are about 400 MB. Installed with the vendors' own installers, they keep themselves up to date.
+> Install the runtime you want under **Settings → Code**. Compatible hosted and local model connections live under **Settings → Providers**.
 
 ## 🧰 Everything it does
 
 <details>
 <summary><b>💬 Chat</b></summary>
 
-- Streaming replies in Source Serif 4, with a Figtree interface: the closest open fonts to Claude's own.
+- Streaming replies with readable code blocks and a Copy button.
 - Attach text, images and folders, `@`-mention project files, search history, pin, export to Markdown.
-- Copy, edit (the reply regenerates), retry, and **Continue** a reply that was cut off without rewriting it.
-- Claude's incognito ghost: incognito chats are never saved or shown in history.
+- Edit an earlier message to branch the conversation, retry with another model, or continue a cut-off reply. Earlier versions remain available in the transcript.
+- Queue messages while a turn is running and use ⌘F to find text in the conversation.
+- Use incognito for a conversation that stays out of saved history.
 - A chat with a project folder sends the folder's text files to the model as context.
 - Artifacts for text and code live in the sidebar.
 
@@ -182,9 +219,10 @@ Build the app bundle with `npm run bundle`. It lands in `src-tauri/target/releas
 <details>
 <summary><b>💻 Code</b></summary>
 
-- **Claude Code** (default) runs with your user, project and local settings. Type `/` for built-ins, skills and plugin commands. `/compact`, `/init` and `/review` go to Claude Code; `/model`, `/effort`, `/permissions`, `/plan`, `/mcp`, `/memory`, `/resume`, `/fork`, `/rename`, `/export`, `/copy`, `/status` and more run in the app. `/btw <question>` answers a side question from a forked session.
+- **OpenCode** is the default for new workspaces. **Claude Code** loads your user, project, and local settings. Type `/` for supported built-ins, skills, and plugin commands. `/btw <question>` answers a side question from a forked session.
 - **Codex** through its App Server, with its Build / Plan menu and effort levels.
 - **OpenCode** through the Agent Client Protocol: free models, Build / Plan modes, effort, permission cards and session resume. OpenCode keeps its free models for its own client, so Ditto only uses them through the OpenCode harness.
+- **DeepSeek Harness** and **Ditto Code** use the compatible provider you select in Ditto.
 - **Claude Code + Codex**: Claude Code with a read-only Codex review tool. **Direct model**: any provider's model with individually reviewed file reads and edits.
 - Permission modes (Manual, Accept edits, Plan, Auto, Bypass), question and plan-approval cards, live task lists.
 - Reasoning shows as a quiet "Thinking" timer, then "Thought for Ns". The trail stays collapsed until you open it.
@@ -210,8 +248,9 @@ Build the app bundle with `npm run bundle`. It lands in `src-tauri/target/releas
 
 - Open a project to browse files, review Git changes, run a local terminal, edit instructions or start a session in a detached worktree.
 - **Cowork** runs tasks on Claude Code in a folder, with progress, touched files and active plugins in a side panel.
-- A built-in browser side panel (native WebKit, sandboxed from your project tools).
+- A native WebKit browser in the side panel, with no access to project tools.
 - Hold the mic to dictate with local Whisper (`npm run prepare:voice`; CMake needed for source builds).
+- Use the macOS screenshot picker from the composer to attach part of your screen.
 - Plugins page with Claude Code and Codex tabs and the plugins' real logos.
 - Local SKILL.md folders, plugin manifests, stdio MCP tools and scheduled prompts.
 - ⌘/ lists every shortcut: ⌘W, ⌘⇧[ ], ⌃Tab, ⌘⇧M/I/E, ⌘⇧D, ⌘⇧B, ⌃`, ⌘\, ⌃O, Esc.
@@ -247,9 +286,10 @@ flowchart LR
   UI["React + TypeScript UI"] -- Tauri commands --> Core["Rust core"]
   Core -- stream-json --> CC["Claude Code CLI"]
   Core -- JSON-RPC --> CX["Codex App Server"]
-  Core -- ACP --> OC["OpenCode"]
+  Core -- ACP --> OC["OpenCode · DeepSeek Harness"]
+  Core -- Pi RPC --> DC["Ditto Code"]
   Core -- Chat Completions --> P["Providers: Ollama · OpenRouter · NIM · custom"]
-  CC & CX & OC -. custom models .-> GW["Ditto gateway"] --> P
+  CC & CX & OC & DC -. custom models .-> GW["Ditto gateway"] --> P
 ```
 
 ## 🧪 Verification
@@ -259,20 +299,12 @@ npm run build
 npx playwright install chromium
 npm test                                                  # renderer, against a mocked native bridge
 cargo test --locked --manifest-path src-tauri/Cargo.toml
-npx playwright test --config playwright.capture.config.ts # regenerates the README screenshots
+npx playwright test --config playwright.capture.config.ts # refreshes the desktop gallery screenshots
 ```
 
-Live checks used Ollama with Qwen, OpenRouter's free Nemotron Ultra route, the Codex App Server reading a random marker from an isolated project, and OpenCode's free Big Pickle model writing a file over ACP.
+Recorded live checks cover Ollama and OpenRouter chat, Codex App Server, and OpenCode's free Big Pickle route. The December 6 gateway checks for OpenCode, DeepSeek Harness, and Ditto Code used a local OpenAI-compatible stand-in model. The website captures show the deployed homepage. The desktop gallery uses sample data.
 
 Ditto is an independent implementation. Live voice, hosted VMs, vendor account sync and billing, team workspaces, marketplace entitlements and full artifact hosting are still open. See the [plan](docs/plan.md), [protocol research](docs/research.md) and [feature coverage](docs/coverage.md).
-
-## 🌐 Website
-
-```sh
-npm run site:build && npm run site:preview   # http://127.0.0.1:4173/claude-desktop-ditto/
-```
-
-Guides live in `site/content/`. GitHub Pages publishes only `site/dist/`.
 
 ## 📜 License
 
@@ -282,12 +314,8 @@ Guides live in `site/content/`. GitHub Pages publishes only `site/dist/`.
 
 <div align="center">
 
-<a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/footer-cats.svg" width="100%" alt="Five voxel cats (Miso, Tofu, Ember, Pebble and Moss) bobbing on top of giant DITTO letters"></a>
+<a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-footer.gif" width="100%" alt="Miso, Tofu, Ember, Pebble, and Moss move across Ditto's beveled champagne wordmark on a bronze base"></a>
 
-**Miso, Tofu, Ember, Pebble and Moss approve this repo.** 🐾
-
-If Ditto made you smile, **[give it a ⭐](https://github.com/JayDev-27/claude-desktop-ditto)**. Each star buys the cats one treat.
-
-<sub>Made with 🧡, too much coffee and three very real coding agents · <a href="#readme-top">⬆ Back to top</a></sub>
+[Visit the website](https://jaydev-27.github.io/claude-desktop-ditto/) · [Star Ditto](https://github.com/JayDev-27/claude-desktop-ditto) · [Back to top](#readme-top)
 
 </div>
