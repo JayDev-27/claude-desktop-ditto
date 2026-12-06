@@ -1,0 +1,14 @@
+[
+  {
+    "title": "Project brief",
+    "prompt": "Write a project brief in one fenced markdown block. Include a goal, audience, deliverables, milestones, and open questions. Project: "
+  },
+  {
+    "title": "Decision log",
+    "prompt": "Create a decision log in one fenced markdown block. Include the context, options, decision, rationale, and consequences. Decision: "
+  },
+  {
+    "title": "Data schema",
+    "prompt": "Create a JSON Schema in one fenced json block. Include types, descriptions, and required properties. Data to describe: "
+  }
+]

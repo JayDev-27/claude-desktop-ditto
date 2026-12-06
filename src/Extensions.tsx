@@ -34,7 +34,7 @@ export function Extensions({ s, update, useSkill, attach, notify }: Props) {
     servers: Omit<Server, "id">[];
     skipped: string[];
   } | null>(null);
-  const [tab, setTab] = useState<"skills" | "servers">("skills"),
+  const [tab, setTab] = useState<"all" | "skills" | "servers">("all"),
     [form, setForm] = useState(false),
     [name, setName] = useState(""),
     [command, setCommand] = useState(""),
@@ -114,28 +114,32 @@ export function Extensions({ s, update, useSkill, attach, notify }: Props) {
             Import plugin
           </button>
           <button
-            onClick={() => (tab === "skills" ? importSkills() : setForm(true))}
+            onClick={() => (tab !== "servers" ? importSkills() : setForm(true))}
           >
-            {tab === "skills" ? <FolderInput /> : <Plus />}
-            {tab === "skills" ? "Import skills" : "Add server"}
+            {tab !== "servers" ? <FolderInput /> : <Plus />}
+            {tab !== "servers" ? "Import skills" : "Add server"}
           </button>
         </div>
       </div>
       <div className="tabs">
-        <button
-          className={tab === "skills" ? "current" : ""}
-          onClick={() => setTab("skills")}
-        >
-          Skills
-        </button>
-        <button
-          className={tab === "servers" ? "current" : ""}
-          onClick={() => setTab("servers")}
-        >
-          MCP servers
-        </button>
+        {(
+          [
+            ["all", "All"],
+            ["servers", "Connectors"],
+            ["skills", "Skills"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            aria-pressed={tab === id}
+            className={tab === id ? "current" : ""}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-      {tab === "skills" ? (
+      {tab !== "servers" && (
         <div className="cards">
           {s.skills.map((v) => (
             <article className="card" key={v.id}>
@@ -161,9 +165,10 @@ export function Extensions({ s, update, useSkill, attach, notify }: Props) {
             </article>
           ))}
         </div>
-      ) : (
+      )}
+      {tab !== "skills" && (
         <>
-          {s.servers.length === 0 && (
+          {tab === "servers" && s.servers.length === 0 && (
             <div className="empty">
               <Cable />
               <h3>Connect an MCP server</h3>

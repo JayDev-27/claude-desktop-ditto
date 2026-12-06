@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { diffLines } from "diff";
 import {
+  ArrowLeft,
+  Terminal,
   File,
   Files,
   GitPullRequest,
@@ -16,12 +18,20 @@ export function Inspector({
   root,
   close,
   attach,
+  claudeLayout,
+  openTerminal,
+  chooseProject,
+  initialTab,
 }: {
   root: string;
+  claudeLayout: boolean;
+  openTerminal: () => void;
+  chooseProject: () => void;
+  initialTab: "home" | "files";
   close: () => void;
   attach: (v: Attachment) => void;
 }) {
-  const [tab, setTab] = useState<"files" | "diff">("files"),
+  const [tab, setTab] = useState<"home" | "files" | "diff">(initialTab),
     [list, setList] = useState<string[]>([]),
     [query, setQuery] = useState(""),
     [path, setPath] = useState(""),
@@ -34,6 +44,11 @@ export function Inspector({
     setPath("");
     setContent("");
     setError("");
+    setList([]);
+    if (!root || tab === "home") {
+      setBusy(false);
+      return;
+    }
     setBusy(true);
     const load =
       tab === "files"
@@ -72,36 +87,74 @@ export function Inspector({
   return (
     <aside className="inspector">
       <div className="panel-title">
-        <b>Project</b>
-        <IconButton
-          onClick={() => setRefresh((n) => n + 1)}
-          label="Refresh project"
-        >
-          <RefreshCw />
-        </IconButton>
+        {claudeLayout && tab !== "home" && (
+          <IconButton label="Back to side panel" onClick={() => setTab("home")}>
+            <ArrowLeft />
+          </IconButton>
+        )}
+        <b>
+          {claudeLayout
+            ? tab === "home"
+              ? "Open in side panel"
+              : tab === "files"
+                ? "Files"
+                : "Changes"
+            : "Project"}
+        </b>
+        {tab !== "home" && root && (
+          <IconButton
+            onClick={() => setRefresh((n) => n + 1)}
+            label="Refresh project"
+          >
+            <RefreshCw />
+          </IconButton>
+        )}
         <IconButton onClick={close} label="Close project panel">
           <X />
         </IconButton>
       </div>
-      <div className="tabs">
-        <button
-          className={tab === "files" ? "current" : ""}
-          onClick={() => setTab("files")}
-        >
-          <Files />
-          Files
+      {tab === "home" && (
+        <div className="panel-launcher">
+          <button onClick={() => setTab("diff")}>
+            <GitPullRequest />
+            Changes
+          </button>
+          <button onClick={() => setTab("files")}>
+            <Files />
+            Files
+          </button>
+          <button onClick={openTerminal}>
+            <Terminal />
+            Terminal
+          </button>
+        </div>
+      )}
+      {!claudeLayout && (
+        <div className="tabs">
+          <button
+            className={tab === "files" ? "current" : ""}
+            onClick={() => setTab("files")}
+          >
+            <Files />
+            Files
+          </button>
+          <button
+            className={tab === "diff" ? "current" : ""}
+            onClick={() => setTab("diff")}
+          >
+            <GitPullRequest />
+            Changes
+          </button>
+        </div>
+      )}
+      {!root && tab !== "home" && (
+        <button onClick={chooseProject}>
+          <Files /> Choose a project folder
         </button>
-        <button
-          className={tab === "diff" ? "current" : ""}
-          onClick={() => setTab("diff")}
-        >
-          <GitPullRequest />
-          Changes
-        </button>
-      </div>
+      )}
       {busy && <small>Loading…</small>}
       {error && <p className="notice">{error}</p>}
-      {tab === "files" && !path && (
+      {root && tab === "files" && !path && (
         <>
           <label className="searchmini">
             <Search />
@@ -137,7 +190,7 @@ export function Inspector({
           )}
         </>
       )}
-      {(path || tab === "diff") && !error && !busy && (
+      {root && (path || tab === "diff") && !error && !busy && (
         <pre className="filetext">
           {content ||
             (tab === "diff" ? "Working tree is clean." : "Empty file.")}

@@ -179,7 +179,7 @@ export function Settings({
                 />
               </Row>
               <Row name="Desktop version">
-                <span>0.1.0</span>
+                <span>0.1.1</span>
               </Row>
             </>
           )}
@@ -215,6 +215,67 @@ export function Settings({
                   <option value="claude">Claude Desktop</option>
                   <option value="codex">Codex Desktop</option>
                 </select>
+              </Row>
+              <Row name="Interface font">
+                <select
+                  aria-label="Interface font"
+                  value={prefs.interfaceFont}
+                  onChange={(e) =>
+                    patch({
+                      interfaceFont: e.target.value as Prefs["interfaceFont"],
+                    })
+                  }
+                >
+                  <option value="system">System</option>
+                  <option value="sans">Sans serif</option>
+                  <option value="serif">Serif</option>
+                </select>
+              </Row>
+              <Row name="Response font">
+                <select
+                  aria-label="Response font"
+                  value={prefs.responseFont}
+                  onChange={(e) =>
+                    patch({
+                      responseFont: e.target.value as Prefs["responseFont"],
+                    })
+                  }
+                >
+                  <option value="default">Default</option>
+                  <option value="serif">Serif</option>
+                  <option value="sans">Sans serif</option>
+                  <option value="mono">Monospace</option>
+                </select>
+              </Row>
+              <Row name="Transcript width">
+                <select
+                  aria-label="Transcript width"
+                  value={prefs.transcriptWidth}
+                  onChange={(e) =>
+                    patch({
+                      transcriptWidth: e.target
+                        .value as Prefs["transcriptWidth"],
+                    })
+                  }
+                >
+                  <option value="narrow">Narrow</option>
+                  <option value="standard">Standard</option>
+                  <option value="wide">Wide</option>
+                </select>
+              </Row>
+              <Row name="Reduce motion">
+                <Toggle
+                  label="Reduce motion"
+                  value={prefs.reduceMotion}
+                  onChange={(reduceMotion) => patch({ reduceMotion })}
+                />
+              </Row>
+              <Row name="Keep notifications until dismissed">
+                <Toggle
+                  label="Keep notifications until dismissed"
+                  value={prefs.persistentPopups}
+                  onChange={(persistentPopups) => patch({ persistentPopups })}
+                />
               </Row>
               <Row name="Conversation text size">
                 <select

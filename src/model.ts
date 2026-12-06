@@ -66,7 +66,13 @@ export type ToolCall = {
   extra_content?: unknown;
   function: { name: string; arguments: string };
 };
+export type TokenUsage = {
+  last: { totalTokens: number; inputTokens: number; outputTokens: number };
+  total: { totalTokens: number; inputTokens: number; outputTokens: number };
+  modelContextWindow?: number | null;
+};
 export type Message = {
+  usage?: TokenUsage;
   id: string;
   role: "user" | "assistant" | "tool";
   content: string;
@@ -110,6 +116,14 @@ export type Schedule = {
   model: string;
 };
 export type Settings = {
+  interfaceFont: "system" | "sans" | "serif";
+  responseFont: "default" | "sans" | "serif" | "mono";
+  transcriptWidth: "standard" | "narrow" | "wide";
+  reduceMotion: boolean;
+  persistentPopups: boolean;
+  projectOrder: "recent" | "name";
+  sidebarWidth: number;
+  dismissedInstructions: string[];
   codeLayout: "claude" | "codex";
   engine: Engine;
   planOnly: boolean;
@@ -146,10 +160,18 @@ export const defaults: Store = {
   active: null,
   projects: [],
   root: "",
-  mode: "chat",
+  mode: "code",
   servers: [],
   schedules: [],
   settings: {
+    interfaceFont: "system",
+    responseFont: "default",
+    transcriptWidth: "standard",
+    reduceMotion: false,
+    persistentPopups: false,
+    projectOrder: "recent",
+    sidebarWidth: 254,
+    dismissedInstructions: [],
     codeLayout: "claude",
     engine: "codex",
     planOnly: false,

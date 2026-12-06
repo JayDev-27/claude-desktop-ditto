@@ -1611,3 +1611,203 @@ button.subtle {
 .claude-code .code-composer .composer {
   border-radius: 13px;
 }
+.claude-code .sidebar {
+  position: relative;
+}
+.sidebar-divider {
+  position: absolute;
+  top: 42px;
+  bottom: 0;
+  right: -3px;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 3;
+}
+.sidebar-divider:hover {
+  background: var(--border);
+}
+.title-modes {
+  display: flex;
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 2px;
+  margin-left: 10px;
+}
+.claude-code .traffic-space {
+  height: 44px;
+}
+.claude-code .new-session {
+  width: min(320px, 94%);
+}
+.session-folder-stack {
+  position: relative;
+}
+.session-mascot {
+  position: absolute;
+  bottom: calc(100% - 3px);
+  right: 7px;
+  line-height: 0;
+}
+.instruction-card {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding-right: 5px;
+}
+.instruction-card .instructions-btn {
+  border: none;
+  flex: 1;
+}
+.instruction-card .iconbutton {
+  opacity: 0;
+}
+.instruction-card:hover .iconbutton,
+.instruction-card:focus-within .iconbutton {
+  opacity: 1;
+}
+.claude-code .composer {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 37px;
+  align-items: center;
+  padding: 4px;
+}
+.claude-code .composer textarea {
+  grid-column: 2;
+  grid-row: 2;
+  min-height: 32px;
+  padding: 6px 1px;
+  max-height: 132px;
+}
+.claude-code .composer-bar {
+  display: contents;
+}
+.claude-code .composer-bar > .iconbutton {
+  grid-column: 1;
+  grid-row: 2;
+}
+.claude-code .composer-bar > .send {
+  grid-column: 3;
+  grid-row: 2;
+}
+.claude-code .attachments {
+  grid-column: 1/-1;
+  grid-row: 1;
+}
+.claude-code .environment {
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 0;
+}
+.claude-code .environment button {
+  margin-left: 0;
+}
+.claude-code .environment .modelbtn {
+  max-width: 170px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+  overflow: hidden;
+}
+.claude-code .environment .engine-picker {
+  max-width: 135px;
+}
+.claude-code .worktree-choice {
+  margin-right: 4px;
+}
+.claude-code .welcome-code {
+  padding-bottom: 6px;
+}
+.panel-launcher {
+  display: grid;
+  align-content: start;
+  padding: 8px 4px;
+}
+.panel-launcher button {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px;
+}
+:root[data-interface-font="serif"] {
+  font-family: Georgia, serif;
+}
+:root[data-interface-font="sans"] {
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+:root[data-response-font="sans"] .assistant .message-text {
+  font-family: -apple-system, sans-serif;
+}
+:root[data-response-font="serif"] .assistant .message-text {
+  font-family: Georgia, serif;
+}
+:root[data-response-font="mono"] .assistant .message-text {
+  font-family: ui-monospace, monospace;
+}
+:root[data-transcript-width="narrow"] .message-inner {
+  max-width: 590px;
+}
+:root[data-transcript-width="wide"] .message-inner {
+  max-width: 1040px;
+}
+:root[data-motion="reduce"] *,
+:root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+.usage-details {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+}
+.usage-details dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.sectionlabel button + button {
+  margin-left: 0;
+}
+.artifact-preview {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+}
+.artifact-preview summary {
+  cursor: pointer;
+}
+.artifact-preview .message-text {
+  padding: 10px 4px;
+}
+.navitem {
+  position: relative;
+}
+.sidebar nav .navitem > .iconbutton {
+  width: 26px;
+  min-height: 24px;
+  height: 24px;
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  opacity: 0;
+  padding: 4px;
+  justify-content: center;
+}
+.navitem:hover > .iconbutton,
+.sidebar nav .navitem:focus-within > .iconbutton {
+  opacity: 1;
+}
+.workspace-search .tabs {
+  flex-wrap: wrap;
+}
+.claude-code .traffic-space > .iconbutton {
+  flex: none;
+  width: 24px;
+  height: 26px;
+  padding: 4px;
+}
+.claude-code .title-modes {
+  margin-left: 4px;
+}

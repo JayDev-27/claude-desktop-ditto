@@ -8,7 +8,7 @@ A macOS workspace for chatting with local models and coding with the real Codex 
 [Quick start](#quick-start) · [Model connections](#model-connections) · [Feature coverage](docs/coverage.md) · [Research](docs/research.md)
 </div>
 
-<img src="assets/local-conversation.png" width="100%" alt="A local Qwen model writes and explains a Python function in Ditto Desktop">
+<img src="docs/images/code-home.png" width="100%" alt="Ditto Code homepage with recent local projects, session instructions and the Codex composer">
 
 ## Working in Ditto
 

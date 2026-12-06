@@ -69,13 +69,20 @@ fn float_pet(app: tauri::AppHandle, kind: String) -> Result<(), String> {
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--check-free-harness") {
         let args: Vec<String> = std::env::args().skip(2).collect();
-        if args.len() != 2 {
-            eprintln!("Supply an engine and a free model ID.");
+        if args.len() < 2
+            || args.len() > 3
+            || args
+                .get(2)
+                .is_some_and(|v| v != "brief" || args[0] != "codex")
+        {
+            eprintln!("Supply an engine and a free model ID. Codex also accepts the optional brief workflow.");
             std::process::exit(2)
         }
-        if let Err(e) =
-            tauri::async_runtime::block_on(harness::check_free(args[0].clone(), args[1].clone()))
-        {
+        if let Err(e) = tauri::async_runtime::block_on(harness::check_free(
+            args[0].clone(),
+            args[1].clone(),
+            args.len() == 3,
+        )) {
             eprintln!("{e}");
             std::process::exit(1)
         }

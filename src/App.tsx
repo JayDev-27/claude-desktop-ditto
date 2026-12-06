@@ -1,3 +1,5 @@
+import { WorkspaceSearch } from "./WorkspaceSearch";
+import artifactTemplates from "./artifactTemplates.json";
 import {
   lazy,
   Suspense,
@@ -15,6 +17,8 @@ import {
   Archive,
   ArrowDownToLine,
   ArrowUp,
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
   Box,
   Check,
@@ -34,6 +38,7 @@ import {
   LayoutGrid,
   MessageCircle,
   Monitor,
+  Gauge,
   PanelLeft,
   PanelRight,
   Paperclip,
@@ -44,6 +49,7 @@ import {
   Search,
   Settings2,
   SlidersHorizontal,
+  ListFilter,
   Square,
   SquarePen,
   Terminal,
@@ -94,6 +100,10 @@ type Dialog =
   | "thread"
   | "skill"
   | "permissions"
+  | "usage"
+  | "templates"
+  | "project-order"
+  | "more"
   | "engine"
   | null;
 const navItems = [
@@ -130,8 +140,7 @@ export function App({ initial }: { initial: Store }) {
     [dialog, setDialog] = useState<Dialog>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
     [sidebar, setSidebar] = useState(true),
-    [inspector, setInspector] = useState(false),
-    [query, setQuery] = useState(""),
+    [inspector, setInspector] = useState<"files" | "home" | null>(null),
     [draft, setDraft] = useState(""),
     [files, setFiles] = useState<Attachment[]>([]),
     [skill, setSkill] = useState<Skill | null>(null),
@@ -169,7 +178,8 @@ export function App({ initial }: { initial: Store }) {
   const notify = useCallback((v: string) => {
     setToast(v);
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setToast(""), 5500);
+    if (!ref.current.settings.persistentPopups)
+      timer.current = window.setTimeout(() => setToast(""), 5500);
   }, []);
   const thread = s.threads.find((t) => t.id === s.active),
     root = thread?.root ?? s.root,
@@ -178,6 +188,41 @@ export function App({ initial }: { initial: Store }) {
     p = activeProvider(s),
     model = s.settings.models[p.id] || "",
     busy = !!(thread && running[thread.id]);
+  const location = { page, mode, active: s.active, root: s.root };
+  const [history, setHistory] = useState({ entries: [location], index: 0 });
+  useEffect(() => {
+    setHistory((previous) => {
+      const last = previous.entries[previous.index];
+      if (
+        last.page === page &&
+        last.mode === mode &&
+        last.active === s.active &&
+        last.root === s.root
+      )
+        return previous;
+      const entries = previous.entries.slice(0, previous.index + 1);
+      entries.push({ page, mode, active: s.active, root: s.root });
+      return { entries, index: entries.length - 1 };
+    });
+  }, [page, mode, s.active, s.root]);
+  const navigateHistory = (offset: number) => {
+    const index = history.index + offset;
+    const entry = history.entries[index];
+    if (!entry) return;
+    setHistory({ ...history, index });
+    setDialog(null);
+    setReview(null);
+    if (s.active !== entry.active || s.root !== entry.root) clearComposer();
+    setPage(entry.page);
+    update((store) => ({
+      ...store,
+      mode: entry.mode,
+      root: entry.root,
+      active: store.threads.some((t) => t.id === entry.active && !t.archived)
+        ? entry.active
+        : null,
+    }));
+  };
   const library = artifacts(s.threads),
     recent = s.threads.filter((t) => !t.archived).sort((a, b) => b.at - a.at);
   const pending = (t?: Thread) =>
@@ -265,9 +310,15 @@ export function App({ initial }: { initial: Store }) {
     };
   }, [notify]);
   useEffect(() => {
-    document.documentElement.dataset.theme = s.settings.theme;
-    document.documentElement.dataset.size = s.settings.size;
-  }, [s.settings.theme, s.settings.size]);
+    Object.assign(document.documentElement.dataset, {
+      theme: s.settings.theme,
+      size: s.settings.size,
+      interfaceFont: s.settings.interfaceFont,
+      responseFont: s.settings.responseFont,
+      transcriptWidth: s.settings.transcriptWidth,
+      motion: s.settings.reduceMotion ? "reduce" : "system",
+    });
+  }, [s.settings]);
   useEffect(() => {
     if (follow.current) end.current?.scrollIntoView({ block: "end" });
   }, [thread?.messages, thread?.id]);
@@ -320,6 +371,10 @@ export function App({ initial }: { initial: Store }) {
       mode: m ?? a.mode,
       active: null,
       root: folder ?? a.root,
+      projects:
+        folder && a.projects.includes(folder)
+          ? [...a.projects.filter((path) => path !== folder), folder]
+          : a.projects,
     }));
     setTimeout(() => draftInput.current?.focus(), 50);
   };
@@ -341,6 +396,7 @@ export function App({ initial }: { initial: Store }) {
             : [...a.projects, folder],
         }));
         newChat(ref.current.mode, folder);
+        return folder;
       }
     } catch (e) {
       notify(String(e));
@@ -374,7 +430,6 @@ export function App({ initial }: { initial: Store }) {
   };
   const nav = (v: string) => {
     if (v === "search") {
-      setQuery("");
       setDialog("search");
     } else {
       setDialog(null);
@@ -476,6 +531,7 @@ export function App({ initial }: { initial: Store }) {
           },
           (ev) => {
             if (ev.session) sid = ev.session;
+            if (ev.usage) change({ usage: ev.usage });
             if (ev.text !== undefined) change({ content: ev.text });
             if (ev.activity) {
               activity.push(ev.activity);
@@ -757,12 +813,54 @@ export function App({ initial }: { initial: Store }) {
     }
   };
   const claudeCode = code && s.settings.codeLayout === "claude";
+  const latestUsage = thread?.messages
+    .slice()
+    .reverse()
+    .find((m) => m.usage);
+  const usage = latestUsage?.usage;
+  const footerControls = (
+    <>
+      {code && (
+        <button
+          className="tool-mode"
+          onClick={() =>
+            engine === "direct" ? settings("General") : setDialog("permissions")
+          }
+        >
+          <SlidersHorizontal />
+          {engine === "direct"
+            ? s.settings.tools
+              ? "Review edits"
+              : "Chat only"
+            : s.settings.planOnly
+              ? "Plan mode"
+              : "Workspace edits"}
+        </button>
+      )}
+      {mode !== "chat" && (
+        <button className="tool-mode engine-picker" onClick={chooseEngine}>
+          {engineName(engine)}
+          <ChevronDown />
+        </button>
+      )}
+
+      {code && (
+        <button className="modelbtn" onClick={chooseModel}>
+          {model || p.name}
+          <ChevronDown />
+        </button>
+      )}
+    </>
+  );
   const composer = (
     <div className={"composer-wrap " + (code ? "code-composer" : "")}>
       {code && (
         <div className="environment">
-          <Monitor />
-          This computer
+          <button onClick={() => setDialog("project")}>
+            <Monitor />
+            This computer
+            <ChevronDown />
+          </button>
           <button onClick={() => setDialog("project")}>
             <Folder />
             {root ? leaf(root) : "Select project"}
@@ -777,6 +875,20 @@ export function App({ initial }: { initial: Store }) {
               />
               Worktree
             </label>
+          )}
+          {claudeCode && (
+            <>
+              <span className="spacer" />
+              {footerControls}
+              {engine === "codex" && (
+                <IconButton
+                  label="Session usage"
+                  onClick={() => setDialog("usage")}
+                >
+                  <Gauge />
+                </IconButton>
+              )}
+            </>
           )}
         </div>
       )}
@@ -804,7 +916,7 @@ export function App({ initial }: { initial: Store }) {
         )}
         <textarea
           ref={draftInput}
-          rows={2}
+          rows={claudeCode ? Math.min(5, draft.split("\n").length) : 2}
           aria-label="Message"
           placeholder={
             code
@@ -833,38 +945,7 @@ export function App({ initial }: { initial: Store }) {
           <IconButton label="Add context" onClick={() => setDialog("attach")}>
             <Plus />
           </IconButton>
-          {code && (
-            <button
-              className="tool-mode"
-              onClick={() =>
-                engine === "direct"
-                  ? settings("General")
-                  : setDialog("permissions")
-              }
-            >
-              <SlidersHorizontal />
-              {engine === "direct"
-                ? s.settings.tools
-                  ? "Review edits"
-                  : "Chat only"
-                : s.settings.planOnly
-                  ? "Plan mode"
-                  : "Workspace edits"}
-            </button>
-          )}
-          {mode !== "chat" && (
-            <button className="tool-mode engine-picker" onClick={chooseEngine}>
-              {engineName(engine)}
-              <ChevronDown />
-            </button>
-          )}
-          <span className="spacer" />
-          {code && (
-            <button className="modelbtn" onClick={chooseModel}>
-              {model || p.name}
-              <ChevronDown />
-            </button>
-          )}
+          {!claudeCode && footerControls}
           <button
             className={"send " + (busy ? "stop" : "")}
             aria-label={busy ? "Stop generating" : "Send message"}
@@ -934,54 +1015,148 @@ export function App({ initial }: { initial: Store }) {
         </aside>
       )}
       {sidebar && (
-        <aside className="sidebar">
+        <aside
+          className="sidebar"
+          style={claudeCode ? { width: s.settings.sidebarWidth } : undefined}
+        >
+          {claudeCode && (
+            <div
+              className="sidebar-divider"
+              role="separator"
+              aria-label="Resize sidebar"
+              aria-orientation="vertical"
+              aria-valuemin={218}
+              aria-valuemax={420}
+              aria-valuenow={s.settings.sidebarWidth}
+              tabIndex={0}
+              onPointerDown={(e) =>
+                e.currentTarget.setPointerCapture(e.pointerId)
+              }
+              onPointerMove={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId))
+                  patch({
+                    sidebarWidth: Math.min(420, Math.max(218, e.clientX)),
+                  });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  patch({
+                    sidebarWidth: Math.min(
+                      420,
+                      Math.max(
+                        218,
+                        s.settings.sidebarWidth +
+                          (e.key === "ArrowLeft" ? -8 : 8),
+                      ),
+                    ),
+                  });
+                }
+              }}
+            />
+          )}
           <div className="traffic-space" data-tauri-drag-region>
             <IconButton label="Hide sidebar" onClick={() => setSidebar(false)}>
               <PanelLeft />
             </IconButton>
+            {claudeCode && (
+              <>
+                <IconButton
+                  label="Go back"
+                  disabled={history.index === 0}
+                  onClick={() => navigateHistory(-1)}
+                >
+                  <ArrowLeft />
+                </IconButton>
+                <IconButton
+                  label="Go forward"
+                  disabled={history.index >= history.entries.length - 1}
+                  onClick={() => navigateHistory(1)}
+                >
+                  <ArrowRight />
+                </IconButton>
+              </>
+            )}
+            {claudeCode && (
+              <div className="title-modes">
+                <IconButton label="Chat" onClick={() => setMode("chat")}>
+                  <MessageCircle />
+                </IconButton>
+                <IconButton label="Code" active onClick={() => setMode("code")}>
+                  <Code2 />
+                </IconButton>
+              </div>
+            )}
           </div>
           <div className="sidebar-scroll">
-            <div className="switcher">
-              <button
-                className={mode === "chat" ? "current" : ""}
-                onClick={() => setMode("chat")}
-              >
-                <MessageCircle />
-                Chat
-              </button>
-              <button
-                className={mode === "cowork" ? "current" : ""}
-                onClick={() => setMode("cowork")}
-              >
-                <BriefcaseBusiness />
-                Cowork
-              </button>
-              <button
-                className={code ? "current" : ""}
-                onClick={() => setMode("code")}
-              >
-                <Code2 />
-                Code
-              </button>
-            </div>
+            {!claudeCode && (
+              <div className="switcher">
+                <button
+                  className={mode === "chat" ? "current" : ""}
+                  onClick={() => setMode("chat")}
+                >
+                  <MessageCircle />
+                  Chat
+                </button>
+                <button
+                  className={mode === "cowork" ? "current" : ""}
+                  onClick={() => setMode("cowork")}
+                >
+                  <BriefcaseBusiness />
+                  Cowork
+                </button>
+                <button
+                  className={code ? "current" : ""}
+                  onClick={() => setMode("code")}
+                >
+                  <Code2 />
+                  Code
+                </button>
+              </div>
+            )}
             <nav>
               <button
                 className={page === "home" && !thread ? "selected" : ""}
                 onClick={() => newChat()}
               >
-                {code ? <SquarePen /> : <Plus />}
-                {code ? "New chat" : "New"}
+                {code && !claudeCode ? <SquarePen /> : <Plus />}
+                {code && !claudeCode ? "New chat" : "New"}
               </button>
-              {navItems.map(([key, label, I]) => (
-                <button
-                  key={key}
-                  className={page === key ? "selected" : ""}
-                  onClick={() => nav(key)}
-                >
-                  <I />
-                  {label}
+              {navItems
+                .filter(([key]) => !claudeCode || key !== "scheduled")
+                .map(([key, label, I]) => (
+                  <div key={key} className="navitem">
+                    <button
+                      className={page === key ? "selected" : ""}
+                      onClick={() => nav(key)}
+                    >
+                      <I />
+                      {label}
+                    </button>
+                    {claudeCode && key === "artifacts" && (
+                      <IconButton
+                        label="New from a template"
+                        onClick={() => setDialog("templates")}
+                      >
+                        <Plus />
+                      </IconButton>
+                    )}
+                    {claudeCode && key === "projects" && (
+                      <IconButton
+                        label="Open a project folder"
+                        onClick={addProject}
+                      >
+                        <Plus />
+                      </IconButton>
+                    )}
+                  </div>
+                ))}
+              {claudeCode && (
+                <button onClick={() => setDialog("more")}>
+                  <Ellipsis />
+                  More
                 </button>
-              ))}
+              )}
             </nav>
             {recent.some((t) => t.pinned) && (
               <>
@@ -996,11 +1171,26 @@ export function App({ initial }: { initial: Store }) {
               <>
                 <div className="sectionlabel">
                   Projects
+                  {claudeCode && (
+                    <IconButton
+                      label="Sort projects"
+                      onClick={() => setDialog("project-order")}
+                    >
+                      <ListFilter />
+                    </IconButton>
+                  )}
                   <button aria-label="Add project" onClick={addProject}>
                     <FolderPlus />
                   </button>
                 </div>
-                {s.projects.map((path) => (
+                {(claudeCode
+                  ? s.settings.projectOrder === "recent"
+                    ? [...s.projects].reverse()
+                    : [...s.projects].sort((a, b) =>
+                        leaf(a).localeCompare(leaf(b)),
+                      )
+                  : s.projects
+                ).map((path) => (
                   <div key={path}>
                     <div className="projectrow">
                       <button
@@ -1039,20 +1229,21 @@ export function App({ initial }: { initial: Store }) {
                 ))}
               </>
             )}
-            {s.settings.showRecents && (
-              <>
-                <div className="sectionlabel">
-                  Recents <ChevronDown />
-                </div>
-                {recent
-                  .filter((t) => !t.pinned && (!code || !t.root))
-                  .slice(0, 60)
-                  .map(threadRow)}
-                {!recent.length && (
-                  <small className="quiet">No conversations yet</small>
-                )}
-              </>
-            )}
+            {s.settings.showRecents &&
+              (!claudeCode || recent.some((t) => !t.root)) && (
+                <>
+                  <div className="sectionlabel">
+                    Recents <ChevronDown />
+                  </div>
+                  {recent
+                    .filter((t) => !t.pinned && (!code || !t.root))
+                    .slice(0, 60)
+                    .map(threadRow)}
+                  {!recent.length && (
+                    <small className="quiet">No conversations yet</small>
+                  )}
+                </>
+              )}
           </div>
           <button className="profile" onClick={() => settings()}>
             <span className="avatar">
@@ -1082,7 +1273,7 @@ export function App({ initial }: { initial: Store }) {
             </button>
           )}
           <span className="spacer" data-tauri-drag-region />
-          {page === "home" && root && (
+          {page === "home" && root && !claudeCode && (
             <IconButton
               label="Open terminal"
               active={terminalOpen}
@@ -1091,11 +1282,13 @@ export function App({ initial }: { initial: Store }) {
               <Terminal />
             </IconButton>
           )}
-          {page === "home" && root && (
+          {page === "home" && (claudeCode || root) && (
             <IconButton
-              label="Inspect project"
-              active={inspector}
-              onClick={() => setInspector((v) => !v)}
+              label={claudeCode ? "Open side panel" : "Inspect project"}
+              active={!!inspector}
+              onClick={() =>
+                setInspector((v) => (v ? null : claudeCode ? "home" : "files"))
+              }
             >
               <PanelRight />
             </IconButton>
@@ -1115,29 +1308,57 @@ export function App({ initial }: { initial: Store }) {
                 >
                   {claudeCode ? (
                     <div className="new-session">
-                      <div className="folder-menu">
-                        {s.projects
-                          .slice(-3)
-                          .reverse()
-                          .map((f) => (
-                            <button key={f} onClick={() => projectChoose(f)}>
-                              <Folder />
-                              {leaf(f)}
-                            </button>
-                          ))}
-                        <button onClick={() => setDialog("project")}>
-                          Choose environment <ChevronDown />
-                        </button>
+                      <div className="session-folder-stack">
+                        <div className="session-mascot">
+                          <Pet
+                            kind={
+                              s.settings.pet === "none"
+                                ? "ember"
+                                : s.settings.pet
+                            }
+                            size={40}
+                          />
+                        </div>
+                        <div className="folder-menu">
+                          {s.projects
+                            .slice(-3)
+                            .reverse()
+                            .map((f) => (
+                              <button key={f} onClick={() => projectChoose(f)}>
+                                <Folder />
+                                {leaf(f)}
+                              </button>
+                            ))}
+                          <button onClick={() => setDialog("project")}>
+                            Choose environment <ChevronDown />
+                          </button>
+                        </div>
                       </div>
-                      {root && (
-                        <button
-                          className="instructions-btn"
-                          onClick={editInstructions}
-                        >
-                          <BookOpen />
-                          Add instructions <small>{instructionsFile}</small>
-                        </button>
-                      )}
+                      {root &&
+                        !s.settings.dismissedInstructions.includes(root) && (
+                          <div className="instruction-card">
+                            <button
+                              className="instructions-btn"
+                              onClick={editInstructions}
+                            >
+                              <BookOpen />
+                              Add instructions <small>{instructionsFile}</small>
+                            </button>
+                            <IconButton
+                              label="Dismiss adding instructions"
+                              onClick={() =>
+                                patch({
+                                  dismissedInstructions: [
+                                    ...s.settings.dismissedInstructions,
+                                    root,
+                                  ],
+                                })
+                              }
+                            >
+                              <X />
+                            </IconButton>
+                          </div>
+                        )}
                     </div>
                   ) : (
                     <div className="welcome-intro">
@@ -1427,6 +1648,9 @@ export function App({ initial }: { initial: Store }) {
                 </div>
                 <div className="page-title">
                   <h1>Artifacts</h1>
+                  <button onClick={() => setDialog("templates")}>
+                    <LayoutGrid /> Templates
+                  </button>
                 </div>
                 {!library.length ? (
                   <Empty icon={<FileCode2 />} title="No artifacts yet">
@@ -1478,7 +1702,12 @@ export function App({ initial }: { initial: Store }) {
                   <Empty icon={<Clock3 />} title="No scheduled tasks" />
                 ) : (
                   s.schedules.map((v) => (
-                    <div className="listrow" key={v.id}>
+                    <div
+                      className="listrow"
+                      key={v.id}
+                      id={"schedule-" + v.id}
+                      tabIndex={-1}
+                    >
                       <Clock3 />
                       <div>
                         <strong>{v.name}</strong>
@@ -1535,10 +1764,19 @@ export function App({ initial }: { initial: Store }) {
               </Suspense>
             )}
           </div>
-          {root && inspector && page === "home" && (
+          {(root || claudeCode) && inspector && page === "home" && (
             <Inspector
               root={root}
-              close={() => setInspector(false)}
+              key={inspector + String(claudeCode)}
+              initialTab={claudeCode ? inspector : "files"}
+              claudeLayout={claudeCode}
+              chooseProject={addProject}
+              openTerminal={async () => {
+                if (!root && !(await addProject())) return;
+                setTerminalOpen(true);
+                setInspector(null);
+              }}
+              close={() => setInspector(null)}
               attach={(v) => {
                 setFiles((a) => [...a, v]);
                 notify("Attached " + v.name);
@@ -1546,11 +1784,16 @@ export function App({ initial }: { initial: Store }) {
             />
           )}
         </div>
-        {s.settings.pet !== "none" && (
-          <div className="workspace-pet">
-            <Pet kind={s.settings.pet} size={s.settings.petSize} busy={busy} />
-          </div>
-        )}
+        {s.settings.pet !== "none" &&
+          !(claudeCode && page === "home" && !thread) && (
+            <div className="workspace-pet">
+              <Pet
+                kind={s.settings.pet}
+                size={s.settings.petSize}
+                busy={busy}
+              />
+            </div>
+          )}
       </main>
       {instructions !== null && (
         <Modal title={instructionsFile} close={() => setInstructions(null)}>
@@ -1610,6 +1853,100 @@ export function App({ initial }: { initial: Store }) {
           </div>
         </Modal>
       )}
+      {dialog === "usage" && (
+        <Modal title="Session usage" close={() => setDialog(null)}>
+          <div className="form">
+            {usage ? (
+              <>
+                <strong>{latestUsage?.model}</strong>
+                <dl className="usage-details">
+                  <dt>Latest turn</dt>
+                  <dd>{usage.last.totalTokens.toLocaleString()} tokens</dd>
+                  <dt>Session input</dt>
+                  <dd>{usage.total.inputTokens.toLocaleString()} tokens</dd>
+                  <dt>Session output</dt>
+                  <dd>{usage.total.outputTokens.toLocaleString()} tokens</dd>
+                  <dt>Session total</dt>
+                  <dd>{usage.total.totalTokens.toLocaleString()} tokens</dd>
+                  {usage.modelContextWindow != null && (
+                    <>
+                      <dt>Context window</dt>
+                      <dd>
+                        {usage.modelContextWindow.toLocaleString()} tokens
+                      </dd>
+                    </>
+                  )}
+                </dl>
+              </>
+            ) : (
+              <p>
+                Usage appears when Codex reports token counts for this session.
+              </p>
+            )}
+          </div>
+        </Modal>
+      )}
+      {dialog === "templates" && (
+        <Modal title="Artifact templates" close={() => setDialog(null)}>
+          <div className="form">
+            {artifactTemplates.map(({ title, prompt }) => (
+              <button
+                className="listrow"
+                key={title}
+                onClick={() => {
+                  newChat(mode);
+                  setDraft(prompt);
+                }}
+              >
+                <FileText />
+                {title}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {dialog === "project-order" && (
+        <Modal title="Sort projects" close={() => setDialog(null)}>
+          <div className="form">
+            {(["recent", "name"] as const).map((order) => (
+              <Choice
+                key={order}
+                checked={s.settings.projectOrder === order}
+                onClick={() => {
+                  patch({ projectOrder: order });
+                  setDialog(null);
+                }}
+              >
+                {order === "recent" ? "Recently opened" : "Name"}
+              </Choice>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {dialog === "more" && (
+        <Modal title="More" close={() => setDialog(null)}>
+          <div className="form">
+            <button className="listrow" onClick={() => nav("scheduled")}>
+              <Clock3 />
+              Scheduled
+            </button>
+            <button
+              className="listrow"
+              onClick={() => {
+                setDialog(null);
+                setMode("cowork");
+              }}
+            >
+              <BriefcaseBusiness />
+              Cowork
+            </button>
+            <button className="listrow" onClick={() => settings()}>
+              <Settings2 />
+              Settings
+            </button>
+          </div>
+        </Modal>
+      )}
       {dialog === "engine" && (
         <Modal title="Coding harness" close={() => setDialog(null)}>
           <div className="form">
@@ -1661,43 +1998,25 @@ export function App({ initial }: { initial: Store }) {
         />
       )}
       {dialog === "search" && (
-        <Modal title="Search chats" close={() => setDialog(null)}>
-          <div className="form">
-            <label className="searchmini">
-              <Search />
-              <input
-                autoFocus
-                placeholder="Search titles and messages"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-            <div className="choices">
-              {recent
-                .filter((t) =>
-                  (t.title + " " + t.messages.map((m) => m.content).join(" "))
-                    .toLowerCase()
-                    .includes(query.toLowerCase()),
-                )
-                .map((t) => (
-                  <button className="listrow" key={t.id} onClick={() => go(t)}>
-                    <MessageCircle />
-                    <div>
-                      <strong>{t.title}</strong>
-                      <small>
-                        {t.root ? leaf(t.root) : "Chat"} · {timeLabel(t.at)}
-                      </small>
-                    </div>
-                  </button>
-                ))}
-              {!recent.some((t) =>
-                (t.title + " " + t.messages.map((m) => m.content).join(" "))
-                  .toLowerCase()
-                  .includes(query.toLowerCase()),
-              ) && <p className="muted">No matching conversations.</p>}
-            </div>
-          </div>
-        </Modal>
+        <WorkspaceSearch
+          threads={recent}
+          library={artifacts(recent)}
+          projects={s.projects}
+          schedules={s.schedules}
+          close={() => setDialog(null)}
+          openThread={go}
+          openProject={(folder) => newChat("code", folder)}
+          openArtifact={(artifact) => {
+            setDialog(null);
+            setArt(artifact);
+          }}
+          openSchedule={(schedule) => {
+            nav("scheduled");
+            requestAnimationFrame(() =>
+              document.getElementById("schedule-" + schedule.id)?.focus(),
+            );
+          }}
+        />
       )}
       {dialog === "models" && (
         <Modal title="Choose a model" close={() => setDialog(null)}>
@@ -1843,7 +2162,7 @@ export function App({ initial }: { initial: Store }) {
               className="listrow"
               onClick={() => {
                 if (root) {
-                  setInspector(true);
+                  setInspector("files");
                   setDialog(null);
                 } else setDialog("project");
               }}
@@ -2015,6 +2334,22 @@ export function App({ initial }: { initial: Store }) {
         <Modal title={art.title} close={() => setArt(null)} wide>
           <div className="form">
             <small>{art.language}</small>
+            {["markdown", "md"].includes(art.language.toLowerCase()) && (
+              <details className="artifact-preview" open>
+                <summary>Preview</summary>
+                <div className="message-text">
+                  <Markdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                      img: ({ alt }) => <span>{alt}</span>,
+                      a: ({ children }) => <span>{children}</span>,
+                    }}
+                  >
+                    {art.content}
+                  </Markdown>
+                </div>
+              </details>
+            )}
             <pre>{art.content}</pre>
             <div className="actions">
               <button onClick={() => copy(art.content)}>

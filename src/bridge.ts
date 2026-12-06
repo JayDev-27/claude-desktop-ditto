@@ -1,5 +1,11 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import { defaults, type Store, type Provider, type ToolCall } from "./model";
+import {
+  defaults,
+  type Store,
+  type Provider,
+  type ToolCall,
+  type TokenUsage,
+} from "./model";
 export const desktop = isTauri();
 export async function native<T>(
   cmd: string,
@@ -93,6 +99,7 @@ export async function stream(
 
 export type Approval = { id: string; name: string; input: unknown };
 export type AgentEvent = {
+  usage?: TokenUsage;
   text?: string;
   session?: string;
   activity?: string;

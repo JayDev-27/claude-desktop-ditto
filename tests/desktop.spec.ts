@@ -28,6 +28,7 @@ async function workspace(page: Page) {
         if (cmd === "harness_status")
           return { codex: "/fixture/codex", claude: "/fixture/claude" };
         if (cmd === "pick_project") return "/sample/workspace";
+        if (cmd === "git_diff") return "diff --git a/welcome.txt b/welcome.txt";
         if (cmd === "project_files") return ["welcome.txt"];
         if (cmd === "read_file") return "Original\n";
         if (cmd === "apply_edit") {
@@ -56,7 +57,17 @@ async function workspace(page: Page) {
             w.allowTool = resolve;
           });
           cb({ index: 2, message: { text: "Codex finished." } });
-          cb({ index: 3, message: { complete: true } });
+          cb({
+            index: 3,
+            message: {
+              usage: {
+                last: { inputTokens: 85, outputTokens: 15, totalTokens: 100 },
+                total: { inputTokens: 120, outputTokens: 30, totalTokens: 150 },
+                modelContextWindow: 8192,
+              },
+            },
+          });
+          cb({ index: 4, message: { complete: true } });
           return;
         }
         if (cmd === "agent_decision") {
@@ -115,6 +126,7 @@ test("conversation survives restart, can be found, pinned, archived and restored
   page,
 }) => {
   await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Message", exact: true })
     .fill("Show a greeting");
@@ -136,6 +148,7 @@ test("conversation survives restart, can be found, pinned, archived and restored
     .toBe(true);
   await page.reload();
   await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   await page
     .getByPlaceholder("Search titles and messages")
     .fill("Hello, Ditto!");
@@ -186,6 +199,7 @@ test("skills, artifacts, appearance and pets are accessible from the workspace",
   page,
 }) => {
   await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Plugins", exact: true }).click();
   await page
     .getByRole("article")
@@ -245,6 +259,8 @@ test("Codex receives a plan-mode session and a user approval", async ({
   await page.getByRole("button", { name: "Allow once" }).click();
   await expect(page.getByText("Codex finished.")).toBeVisible();
   expect(await page.evaluate(() => (window as any).decision.allow)).toBe(true);
+  await page.getByRole("button", { name: "Session usage" }).click();
+  await expect(page.getByRole("dialog").getByText("150 tokens")).toBeVisible();
 });
 test("switching an open companion updates the floating window", async ({
   page,
@@ -262,4 +278,122 @@ test("switching an open companion updates the floating window", async ({
   await expect
     .poll(() => page.evaluate(() => (window as any).activePet))
     .toBe("none");
+});
+
+test("Code homepage supports narrow windows, project navigation and persistent preferences", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 740, height: 680 });
+  await workspace(page);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Code").click();
+  await button("Open side panel").click();
+  await button("Files").click();
+  await button("Choose a project folder").click();
+  await expect(button("welcome.txt")).toBeVisible();
+  await button("Back to side panel").click();
+  await button("Changes").click();
+  await expect(
+    page.getByText("diff --git a/welcome.txt b/welcome.txt"),
+  ).toBeVisible();
+  await button("Close project panel").click();
+  await page.locator(".instruction-card").hover();
+  await button("Dismiss adding instructions").click();
+  const divider = page.getByRole("separator", { name: "Resize sidebar" });
+  await divider.focus();
+  await divider.press("ArrowLeft");
+  await expect(divider).toHaveAttribute("aria-valuenow", "246");
+  const box = await page.locator(".composer").boundingBox();
+  expect(box!.height).toBeLessThanOrEqual(55);
+  const controls = await page.locator(".environment").boundingBox();
+  expect(controls!.y).toBeGreaterThanOrEqual(box!.y + box!.height - 1);
+  expect(controls!.x + controls!.width).toBeLessThanOrEqual(740);
+  await button("Sort projects").click();
+  await button("Name").click();
+  await button("More").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Scheduled" })
+    .click();
+  await button("Go back").click();
+  await expect(page.getByText("New session", { exact: true })).toBeVisible();
+  await button("Go forward").click();
+  await expect(
+    page.getByRole("heading", { name: /Scheduled/i }).first(),
+  ).toBeVisible();
+  await button("Go back").click();
+  await button("Open settings").click();
+  await button("Appearance").click();
+  await page.getByLabel("Interface font").selectOption("serif");
+  await page.getByLabel("Response font").selectOption("mono");
+  await page.getByLabel("Transcript width").selectOption("wide");
+  await page.getByLabel("Reduce motion").click();
+  await button("Close dialog").click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("workspace") || "{}").settings
+            ?.reduceMotion,
+      ),
+    )
+    .toBe(true);
+  await page.reload();
+  await expect(divider).toHaveAttribute("aria-valuenow", "246");
+  await expect(page.locator(".instruction-card")).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-response-font",
+    "mono",
+  );
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-transcript-width",
+    "wide",
+  );
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-interface-font",
+    "serif",
+  );
+  await expect(page.locator("html")).toHaveAttribute("data-motion", "reduce");
+});
+
+test("an artifact template opens in the Code composer for editing before sending", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Artifacts", exact: true }).click();
+  await page.getByRole("button", { name: "Templates" }).click();
+  await page.getByRole("button", { name: "Project brief" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Message", exact: true }),
+  ).toHaveValue(/Write a project brief/);
+  await expect(
+    page.getByRole("button", { name: "Codex", exact: true }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => (window as any).agentTurn)).toBeUndefined();
+});
+
+test("workspace search opens a project and plugin filters switch between skills and connectors", async ({
+  page,
+}) => {
+  await workspace(page);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Projects").click();
+  await button("Open folder").click();
+  await button("Search").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByPlaceholder("Search titles and messages").fill("workspace");
+  await dialog.getByRole("button", { name: /sample\/workspace/ }).click();
+  await expect(page.locator(".environment")).toContainText("workspace");
+  await button("Plugins").click();
+  await button("Connectors").click();
+  await expect(
+    page.getByRole("heading", { name: "Connect an MCP server" }),
+  ).toBeVisible();
+  await button("Skills").click();
+  await expect(
+    page.getByRole("heading", { name: "Writing partner" }),
+  ).toBeVisible();
 });

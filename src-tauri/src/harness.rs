@@ -318,7 +318,7 @@ async fn run(
         tail
     });
     let outcome:Result<()>=async{
-        if codex{write(&mut w,json!({"id":0,"method":"initialize","params":{"clientInfo":{"name":"ditto","version":"0.1.0"}}})).await?}else{
+        if codex{write(&mut w,json!({"id":0,"method":"initialize","params":{"clientInfo":{"name":"ditto","version":env!("CARGO_PKG_VERSION")}}})).await?}else{
             write(&mut w,json!({"type":"user","message":{"role":"user","content":t.prompt},"parent_tool_use_id":null,"session_id":""})).await?;
         }
         let mut approvals=HashMap::<String,Value>::new();let mut text=String::new();let mut current=String::new();
@@ -354,6 +354,11 @@ async fn run(
                         }
                         match v["method"].as_str().unwrap_or(""){
                             "item/agentMessage/delta"=>{text.push_str(v["params"]["delta"].as_str().unwrap_or(""));event(&ch,json!({"text":text}))?},
+                            "thread/tokenUsage/updated"=>{
+                                if let Some(usage)=v.pointer("/params/tokenUsage"){
+                                    event(&ch,json!({"usage":usage}))?;
+                                }
+                            },
                             "item/started"=>{let kind=v.pointer("/params/item/type").and_then(Value::as_str).unwrap_or("");if !matches!(kind,"agentMessage"|"userMessage"|"reasoning"){event(&ch,json!({"activity":kind}))?}},
                             "item/commandExecution/requestApproval"|"item/fileChange/requestApproval"|"item/permissions/requestApproval"=>{
                                 let rid=Uuid::new_v4().to_string();approvals.insert(rid.clone(),v.clone());event(&ch,json!({"approval":{"id":rid,"name":v["method"],"input":v["params"]}}))?;
@@ -409,7 +414,7 @@ async fn run(
 
 /// Exercise the installed CLIs against an explicitly selected free route and an
 /// isolated project. Only the nested, read-only review tool is approved here.
-pub async fn check_free(engine: String, model: String) -> Result<()> {
+pub async fn check_free(engine: String, model: String, brief: bool) -> Result<()> {
     use tauri::ipc::InvokeResponseBody;
     let project = tempfile::tempdir().map_err(err)?;
     let marker = format!("DITTO-{}", &Uuid::new_v4().to_string()[..8]);
@@ -423,10 +428,21 @@ pub async fn check_free(engine: String, model: String) -> Result<()> {
     };
     let g = Gateway::open(p, model.clone(), &net).await?;
     let nested = engine == "claude-codex";
-    let task = if nested {
-        "Use mcp__codex__review now. Ask it to read verification.txt and report its exact contents. Your final response must contain that result. Do not use any other tools."
+    let project_tag = format!("BRIEF-{}", &Uuid::new_v4().to_string()[..8]);
+    let task = if brief {
+        let templates: Vec<Value> =
+            serde_json::from_str(include_str!("../../src/artifactTemplates.json")).map_err(err)?;
+        let starter = templates
+            .iter()
+            .find(|t| t["title"] == "Project brief")
+            .and_then(|t| t["prompt"].as_str())
+            .ok_or("Project brief template is missing.")?;
+        std::fs::write(project.path().join("AGENTS.md"), format!("Every project brief must contain the project tag {project_tag} inside the Markdown document.")).map_err(err)?;
+        format!("{starter}Build an offline notebook. Use the contents of verification.txt as the notebook name. Follow the project instructions. Return only the fenced markdown artifact.")
+    } else if nested {
+        "Use mcp__codex__review now. Ask it to read verification.txt and report its exact contents. Your final response must contain that result. Do not use any other tools.".to_string()
     } else {
-        "Read verification.txt in this folder. Reply with the exact text in that file."
+        "Read verification.txt in this folder. Reply with the exact text in that file.".to_string()
     };
     let (tx, rx) = mpsc::channel(4);
     let evidence = std::sync::Arc::new(Mutex::new((String::new(), false)));
@@ -446,6 +462,12 @@ pub async fn check_free(engine: String, model: String) -> Result<()> {
             }
             if let Some(t) = v["text"].as_str() {
                 saved.lock().unwrap().0 = t.to_string();
+            }
+            if let Some(tokens) = v
+                .pointer("/usage/total/totalTokens")
+                .and_then(Value::as_u64)
+            {
+                eprintln!("Codex reported {tokens} session tokens.");
             }
             if let Some(a) = v["activity"].as_str() {
                 eprintln!("Activity: {a}");
@@ -467,8 +489,8 @@ pub async fn check_free(engine: String, model: String) -> Result<()> {
             engine: engine.clone(),
             root: String::new(),
             model,
-            prompt: task.into(),
-            plan_only: false,
+            prompt: task,
+            plan_only: brief,
             session: None,
         },
         project.path(),
@@ -487,6 +509,22 @@ pub async fn check_free(engine: String, model: String) -> Result<()> {
             answer.contains(&marker)
         ));
     }
-    println!("Verified {engine} with the isolated file marker.");
+    if brief {
+        let body = answer
+            .split_once("```markdown")
+            .or_else(|| answer.split_once("```md"))
+            .and_then(|(_, after)| after.split_once("```"))
+            .map(|(body, _)| body)
+            .ok_or("The model returned no fenced Markdown artifact.")?;
+        if !body.contains(&marker) || !body.contains(&project_tag) {
+            return Err(
+                "The artifact did not contain both the project file and instruction markers."
+                    .into(),
+            );
+        }
+        println!("Verified the Project brief template, project instructions and fenced artifact in read-only mode.");
+    } else {
+        println!("Verified {engine} with the isolated file marker.");
+    }
     Ok(())
 }
