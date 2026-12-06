@@ -4,11 +4,29 @@ import { loadStore } from "./bridge";
 import { PetWindow } from "./Pet";
 import "./style.css";
 const root = createRoot(document.getElementById("root")!);
-const pet = new URLSearchParams(location.search).get("pet");
+const params = new URLSearchParams(location.search);
+const pet = params.get("pet");
+const session = params.get("session");
 if (pet) root.render(<PetWindow kind={pet} />);
 else
   loadStore()
-    .then((initial) => root.render(<App initial={initial} />))
+    .then((initial) =>
+      root.render(
+        <App
+          initial={
+            session && initial.threads.some((t) => t.id === session)
+              ? {
+                  ...initial,
+                  active: session,
+                  mode: initial.threads.find((t) => t.id === session)!.mode,
+                  root: initial.threads.find((t) => t.id === session)!.root,
+                }
+              : initial
+          }
+          windowSession={session}
+        />,
+      ),
+    )
     .catch((e) =>
       root.render(
         <section className="form">

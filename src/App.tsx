@@ -1,6 +1,7 @@
 import { WorkspaceSearch } from "./WorkspaceSearch";
 import { shortcutGroups } from "./shortcuts";
 import { History } from "./History";
+import { SplitPane } from "./SplitPane";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
 import {
@@ -110,10 +111,11 @@ import { Settings, type SettingTab } from "./Settings";
 import { Extensions } from "./Extensions";
 import { Inspector, Review } from "./Inspector";
 import { Pet, floatPet, stateFor } from "./Pet";
-import { Choice, Empty, IconButton, Mark, Modal, Toggle } from "./UI";
+import { Choice, Empty, IconButton, LiveMark, Mark, Modal, Toggle, Verb } from "./UI";
 import {
   ApprovalCard,
   SlashMenu,
+  ThinkingBlock,
   TodoList,
   claudeModels,
   dittoCommands,
@@ -276,9 +278,17 @@ function Divider({
     />
   );
 }
-export function App({ initial }: { initial: Store }) {
+export function App({
+  initial,
+  windowSession = null,
+}: {
+  initial: Store;
+  /** Set in a window opened with "Open in → New window". */
+  windowSession?: string | null;
+}) {
   const [s, setS] = useState(initial),
-    ref = useRef(s);
+    ref = useRef(s),
+    remote = useRef<Store | null>(null);
   const update = useCallback((fn: (v: Store) => Store) => {
     const v = fn(ref.current);
     ref.current = v;
@@ -289,7 +299,7 @@ export function App({ initial }: { initial: Store }) {
   const [page, setPage] = useState<Page>("home"),
     [dialog, setDialog] = useState<Dialog>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
-    [sidebar, setSidebar] = useState(true),
+    [sidebar, setSidebar] = useState(!windowSession),
     [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | null>(
       null,
     ),
@@ -312,6 +322,7 @@ export function App({ initial }: { initial: Store }) {
     [historyTab, setHistoryTab] = useState<"recent" | "archived">("recent"),
     [atBottom, setAtBottom] = useState(true),
     [starter, setStarter] = useState<string | null>(null),
+    [split, setSplit] = useState<string | null>(null),
     [pluginTab, setPluginTab] = useState<"all" | "skills" | "servers" | "claude">("all"),
     [art, setArt] = useState<ReturnType<typeof artifacts>[number] | null>(null),
     [collapsed, setCollapsed] = useState<string[]>([]),
@@ -420,7 +431,9 @@ export function App({ initial }: { initial: Store }) {
   const claudeEngine = engine === "claude" || engine === "claude-codex";
   const [liveSide, setLiveSide] = useState<number | null>(null),
     [livePanel, setLivePanel] = useState<number | null>(null);
-  const sideWidth = liveSide ?? s.settings.sidebarWidth,
+  /** Claude's title row (sidebar, back, forward, mode icons) everywhere but the Codex layout. */
+  const titleRow = !(code && s.settings.codeLayout !== "claude");
+  const sideWidth = Math.max(titleRow ? 256 : 200, liveSide ?? s.settings.sidebarWidth),
     panelWidth = livePanel ?? s.settings.panelWidth;
   // A new greeting each time a fresh session opens, as Claude Desktop does.
   const [systemName, setSystemName] = useState(""),
@@ -476,8 +489,11 @@ export function App({ initial }: { initial: Store }) {
   }, [mode, engine, auth, checkAuth]);
   const slashItems: SlashItem[] = (() => {
     if (mode === "chat") return [];
-    const known = engine === "claude" ? [...(catalog?.commands ?? [])] : [];
-    const names = new Set(known.map((v) => v.name));
+    const builtIn = new Set(dittoCommands.map((v) => v.name));
+    const known = engine === "claude"
+      ? (catalog?.commands ?? []).filter((v) => !builtIn.has(v.name))
+      : [];
+    const names = new Set([...builtIn, ...known.map((v) => v.name)]);
     for (const n of engine === "claude" ? initCommands : [])
       if (!names.has(n)) {
         names.add(n);
@@ -568,22 +584,39 @@ export function App({ initial }: { initial: Store }) {
       discover(ref.current.settings.provider).catch(() => {});
   }, []);
   useEffect(() => {
-    const id = window.setTimeout(
-      () =>
-        persist(s).catch((e) =>
-          notify("Could not save workspace. " + String(e)),
-        ),
-      220,
-    );
+    // Changes that arrived from another Ditto window are already saved there.
+    if (remote.current === s) return;
+    const id = window.setTimeout(() => {
+      persist(s).catch((e) => notify("Could not save workspace. " + String(e)));
+      if (desktop)
+        emit("store-sync", { from: getCurrentWindow().label, store: s }).catch(() => {});
+    }, 220);
     return () => clearTimeout(id);
   }, [s, notify]);
+  // Keep sessions in step across windows; each window keeps its own place.
+  useEffect(() => {
+    if (!desktop) return;
+    const me = getCurrentWindow().label;
+    const off = listen<{ from: string; store: Store }>("store-sync", (e) => {
+      if (e.payload.from === me) return;
+      const mine = ref.current;
+      const next = { ...e.payload.store, active: mine.active, mode: mine.mode, root: mine.root };
+      remote.current = next;
+      ref.current = next;
+      setS(next);
+    });
+    return () => {
+      off.then((f) => f());
+    };
+  }, []);
   useEffect(() => {
     if (!desktop) return;
     const un = getCurrentWindow().onCloseRequested(async (ev) => {
       ev.preventDefault();
       try {
         await persist(ref.current);
-        if (ref.current.settings.floatingPet) await getCurrentWindow().hide();
+        if (ref.current.settings.floatingPet && !windowSession)
+          await getCurrentWindow().hide();
         else await getCurrentWindow().destroy();
       } catch (e) {
         notify(String(e));
@@ -608,7 +641,7 @@ export function App({ initial }: { initial: Store }) {
     if (follow.current) end.current?.scrollIntoView({ block: "end" });
   }, [thread?.messages, thread?.id]);
   useEffect(() => {
-    if (desktop)
+    if (desktop && !windowSession)
       emit("pet-status", stateFor(petStatus.current, petMode.current)).catch(
         () => {},
       );
@@ -892,11 +925,21 @@ export function App({ initial }: { initial: Store }) {
         },
       ],
     }));
-    const change = (data: Partial<Message>) =>
+    // Time the thinking phase so the transcript can say "Thought for 6s", like Claude.
+    const started = Date.now();
+    let reasoned = false,
+      answered = false;
+    const change = (data: Partial<Message>) => {
+      if (data.reasoning) reasoned = true;
+      if (reasoned && !answered && (data.content || data.calls?.length)) {
+        answered = true;
+        data = { ...data, thoughtMs: Date.now() - started };
+      }
       modifyThread(t.id, (v) => ({
         ...v,
         messages: v.messages.map((m) => (m.id === mid ? { ...m, ...data } : m)),
       }));
+    };
     try {
       const selectedEngine =
         t.mode === "chat"
@@ -975,6 +1018,7 @@ export function App({ initial }: { initial: Store }) {
           (ev) => {
             if (ev.session) sid = ev.session;
             if (ev.usage) change({ usage: ev.usage });
+            if (ev.reasoning !== undefined) change({ reasoning: ev.reasoning });
             if (ev.text !== undefined) change({ content: ev.text });
             if (ev.todos) change({ todos: ev.todos });
             if (ev.cost) change({ cost: ev.cost });
@@ -1036,6 +1080,7 @@ export function App({ initial }: { initial: Store }) {
     } catch (e) {
       change({ error: String(e).replace(/^Error: /, "") });
     } finally {
+      if (reasoned && !answered) change({ thoughtMs: Date.now() - started });
       delete jobs.current[t.id];
       setRunning({ ...jobs.current });
       // Like Claude, a session that finishes while you look elsewhere gets an unread dot.
@@ -1053,19 +1098,200 @@ export function App({ initial }: { initial: Store }) {
       setPermissions((v) => ({ ...v, [t.id]: [] }));
     }
   };
-  /** Composer commands Ditto runs itself instead of sending to the harness. */
+  // /btw: a side question answered from the session's context in a card that
+  // never joins the transcript, like Claude Code.
+  const [btw, setBtw] = useState<{
+    q: string;
+    a: string;
+    busy: boolean;
+    reasoning?: string;
+    error?: string;
+  } | null>(null);
+  const btwJob = useRef("");
+  const closeBtw = () => {
+    if (btwJob.current)
+      Promise.all([
+        native("stop_run", { id: btwJob.current }),
+        native("stop_agent", { id: btwJob.current }),
+      ]).catch(() => {});
+    btwJob.current = "";
+    setBtw(null);
+  };
+  const askBtw = async (q: string) => {
+    const rid = uid();
+    btwJob.current = rid;
+    setBtw({ q, a: "", busy: true });
+    const set = (v: Partial<NonNullable<typeof btw>>) =>
+      btwJob.current === rid && setBtw((b) => (b ? { ...b, ...v } : b));
+    const a = ref.current,
+      provider = activeProvider(a),
+      t = thread;
+    const context = (t?.messages ?? [])
+      .filter((m) => m.role !== "tool" && m.content)
+      .slice(-12)
+      .map((m) => m.role + ": " + m.content)
+      .join("\n\n");
+    const ask =
+      "Answer this quick side question briefly. It is separate from the main task: do not use tools or change anything.\n\n" +
+      q;
+    try {
+      if (engine === "direct") {
+        await stream(
+          rid,
+          provider,
+          {
+            model,
+            stream: true,
+            messages: [
+              { role: "system", content: "You are Ditto. Answer side questions briefly." },
+              ...(t ? wireMessages(t.messages, provider.id) : []),
+              { role: "user", content: ask },
+            ],
+          },
+          (content, _calls, reasoning) => set({ a: content, reasoning }),
+        );
+      } else {
+        const claude = engine === "claude";
+        const session = claude && t?.harnessSession ? t.harnessSession : undefined;
+        await agentTurn(
+          rid,
+          provider,
+          {
+            planOnly: true,
+            engine,
+            root,
+            model: claude && accountInference ? a.settings.claudeModel : model,
+            prompt: session || !context ? ask : "Conversation so far:\n\n" + context + "\n\n" + ask,
+            session,
+            fork: !!session,
+            permissionMode: "plan",
+            inference: claude && accountInference ? "account" : "provider",
+            effort: a.settings.effort || undefined,
+          },
+          (ev) => {
+            if (ev.reasoning !== undefined) set({ reasoning: ev.reasoning });
+            if (ev.text !== undefined) set({ a: ev.text });
+          },
+        );
+      }
+      set({ busy: false });
+    } catch (e) {
+      set({ busy: false, error: String(e).replace(/^Error: /, "") });
+    } finally {
+      if (btwJob.current === rid) btwJob.current = "";
+    }
+  };
+  useEffect(() => {
+    if (!btw) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector(".slash-menu, [role=menu], [role=dialog][aria-modal]")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeBtw();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!btw]);
+  /** Built-in commands Ditto runs itself instead of sending to the harness. */
   const runLocal = (text: string) => {
-    const name = /^\/([\w-]+)\s*$/.exec(text)?.[1];
-    const item = dittoCommands.find((v) => v.name === name);
-    if (!item) return false;
+    const m = /^\/([\w-]+)(?:\s+([\s\S]*))?$/.exec(text);
+    const name = m?.[1],
+      arg = m?.[2]?.trim() ?? "";
+    if (!dittoCommands.some((v) => v.name === name)) return false;
+    if (name === "btw" && !arg) {
+      notify("Type a question after /btw");
+      return true;
+    }
     clearComposer();
-    if (name === "clear") newChat(mode, root);
-    else if (name === "model") shortcuts.current("model-menu");
-    else if (name === "permissions")
-      engine === "direct" ? settings("General") : shortcuts.current("permission-menu");
-    else if (name === "plugins") nav("plugins");
-    else if (name === "usage") setDialog("usage");
-    else if (name === "help") setDialog("commands");
+    const lastReply = thread?.messages.filter((v) => v.role === "assistant" && v.content).at(-1);
+    switch (name) {
+      case "btw":
+        void askBtw(arg);
+        break;
+      case "clear":
+        newChat(mode, root);
+        break;
+      case "model":
+        shortcuts.current("model-menu");
+        break;
+      case "effort":
+        shortcuts.current("effort-menu");
+        break;
+      case "permissions":
+        engine === "direct" ? settings("General") : shortcuts.current("permission-menu");
+        break;
+      case "plan":
+        patch({ permissionMode: "plan" });
+        notify("Plan mode: Claude will explore and plan without making changes");
+        break;
+      case "plugin":
+        openPlugins("all");
+        break;
+      case "agents":
+        openPlugins("claude");
+        break;
+      case "skills":
+        openPlugins("skills");
+        break;
+      case "mcp":
+        openPlugins("servers");
+        break;
+      case "config":
+        settings("General");
+        break;
+      case "theme":
+        settings("Appearance");
+        break;
+      case "doctor":
+      case "status":
+      case "hooks":
+        settings("Claude Code");
+        break;
+      case "usage":
+        setDialog("usage");
+        break;
+      case "help":
+        setDialog("commands");
+        break;
+      case "terminal":
+        shortcuts.current("terminal");
+        break;
+      case "resume":
+        setHistoryTab("recent");
+        nav("archive");
+        break;
+      case "memory":
+        if (root) void editInstructions();
+        else notify("Choose a project folder to edit its CLAUDE.md");
+        break;
+      case "copy":
+        if (lastReply) void copy(lastReply.content);
+        else notify("There is no response to copy yet");
+        break;
+      case "fork":
+        if (thread) forkThread(thread);
+        else notify("Start a session before forking it");
+        break;
+      case "rename":
+        if (thread) startRename(thread.id, "header");
+        else notify("Start a session before renaming it");
+        break;
+      case "export":
+        if (thread)
+          native("export_text", {
+            name: thread.title.replace(/[^\w -]+/g, "").slice(0, 60).trim() + ".md" || "session.md",
+            content: transcript(thread),
+          }).catch((e) => notify(String(e)));
+        else notify("Start a session before exporting it");
+        break;
+      case "todos": {
+        const list = document.querySelectorAll(".todo-list");
+        if (list.length) list[list.length - 1].scrollIntoView({ behavior: "smooth", block: "center" });
+        else notify("No tasks in this session yet");
+        break;
+      }
+    }
     return true;
   };
   const chooseSlash = (v: SlashItem) => {
@@ -1075,7 +1301,7 @@ export function App({ initial }: { initial: Store }) {
       setTimeout(() => draftInput.current?.focus(), 0);
       return;
     }
-    if (v.kind === "ditto") {
+    if (v.kind === "ditto" && !v.argumentHint) {
       runLocal("/" + v.name);
       return;
     }
@@ -1183,6 +1409,37 @@ export function App({ initial }: { initial: Store }) {
     setReview(null);
     if (!pending(t).length) void generate(t);
   };
+  /** Send to a session that isn't the main one (split view). */
+  const sendTo = (t: Thread, text: string) => {
+    if (running[t.id] || (!model && !accountInference)) return;
+    const next: Thread = {
+      ...t,
+      at: Date.now(),
+      messages: [...t.messages, { id: uid(), role: "user", content: text }],
+    };
+    modifyThread(t.id, () => next);
+    void generate(next);
+  };
+  const stopThread = (id: string) => {
+    if (running[id])
+      Promise.all([
+        native("stop_run", { id: running[id] }),
+        native("stop_agent", { id: running[id] }),
+      ]).catch((e) => notify(String(e)));
+  };
+  const decideFor = async (tid: string, req: Approval, allow: boolean, input?: unknown) => {
+    try {
+      await native("agent_decision", {
+        id: running[tid],
+        request: req.id,
+        allow,
+        input: input ?? null,
+      });
+      setPermissions((v) => ({ ...v, [tid]: (v[tid] || []).filter((x) => x.id !== req.id) }));
+    } catch (e) {
+      notify(String(e));
+    }
+  };
   const stop = () => {
     if (thread && running[thread.id])
       Promise.all([
@@ -1238,6 +1495,7 @@ export function App({ initial }: { initial: Store }) {
   const scheduleRef = useRef(runSchedule);
   scheduleRef.current = runSchedule;
   useEffect(() => {
+    if (windowSession) return;
     const timer = window.setInterval(() => {
       for (const sc of ref.current.schedules)
         if (sc.active && sc.next <= Date.now()) scheduleRef.current(sc);
@@ -1252,8 +1510,10 @@ export function App({ initial }: { initial: Store }) {
     else if (v === "sidebar") setSidebar((b) => !b);
     else if (v === "project") void addProject();
     else if (v === "close-session") {
-      if (thread) newChat(thread.mode, thread.root);
+      if (windowSession) void getCurrentWindow().close();
+      else if (thread) newChat(thread.mode, thread.root);
     } else if (v === "shortcuts") setDialog("shortcuts");
+    else if (v === "close-split") setSplit(null);
     else if (v === "transcript-view") {
       const order = ["normal", "thinking", "verbose"] as const;
       const next = order[(order.indexOf(s.settings.transcriptView) + 1) % order.length];
@@ -1290,7 +1550,9 @@ export function App({ initial }: { initial: Store }) {
   };
   useEffect(() => {
     const off = desktop
-      ? listen<string>("menu-action", (e) => shortcuts.current(e.payload))
+      ? listen<{ id: string; to: string }>("menu-action", (e) => {
+          if (e.payload.to === getCurrentWindow().label) shortcuts.current(e.payload.id);
+        })
       : null;
     const key = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || desktop) return;
@@ -1340,7 +1602,9 @@ export function App({ initial }: { initial: Store }) {
                               ? "transcript-view"
                             : mod && e.key === "\\"
                               ? "close-pane"
-                              : !desktop && mod && !e.shiftKey && k === "w"
+                              : e.metaKey && e.ctrlKey && k === "w"
+                                ? "close-split"
+                                : !desktop && mod && !e.shiftKey && k === "w"
                                 ? "close-session"
                                 : e.key === "Escape" &&
                                     !document.querySelector("dialog[open], .menu, .slash-menu")
@@ -1429,12 +1693,24 @@ export function App({ initial }: { initial: Store }) {
           content: transcript(t),
         }).catch((e) => notify(String(e))),
     },
-    ...(t.root && desktop
-      ? ([
-          {
-            label: "Open in",
-            icon: <FolderOpen />,
-            items: [
+    {
+      label: "Open in",
+      icon: <FolderOpen />,
+      items: [
+        {
+          label: "Split view",
+          shortcut: "⌥ Click",
+          disabled: !thread || thread.id === t.id,
+          onSelect: () => openSplit(t),
+        },
+        ...(desktop
+          ? ([
+              { label: "New window", shortcut: "⌘ Click", onSelect: () => openWindow(t) },
+            ] as MenuItem[])
+          : []),
+        ...(t.root && desktop
+          ? ([
+              "separator",
               {
                 label: "Finder",
                 onSelect: () =>
@@ -1445,10 +1721,10 @@ export function App({ initial }: { initial: Store }) {
                 onSelect: () =>
                   native("reveal_path", { path: t.root, app: "terminal" }).catch((e) => notify(String(e))),
               },
-            ],
-          },
-        ] as MenuItem[])
-      : []),
+            ] as MenuItem[])
+          : []),
+      ],
+    },
     "separator",
     {
       label: "Archive",
@@ -1467,6 +1743,14 @@ export function App({ initial }: { initial: Store }) {
       },
     },
   ];
+  const openSplit = (t: Thread) => {
+    if (!thread || thread.id === t.id) return go(t);
+    setSplit(t.id);
+    setPage("home");
+  };
+  const openWindow = (t: Thread) =>
+    native("open_session_window", { id: t.id, title: t.title }).catch((e) => notify(String(e)));
+  const splitThread = s.threads.find((t) => t.id === split && t.id !== thread?.id && !t.archived);
   const openPlugins = (t: typeof pluginTab) => {
     setPluginTab(t);
     nav("plugins");
@@ -1514,7 +1798,12 @@ export function App({ initial }: { initial: Store }) {
       {renaming === t.id && renameAt === "row" ? (
         renameField(t, "rename-input")
       ) : (
-        <button onClick={() => go(t)} onDoubleClick={() => startRename(t.id, "row")}>
+        <button
+          onClick={(e) =>
+            e.altKey ? openSplit(t) : (e.metaKey || e.ctrlKey) && desktop ? void openWindow(t) : go(t)
+          }
+          onDoubleClick={() => startRename(t.id, "row")}
+        >
           {running[t.id] ? (
             <i className="live" />
           ) : (
@@ -1662,6 +1951,32 @@ export function App({ initial }: { initial: Store }) {
   );
   const composer = (
     <div className={"composer-wrap " + (code ? "code-composer" : "")}>
+      {btw && (
+        <div className="btw-card" role="dialog" aria-label="Side question">
+          <div className="btw-head">
+            <span className="btw-tag">btw</span>
+            <b>{btw.q}</b>
+            <IconButton label="Dismiss side question" onClick={closeBtw}>
+              <X />
+            </IconButton>
+          </div>
+          <div className="btw-body message-text">
+            {btw.error ? (
+              <div className="notice">{btw.error}</div>
+            ) : btw.a ? (
+              <Markdown remarkPlugins={[remarkGfm]}>{btw.a}</Markdown>
+            ) : (
+              <div className="msg-working">
+                <LiveMark phase="thinking" />
+                <span className="shimmer">Thinking…</span>
+              </div>
+            )}
+          </div>
+          <small className="btw-foot">
+            Side questions aren’t added to the conversation · <kbd>esc</kbd> to dismiss
+          </small>
+        </div>
+      )}
       {mode === "cowork" && (
         <div className="environment cowork-environment">
           <button onClick={() => setDialog("project")}>
@@ -2102,7 +2417,7 @@ export function App({ initial }: { initial: Store }) {
           <Divider
             label="Resize sidebar"
             value={sideWidth}
-            min={200}
+            min={titleRow ? 256 : 200}
             max={440}
             edge="right"
             onLive={setLiveSide}
@@ -2111,11 +2426,14 @@ export function App({ initial }: { initial: Store }) {
               patch({ sidebarWidth: v });
             }}
           />
-          <div className="traffic-space" data-tauri-drag-region>
+          <div
+            className={"traffic-space" + (titleRow ? " title-row" : "")}
+            data-tauri-drag-region
+          >
             <IconButton label="Hide sidebar" onClick={() => setSidebar(false)}>
               <PanelLeft />
             </IconButton>
-            {claudeCode && (
+            {titleRow && (
               <>
                 <IconButton
                   label="Go back"
@@ -2131,43 +2449,32 @@ export function App({ initial }: { initial: Store }) {
                 >
                   <ArrowRight />
                 </IconButton>
+                <div className="title-modes" role="group" aria-label="Mode">
+                  <IconButton label="Chat" active={mode === "chat"} onClick={() => setMode("chat")}>
+                    <MessageCircle />
+                  </IconButton>
+                  <IconButton label="Cowork" active={mode === "cowork"} onClick={() => setMode("cowork")}>
+                    <BriefcaseBusiness />
+                  </IconButton>
+                  <IconButton label="Code" active={code} onClick={() => setMode("code")}>
+                    <Code2 />
+                  </IconButton>
+                </div>
               </>
-            )}
-            {claudeCode && (
-              <div className="title-modes">
-                <IconButton label="Chat" onClick={() => setMode("chat")}>
-                  <MessageCircle />
-                </IconButton>
-                <IconButton label="Cowork" onClick={() => setMode("cowork")}>
-                  <BriefcaseBusiness />
-                </IconButton>
-                <IconButton label="Code" active onClick={() => setMode("code")}>
-                  <Code2 />
-                </IconButton>
-              </div>
             )}
           </div>
           <div className="sidebar-scroll">
-            {!claudeCode && (
+            {!titleRow && (
               <div className="switcher">
-                <button
-                  className={mode === "chat" ? "current" : ""}
-                  onClick={() => setMode("chat")}
-                >
+                <button onClick={() => setMode("chat")}>
                   <MessageCircle />
                   Chat
                 </button>
-                <button
-                  className={mode === "cowork" ? "current" : ""}
-                  onClick={() => setMode("cowork")}
-                >
+                <button onClick={() => setMode("cowork")}>
                   <BriefcaseBusiness />
                   Cowork
                 </button>
-                <button
-                  className={code ? "current" : ""}
-                  onClick={() => setMode("code")}
-                >
+                <button className="current" onClick={() => setMode("code")}>
                   <Code2 />
                   Code
                 </button>
@@ -2320,7 +2627,7 @@ export function App({ initial }: { initial: Store }) {
               <Mark size={17} />
             </span>
             <span>
-              Local workspace<small>Ditto Desktop</small>
+              Local workspace<small>Ditto</small>
             </span>
             <Settings2 />
           </button>
@@ -2574,31 +2881,14 @@ export function App({ initial }: { initial: Store }) {
                           </div>
                         ) : (
                           <article className={"message " + m.role} key={m.id}>
-                            {m.role === "assistant" && (
-                              <div className="assistant-label">
-                                <Mark size={21} />
-                                {thread.mode === "cowork" ||
-                                (thread.mode === "code" &&
-                                  (thread.engine === "claude" ||
-                                    thread.engine === "claude-codex"))
-                                  ? "Claude"
-                                  : "Ditto"}{" "}
-                                <span>{m.model}</span>
-                              </div>
-                            )}
                             {m.role === "assistant" && m.reasoning?.trim() && (
-                              <details
-                                className="thinking-block"
+                              <ThinkingBlock
                                 key={"t" + s.settings.transcriptView}
+                                text={m.reasoning}
+                                ms={m.thoughtMs}
+                                active={busy && i === thread.messages.length - 1 && !m.content}
                                 open={s.settings.transcriptView !== "normal"}
-                              >
-                                <summary>
-                                  {busy && i === thread.messages.length - 1 && !m.content
-                                    ? "Thinking…"
-                                    : "Thought process"}
-                                </summary>
-                                <div>{m.reasoning}</div>
-                              </details>
+                              />
                             )}
                             <div className="message-text">
                               {m.role === "user" && editing?.id === m.id ? (
@@ -2659,16 +2949,6 @@ export function App({ initial }: { initial: Store }) {
                                   {m.content}
                                 </Markdown>
                               )}
-                              {m.role === "assistant" &&
-                                busy &&
-                                i === thread.messages.length - 1 &&
-                                !m.content && (
-                                  <span className="thinking">
-                                    <i />
-                                    <i />
-                                    <i />
-                                  </span>
-                                )}
                             </div>
                             {m.files?.map((f, n) => (
                               <span className="filetag" key={n}>
@@ -2755,6 +3035,20 @@ export function App({ initial }: { initial: Store }) {
                                   }}
                                 />
                               ))}
+                            {m.role === "assistant" &&
+                              busy &&
+                              i === thread.messages.length - 1 && (
+                                <div className="msg-working" role="status">
+                                  <LiveMark
+                                    phase={m.content ? "writing" : "thinking"}
+                                  />
+                                  {!m.content && !m.reasoning && thread.mode !== "chat" && (
+                                    <span className="shimmer">
+                                      {m.activity?.at(-1) ?? <Verb />}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             {m.error &&
                               !(i === thread.messages.length - 1 && busy) && (
                                 <div className="notice">
@@ -2765,7 +3059,19 @@ export function App({ initial }: { initial: Store }) {
                                 </div>
                               )}
                             {m.content && !busy && editing?.id !== m.id && (
-                              <div className="msg-actions">
+                              <div
+                                className={
+                                  "msg-actions" +
+                                  (m.role === "assistant" && i === thread.messages.length - 1
+                                    ? " latest"
+                                    : "")
+                                }
+                              >
+                                {m.role === "assistant" && i === thread.messages.length - 1 && (
+                                  <span className="msg-mark" title={m.model}>
+                                    <Mark size={20} />
+                                  </span>
+                                )}
                                 <IconButton
                                   label={m.role === "user" ? "Copy message" : "Copy response"}
                                   onClick={() => copy(m.content)}
@@ -2786,6 +3092,13 @@ export function App({ initial }: { initial: Store }) {
                                     <IconButton label="Retry" onClick={retry}>
                                       <RotateCcw />
                                     </IconButton>
+                                  )}
+                                {m.role === "assistant" &&
+                                  i === thread.messages.length - 1 &&
+                                  thread.mode === "chat" && (
+                                    <small className="disclaimer">
+                                      Ditto can make mistakes. Please double-check responses.
+                                    </small>
                                   )}
                               </div>
                             )}
@@ -3021,6 +3334,23 @@ export function App({ initial }: { initial: Store }) {
               </Suspense>
             )}
           </div>
+          {splitThread && thread && page === "home" && (
+            <SplitPane
+              key={splitThread.id}
+              thread={splitThread}
+              busy={!!running[splitThread.id]}
+              approvals={permissions[splitThread.id] || []}
+              decide={(req, allow, input) => decideFor(splitThread.id, req, allow, input)}
+              send={(text) => sendTo(splitThread, text)}
+              stop={() => stopThread(splitThread.id)}
+              close={() => setSplit(null)}
+              focus={() => {
+                const other = thread;
+                go(splitThread);
+                setSplit(other.id);
+              }}
+            />
+          )}
           {page === "home" &&
             ((mode === "cowork" && thread) ||
               ((root || claudeCode) && inspector)) && (

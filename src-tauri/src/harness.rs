@@ -199,6 +199,9 @@ pub struct AgentTurn {
     pub effort: Option<String>,
     #[serde(default)]
     pub images: Vec<Image>,
+    /// Branch off the session without changing it, for /btw side questions.
+    #[serde(default)]
+    pub fork: bool,
 }
 #[derive(serde::Deserialize, Clone)]
 pub struct Image {
@@ -219,7 +222,7 @@ async fn write(w: &mut ChildStdin, v: Value) -> Result<()> {
 fn event(ch: &Channel<Value>, v: Value) -> Result<()> {
     ch.send(v).map_err(err)
 }
-const DITTO_PROMPT: &str = "You are running inside Ditto Desktop. The user sees your messages, tool activity and permission requests in a desktop app.";
+const DITTO_PROMPT: &str = "You are running inside Ditto, a desktop app. The user sees your messages, tool activity and permission requests in a desktop app.";
 fn claude_cmd(g: Option<&Gateway>, t: &AgentTurn, root: &Path, config: &Path) -> Result<Command> {
     let native = t.engine == "claude";
     let mut c = Command::new(executable("claude")?);
@@ -255,7 +258,7 @@ fn claude_cmd(g: Option<&Gateway>, t: &AgentTurn, root: &Path, config: &Path) ->
     } else {
         c.args(["--strict-mcp-config", "--setting-sources", "", "--mcp-config"])
             .arg(config)
-            .args(["--append-system-prompt", "You are working in Ditto Desktop. You can ask the Codex review tool for an independent project investigation. Use it when explicitly requested."]);
+            .args(["--append-system-prompt", "You are working in Ditto, a desktop app. You can ask the Codex review tool for an independent project investigation. Use it when explicitly requested."]);
     }
     if !t.model.is_empty() && t.model != "default" {
         c.args(["--model", &t.model]);
@@ -265,6 +268,9 @@ fn claude_cmd(g: Option<&Gateway>, t: &AgentTurn, root: &Path, config: &Path) ->
     }
     if let Some(s) = &t.session {
         c.args(["--resume", s]);
+        if t.fork {
+            c.arg("--fork-session");
+        }
     }
     crate::claude::clean_env(&mut c);
     c.env("CLAUDE_CODE_ENTRYPOINT", "ditto-desktop")
@@ -428,7 +434,7 @@ async fn run(
                 parts.push(json!({"type":"text","text":t.prompt}));json!(parts)};
             write(&mut w,json!({"type":"user","message":{"role":"user","content":content},"parent_tool_use_id":null,"session_id":""})).await?;
         }
-        let mut approvals=HashMap::<String,Value>::new();let mut text=String::new();let mut current=String::new();
+        let mut approvals=HashMap::<String,Value>::new();let mut text=String::new();let mut current=String::new();let mut thinking=String::new();
         loop{
             tokio::select!{
                 _=cancel.cancelled()=>return Err("Stopped".into()),
@@ -460,6 +466,7 @@ async fn run(
                             continue
                         }
                         match v["method"].as_str().unwrap_or(""){
+                            "item/reasoning/summaryTextDelta"|"item/reasoning/textDelta"=>{thinking.push_str(v["params"]["delta"].as_str().unwrap_or(""));event(&ch,json!({"reasoning":thinking}))?},
                             "item/agentMessage/delta"=>{text.push_str(v["params"]["delta"].as_str().unwrap_or(""));event(&ch,json!({"text":text}))?},
                             "thread/tokenUsage/updated"=>{
                                 if let Some(usage)=v.pointer("/params/tokenUsage"){
@@ -484,11 +491,11 @@ async fn run(
                                 }
                             },
                             "system" if v["subtype"]=="compact_boundary"=>{event(&ch,json!({"activity":"Conversation compacted"}))?},
-                            "stream_event"=>{if let Some(delta)=v.pointer("/event/delta/text").and_then(Value::as_str){current.push_str(delta);event(&ch,json!({"text":format!("{text}{current}")}))?}},
+                            "stream_event"=>{if let Some(delta)=v.pointer("/event/delta/text").and_then(Value::as_str){current.push_str(delta);event(&ch,json!({"text":format!("{text}{current}")}))?}else if let Some(delta)=v.pointer("/event/delta/thinking").and_then(Value::as_str){thinking.push_str(delta);event(&ch,json!({"reasoning":thinking}))?}},
                             "assistant"=>{
                                 if let Some(parts)=v.pointer("/message/content").and_then(Value::as_array){
                                     let mut block=String::new();
-                                    for part in parts{if let Some(t)=part["text"].as_str(){block.push_str(t)}else if part["type"]=="tool_use"{
+                                    for part in parts{if part["type"]=="thinking"{if let Some(t)=part["thinking"].as_str().filter(|t|!t.is_empty()&&!thinking.contains(*t)){if !thinking.is_empty(){thinking.push_str("\n\n")}thinking.push_str(t);event(&ch,json!({"reasoning":thinking}))?}}else if let Some(t)=part["text"].as_str(){block.push_str(t)}else if part["type"]=="tool_use"{
                                         let name=part["name"].as_str().unwrap_or("Tool");
                                         if name=="TodoWrite"{event(&ch,json!({"todos":part["input"]["todos"]}))?}
                                         event(&ch,json!({"activity":tool_summary(name,&part["input"])}))?}}
@@ -615,6 +622,7 @@ pub async fn check_free(engine: String, model: String, brief: bool) -> Result<()
             inference: Some("provider".into()),
             effort: None,
             images: vec![],
+            fork: false,
         },
         project.path(),
         Some(&g),

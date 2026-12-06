@@ -5,6 +5,7 @@ import {
   BookOpen,
   Bot,
   Check,
+  ChevronRight,
   Circle,
   CircleDot,
   Command,
@@ -14,6 +15,59 @@ import {
   Terminal,
 } from "lucide-react";
 import type { Approval } from "./bridge";
+
+/**
+ * Claude's thinking row: "Thinking" shimmers with a running timer and a
+ * one-line peek at the latest thought, then settles to "Thought for 6s".
+ * Click to read the whole thought process.
+ */
+export function ThinkingBlock({
+  text,
+  active,
+  ms,
+  open,
+}: {
+  text: string;
+  active: boolean;
+  ms?: number;
+  open: boolean;
+}) {
+  const start = useRef(Date.now());
+  const [now, setNow] = useState(Date.now());
+  const [shown, setShown] = useState(open);
+  useEffect(() => setShown(open), [open]);
+  useEffect(() => {
+    if (!active) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [active]);
+  const secs = Math.max(1, Math.round((active ? now - start.current : (ms ?? 0)) / 1000));
+  const label = active
+    ? "Thinking"
+    : ms
+      ? "Thought for " + (secs < 60 ? secs + "s" : Math.floor(secs / 60) + "m " + (secs % 60) + "s")
+      : "Thought process";
+  const peek = text.trim().split("\n").filter(Boolean).at(-1) ?? "";
+  return (
+    <div className={"thinking-block" + (active ? " active" : "") + (shown ? " open" : "")}>
+      <button
+        type="button"
+        className="thinking-toggle"
+        aria-expanded={shown}
+        onClick={() => setShown((v) => !v)}
+      >
+        <span className={active ? "shimmer" : ""}>{label}</span>
+        {active && <small>{secs}s</small>}
+        <ChevronRight className="chev" />
+      </button>
+      {shown ? (
+        <div className="thinking-text">{text}</div>
+      ) : (
+        active && peek && <div className="thinking-peek">{peek}</div>
+      )}
+    </div>
+  );
+}
 
 export type SlashItem = {
   name: string;
@@ -55,14 +109,45 @@ export type Todo = {
   activeForm?: string;
 };
 
-/** Commands Ditto handles itself, matching Claude Desktop's composer. */
+/**
+ * Claude Code's built-in commands that Ditto runs in the app, as Claude
+ * Desktop does, because they open a menu, a pane or a dialog instead of
+ * sending a prompt. Prompt-style built-ins (/compact, /init, /review …) come
+ * from the harness catalog and go to Claude Code unchanged.
+ */
+const local = (name: string, description: string, argumentHint?: string): SlashItem => ({
+  name,
+  kind: "ditto",
+  source: "Claude Code",
+  description,
+  argumentHint,
+});
 export const dittoCommands: SlashItem[] = [
-  { name: "clear", kind: "ditto", source: "Ditto", description: "Start a new session" },
-  { name: "model", kind: "ditto", source: "Ditto", description: "Choose the model and effort" },
-  { name: "permissions", kind: "ditto", source: "Ditto", description: "Change the permission mode" },
-  { name: "plugins", kind: "ditto", source: "Ditto", description: "Manage plugins and skills" },
-  { name: "usage", kind: "ditto", source: "Ditto", description: "Show session usage and cost" },
-  { name: "help", kind: "ditto", source: "Ditto", description: "Show available commands" },
+  local("agents", "Manage agent configurations"),
+  local("btw", "Ask a quick side question without interrupting the main conversation", "<question>"),
+  local("clear", "Clear conversation history and start a new session"),
+  local("config", "Open settings"),
+  local("copy", "Copy Claude's last response to the clipboard"),
+  local("doctor", "Check the health of your Claude Code installation"),
+  local("effort", "Set the effort level for the model"),
+  local("export", "Export the current conversation to a file"),
+  local("fork", "Fork this conversation into a new session"),
+  local("help", "Show help and available commands"),
+  local("hooks", "Manage hook configurations for tool events"),
+  local("mcp", "Manage MCP server connections"),
+  local("memory", "Edit Claude memory files (CLAUDE.md)"),
+  local("model", "Set the AI model for Claude Code"),
+  local("permissions", "Change the permission mode"),
+  local("plan", "Switch to plan mode: explore and plan without making changes"),
+  local("plugin", "Manage Claude Code plugins"),
+  local("rename", "Rename the current session"),
+  local("resume", "Resume a previous session"),
+  local("skills", "Browse available skills"),
+  local("status", "Show Claude Code status: version, model, account and connectivity"),
+  local("terminal", "Open the terminal pane"),
+  local("theme", "Change the color theme"),
+  local("todos", "Show the current task list"),
+  local("usage", "Show usage and cost for this session"),
 ];
 
 export const permissionModes = [
@@ -104,7 +189,7 @@ export const kindLabel = (k: SlashItem["kind"]) =>
     "plugin-skill": "Plugin skill",
     file: "File",
     "plugin-command": "Plugin command",
-    ditto: "App",
+    ditto: "Built-in",
   })[k];
 
 const groupOf = (k: SlashItem["kind"]) =>
@@ -112,10 +197,8 @@ const groupOf = (k: SlashItem["kind"]) =>
     ? 2
     : k === "command" || k === "plugin-command"
       ? 1
-      : k === "builtin"
-        ? 3
-        : 0;
-const groupNames = ["App", "Commands", "Skills", "Claude Code"];
+      : 0;
+const groupNames = ["Built-in commands", "Custom commands", "Skills"];
 
 /** Items matching a draft that starts with "/" and has no space yet. */
 export function slashMatches(draft: string, items: SlashItem[]) {
@@ -197,7 +280,9 @@ export function SlashMenu({
                   {v.argumentHint && <em> {v.argumentHint}</em>}
                 </span>
                 <span className="slash-desc">{v.description}</span>
-                {v.kind.startsWith("plugin") && <small>{v.source}</small>}
+                {!["ditto", "builtin", "file"].includes(v.kind) && v.source && (
+                  <small>{v.source}</small>
+                )}
               </button>
             </div>
           ))

@@ -11,7 +11,7 @@ export async function native<T>(
   cmd: string,
   args: Record<string, unknown> = {},
 ): Promise<T> {
-  if (!desktop) throw new Error("Open Ditto Desktop to use this Mac feature.");
+  if (!desktop) throw new Error("Open the Ditto app to use this Mac feature.");
   return invoke<T>(cmd, args);
 }
 export async function loadStore(): Promise<Store> {
@@ -113,6 +113,7 @@ export type Approval = { id: string; name: string; input: unknown };
 export type AgentEvent = {
   usage?: TokenUsage;
   text?: string;
+  reasoning?: string;
   session?: string;
   activity?: string;
   approval?: Approval;
@@ -151,6 +152,7 @@ export async function agentTurn(
     inference?: "account" | "provider";
     effort?: string;
     images?: { mime: string; data: string }[];
+    fork?: boolean;
   },
   receive: (v: AgentEvent) => void,
 ) {

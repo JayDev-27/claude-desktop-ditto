@@ -25,6 +25,10 @@ async function workspace(page: Page) {
         }
         if (cmd === "list_models")
           return [{ id: "fixture-model", name: "Fixture model" }];
+        if (cmd === "open_session_window") {
+          w.openedWindow = a;
+          return;
+        }
         if (cmd === "browser_control") {
           (w.browserCalls ||= []).push(a);
           if (a.operation === "navigate" && !/^https?:\/\//.test(a.address))
@@ -99,6 +103,13 @@ async function workspace(page: Page) {
         }
         if (cmd === "float_pet") {
           w.activePet = a.kind;
+          return;
+        }
+        if (cmd === "agent_turn" && a.turn.prompt.includes("quick side question")) {
+          w.btwTurn = a.turn;
+          const cb = callbacks.get(a.events.id)!;
+          cb({ index: 0, message: { text: "Side answer: it uses Vite." } });
+          cb({ index: 1, message: { complete: true } });
           return;
         }
         if (cmd === "agent_turn" && a.turn.engine === "claude") {
@@ -396,7 +407,7 @@ test("Code homepage supports narrow windows, project navigation and persistent p
   const divider = page.getByRole("separator", { name: "Resize sidebar" });
   await divider.focus();
   await divider.press("ArrowLeft");
-  await expect(divider).toHaveAttribute("aria-valuenow", "246");
+  await expect(divider).toHaveAttribute("aria-valuenow", "264");
   const box = await page.locator(".composer").boundingBox();
   expect(box!.height).toBeLessThanOrEqual(55);
   const controls = await page.locator(".environment").boundingBox();
@@ -433,7 +444,7 @@ test("Code homepage supports narrow windows, project navigation and persistent p
     )
     .toBe(true);
   await page.reload();
-  await expect(divider).toHaveAttribute("aria-valuenow", "246");
+  await expect(divider).toHaveAttribute("aria-valuenow", "264");
   await expect(page.locator(".instruction-card")).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute(
     "data-response-font",
@@ -624,6 +635,11 @@ test("Claude Code harness offers slash commands, skills and plugins and answers 
   expect(turn.prompt).toBe("/kit:lint src");
   expect(turn.permissionMode).toBe("manual");
   await expect(page.getByText("Writing summary.md")).toBeVisible();
+  // The Ditto mark animates under a reply in progress and keeps changing motion.
+  const live = page.locator(".msg-working .mark-live");
+  await expect(live).toBeVisible();
+  const motion = (await live.getAttribute("data-motion"))!;
+  await expect(live).not.toHaveAttribute("data-motion", motion, { timeout: 4000 });
   await page.getByRole("button", { name: /Markdown/ }).click();
   await page.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(page.getByText("Summary written.")).toBeVisible();
@@ -631,6 +647,31 @@ test("Claude Code harness offers slash commands, skills and plugins and answers 
   expect(decision.allow).toBe(true);
   expect(decision.input.answers).toEqual({ "Which format?": "Markdown" });
   await expect(page.getByText(/3 turns · 1,000 tokens · \$0\.0123/)).toBeVisible();
+  await expect(page.locator(".msg-working")).toHaveCount(0);
+  // Claude Code's built-ins are all in the menu, and /btw answers on the side.
+  const before = await page.locator(".message").count();
+  await box.fill("/");
+  await expect(menu.getByText("Built-in commands")).toBeVisible();
+  await expect(menu.getByText("Skills", { exact: true })).toBeVisible();
+  await box.fill("/b");
+  await expect(menu.getByRole("option", { name: /\/btw/ })).toBeVisible();
+  await box.press("Enter");
+  await expect(box).toHaveValue("/btw ");
+  await box.pressSequentially("which bundler?");
+  await box.press("Enter");
+  const side = page.getByRole("dialog", { name: "Side question" });
+  await expect(side.getByText("Side answer: it uses Vite.")).toBeVisible();
+  const btwTurn = await page.evaluate(() => (window as any).btwTurn);
+  expect(btwTurn.session).toBe("claude-session");
+  expect(btwTurn.fork).toBe(true);
+  expect(btwTurn.permissionMode).toBe("plan");
+  await expect(page.locator(".message")).toHaveCount(before);
+  await page.keyboard.press("Escape");
+  await expect(side).toBeHidden();
+  for (const name of ["clear", "compact", "config", "copy", "export", "fork", "mcp", "memory", "plan", "rename", "resume", "skills", "status"]) {
+    await box.fill("/" + name);
+    await expect(menu.getByRole("option", { name: new RegExp("^\\S*/" + name + "\\b") }).first()).toBeVisible();
+  }
   // Commands reported by Claude Code at startup join the menu.
   await box.fill("/from");
   await expect(menu.getByRole("option", { name: /\/from-init/ })).toBeVisible();
@@ -993,8 +1034,17 @@ test("thought process collapses in Normal view and Ctrl+O cycles transcript view
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByText("Here is the greeting.")).toBeVisible();
   const thinking = page.locator(".thinking-block");
-  await expect(thinking.locator("summary")).toHaveText("Thought process");
+  const toggle = thinking.getByRole("button", { name: /^Thought for \d+s$/ });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(thinking.getByText("Weighing a short greeting.")).toBeHidden();
+  await toggle.click();
+  await expect(thinking.getByText("Weighing a short greeting.")).toBeVisible();
+  await toggle.click();
+  await expect(thinking.getByText("Weighing a short greeting.")).toBeHidden();
+  // Like Claude, replies carry no name or model header; the latest shows the mark.
+  await expect(page.locator(".assistant-label")).toHaveCount(0);
+  await expect(page.locator(".message.assistant .msg-mark")).toBeVisible();
+  await expect(page.getByText("Ditto can make mistakes. Please double-check responses.")).toBeVisible();
   await page.keyboard.press("Control+o");
   await expect(thinking.getByText("Weighing a short greeting.")).toBeVisible();
   await page.locator("header .header-title").click();
@@ -1052,4 +1102,58 @@ test("chat home offers Claude-style starter chips and an in-composer model picke
     "Teach me the basics of personal budgeting",
   );
   await expect(page.locator(".composer .inline-model")).toHaveText(/fixture-model/);
+});
+
+test("Open in split view shows a second session with its own composer", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  for (const text of ["Show a greeting", "Plan a trip"]) {
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await box.fill(text);
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.locator(".canvas .message.assistant")).toHaveCount(1);
+  }
+  await page.locator(".thread-row", { hasText: "Show a greeting" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open in" }).hover();
+  await page.getByRole("menu", { name: "Open in" }).getByRole("menuitem", { name: /Split view/ }).click();
+  const pane = page.getByRole("region", { name: "Split view: Show a greeting" });
+  await expect(pane).toBeVisible();
+  await expect(page.locator("header .header-title")).toHaveText("Plan a trip");
+  await pane.getByRole("textbox", { name: "Message Show a greeting" }).fill("And a farewell");
+  await pane.getByRole("button", { name: "Send to Show a greeting" }).click();
+  await expect(pane.locator(".message.user")).toHaveCount(2);
+  await expect(pane.locator(".message.assistant")).toHaveCount(2);
+  await expect(page.locator(".canvas .message.user")).toHaveCount(1);
+  // Swap which session is main.
+  await pane.getByRole("button", { name: "Open as main session" }).click();
+  await expect(page.locator("header .header-title")).toHaveText("Show a greeting");
+  await expect(page.getByRole("region", { name: "Split view: Plan a trip" })).toBeVisible();
+  // Cmd+Ctrl+W leaves split view; Option-click opens it again.
+  await page.keyboard.press("Meta+Control+w");
+  await expect(page.locator(".split-pane")).toHaveCount(0);
+  await page.locator(".thread-row", { hasText: "Plan a trip" }).locator("button").first().click({ modifiers: ["Alt"] });
+  await expect(page.getByRole("region", { name: "Split view: Plan a trip" })).toBeVisible();
+});
+
+test("Open in new window opens a session-only window", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator(".message.assistant")).toHaveCount(1);
+  await page.locator(".thread-row", { hasText: "Show a greeting" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open in" }).hover();
+  await page.getByRole("menuitem", { name: /New window/ }).click();
+  const opened = await page.evaluate(() => (window as any).openedWindow);
+  expect(opened.title).toBe("Show a greeting");
+  // The new window loads ?session=<id>: just that session, sidebar collapsed.
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").threads?.length))
+    .toBe(1);
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.goto(page.url().split("?")[0] + "?session=" + opened.id);
+  await expect(page.locator("header .header-title")).toHaveText("Show a greeting");
+  await expect(page.getByRole("complementary", { name: "Collapsed sidebar" })).toBeVisible();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
 });

@@ -80,6 +80,8 @@ export type Message = {
   model?: string;
   provider?: string;
   reasoning?: string;
+  /** How long the model thought before answering. */
+  thoughtMs?: number;
   error?: string;
   calls?: ToolCall[];
   callId?: string;
@@ -189,7 +191,7 @@ export const defaults: Store = {
     reduceMotion: false,
     persistentPopups: false,
     projectOrder: "recent",
-    sidebarWidth: 254,
+    sidebarWidth: 272,
     panelWidth: 320,
     dismissedInstructions: [],
     codeLayout: "claude",

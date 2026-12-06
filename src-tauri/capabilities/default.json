@@ -1,7 +1,10 @@
 {
   "identifier": "main",
   "description": "Ditto desktop controls",
-  "windows": ["main"],
+  "windows": [
+    "main",
+    "session-*"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-hide",

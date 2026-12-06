@@ -108,6 +108,35 @@ fn float_pet(app: tauri::AppHandle, kind: String) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     Ok(())
 }
+/// Claude's "Open in → New window": one session in its own window.
+#[tauri::command]
+fn open_session_window(app: tauri::AppHandle, id: String, title: String) -> Result<(), String> {
+    if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Err("Unknown session.".into());
+    }
+    let label = format!("session-{id}");
+    if let Some(w) = app.get_webview_window(&label) {
+        w.show().map_err(|e| e.to_string())?;
+        return w.set_focus().map_err(|e| e.to_string());
+    }
+    let title: String = title.chars().take(80).collect();
+    let builder = tauri::WebviewWindowBuilder::new(
+        &app,
+        label,
+        tauri::WebviewUrl::App(format!("index.html?session={id}").into()),
+    )
+    .title(if title.is_empty() { "Ditto".to_string() } else { title })
+    .inner_size(920.0, 720.0)
+    .min_inner_size(620.0, 420.0)
+    .disable_drag_drop_handler();
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(16.0, 16.0));
+    builder.build().map_err(|e| e.to_string())?;
+    Ok(())
+}
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn ditto_browser(
@@ -250,7 +279,18 @@ fn main() {
             Ok(())
         })
         .on_menu_event(|app, event| {
-            let _ = app.emit("menu-action", event.id().as_ref());
+            // Menu shortcuts act on the window in front, not every session window.
+            let windows = app.webview_windows();
+            let target = windows
+                .values()
+                .find(|w| w.label() != "companion" && w.is_focused().unwrap_or(false))
+                .or_else(|| windows.get("main"));
+            if let Some(w) = target {
+                let _ = app.emit(
+                    "menu-action",
+                    serde_json::json!({ "id": event.id().as_ref(), "to": w.label() }),
+                );
+            }
         })
         .invoke_handler(tauri::generate_handler![
             harness::agent_turn,
@@ -265,6 +305,7 @@ fn main() {
             open_link,
             reveal_path,
             notify_done,
+            open_session_window,
             pet_request,
             float_pet,
             pets::codex_pets,

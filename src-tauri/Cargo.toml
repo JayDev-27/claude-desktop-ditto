@@ -8,6 +8,11 @@ license = "MIT"
 [build-dependencies]
 cc = "1"
 tauri-build = { version = "2", features = [] }
+
+[[bin]]
+name = "Ditto"
+path = "src/main.rs"
+
 [dependencies]
 tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"

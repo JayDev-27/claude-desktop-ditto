@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X, Check } from "lucide-react";
 export function Mark({ size = 23 }: { size?: number }) {
   return (
@@ -17,6 +17,65 @@ export function Mark({ size = 23 }: { size?: number }) {
       )}
     </svg>
   );
+}
+/**
+ * The Ditto mark while a reply is in progress. Like Claude's spark, it keeps
+ * changing: the four tiles orbit, swap corners, pulse, ripple and fold, with a
+ * different motion every couple of seconds. Thinking and writing each have
+ * their own set.
+ */
+const motions = {
+  thinking: ["orbit", "swap", "pulse", "fold", "spin"],
+  writing: ["ripple", "hop", "breathe", "swap", "orbit"],
+} as const;
+export function LiveMark({
+  size = 22,
+  phase = "writing",
+}: {
+  size?: number;
+  phase?: keyof typeof motions;
+}) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    setN(0);
+    const t = window.setInterval(() => setN((v) => v + 1), 2400);
+    return () => clearInterval(t);
+  }, [phase]);
+  const set = motions[phase];
+  const motion = set[n % set.length];
+  return (
+    <svg
+      className={"mark mark-live m-" + motion}
+      data-motion={motion}
+      role="img"
+      aria-label={phase === "thinking" ? "Thinking" : "Writing"}
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      fill="currentColor"
+    >
+      <g className="tiles" key={motion}>
+        {[
+          [4, 6],
+          [17, 6],
+          [17, 18],
+          [4, 18],
+        ].map(([x, y], i) => (
+          <rect key={i} className={"t t" + (i + 1)} x={x} y={y} width="11" height="8" rx="4" />
+        ))}
+      </g>
+    </svg>
+  );
+}
+/** Claude Code's rotating status words while a turn starts. */
+const verbs = ["Thinking", "Pondering", "Working", "Considering", "Puzzling", "Crafting", "Brewing", "Mulling"];
+export function Verb() {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setN((v) => v + 1), 2600);
+    return () => clearInterval(t);
+  }, []);
+  return <>{verbs[n % verbs.length]}…</>;
 }
 export function IconButton({
   label,
