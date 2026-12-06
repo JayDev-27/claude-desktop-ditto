@@ -690,6 +690,10 @@ test("session menu renames, marks unread, forks and deletes like Claude", async 
       ),
     )
     .toEqual(["Greeting ideas"]);
+  // And it stays deleted after Ditto reloads.
+  await page.reload();
+  await expect(page.locator(".thread-row", { hasText: "Greeting ideas" })).toBeVisible();
+  await expect(fork).toHaveCount(0);
 
   // Cmd+/ lists the keyboard shortcuts.
   await page.keyboard.press("Meta+/");
