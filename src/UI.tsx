@@ -84,8 +84,10 @@ export function Verb() {
  * after the stream ends.
  */
 export function useSmoothText(target: string, live: boolean) {
-  const [n, setN] = useState(target.length);
-  const shown = useRef(target.length);
+  // A reply that mounts mid-stream (often with its first chunk) types in from
+  // the start; a finished one shows in full.
+  const [n, setN] = useState(live ? 0 : target.length);
+  const shown = useRef(live ? 0 : target.length);
   const latest = useRef(target);
   latest.current = target;
   useEffect(() => {

@@ -201,6 +201,11 @@ async function workspace(page: Page) {
                 },
               ],
             });
+          } else if (a.body.messages.at(-1).content === "Stream slowly") {
+            // Two big chunks far apart, like a bursty network.
+            push({ choices: [{ delta: { content: "Alpha ".repeat(40) } }] });
+            await new Promise((r) => setTimeout(r, 900));
+            push({ choices: [{ delta: { content: "Omega ".repeat(40) } }] });
           } else {
             if (a.body.messages.at(-1).content === "Think first")
               push({ choices: [{ delta: { reasoning_content: "Weighing a short greeting." } }] });
@@ -1182,4 +1187,24 @@ test("Open in new window opens a session-only window", async ({ page }) => {
   await expect(page.locator("header .header-title")).toHaveText("Show a greeting");
   await expect(page.getByRole("complementary", { name: "Collapsed sidebar" })).toBeVisible();
   await expect(page.getByText("Here is the greeting.")).toBeVisible();
+});
+
+test("streamed replies reveal smoothly instead of jumping a chunk at a time", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Stream slowly");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const reply = page.locator(".message.assistant .message-text");
+  await expect(reply).toContainText("Alpha");
+  // Sample the visible length while the first 240-character chunk is revealed.
+  const lengths: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    lengths.push(((await reply.textContent()) ?? "").length);
+    await page.waitForTimeout(60);
+  }
+  const distinct = new Set(lengths).size;
+  expect(distinct).toBeGreaterThan(3);
+  expect(lengths[0]).toBeLessThan(240);
+  for (let i = 1; i < lengths.length; i++) expect(lengths[i]).toBeGreaterThanOrEqual(lengths[i - 1]);
+  await expect(reply).toContainText("Omega ".repeat(40).trim());
 });
