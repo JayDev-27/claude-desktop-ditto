@@ -87,6 +87,8 @@ export type Message = {
   callId?: string;
   skill?: string;
   activity?: string[];
+  /** Tool steps and where they fell in the reply text, to show them inline like Claude. */
+  steps?: { at: number; text: string }[];
   todos?: import("./ClaudeCode").Todo[];
   cost?: import("./bridge").Cost;
 };
@@ -148,6 +150,8 @@ export type Settings = {
   effort: string;
   displayName: string;
   inferenceRev?: number;
+  /** Bumped when Ditto moves everyone to Claude Desktop's layout. */
+  layoutRev?: number;
   floatingPet: boolean;
   theme: "system" | "light" | "dark";
   size: "compact" | "standard" | "large";
@@ -384,3 +388,23 @@ export const titleFrom = (text: string, fallback = "New chat") => {
   const space = cut.lastIndexOf(" ");
   return (space > 24 ? cut.slice(0, space) : cut).replace(/[\s,.;:!?-]+$/, "") + "…";
 };
+
+/**
+ * A short, readable model name for the composer, like Claude's "Opus 4.5":
+ * "nvidia/nemotron-3-ultra-550b-a55b:free" becomes "Nemotron 3 Ultra 550b".
+ */
+export function modelLabel(id: string) {
+  const base = id.split("/").pop()!.replace(/:.*$/, "");
+  const claude = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-|$)/.exec(base);
+  if (claude)
+    return claude[1][0].toUpperCase() + claude[1].slice(1) + " " + claude[2] + (claude[3] ? "." + claude[3] : "");
+  if (/^gpt-/i.test(base)) return "GPT-" + base.slice(4);
+  const words = base
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .filter((w, i) => i < 2 || !/^a\d+b$|^\d{6,}$|^(instruct|chat|preview|latest|it)$/i.test(w));
+  return words
+    .slice(0, 4)
+    .map((w) => (/^[a-z]/.test(w) && !/^\d/.test(w) && w.length > 2 ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(" ");
+}

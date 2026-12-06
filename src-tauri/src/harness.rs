@@ -511,7 +511,8 @@ async fn run(
                             "result"=>{
                                 event(&ch,json!({"cost":{"usd":v["total_cost_usd"],"turns":v["num_turns"],"durationMs":v["duration_ms"],"input":v.pointer("/usage/input_tokens"),"output":v.pointer("/usage/output_tokens"),"cacheRead":v.pointer("/usage/cache_read_input_tokens")}}))?;
                                 if v["is_error"]==true{return Err(v["result"].as_str().or_else(||v["errors"].as_array().and_then(|e|e.first()).and_then(Value::as_str)).unwrap_or("Claude Code could not complete this turn.").into())}
-                                if let Some(result)=v["result"].as_str().filter(|s|!s.is_empty()){event(&ch,json!({"text":result}))?}return Ok(())},
+                                // The result repeats only the last text block; keep the full interleaved reply.
+                                if text.trim().is_empty(){if let Some(result)=v["result"].as_str().filter(|s|!s.is_empty()){event(&ch,json!({"text":result}))?}}return Ok(())},
                             _=>{}
                         }
                     }

@@ -36,6 +36,9 @@ export async function loadStore(): Promise<Store> {
             inferenceRev: 2,
           }
         : {}),
+      // Ditto now matches Claude Desktop's layout: move saved Codex layouts over
+      // once. The Codex layout stays available in Settings → Appearance.
+      ...(data.settings?.layoutRev !== 1 ? { codeLayout: "claude", layoutRev: 1 } : {}),
     },
   };
 }

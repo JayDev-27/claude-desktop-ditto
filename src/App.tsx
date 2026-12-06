@@ -86,6 +86,7 @@ import {
   titleFrom,
   uid,
   wireMessages,
+  modelLabel,
   providers,
   type Attachment,
   type Message,
@@ -117,6 +118,7 @@ import {
   SlashMenu,
   ThinkingBlock,
   TodoList,
+  ToolSteps,
   claudeModels,
   dittoCommands,
   efforts,
@@ -999,6 +1001,8 @@ export function App({
           : [];
         let sid = session;
         const activity: string[] = [];
+        const steps: { at: number; text: string }[] = [];
+        let shown = 0;
         await agentTurn(
           rid,
           provider,
@@ -1019,14 +1023,20 @@ export function App({
             if (ev.session) sid = ev.session;
             if (ev.usage) change({ usage: ev.usage });
             if (ev.reasoning !== undefined) change({ reasoning: ev.reasoning });
-            if (ev.text !== undefined) change({ content: ev.text });
+            if (ev.text !== undefined) {
+              shown = ev.text.length;
+              change({ content: ev.text });
+            }
             if (ev.todos) change({ todos: ev.todos });
             if (ev.cost) change({ cost: ev.cost });
             if (ev.init?.slashCommands) setInitCommands(ev.init.slashCommands);
             if (ev.init?.model) change({ model: ev.init.model });
             if (ev.activity) {
               activity.push(ev.activity);
-              change({ activity: [...activity] });
+              // Startup and housekeeping notes stay in the verbose log only.
+              if (!/^Claude Code\b|^Conversation compacted/.test(ev.activity))
+                steps.push({ at: shown, text: ev.activity });
+              change({ activity: [...activity], steps: [...steps] });
             }
             if (ev.approval)
               setPermissions((v) => ({
@@ -1949,6 +1959,81 @@ export function App({
       )}
     </>
   );
+  const titleControls = (
+    <>
+            <IconButton
+              label={sidebar ? "Hide sidebar" : "Show sidebar"}
+              onClick={() => setSidebar((v) => !v)}
+            >
+              <PanelLeft />
+            </IconButton>
+            {titleRow && (
+              <>
+                <IconButton
+                  label="Go back"
+                  disabled={history.index === 0}
+                  onClick={() => navigateHistory(-1)}
+                >
+                  <ArrowLeft />
+                </IconButton>
+                <IconButton
+                  label="Go forward"
+                  disabled={history.index >= history.entries.length - 1}
+                  onClick={() => navigateHistory(1)}
+                >
+                  <ArrowRight />
+                </IconButton>
+                <div className="title-modes" role="group" aria-label="Mode">
+                  <IconButton label="Chat" active={mode === "chat"} onClick={() => setMode("chat")}>
+                    <MessageCircle />
+                  </IconButton>
+                  <IconButton label="Cowork" active={mode === "cowork"} onClick={() => setMode("cowork")}>
+                    <BriefcaseBusiness />
+                  </IconButton>
+                  <IconButton label="Code" active={code} onClick={() => setMode("code")}>
+                    <Code2 />
+                  </IconButton>
+                </div>
+              </>
+            )}
+    </>
+  );
+  const markdown = (text: string) => (
+    <Markdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        a: ({ children, href }) => (
+          <a
+            href={/^https?:\/\//.test(href || "") ? href : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              if (href) native("open_link", { url: href }).catch((err) => notify(String(err)));
+            }}
+          >
+            {children}
+          </a>
+        ),
+      }}
+    >
+      {text}
+    </Markdown>
+  );
+  /** Reply text split around the tool steps that happened in between. */
+  const replyParts = (m: Message): (string | string[])[] => {
+    if (!m.steps?.length) return [m.content];
+    const out: (string | string[])[] = [];
+    let pos = 0;
+    for (const st of m.steps) {
+      const at = Math.min(Math.max(st.at, pos), m.content.length);
+      if (at > pos) out.push(m.content.slice(pos, at));
+      const last = out.at(-1);
+      if (Array.isArray(last) && at === pos) last.push(st.text);
+      else out.push([st.text]);
+      pos = at;
+    }
+    if (pos < m.content.length) out.push(m.content.slice(pos));
+    return out.filter((v) => (typeof v === "string" ? v.trim() : v.length));
+  };
   const composer = (
     <div className={"composer-wrap " + (code ? "code-composer" : "")}>
       {btw && (
@@ -2306,8 +2391,13 @@ export function App({
           {mode === "chat" && (
             <>
               <span className="spacer" />
-              <button className="inline-model" aria-haspopup="dialog" onClick={chooseModel}>
-                {model || "Select model"}
+              <button
+                className="inline-model"
+                aria-haspopup="dialog"
+                title={model}
+                onClick={chooseModel}
+              >
+                <span>{model ? modelLabel(model) : "Select model"}</span>
                 <ChevronDown />
               </button>
             </>
@@ -2377,9 +2467,10 @@ export function App({
       )}
       {!sidebar && !(code && !claudeCode) && (
         <aside className="rail mini-rail" aria-label="Collapsed sidebar">
-          <IconButton label="Show sidebar" onClick={() => setSidebar(true)}>
-            <PanelLeft />
-          </IconButton>
+          {/* Like Claude, the title row stays beside the traffic lights when collapsed. */}
+          <div className="traffic-space title-row floating-title" data-tauri-drag-region>
+            {titleControls}
+          </div>
           <button
             className="rail-home"
             aria-label={code ? "New session" : "New chat"}
@@ -2430,38 +2521,7 @@ export function App({
             className={"traffic-space" + (titleRow ? " title-row" : "")}
             data-tauri-drag-region
           >
-            <IconButton label="Hide sidebar" onClick={() => setSidebar(false)}>
-              <PanelLeft />
-            </IconButton>
-            {titleRow && (
-              <>
-                <IconButton
-                  label="Go back"
-                  disabled={history.index === 0}
-                  onClick={() => navigateHistory(-1)}
-                >
-                  <ArrowLeft />
-                </IconButton>
-                <IconButton
-                  label="Go forward"
-                  disabled={history.index >= history.entries.length - 1}
-                  onClick={() => navigateHistory(1)}
-                >
-                  <ArrowRight />
-                </IconButton>
-                <div className="title-modes" role="group" aria-label="Mode">
-                  <IconButton label="Chat" active={mode === "chat"} onClick={() => setMode("chat")}>
-                    <MessageCircle />
-                  </IconButton>
-                  <IconButton label="Cowork" active={mode === "cowork"} onClick={() => setMode("cowork")}>
-                    <BriefcaseBusiness />
-                  </IconButton>
-                  <IconButton label="Code" active={code} onClick={() => setMode("code")}>
-                    <Code2 />
-                  </IconButton>
-                </div>
-              </>
-            )}
+            {titleControls}
           </div>
           <div className="sidebar-scroll">
             {!titleRow && (
@@ -2921,33 +2981,24 @@ export function App({
                               ) : m.role === "user" ? (
                                 m.content
                               ) : (
-                                <Markdown
-                                  remarkPlugins={[remarkGfm]}
-                                  components={{
-                                    a: ({ children, href }) => (
-                                      <a
-                                        href={
-                                          /^https?:\/\//.test(href || "")
-                                            ? href
-                                            : undefined
-                                        }
-                                        onClick={(e) => {
-                                          e.preventDefault();
-                                          if (href)
-                                            native("open_link", {
-                                              url: href,
-                                            }).catch((err) =>
-                                              notify(String(err)),
-                                            );
-                                        }}
-                                      >
-                                        {children}
-                                      </a>
-                                    ),
-                                  }}
-                                >
-                                  {m.content}
-                                </Markdown>
+                                replyParts(m).map((part, n) =>
+                                  typeof part === "string" ? (
+                                    <div className="reply-text" key={n}>
+                                      {markdown(part)}
+                                    </div>
+                                  ) : (
+                                    <ToolSteps
+                                      key={n + ":" + s.settings.transcriptView}
+                                      steps={part}
+                                      open={s.settings.transcriptView === "verbose"}
+                                      live={
+                                        busy &&
+                                        i === thread.messages.length - 1 &&
+                                        n === replyParts(m).length - 1
+                                      }
+                                    />
+                                  ),
+                                )
                               )}
                             </div>
                             {m.files?.map((f, n) => (
@@ -2979,7 +3030,7 @@ export function App({
                                 <ChevronRight />
                               </button>
                             ))}
-                            {m.activity?.length && (
+                            {m.activity?.length && (!m.steps || s.settings.transcriptView === "verbose") && (
                               <details
                                 className="activity-log"
                                 key={"a" + s.settings.transcriptView}

@@ -122,6 +122,10 @@ async function workspace(page: Page) {
             { content: "Read the notes", status: "completed" },
             { content: "Write summary.md", status: "in_progress", activeForm: "Writing summary.md" },
           ] });
+          push({ text: "Reading the notes first." });
+          push({ activity: "Read · notes.md" });
+          push({ activity: "Bash · List the folder" });
+          push({ text: "Reading the notes first.\n\nNow writing the summary." });
           push({ activity: "Write · summary.md" });
           push({ approval: { id: "ask-1", name: "AskUserQuestion", input: { questions: [
             { question: "Which format?", header: "Format", options: [{ label: "Markdown", description: "A .md file" }, { label: "CSV" }] },
@@ -129,7 +133,7 @@ async function workspace(page: Page) {
           await new Promise<void>((resolve) => {
             w.allowTool = resolve;
           });
-          push({ text: "Summary written." });
+          push({ text: "Reading the notes first.\n\nNow writing the summary.\n\nSummary written." });
           push({ cost: { usd: 0.0123, turns: 3, input: 900, output: 100, durationMs: 4000 } });
           push({ complete: true });
           return;
@@ -648,6 +652,21 @@ test("Claude Code harness offers slash commands, skills and plugins and answers 
   expect(decision.input.answers).toEqual({ "Which format?": "Markdown" });
   await expect(page.getByText(/3 turns · 1,000 tokens · \$0\.0123/)).toBeVisible();
   await expect(page.locator(".msg-working")).toHaveCount(0);
+  // Tool steps sit between the text they happened between, like Claude.
+  const reply = page.locator(".message.assistant").last();
+  const order = await reply.locator(".reply-text, .tool-steps").evaluateAll((els) =>
+    els.map((e) => e.textContent!.trim()),
+  );
+  expect(order).toEqual([
+    "Reading the notes first.",
+    "Read a file, ran a command",
+    "Now writing the summary.",
+    "Wrotesummary.md",
+    "Summary written.",
+  ]);
+  await reply.getByRole("button", { name: "Read a file, ran a command" }).click();
+  await expect(reply.locator(".tool-step").filter({ hasText: "notes.md" })).toBeVisible();
+  await expect(reply.locator(".tool-step").filter({ hasText: "List the folder" })).toBeVisible();
   // Claude Code's built-ins are all in the menu, and /btw answers on the side.
   const before = await page.locator(".message").count();
   await box.fill("/");
@@ -1066,6 +1085,13 @@ test("collapsed sidebar becomes an icon rail and long prompts get short titles",
   await page.getByRole("button", { name: "Hide sidebar" }).click();
   const rail = page.getByRole("complementary", { name: "Collapsed sidebar" });
   await expect(rail).toBeVisible();
+  // The title row stays beside the traffic lights, like Claude.
+  const row = page.locator(".floating-title");
+  await expect(row.getByRole("button", { name: "Show sidebar" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Go back" })).toBeVisible();
+  const rowBox = (await row.boundingBox())!;
+  expect(rowBox.y).toBe(0);
+  expect(rowBox.height).toBe(44);
   await rail.getByRole("button", { name: "Chat history" }).click();
   await expect(page.getByRole("heading", { name: "Your chat history" })).toBeVisible();
   await rail.getByRole("button", { name: "New chat" }).click();
@@ -1101,7 +1127,7 @@ test("chat home offers Claude-style starter chips and an in-composer model picke
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
     "Teach me the basics of personal budgeting",
   );
-  await expect(page.locator(".composer .inline-model")).toHaveText(/fixture-model/);
+  await expect(page.locator(".composer .inline-model")).toHaveText("Fixture Model");
 });
 
 test("Open in split view shows a second session with its own composer", async ({ page }) => {

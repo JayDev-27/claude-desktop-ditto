@@ -10,6 +10,12 @@ import {
   CircleDot,
   Command,
   FileCode2,
+  FileText,
+  FilePen,
+  Globe,
+  ListTodo,
+  Search,
+  Sparkles,
   Plug,
   Puzzle,
   Terminal,
@@ -64,6 +70,122 @@ export function ThinkingBlock({
         <div className="thinking-text">{text}</div>
       ) : (
         active && peek && <div className="thinking-peek">{peek}</div>
+      )}
+    </div>
+  );
+}
+
+/** One tool step as the harness reports it: "Read · App.tsx". */
+const stepParts = (text: string) => {
+  const i = text.indexOf(" · ");
+  return i < 0 ? { tool: text, detail: "" } : { tool: text.slice(0, i), detail: text.slice(i + 3) };
+};
+const stepKind = (tool: string) =>
+  tool === "Read" || tool === "NotebookRead"
+    ? "read"
+    : ["Write", "Edit", "MultiEdit", "NotebookEdit"].includes(tool)
+      ? "edit"
+      : tool === "Bash" || tool === "BashOutput"
+        ? "run"
+        : ["Grep", "Glob", "LS", "WebSearch"].includes(tool)
+          ? "search"
+          : tool === "WebFetch"
+            ? "fetch"
+            : tool === "TodoWrite"
+              ? "todo"
+              : tool === "Task" || tool === "Agent"
+                ? "agent"
+                : "other";
+const stepIcon = {
+  read: FileText,
+  edit: FilePen,
+  run: Terminal,
+  search: Search,
+  fetch: Globe,
+  todo: ListTodo,
+  agent: Bot,
+  other: Sparkles,
+} as const;
+const stepVerb = (tool: string) =>
+  ({
+    Read: "Read",
+    Write: "Wrote",
+    Edit: "Edited",
+    MultiEdit: "Edited",
+    NotebookEdit: "Edited",
+    Bash: "Ran",
+    Grep: "Searched for",
+    Glob: "Found files",
+    WebSearch: "Searched the web for",
+    WebFetch: "Fetched",
+    Task: "Agent",
+    Agent: "Agent",
+    Skill: "Used skill",
+    TodoWrite: "Updated tasks",
+  })[tool] ?? (tool.startsWith("mcp__") ? tool.split("__").slice(1).join(" · ") : tool);
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : n + " " + many);
+/** Claude's summary of a run of tool calls: "Read 3 files, ran a command". */
+export function stepSummary(steps: string[]) {
+  const count: Record<string, number> = {};
+  for (const s of steps) {
+    const k = stepKind(stepParts(s).tool);
+    count[k] = (count[k] ?? 0) + 1;
+  }
+  const parts = [
+    count.read && "read " + plural(count.read, "a file", "files"),
+    count.edit && "edited " + plural(count.edit, "a file", "files"),
+    count.run && "ran " + plural(count.run, "a command", "commands"),
+    count.search && "searched " + plural(count.search, "once", "times"),
+    count.fetch && "fetched " + plural(count.fetch, "a page", "pages"),
+    count.agent && "ran " + plural(count.agent, "an agent", "agents"),
+    count.todo && "updated tasks",
+    count.other && "used " + plural(count.other, "a tool", "tools"),
+  ].filter(Boolean) as string[];
+  const text = parts.join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+/**
+ * Tool calls shown inline where they happened in the reply, like Claude Code
+ * in Claude Desktop: one row per step, or a collapsible summary for a run.
+ */
+export function ToolSteps({
+  steps,
+  live,
+  open,
+}: {
+  steps: string[];
+  live: boolean;
+  open: boolean;
+}) {
+  const [shown, setShown] = useState(open);
+  useEffect(() => setShown(open), [open]);
+  const row = (s: string, i: number, last: boolean) => {
+    const { tool, detail } = stepParts(s);
+    const Icon = stepIcon[stepKind(tool)];
+    return (
+      <div className={"tool-step" + (live && last ? " running" : "")} key={i}>
+        <Icon />
+        <span className={live && last ? "shimmer" : ""}>{stepVerb(tool)}</span>
+        {detail && <code>{detail}</code>}
+      </div>
+    );
+  };
+  if (steps.length === 1) return <div className="tool-steps">{row(steps[0], 0, true)}</div>;
+  return (
+    <div className={"tool-steps group" + (shown ? " open" : "")}>
+      <button
+        type="button"
+        className="tool-summary"
+        aria-expanded={shown}
+        onClick={() => setShown((v) => !v)}
+      >
+        <span className={live ? "shimmer" : ""}>{stepSummary(steps)}</span>
+        <ChevronRight className="chev" />
+      </button>
+      {shown ? (
+        <div className="tool-list">{steps.map((s, i) => row(s, i, i === steps.length - 1))}</div>
+      ) : (
+        live && row(steps[steps.length - 1], steps.length - 1, true)
       )}
     </div>
   );
