@@ -1,0 +1,6 @@
+{
+  "viewBox": "0 0 32 32",
+  "columns": [4, 17],
+  "rows": [6, 18],
+  "tile": { "width": 11, "height": 8, "rx": 4 }
+}

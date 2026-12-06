@@ -12,6 +12,7 @@ const types = {
   ".js": "text/javascript",
   ".json": "application/json",
   ".png": "image/png",
+  ".webp": "image/webp",
   ".txt": "text/plain",
   ".md": "text/markdown",
 };

@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "src/brand.json"
+      - "src/style.css"
       - ".github/workflows/pages.yml"
       - "docs/images/code-home.png"
       - "assets/chat-workspace.png"

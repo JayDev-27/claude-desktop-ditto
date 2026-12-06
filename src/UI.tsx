@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X, Check } from "lucide-react";
+import brand from "./brand.json";
 export function Mark({ size = 23 }: { size?: number }) {
   return (
     <svg
@@ -7,12 +8,12 @@ export function Mark({ size = 23 }: { size?: number }) {
       aria-hidden="true"
       width={size}
       height={size}
-      viewBox="0 0 32 32"
+      viewBox={brand.viewBox}
       fill="currentColor"
     >
-      {[4, 17].flatMap((x) =>
-        [6, 18].map((y) => (
-          <rect key={x + "," + y} x={x} y={y} width="11" height="8" rx="4" />
+      {brand.columns.flatMap((x) =>
+        brand.rows.map((y) => (
+          <rect key={x + "," + y} x={x} y={y} {...brand.tile} />
         )),
       )}
     </svg>

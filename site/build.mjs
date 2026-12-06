@@ -107,8 +107,43 @@ const slug = (s) =>
     .replace(/^-|-$/g, "");
 const href = (from, to) =>
   (from.path ? "../" : "./") + (to.path ? to.path + "/" : "");
-const mark =
-  '<span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+const logo = JSON.parse(
+  await readFile(new URL("../src/brand.json", import.meta.url), "utf8"),
+);
+const appStyle = await readFile(
+  new URL("../src/style.css", import.meta.url),
+  "utf8",
+);
+const darkTheme = appStyle.match(/:root\s*\{([^}]*)\}/)?.[1] ?? "";
+const themeNames = [
+  "bg",
+  "side",
+  "rail",
+  "surface",
+  "float",
+  "hover",
+  "selected",
+  "text",
+  "muted",
+  "quiet",
+  "line",
+  "border",
+  "accent",
+  "send",
+  "field",
+  "font-sans",
+  "font-mono",
+];
+const theme = Object.fromEntries(
+  themeNames.map((name) => {
+    const value = darkTheme
+      .match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1]
+      .trim();
+    if (!value) throw new Error(`Missing desktop dark theme token: ${name}`);
+    return [name, value];
+  }),
+);
+const mark = `<svg class="mark" aria-hidden="true" width="28" height="28" viewBox="${logo.viewBox}" fill="currentColor">${logo.columns.flatMap((x) => logo.rows.map((y) => `<rect x="${x}" y="${y}" width="${logo.tile.width}" height="${logo.tile.height}" rx="${logo.tile.rx}" />`)).join("")}</svg>`;
 const arrow = '<span aria-hidden="true">↗</span>';
 const docsLink = "docs/";
 const brand = (root, docs = false) =>
@@ -119,7 +154,7 @@ const head = (
   base,
 ) => `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#101014"><meta name="description" content="${escape(description)}">
+<meta name="theme-color" content="${theme.bg}"><meta name="description" content="${escape(description)}">
 <meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">
 <meta property="og:image" content="${siteUrl}media/code-home.png">
 <title>${escape(title)}</title><link rel="icon" href="${base}media/icon.png"><link rel="stylesheet" href="${base}style.css">
@@ -179,12 +214,15 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
 <div class="header-actions"><a class="github-link" href="${repo}">GitHub ${arrow}</a><a class="button primary small" href="docs/quickstart/">Get started →</a></div></div></header>
 <main id="main">
 <section class="hero" aria-labelledby="hero-title">
-<canvas class="hero-scene" data-scene aria-hidden="true"></canvas>
 <div class="hero-content"><span class="eyebrow"><span class="status-dot"></span> INDEPENDENT AI WORKSPACE</span>
 <h1 id="hero-title">Your models.<br><em>Your workspace.</em></h1>
 <p>Chat, code, and work on local projects in one macOS app. Pick the model and coding harness that fit the task.</p>
 <div class="actions"><a class="button primary" href="docs/quickstart/">Get started on Mac <span aria-hidden="true">→</span></a><a class="button secondary" href="${docsLink}">Read the docs ${arrow}</a></div></div>
-<div class="scene-note"><span><i></i> LOCAL WORKSPACE</span><span>DITTO / DESKTOP</span></div>
+<figure class="hero-studio" data-studio>
+<img class="studio-poster" src="media/cat-workshop.webp" alt="Original 3D cats exploring a miniature coding workshop" width="776" height="550">
+<canvas class="hero-scene" data-scene aria-hidden="true"></canvas>
+<figcaption>Ditto’s cat workshop <button class="icon-button" data-motion-toggle type="button" hidden>Pause animation</button></figcaption>
+</figure>
 </section>
 <div class="spec-strip" aria-label="App capabilities"><div>macOS desktop app</div><div>Local &amp; hosted models</div><div>Codex &amp; Claude Code</div></div>
 <section class="content-width showcase" id="workspace">
@@ -205,9 +243,26 @@ ${previews.map(([id, label, file, alt, caption], i) => `<figure id="preview-${id
 await mkdir(out, { recursive: true });
 await writeFile(new URL("index.html", out), landing);
 await writeFile(new URL(".nojekyll", out), "");
-for (const file of ["style.css", "site.js", "scene.js"])
+for (const file of ["site.js", "scene.js"])
   await cp(new URL(file, import.meta.url), new URL(file, out));
+const stylesheet = await readFile(
+  new URL("style.css", import.meta.url),
+  "utf8",
+);
+await writeFile(
+  new URL("style.css", out),
+  `:root {
+${Object.entries(theme)
+  .map(([key, value]) => `  --${key}: ${value};`)
+  .join("\n")}
+}
+${stylesheet}`,
+);
 await mkdir(new URL("media/", out), { recursive: true });
+await cp(
+  new URL("cat-workshop.webp", import.meta.url),
+  new URL("media/cat-workshop.webp", out),
+);
 for (const path of [
   "docs/images/code-home.png",
   "assets/chat-workspace.png",
