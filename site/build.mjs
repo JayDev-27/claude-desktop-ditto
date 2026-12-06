@@ -7,6 +7,7 @@ import { homeTour, homeEcosystem, homeFooter, homeProviders } from "./home.mjs";
 
 const out = new URL("./dist/", import.meta.url);
 const repo = "https://github.com/JayDev-27/claude-desktop-ditto";
+const repoApi = repo.replace("https://github.com/", "https://api.github.com/repos/");
 const siteUrl = "https://jaydev-27.github.io/claude-desktop-ditto/";
 const groups = [
   [
@@ -188,7 +189,7 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
 <a href="#main" class="skip">Skip to content</a>
 <header class="site-header"><div class="header-inner">${brand("./")}
 <nav aria-label="Main navigation"><a href="#features">Explore</a><a href="#walkthrough">Walkthrough</a><a href="${docsLink}">Docs</a></nav>
-<div class="header-actions"><a class="github-link" href="${repo}">GitHub ${arrow}</a><a class="button primary small" href="docs/quickstart/">Get started →</a></div></div></header>
+<div class="header-actions"><a class="github-link" href="${repo}" data-repo-api="${repoApi}" aria-label="Ditto on GitHub, 1 star" title="1 GitHub star"><img src="media/github-mark.png" alt="" width="18" height="18"><span data-repo-stars>1</span></a><a class="button primary small" href="docs/quickstart/">Get started →</a></div></div></header>
 <main id="main">
 <section class="hero" aria-labelledby="hero-title">
 <div class="hero-content"><span class="eyebrow"><span class="status-dot"></span> INDEPENDENT AI WORKSPACE</span>
@@ -200,12 +201,12 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
 <img class="studio-poster" src="media/cat-workshop.webp" alt="Cats cook dinner, read, write code, nap and water plants in a miniature workshop" width="1920" height="614">
 <canvas class="hero-scene" data-scene aria-hidden="true"></canvas>
 <div class="cat-targets" data-cat-targets role="group" aria-label="Meet the workshop cats"></div>
-<div class="cat-dialog" id="studio-cat-dialog" data-cat-dialog hidden>
-  <div class="cat-dialog-copy" aria-live="polite"><strong data-cat-name></strong><p data-cat-line></p></div>
-  <div class="cat-dialog-actions"><button type="button" class="icon-button" data-cat-listen>Hear</button><button type="button" class="icon-button" data-cat-close aria-label="Dismiss cat message">Close</button></div>
-</div>
 </div>
 </figure>
+<div class="cat-dialog" id="studio-cat-dialog" data-cat-dialog hidden>
+  <div class="cat-dialog-copy" aria-live="polite"><strong data-cat-name></strong><p data-cat-line></p></div>
+  <div class="cat-dialog-actions"><button type="button" data-cat-listen aria-label="Hear cat message" title="Hear message"><span aria-hidden="true">♪</span></button><button type="button" data-cat-close aria-label="Dismiss cat message" title="Close message"><span aria-hidden="true">×</span></button></div>
+</div>
 </section>
 ${homeProviders()}
 ${homeTour()}
@@ -251,10 +252,14 @@ ${Object.entries(theme)
 ${stylesheet}`,
 );
 await mkdir(new URL("media/", out), { recursive: true });
-await cp(
-  new URL("cat-workshop.webp", import.meta.url),
-  new URL("media/cat-workshop.webp", out),
-);
+for (const image of [
+  "cat-workshop.webp",
+  "ditto-footer.webp",
+  "ditto-footer-motion-small.webp",
+  "ditto-footer-motion.webp",
+  "github-mark.png",
+])
+  await cp(new URL(image, import.meta.url), new URL("media/" + image, out));
 await cp(new URL("fonts/", import.meta.url), new URL("fonts/", out), {
   recursive: true,
 });

@@ -2,7 +2,9 @@ import { characters } from "./workshop-cats.js";
 
 export function mountCatInteractions(stage, onAction) {
   const hotzones = stage.querySelector("[data-cat-targets]");
-  const dialog = stage.querySelector("[data-cat-dialog]");
+  const hero = stage.closest(".hero");
+  const header = document.querySelector(".site-header");
+  const dialog = hero.querySelector("[data-cat-dialog]");
   const name = dialog.querySelector("[data-cat-name]");
   const line = dialog.querySelector("[data-cat-line]");
   const listen = dialog.querySelector("[data-cat-listen]");
@@ -20,6 +22,7 @@ export function mountCatInteractions(stage, onAction) {
     const prior = current;
     dialog.hidden = true;
     current = undefined;
+    targets.get(prior)?.button.setAttribute("aria-expanded", "false");
     if (utterance) speechSynthesis.cancel();
     utterance = undefined;
     if (returnFocus)
@@ -29,15 +32,17 @@ export function mountCatInteractions(stage, onAction) {
   function positionDialog() {
     const target = targets.get(current)?.area;
     if (!target || dialog.hidden) return;
-    const { width, height } = stage.getBoundingClientRect();
-    const margin = 9;
-    const w = dialog.offsetWidth;
-    const h = dialog.offsetHeight;
-    const above = target.y - target.height / 2 - h - 8;
-    const below = target.y + target.height / 2 + 8;
-    const y = above >= margin ? above : below;
-    dialog.style.left = `${Math.max(margin, Math.min(width - w - margin, target.x - w / 2))}px`;
-    dialog.style.top = `${Math.max(margin, Math.min(height - h - margin, y))}px`;
+    const bounds = stage.getBoundingClientRect();
+    const origin = hero.getBoundingClientRect();
+    const width = dialog.offsetWidth;
+    const left = Math.max(
+      8,
+      Math.min(stage.clientWidth - width - 8, target.x - width / 2),
+    );
+    const tail = Math.max(12, Math.min(width - 12, target.x - left));
+    dialog.style.setProperty("--bubble-tail", `${tail}px`);
+    dialog.style.left = `${bounds.left - origin.left + left}px`;
+    dialog.style.top = `${bounds.top - origin.top + target.headY - 9}px`;
   }
 
   function show(id) {
@@ -46,12 +51,17 @@ export function mountCatInteractions(stage, onAction) {
     utterance = undefined;
     const count = linesSeen.get(id) ?? 0;
     linesSeen.set(id, count + 1);
+    targets.get(current)?.button.setAttribute("aria-expanded", "false");
     current = id;
+    targets.get(id).button.setAttribute("aria-expanded", "true");
     name.textContent = character.name;
     line.textContent = character.lines[count % character.lines.length];
     dialog.hidden = false;
     positionDialog();
     onAction(id, character.duration);
+    const clearance = (header?.getBoundingClientRect().bottom ?? 0) + 6;
+    const top = dialog.getBoundingClientRect().top;
+    if (top < clearance) window.scrollBy(0, top - clearance);
   }
 
   function nearestCat(event, id) {
@@ -82,13 +92,14 @@ export function mountCatInteractions(stage, onAction) {
     button.hidden = true;
     button.setAttribute("aria-label", `${character.name}: ${character.action}`);
     button.setAttribute("aria-controls", "studio-cat-dialog");
+    button.setAttribute("aria-expanded", "false");
     button.addEventListener("click", (event) => show(nearestCat(event, id)));
     hotzones.append(button);
     targets.set(id, { button, area: null });
   }
 
   close.addEventListener("click", () => hide(true));
-  stage.addEventListener("keydown", (event) => {
+  hero.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !dialog.hidden) hide(true);
   });
   listen.addEventListener("click", () => {

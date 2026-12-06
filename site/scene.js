@@ -302,7 +302,7 @@ function cameraView(width, height) {
 
 function catAreas(cats, view, width, height) {
   const areas = new Map();
-  for (const [id, { point, size }] of cats) {
+  for (const [id, { point, size, headLift }] of cats) {
     const x =
       (1 + dot(view.right, point) * view.scale[0] + view.offset[0]) *
       width *
@@ -321,6 +321,7 @@ function catAreas(cats, view, width, height) {
     areas.set(id, {
       x,
       y,
+      headY: y - headLift * view.up[1] * view.scale[1] * height * 0.5,
       width: w,
       height: h,
       layer: Math.max(1, Math.round(dot(view.near, point) * 3) + 32),
@@ -399,11 +400,34 @@ function animateCats(animation, time, activity, picks) {
     clock,
     action = {},
   ) => {
-    if (action.id)
+    if (activity && activity.id === action.id) {
+      const pulse = Math.sin(activity.progress * Math.PI);
+      const loft = y > 4;
+      const bounce = Math.abs(Math.sin(activity.progress * 2.5 * Math.PI));
+      y += pulse * (loft ? 0.19 : 0.62) * (0.45 + 0.55 * bounce);
+      size *= 1 + pulse * (loft ? 0.1 : 0.19);
+      // Scatter bright voxels beside the silhouette so the reaction reads at phone size.
+      for (let i = 0; i < 5; i++) {
+        const direction = i % 2 === 0 ? -1 : 1;
+        const spread = size * (0.54 + 0.31 * activity.progress + i * 0.06);
+        const altitude = size * (0.36 + i * 0.105 + activity.progress * 0.21);
+        const star = (i % 2 === 0 ? 0.18 : 0.13) * pulse;
+        const color = i % 2 === 0 ? "ffe4b4" : "ffac89";
+        const starX = x + direction * spread;
+        const starY = y + altitude;
+        mesh.box(starX, starY, z + 0.22, star * 2.5, star, star, color);
+        mesh.box(starX, starY, z + 0.23, star, star * 2.5, star, color);
+      }
+    }
+    if (action.id) {
+      const center = action.pose === "nap" ? 0.32 : 0.58;
+      const top = action.pose === "nap" ? 0.72 : action.hat ? 1.22 : 1.07;
       picks.set(action.id, {
-        point: [x, y + (action.pose === "nap" ? 0.32 : 0.58) * size - 0.65, z],
+        point: [x, y + center * size - 0.65, z],
         size,
+        headLift: (top - center) * size,
       });
+    }
     cat(mesh, x, y, z, angle, size, coat, stride, clock, action);
   };
   animateActivities(animation, time, actor, coats, activity);
@@ -414,13 +438,11 @@ function animateCats(animation, time, activity, picks) {
     const z = 4.52 + 0.43 * Math.sin(phase);
     const angle = Math.atan2(0.43 * Math.cos(phase), -1.89 * Math.sin(phase));
     const id = ["button", "biscuit", "ash"][i];
-    const hop =
-      activity?.id === id ? Math.sin(activity.progress * Math.PI) * 0.43 : 0;
     animation.box(x, 0.162, z, 0.71, 0.004, 0.38, "624840", angle);
     actor(
       animation,
       x,
-      0.17 + hop,
+      0.17,
       z,
       angle,
       1.18 + i * 0.09,

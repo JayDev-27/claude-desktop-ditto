@@ -200,5 +200,20 @@ export function homeFooter(repo, mark, brand) {
     ],
   ];
   return `<section class="final-banner" data-reveal><div class="content-width final-cta"><div class="banner-copy"><div class="kicker">DITTO FOR MACOS</div><h2><span>Make it your</span> <span>workspace.</span></h2><p>Windows is under development.</p></div><div class="actions"><a class="button primary" href="docs/quickstart/">Open the quickstart →</a><a class="button secondary" href="docs/installation/">Build the app</a></div><div class="banner-mark" aria-hidden="true">${mark}</div></div></section></main>
-  <footer class="home-footer content-width"><div class="footer-main"><div>${brand("./")}<p>Independent desktop software.<br>MIT licensed.</p></div>${groups.map(([label, links]) => `<nav aria-label="${label}"><h2>${label}</h2>${links.map(([text, url]) => `<a href="${url}">${text}</a>`).join("")}</nav>`).join("")}</div><div class="footer-base"><span>${icon(Check, 14)} Built for macOS</span><a href="#top">Back to top ↑</a></div></footer>`;
+  <footer class="home-footer">
+    <div class="content-width">
+      <div class="footer-main">
+        <div class="footer-identity">${brand("./")}<p>Open-source AI workspace for macOS.</p></div>
+        ${groups.map(([label, links]) => `<nav aria-label="${label}"><h2>${label}</h2>${links.map(([text, url]) => `<a href="${url}">${text}</a>`).join("")}</nav>`).join("")}
+      </div>
+      <div class="footer-base"><span>${icon(Check, 14)} Built for macOS</span><a href="#top">Back to top ↑</a></div>
+    </div>
+    <div class="footer-art" aria-hidden="true">
+      <picture>
+        <source media="(max-width: 660px) and (prefers-reduced-motion: no-preference)" srcset="media/ditto-footer-motion-small.webp">
+        <source media="(prefers-reduced-motion: no-preference)" srcset="media/ditto-footer-motion.webp">
+        <img src="media/ditto-footer.webp" alt="" width="1280" height="468" loading="lazy" decoding="async">
+      </picture>
+    </div>
+  </footer>`;
 }
