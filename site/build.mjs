@@ -198,7 +198,7 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
 <div class="actions"><a class="button primary" href="docs/quickstart/">Get started on Mac <span aria-hidden="true">→</span></a><a class="button secondary" href="${docsLink}">Read the docs ${arrow}</a></div></div>
 <figure class="hero-studio" data-studio>
 <div class="studio-stage" data-workshop-stage>
-<img class="studio-poster" src="media/cat-workshop.webp" alt="Cats cook dinner, read, write code, nap and water plants in a miniature workshop" width="1920" height="614">
+<img class="studio-poster" src="media/cat-workshop.webp" alt="Cats cook dinner, read, write code, nap and water plants in a miniature workshop" width="1920" height="768">
 <canvas class="hero-scene" data-scene aria-hidden="true"></canvas>
 <div class="cat-targets" data-cat-targets role="group" aria-label="Meet the workshop cats"></div>
 </div>
@@ -231,6 +231,7 @@ await writeFile(new URL(".nojekyll", out), "");
 for (const file of [
   "site.js",
   "scene.js",
+  "cat-model.js",
   "canvas-scene.js",
   "workshop-layout.js",
   "workshop-cats.js",

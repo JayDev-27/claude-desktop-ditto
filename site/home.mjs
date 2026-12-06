@@ -24,11 +24,11 @@ const footerArt = JSON.parse(
   readFileSync(new URL("footer-sprites.json", import.meta.url), "utf8"),
 );
 const footerCats = [
-  ["miso", "Miso", "D", "One little hop, fresh from the oven!"],
-  ["tofu", "Tofu", "I", "I bookmarked my landing."],
-  ["ember", "Ember", "the first T", "I can bounce in my sleep. Watch!"],
-  ["pebble", "Pebble", "the second T", "Boop. Landing check passed."],
-  ["moss", "Moss", "O", "A tiny hop for my tiny sprouts!"],
+  ["miso", "Miso", "D", "Meow! Fresh from the oven, and I climbed the D to tell you."],
+  ["tofu", "Tofu", "I", "Mrrp. I bookmarked every letter on the way up."],
+  ["ember", "Ember", "the first T", "Prrr… I nap on whichever letter is warmest."],
+  ["pebble", "Pebble", "the second T", "Boop. Climb check passed. Paws still clean."],
+  ["moss", "Moss", "O", "The O is my favorite. It\u2019s round, like me."],
 ];
 const percent = (part, whole) => `${((part / whole) * 100).toFixed(4)}%`;
 
@@ -45,6 +45,7 @@ function footerPlayground() {
   const [width, height] = footerArt.scene;
   return `<div class="footer-art"><div class="footer-scene" data-footer-playground data-reveal="footer" role="group" aria-label="Play with the Ditto cats" style="aspect-ratio:${width}/${height}">
     ${footerSprite("platform", "footer-platform")}
+    <canvas class="footer-cats-canvas" aria-hidden="true"></canvas>
     ${footerCats.map(([id, name, letter, message], index) => {
       const [x, y, w, h] = footerArt.sprites[id + "-cat"];
       const center = percent(x + w / 2, width);
@@ -53,10 +54,11 @@ function footerPlayground() {
       return `<div data-footer-pair style="--reveal-order:${index}">
         ${footerSprite(id + "-letter", "footer-letter")}
         ${footerSprite(id + "-cat", "footer-pet")}
+        <span class="footer-glow" style="${position}" aria-hidden="true"></span>
         <span class="footer-effects" style="left:${center};top:${perch}" aria-hidden="true">
           <i class="footer-impact"></i><i class="footer-spark"></i><i class="footer-spark"></i><i class="footer-spark"></i><i class="footer-spark"></i>
         </span>
-        <button type="button" class="footer-cat-target" data-footer-cat="${id}" data-name="${name}" data-message="${message}" aria-label="${name}: hop on ${letter}" aria-controls="footer-cat-dialog" aria-expanded="false" style="${position}" hidden></button>
+        <button type="button" class="footer-cat-target" data-footer-cat="${id}" data-name="${name}" data-message="${message}" aria-label="${name}, the cat on ${letter}: say hi" aria-controls="footer-cat-dialog" aria-expanded="false" style="${position}" hidden></button>
       </div>`;
     }).join("")}
     <div id="footer-cat-dialog" class="cat-dialog footer-cat-dialog" hidden>
