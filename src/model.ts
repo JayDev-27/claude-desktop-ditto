@@ -84,7 +84,7 @@ export type Message = {
   feedback?: "up" | "down";
   feedbackNote?: string;
   /** Every version of a retried reply, like Claude's ‹ 2 / 2 ›; altAt is the one shown. */
-  alts?: Omit<Message, "id" | "alts" | "altAt">[];
+  alts?: (Omit<Message, "id" | "alts" | "altAt"> & { tail?: Message[] })[];
   altAt?: number;
   /** How long the model thought before answering. */
   thoughtMs?: number;

@@ -1546,3 +1546,26 @@ test("retried replies keep earlier versions with ‹ n / N › arrows", async ({
   await page.reload();
   await expect(page.getByRole("group", { name: "Response versions" })).toContainText("3 / 3");
 });
+
+test("editing a message branches the conversation and arrows switch branches", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  await page.getByRole("button", { name: "Edit message" }).first().click();
+  const edit = page.getByRole("textbox", { name: /Edit message/i });
+  await edit.fill("Show a friendly greeting");
+  await edit.press("Enter");
+  await expect.poll(() => page.evaluate(() => (window as any).chats.length)).toBe(2);
+  const versions = page.getByRole("group", { name: "Response versions" });
+  await expect(versions).toContainText("2 / 2");
+  await expect(page.locator(".message-text", { hasText: "Show a friendly greeting" })).toBeVisible();
+  await versions.getByRole("button", { name: "Previous version" }).click();
+  await expect(versions).toContainText("1 / 2");
+  await expect(page.locator(".message-text", { hasText: /^Show a greeting$/ })).toBeVisible();
+  await expect(page.locator(".message-text", { hasText: "Show a friendly greeting" })).toHaveCount(0);
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  await versions.getByRole("button", { name: "Next version" }).click();
+  await expect(page.locator(".message-text", { hasText: "Show a friendly greeting" })).toBeVisible();
+});

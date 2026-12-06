@@ -1680,16 +1680,31 @@ export function App({
     else all.push(snapshot(last));
     priorAlts.current[threadId] = all;
   };
+  /**
+   * Switch a message to another version. A reply swaps only itself; an edited
+   * prompt swaps the whole branch after it, like Claude.
+   */
   const showVersion = (threadId: string, messageId: string, to: number) =>
-    modifyThread(threadId, (v) => ({
-      ...v,
-      messages: v.messages.map((m) => {
-        if (m.id !== messageId || !m.alts || !m.alts[to]) return m;
-        const alts = [...m.alts];
-        alts[m.altAt ?? alts.length - 1] = snapshot(m);
-        return { ...alts[to], id: m.id, alts, altAt: to };
-      }),
-    }));
+    modifyThread(threadId, (v) => {
+      const at = v.messages.findIndex((m) => m.id === messageId);
+      const m = v.messages[at];
+      if (at < 0 || !m.alts?.[to]) return v;
+      const branch = m.role === "user";
+      const alts = [...m.alts];
+      alts[m.altAt ?? alts.length - 1] = {
+        ...snapshot(m),
+        ...(branch ? { tail: v.messages.slice(at + 1) } : {}),
+      };
+      const { tail, ...pick } = alts[to];
+      return {
+        ...v,
+        messages: [
+          ...v.messages.slice(0, at),
+          { ...pick, id: m.id, alts, altAt: to },
+          ...(branch ? (tail ?? []) : v.messages.slice(at + 1)),
+        ],
+      };
+    });
   const retryWith = (other: string) => {
     if (!thread || busy) return;
     keepVersions(thread.id, thread.messages.at(-1));
@@ -1708,6 +1723,17 @@ export function App({
     void generate(t);
   };
   /** Edit an earlier message: later messages are dropped and the reply is regenerated. */
+  /** The edited prompt keeps the old wording and its replies as an earlier branch. */
+  const editedVersion = (messages: Message[], at: number, text: string): Message => {
+    const m = messages[at];
+    if (m.content === text) return m;
+    const all = m.alts?.length ? [...m.alts] : [];
+    const old = { ...snapshot(m), tail: messages.slice(at + 1) };
+    if (all.length) all[m.altAt ?? all.length - 1] = old;
+    else all.push(old);
+    const { feedback: _f, feedbackNote: _n, ...rest } = snapshot(m);
+    return { ...rest, id: m.id, content: text, alts: [...all, {} as NonNullable<Message["alts"]>[number]], altAt: all.length };
+  };
   const saveEdit = () => {
     if (!thread || !editing || busy || !editing.text.trim()) return;
     const at = thread.messages.findIndex((m) => m.id === editing.id);
@@ -1716,7 +1742,7 @@ export function App({
       ...thread,
       messages: [
         ...thread.messages.slice(0, at),
-        { ...thread.messages[at], content: editing.text.trim() },
+        editedVersion(thread.messages, at, editing.text.trim()),
       ],
     };
     setEditing(null);
@@ -3933,7 +3959,7 @@ export function App({
                                     <Pencil />
                                   </IconButton>
                                 )}
-                                {m.role === "assistant" && (m.alts?.length ?? 0) > 1 && (
+                                {(m.alts?.length ?? 0) > 1 && (
                                   <span className="versions" role="group" aria-label="Response versions">
                                     <IconButton
                                       label="Previous version"
