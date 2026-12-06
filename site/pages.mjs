@@ -1,0 +1,350 @@
+// Ditto's product pages: one data object per page, rendered by build.mjs.
+// Images in site/art were generated with Codex; videos in site/video with Gemini.
+
+const e = (v) =>
+  String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+/** Product menu in the header, in order. */
+export const productNav = [
+  ["product", "Overview", "Everything Ditto does, in one tour"],
+  ["code", "Code & harnesses", "Five coding agents, one workspace"],
+  ["cowork", "Cowork", "Hand off tasks on your files"],
+  ["artifacts", "Artifacts", "Documents, apps and diagrams beside the chat"],
+  ["plugins", "Plugins & skills", "Connectors, skills, plugins and slash commands"],
+];
+export const topNav = [
+  ["pricing", "Pricing"],
+  ["download", "Download"],
+  ["privacy", "Privacy"],
+  ["community", "Community"],
+];
+
+/** Request sizes measured on December 6 (see docs/coverage.md). */
+const harnessBytes = [
+  ["Ditto Code", 10.9, "ditto"],
+  ["DeepSeek Harness", 26.8],
+  ["OpenCode", 42.7],
+  ["Claude Code", 51.0],
+  ["Codex", 226.0],
+];
+
+export const pages = [
+  {
+    slug: "product",
+    title: "Ditto — Product overview",
+    description: "Chat, code and hand off work on your Mac with the models you choose.",
+    kicker: "PRODUCT OVERVIEW",
+    headline: ["One workspace.", "Every model you use."],
+    lede: "Ditto puts Chat, Code and Cowork in one native macOS app. Bring a local model, a hosted provider, or the coding agent you already trust.",
+    art: "product-hero",
+    video: "product-hero",
+    alt: "A voxel cat sits beside a glowing laptop showing a chat and code",
+    stats: [
+      ["5", "coding harnesses"],
+      ["3", "modes: Chat, Code, Cowork"],
+      ["0", "accounts required to start"],
+      ["100%", "open source, MIT"],
+    ],
+    story: {
+      kicker: "HOW IT FLOWS",
+      title: "From a question to a shipped change.",
+      steps: [
+        ["Ask in Chat", "Pick a style, turn on Extended thinking or Web search, attach files or a screenshot, and get an answer you can retry on another model."],
+        ["Open a project in Code", "Choose a folder and a harness. Ditto streams each step, asks before risky actions and shows the diff as it lands."],
+        ["Hand off in Cowork", "Describe the outcome. Ditto plans, works through your files and reports back while you do something else."],
+        ["Keep what matters", "Artifacts, branches of a conversation and every version of a reply stay on your Mac."],
+      ],
+    },
+    features: [
+      ["artifacts-hero", "Artifacts beside the chat", "Documents, diagrams and small apps open in a side panel you can copy, download or keep refining.", "artifacts"],
+      ["code-hero", "Five coding agents", "OpenCode, Claude Code, Codex, DeepSeek Harness and Ditto Code all run inside the same workspace.", "code"],
+      ["plugins-hero", "Plugins, skills and connectors", "Add MCP servers, Claude Code skills and plugins, and call them with slash commands.", "plugins"],
+    ],
+    cards: {
+      kicker: "THE DETAILS",
+      title: "Built like a desktop app, not a web page.",
+      items: [
+        ["⌥Space Quick entry", "Ask from any app. Enter starts a new chat in Ditto."],
+        ["⌘F Find", "Search the open conversation with highlighted matches."],
+        ["Reply versions", "Retry or edit and flip between versions with ‹ 2 / 2 ›."],
+        ["Message queue", "Keep typing while a turn runs; messages go out in order."],
+        ["Right-click sessions", "Pin, rename, fork, open in a window or delete."],
+        ["Zoom", "⌘= / ⌘- scale the whole interface, saved per Mac."],
+      ],
+    },
+  },
+  {
+    slug: "code",
+    title: "Ditto — Code & harnesses",
+    description: "Run OpenCode, Claude Code, Codex, DeepSeek Harness or Ditto Code in one workspace.",
+    kicker: "CODE & HARNESSES",
+    headline: ["Five agents.", "One place to ship."],
+    lede: "Pick the coding harness for the job. Ditto gives each one the same terminal, diff view, permission cards and session history.",
+    art: "code-hero",
+    alt: "Five voxel cats at five workstations, coding side by side",
+    harnesses: [
+      ["OpenCode", "Default", "OpenCode with its free models. No account needed."],
+      ["Claude Code", "", "Your skills, plugins, hooks, slash commands and MCP servers."],
+      ["Codex", "", "OpenAI's Codex App Server with your ChatGPT login."],
+      ["DeepSeek Harness", "New", "DeepSeek AI's plugin-based agent, over the Agent Client Protocol, on your selected provider."],
+      ["Ditto Code", "New", "Ditto's own agent on Pi: permission cards, read-only plan mode and trimmed tool output."],
+    ],
+    bars: {
+      kicker: "MEASURED, NOT CLAIMED",
+      title: "Ditto Code sends the smallest requests.",
+      note: "Bytes in the largest single request for the same task (read a file and repeat it), through Ditto's gateway on December 6. Roughly four bytes make a token.",
+      rows: harnessBytes,
+    },
+    story: {
+      kicker: "DITTO CODE",
+      title: "The best parts of every harness, on a tiny core.",
+      steps: [
+        ["Pi at the core", "A minimal, fast agent loop with seven tools: read, bash, edit, write, grep, find and ls."],
+        ["Claude Code's permission modes", "Manual, Accept edits, Plan and Auto. Each risky step becomes an approval card in Ditto."],
+        ["Codex-style plan mode", "Plan declares only read tools, so the agent can explore but cannot change a thing."],
+        ["Built to save tokens", "Long tool output is cut to its head and tail, replies stay terse and the conversation compacts itself."],
+      ],
+    },
+    cards: {
+      kicker: "IN EVERY SESSION",
+      title: "Tools that come with the workspace.",
+      items: [
+        ["Terminal", "A real shell beside the chat, toggled with Ctrl+`."],
+        ["Diff view", "Review every change before you commit it."],
+        ["Worktrees", "Start a session on a fresh git worktree."],
+        ["Browser panel", "Preview your app while the agent works."],
+        ["Effort", "Low to max reasoning for harnesses that support it."],
+        ["Sessions", "Resume, fork or open any session in its own window."],
+      ],
+    },
+  },
+  {
+    slug: "cowork",
+    title: "Ditto — Cowork",
+    description: "Describe the outcome and let Ditto work through your files.",
+    kicker: "COWORK",
+    headline: ["Describe the outcome.", "Ditto does the work."],
+    lede: "Cowork is for the tasks between chat and code: sorting a folder, drafting a report from notes, cleaning a spreadsheet. It runs on Claude Code with your files.",
+    art: "cowork-hero",
+    alt: "A voxel cat sorts flying documents into tidy stacks",
+    features: [
+      ["cowork-hero", "Works on real files", "Point Cowork at a folder. It reads, writes and organizes, and asks before anything risky."],
+      ["artifacts-hero", "Delivers something you can use", "Results arrive as files or artifacts: a document, a table, a diagram."],
+      ["product-hero", "Runs while you work", "Queue the next task, watch the steps stream, or come back when it is done."],
+    ],
+    cards: {
+      kicker: "GOOD FIRST TASKS",
+      title: "Try one of these.",
+      items: [
+        ["Tidy a folder", "Rename and group downloads by type and date."],
+        ["Notes to report", "Turn meeting notes into a clear summary."],
+        ["Clean a CSV", "Fix headers, dates and duplicates."],
+        ["Draft a brief", "Start a project brief from a few lines."],
+      ],
+    },
+  },
+  {
+    slug: "artifacts",
+    title: "Ditto — Artifacts",
+    description: "Documents, diagrams and small apps open beside the conversation.",
+    kicker: "ARTIFACTS",
+    headline: ["Make things,", "not just answers."],
+    lede: "When a reply is a document, a diagram or a small app, Ditto opens it in a panel beside the chat. Keep refining it, then copy or download it.",
+    art: "artifacts-hero",
+    alt: "Translucent cards with a document, chart and web page rise from a laptop",
+    story: {
+      kicker: "HOW ARTIFACTS WORK",
+      title: "One conversation, a growing piece of work.",
+      steps: [
+        ["Ask for something you can keep", "A project brief, a flowchart, a landing page, a table."],
+        ["See it render", "Markdown, HTML and diagrams render in the side panel as they stream."],
+        ["Refine it", "Ask for changes; each version stays in the conversation."],
+        ["Take it with you", "Copy, download, or find it later in the Artifacts library."],
+      ],
+    },
+    cards: {
+      kicker: "STARTERS",
+      title: "Templates that set the shape.",
+      items: [
+        ["Project brief", "Goals, scope and next steps."],
+        ["Flowchart", "A Mermaid diagram of any process."],
+        ["Web page", "A single-file HTML prototype."],
+        ["Comparison", "A table that weighs the options."],
+      ],
+    },
+  },
+  {
+    slug: "plugins",
+    title: "Ditto — Plugins & skills",
+    description: "Connect MCP servers, skills and plugins and call them with slash commands.",
+    kicker: "PLUGINS & SKILLS",
+    headline: ["Plug in", "what you already use."],
+    lede: "Ditto reads your Claude Code skills, plugins and MCP servers, and adds its own connectors. Call any of them with a slash command.",
+    art: "plugins-hero",
+    alt: "A voxel cat plugs a cable into a glowing modular wall",
+    features: [
+      ["plugins-hero", "MCP connectors", "Add local or remote MCP servers in Settings. Their tools show up in every harness that supports them."],
+      ["code-hero", "Skills", "Reusable instructions the model loads when a task needs them, from your Claude Code setup or your own folder."],
+      ["community-hero", "Plugins", "Bundles of commands, skills and hooks. Browse, enable or import one from a folder."],
+    ],
+    cards: {
+      kicker: "SLASH COMMANDS",
+      title: "Type / to reach everything.",
+      items: [
+        ["/btw", "Ask a side question without changing the session."],
+        ["/compact", "Summarize the conversation to save context."],
+        ["/review", "Review the current diff."],
+        ["/init", "Write project instructions for the agent."],
+      ],
+    },
+  },
+  {
+    slug: "pricing",
+    title: "Ditto — Pricing",
+    description: "Ditto is free and open source. You pay only the providers you choose.",
+    kicker: "PRICING",
+    headline: ["Free.", "Open source. For good."],
+    lede: "Ditto costs nothing. Use free models, run local models on your Mac, or bring a provider key and pay that provider directly.",
+    art: "pricing-hero",
+    alt: "A voxel cat opens a gift box full of glowing tools",
+    plans: [
+      ["Free models", "$0", ["OpenCode's free models", "OpenRouter free tier", "No account in Ditto"]],
+      ["Local models", "$0", ["Ollama or LM Studio", "Runs fully on your Mac", "Works offline"]],
+      ["Your provider", "Provider rates", ["OpenRouter, OpenAI-compatible and more", "Keys stay on your Mac", "Pay the provider directly"]],
+    ],
+    cards: {
+      kicker: "QUESTIONS",
+      title: "What people ask.",
+      items: [
+        ["Is there a paid plan?", "No. Ditto is MIT licensed."],
+        ["Do I need Claude or ChatGPT?", "No. They are optional harness logins."],
+        ["Who sees my key?", "Only your Mac and the provider you chose."],
+        ["Can my team use it?", "Yes. Build it and share it freely."],
+      ],
+    },
+  },
+  {
+    slug: "download",
+    title: "Ditto — Download for macOS",
+    description: "Build Ditto for your Mac in a few minutes.",
+    kicker: "DOWNLOAD",
+    headline: ["Ditto for", "your Mac."],
+    lede: "Ditto is built from source today. It takes a few minutes with Node and Rust installed. Windows is under development.",
+    art: "download-hero",
+    alt: "A glowing app icon floats above a laptop",
+    steps: [
+      ["Get the code", "git clone https://github.com/JayDev-27/claude-desktop-ditto.git"],
+      ["Install dependencies", "cd claude-desktop-ditto && npm install"],
+      ["Build the app", "npm run bundle"],
+      ["Open it", "open src-tauri/target/release/bundle/macos/Ditto.app"],
+    ],
+    cards: {
+      kicker: "REQUIREMENTS",
+      title: "What you need.",
+      items: [
+        ["macOS", "Apple silicon or Intel."],
+        ["Node.js", "22 or newer (24.9+ for DeepSeek Harness)."],
+        ["Rust", "The stable toolchain."],
+        ["A model", "Free, local or your own provider."],
+      ],
+    },
+  },
+  {
+    slug: "privacy",
+    title: "Ditto — Privacy",
+    description: "Your conversations, keys and feedback stay on your Mac.",
+    kicker: "PRIVACY",
+    headline: ["Local first.", "Yours by default."],
+    lede: "Ditto has no server of its own. Conversations live on your Mac, and requests go straight from your Mac to the provider you picked.",
+    art: "privacy-hero",
+    alt: "A voxel cat guards a locked wooden chest",
+    cards: {
+      kicker: "WHAT STAYS ON YOUR MAC",
+      title: "Nothing to sign up for.",
+      items: [
+        ["Conversations", "Saved in Ditto's support folder on this Mac."],
+        ["Provider keys", "A private file only your user account can read."],
+        ["Feedback", "Thumbs and notes stay with the conversation. Nothing is sent."],
+        ["Per-session gateway", "Each harness talks to a local gateway with a one-time token."],
+        ["Incognito chats", "Not saved when you close them."],
+        ["Open source", "Every line is on GitHub to read."],
+      ],
+    },
+  },
+  {
+    slug: "community",
+    title: "Ditto — Community",
+    description: "Build Ditto with us on GitHub.",
+    kicker: "COMMUNITY",
+    headline: ["Made in the open.", "Shaped by its users."],
+    lede: "Ditto is an MIT-licensed project on GitHub. Report a bug, suggest a feature, or send a pull request.",
+    art: "community-hero",
+    alt: "Voxel cats around a table with laptops, sharing ideas",
+    cards: {
+      kicker: "GET INVOLVED",
+      title: "Ways to help.",
+      items: [
+        ["Star the repo", "It helps others find Ditto."],
+        ["Open an issue", "Bugs, ideas and questions."],
+        ["Send a pull request", "Read the coverage doc first."],
+        ["Share a plugin", "Skills and connectors others can use."],
+      ],
+    },
+  },
+];
+
+const words = (line) =>
+  e(line)
+    .split(" ")
+    .map((w, i) => `<span class="w"><span style="--i:${i}">${w}</span></span>`)
+    .join(" ");
+
+/** The header shared by the landing page and every product page. */
+export function siteHeader(base, brand, repo, repoApi, current = "") {
+  return `<div class="scroll-progress" data-progress aria-hidden="true"></div>
+<header class="site-header"><div class="header-inner">${brand(base)}
+<nav aria-label="Main navigation" class="main-nav">
+<div class="nav-drop"><button type="button" aria-expanded="false" aria-controls="product-menu" data-drop>Product <span aria-hidden="true">▾</span></button>
+<div class="drop-panel" id="product-menu" hidden>${productNav.map(([slug, name, help]) => `<a href="${base}${slug}/"${current === slug ? ' aria-current="page"' : ""}><strong>${name}</strong><small>${help}</small></a>`).join("")}</div></div>
+${topNav.map(([slug, name]) => `<a href="${base}${slug}/"${current === slug ? ' aria-current="page"' : ""}>${name}</a>`).join("")}<a href="${base}docs/">Docs</a></nav>
+<div class="header-actions"><a class="github-link" href="${repo}" data-repo-api="${repoApi}" aria-label="Ditto on GitHub"><img src="${base}media/github-mark.png" alt="" width="18" height="18"><span data-repo-stars>1</span></a><a class="button primary small" href="${base}download/">Download →</a></div></div></header>`;
+}
+
+/** One product page's main content. */
+export function pageBody(p, base) {
+  const img = (name, alt, cls = "") =>
+    `<img class="${cls}" src="${base}art/${name}.webp" alt="${e(alt)}" width="1600" height="900" loading="lazy" decoding="async">`;
+  const out = [];
+  out.push(`<section class="page-hero" data-page-hero>
+<div class="content-width page-hero-copy"><span class="eyebrow" data-rise><span class="status-dot"></span> ${e(p.kicker)}</span>
+<h1 class="split">${p.headline.map((l, i) => `<span class="line${i ? " em" : ""}">${words(l)}</span>`).join("")}</h1>
+<p data-rise>${e(p.lede)}</p>
+<div class="actions" data-rise><a class="button primary" href="${base}download/">Get Ditto for Mac →</a><a class="button secondary" href="${base}docs/">Read the docs ↗</a></div></div>
+<figure class="page-hero-art" data-tilt>${p.video ? `<video class="hero-video" data-autoplay muted loop playsinline preload="none" poster="${base}video/${p.video}.webp" aria-label="${e(p.alt)}"><source src="${base}video/${p.video}.mp4" type="video/mp4"></video>` : img(p.art, p.alt, "hero-img")}<div class="art-glow" aria-hidden="true"></div></figure>
+</section>`);
+  if (p.stats)
+    out.push(`<section class="content-width stat-row" data-reveal>${p.stats.map(([n, l]) => `<div class="stat"><strong data-count="${e(n)}">${e(n)}</strong><span>${e(l)}</span></div>`).join("")}</section>`);
+  if (p.harnesses)
+    out.push(`<section class="content-width harness-list"><div class="section-heading" data-reveal><div><div class="kicker">THE FIVE</div><h2>Choose in Settings → Code.</h2></div><p>OpenCode is the default. Switch any time; each session remembers its harness.</p></div>
+<ol>${p.harnesses.map(([n, tag, d], i) => `<li data-reveal style="--d:${i}"><span class="num">${String(i + 1).padStart(2, "0")}</span><div><h3>${e(n)}${tag ? ` <em>${e(tag)}</em>` : ""}</h3><p>${e(d)}</p></div></li>`).join("")}</ol></section>`);
+  if (p.bars) {
+    const max = Math.max(...p.bars.rows.map((r) => r[1]));
+    out.push(`<section class="content-width bars" data-bars><div class="section-heading" data-reveal><div><div class="kicker">${e(p.bars.kicker)}</div><h2>${e(p.bars.title)}</h2></div><p>${e(p.bars.note)}</p></div>
+<div class="bar-rows">${p.bars.rows.map(([n, kb, hl]) => `<div class="bar${hl ? " hl" : ""}"><span class="bar-name">${e(n)}</span><span class="bar-track"><span class="bar-fill" style="--w:${((kb / max) * 100).toFixed(1)}%"></span></span><span class="bar-val">${kb.toFixed(1)} KB</span></div>`).join("")}</div></section>`);
+  }
+  if (p.story)
+    out.push(`<section class="content-width story" data-story><div class="story-copy"><div class="kicker" data-reveal>${e(p.story.kicker)}</div><h2 data-reveal>${e(p.story.title)}</h2>
+${p.story.steps.map(([t, d], i) => `<article class="story-step" data-step="${i}"><span class="num">${String(i + 1).padStart(2, "0")}</span><h3>${e(t)}</h3><p>${e(d)}</p></article>`).join("")}</div>
+<div class="story-visual" aria-hidden="true"><div class="story-sticky">${img(p.art, "", "story-img")}<div class="story-dots">${p.story.steps.map((_, i) => `<i data-dot="${i}"></i>`).join("")}</div><div class="story-caption" data-story-caption>${e(p.story.steps[0][0])}</div></div></div></section>`);
+  if (p.features)
+    out.push(`<section class="content-width feature-rows">${p.features.map(([art, t, d, link], i) => `<article class="feature-row${i % 2 ? " flip" : ""}" data-reveal><figure class="feature-art" data-parallax>${img(art, t)}</figure><div class="feature-copy"><span class="num">${String(i + 1).padStart(2, "0")}</span><h2>${e(t)}</h2><p>${e(d)}</p>${link ? `<a class="text-link" href="${base}${link}/">Explore ${e(t.toLowerCase())} →</a>` : ""}</div></article>`).join("")}</section>`);
+  if (p.plans)
+    out.push(`<section class="content-width plans">${p.plans.map(([n, price, items], i) => `<article class="plan${i === 0 ? " hl" : ""}" data-reveal style="--d:${i}"><h3>${e(n)}</h3><strong class="price">${e(price)}</strong><ul>${items.map((x) => `<li>${e(x)}</li>`).join("")}</ul></article>`).join("")}</section>`);
+  if (p.steps)
+    out.push(`<section class="content-width install-steps"><div class="section-heading" data-reveal><div><div class="kicker">FOUR STEPS</div><h2>Build it in minutes.</h2></div><p>Commands copy with one click.</p></div><ol>${p.steps.map(([t, cmd], i) => `<li data-reveal style="--d:${i}"><span class="num">${i + 1}</span><div><h3>${e(t)}</h3><div class="cmd"><code>${e(cmd)}</code><button type="button" data-copy="${e(cmd)}" aria-label="Copy command: ${e(t)}">Copy</button></div></div></li>`).join("")}</ol></section>`);
+  if (p.cards)
+    out.push(`<section class="content-width card-grid"><div class="section-heading" data-reveal><div><div class="kicker">${e(p.cards.kicker)}</div><h2>${e(p.cards.title)}</h2></div></div><div class="cards">${p.cards.items.map(([t, d], i) => `<article class="card" data-reveal data-glow style="--d:${i % 3}"><h3>${e(t)}</h3><p>${e(d)}</p></article>`).join("")}</div></section>`);
+  const others = productNav.filter(([s]) => s !== p.slug).slice(0, 4);
+  out.push(`<section class="content-width more-pages" data-reveal><div class="kicker">KEEP EXPLORING</div><div class="more-grid">${others.map(([s, n, h]) => `<a href="${base}${s}/" data-glow><strong>${e(n)}</strong><small>${e(h)}</small><span aria-hidden="true">→</span></a>`).join("")}</div></section>`);
+  return out.join("\n");
+}

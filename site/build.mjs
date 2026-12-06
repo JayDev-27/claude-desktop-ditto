@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import { homeTour, homeEcosystem, homeFooter, homeProviders } from "./home.mjs";
+import { pages as productPages, pageBody, siteHeader } from "./pages.mjs";
 
 const out = new URL("./dist/", import.meta.url);
 const repo = "https://github.com/JayDev-27/claude-desktop-ditto";
@@ -159,7 +160,7 @@ const head = (
 <meta name="theme-color" content="${theme.bg}"><meta name="description" content="${escape(description)}">
 <meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">
 <meta property="og:image" content="${siteUrl}media/code-home.png">
-<title>${escape(title)}</title><link rel="icon" href="${base}media/icon.png"><link rel="stylesheet" href="${base}style.css">${base === "./" ? '<link rel="stylesheet" href="./home.css">' : ""}
+<title>${escape(title)}</title><link rel="icon" href="${base}media/icon.png"><link rel="stylesheet" href="${base}style.css">${base === "./" || base === "../" ? `<link rel="stylesheet" href="${base}home.css"><link rel="stylesheet" href="${base}pages.css">` : ""}
 <script type="module" src="${base}site.js"></script></head>`;
 const previews = [
   [
@@ -187,9 +188,7 @@ const previews = [
 const landing = `${head("Ditto — Your models. Your workspace.", "An open source macOS workspace for chat, coding, and project work with the models you choose.", "./")}
 <body class="landing" id="top">
 <a href="#main" class="skip">Skip to content</a>
-<header class="site-header"><div class="header-inner">${brand("./")}
-<nav aria-label="Main navigation"><a href="#features">Explore</a><a href="#walkthrough">Walkthrough</a><a href="${docsLink}">Docs</a></nav>
-<div class="header-actions"><a class="github-link" href="${repo}" data-repo-api="${repoApi}" aria-label="Ditto on GitHub, 1 star" title="1 GitHub star"><img src="media/github-mark.png" alt="" width="18" height="18"><span data-repo-stars>1</span></a><a class="button primary small" href="docs/quickstart/">Get started →</a></div></div></header>
+${siteHeader("./", brand, repo, repoApi)}
 <main id="main">
 <section class="hero" aria-labelledby="hero-title">
 <div class="hero-content"><span class="eyebrow"><span class="status-dot"></span> INDEPENDENT AI WORKSPACE</span>
@@ -240,6 +239,8 @@ for (const file of [
   "footer-cats.js",
   "home.js",
   "home.css",
+  "pages.js",
+  "pages.css",
 ])
   await cp(new URL(file, import.meta.url), new URL(file, out));
 const stylesheet = await readFile(
@@ -280,6 +281,23 @@ for (const path of [
   );
 }
 
+await cp(new URL("art/", import.meta.url), new URL("art/", out), { recursive: true });
+await cp(new URL("video/", import.meta.url), new URL("video/", out), { recursive: true }).catch(() => {});
+for (const p of productPages) {
+  const folder = new URL(p.slug + "/", out);
+  await mkdir(folder, { recursive: true });
+  await writeFile(
+    new URL("index.html", folder),
+    `${head(p.title, p.description, "../")}
+<body class="landing product-page" id="top" data-page="${p.slug}">
+<a href="#main" class="skip">Skip to content</a>
+${siteHeader("../", brand, repo, repoApi, p.slug)}
+<main id="main">
+${pageBody(p, "../")}
+${homeFooter(repo, mark, brand, "../").replaceAll('src="media/', 'src="../media/')}
+</body></html>`,
+  );
+}
 const index = [];
 for (const [i, page] of pages.entries()) {
   const root = page.path ? "../../" : "../";

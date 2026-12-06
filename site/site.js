@@ -1,4 +1,5 @@
 if (document.querySelector("[data-chapter]")) import("./home.js");
+import("./pages.js");
 
 const canvas = document.querySelector("[data-scene]");
 if (canvas) import("./scene.js").then(({ mountScene }) => mountScene(canvas));

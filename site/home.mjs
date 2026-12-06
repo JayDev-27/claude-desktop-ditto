@@ -220,7 +220,8 @@ npm run desktop</code></pre>${copyButton("source-setup", "Copy setup commands")}
   </div></section>`;
 }
 
-export function homeFooter(repo, mark, brand) {
+export function homeFooter(repo, mark, brand, base = "./") {
+  const at = (url) => (/^(https?:|#)/.test(url) ? (url.startsWith("#") && base !== "./" ? base + url : url) : base + url);
   const groups = [
     [
       "Explore",
@@ -228,6 +229,25 @@ export function homeFooter(repo, mark, brand) {
         ["Workspace", "#workspace"],
         ["Walkthrough", "#walkthrough"],
         ["Get started", "docs/quickstart/"],
+      ],
+    ],
+    [
+      "Product",
+      [
+        ["Overview", "product/"],
+        ["Code & harnesses", "code/"],
+        ["Cowork", "cowork/"],
+        ["Artifacts", "artifacts/"],
+        ["Plugins & skills", "plugins/"],
+      ],
+    ],
+    [
+      "Ditto",
+      [
+        ["Pricing", "pricing/"],
+        ["Download", "download/"],
+        ["Privacy", "privacy/"],
+        ["Community", "community/"],
       ],
     ],
     [
@@ -247,12 +267,12 @@ export function homeFooter(repo, mark, brand) {
       ],
     ],
   ];
-  return `<section class="final-banner" data-reveal><div class="content-width final-cta"><div class="banner-copy"><div class="kicker">DITTO FOR MACOS</div><h2><span>Make it your</span> <span>workspace.</span></h2><p>Windows is under development.</p></div><div class="actions"><a class="button primary" href="docs/quickstart/">Open the quickstart →</a><a class="button secondary" href="docs/installation/">Build the app</a></div><div class="banner-mark" aria-hidden="true">${mark}</div></div></section></main>
+  return `<section class="final-banner" data-reveal><div class="content-width final-cta"><div class="banner-copy"><div class="kicker">DITTO FOR MACOS</div><h2><span>Make it your</span> <span>workspace.</span></h2><p>Windows is under development.</p></div><div class="actions"><a class="button primary" href="${base}download/">Download for Mac →</a><a class="button secondary" href="${base}docs/quickstart/">Open the quickstart</a></div><div class="banner-mark" aria-hidden="true">${mark}</div></div></section></main>
   <footer class="home-footer">
     <div class="content-width">
       <div class="footer-main">
-        <div class="footer-identity">${brand("./")}<p>Open-source AI workspace for macOS.</p></div>
-        ${groups.map(([label, links]) => `<nav aria-label="${label}"><h2>${label}</h2>${links.map(([text, url]) => `<a href="${url}">${text}</a>`).join("")}</nav>`).join("")}
+        <div class="footer-identity">${brand(base)}<p>Open-source AI workspace for macOS.</p></div>
+        ${groups.map(([label, links]) => `<nav aria-label="${label}"><h2>${label}</h2>${links.map(([text, url]) => `<a href="${at(url)}">${text}</a>`).join("")}</nav>`).join("")}
       </div>
       <div class="footer-base"><span>${icon(Check, 14)} Built for macOS</span><a href="#top">Back to top ↑</a></div>
     </div>
