@@ -1,4 +1,5 @@
 import { createCanvasPainter } from "./canvas-scene.js";
+import { mountCatInteractions } from "./workshop-interactions.js";
 import {
   animateActivities,
   buildWorkshop,
@@ -87,17 +88,36 @@ function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {}) {
   const breathe = Math.sin(time * 2.6) * 0.021;
   const bob = working ? breathe + 0.09 : Math.abs(Math.sin(stride)) * 0.037;
   const down = asleep ? -0.27 : 0;
-  const part = (px, py, pz, w, h, d, color) =>
+  const glance = action.gaze ?? (working || asleep ? 0.65 : 0);
+  const headAngle = angle + glance;
+  const headCos = Math.cos(headAngle);
+  const headSin = Math.sin(headAngle);
+  const box = (px, py, pz, w, h, d, color, rotation) =>
     mesh.box(
-      x + (px * cos - pz * sin) * size,
+      x + px * size,
       y + (py + down) * size,
-      z + (px * sin + pz * cos) * size,
+      z + pz * size,
       w * size,
       h * size,
       d * size,
       color,
-      angle,
+      rotation,
     );
+  const part = (px, py, pz, w, h, d, color) =>
+    box(px * cos - pz * sin, py, px * sin + pz * cos, w, h, d, color, angle);
+  const head = (px, py, pz, w, h, d, color) => {
+    const offset = px - 0.29;
+    box(
+      0.29 * cos + offset * headCos - pz * headSin,
+      py + bob,
+      0.29 * sin + offset * headSin + pz * headCos,
+      w,
+      h,
+      d,
+      color,
+      headAngle,
+    );
+  };
   part(
     -0.07,
     0.42 + bob,
@@ -109,27 +129,59 @@ function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {}) {
   );
   if (working) part(-0.03, 0.48, 0, 0.46, 0.61, 0.42, body);
   if (action.hat) {
-    part(0.29, 0.92 + bob, 0, 0.44, 0.12, 0.48, "f5d7bd");
-    part(0.24, 1.06 + bob, 0, 0.44, 0.18, 0.5, "fff0d7");
-    part(0.4, 1.055 + bob, 0, 0.14, 0.14, 0.48, "f0d6c0");
+    head(0.29, 0.92, 0, 0.44, 0.12, 0.48, "f5d7bd");
+    head(0.24, 1.06, 0, 0.44, 0.18, 0.5, "fff0d7");
+    head(0.4, 1.055, 0, 0.14, 0.14, 0.48, "f0d6c0");
   }
   part(0.21, 0.39 + bob, 0, 0.19, 0.31, 0.34, chest);
-  part(0.31, 0.61 + bob, 0, 0.4, 0.35, 0.46, body);
-  part(0.459, 0.545 + bob, 0, 0.13, 0.17, 0.31, chest);
-  part(0.532, 0.6 + bob, 0, 0.024, 0.05, 0.067, "76544e");
+  head(0.31, 0.61, 0, 0.4, 0.35, 0.46, body);
+  head(0.459, 0.545, 0, 0.13, 0.17, 0.31, chest);
+  head(0.538, 0.588, 0, 0.025, 0.048, 0.072, "76544e");
+  head(0.529, 0.531, 0, 0.015, 0.03, 0.08, "9d7667");
+  head(0.425, 0.72, 0, 0.19, 0.12, 0.4, stripe);
+  head(0.505, 0.7, 0, 0.07, 0.14, 0.105, body);
+  if (action.accessory === "apron") {
+    part(0.22, 0.42 + bob, 0, 0.095, 0.31, 0.3, "d9a8a1");
+    part(0.248, 0.385 + bob, 0, 0.048, 0.094, 0.14, "f2cfc1");
+  }
+  if (action.accessory === "scarf")
+    part(0.19, 0.46 + bob, 0, 0.2, 0.075, 0.435, "b5c193");
   const blink = asleep || time % 4.7 < 0.115;
   for (const side of [-1, 1]) {
-    part(0.3, 0.831 + bob, side * 0.15, 0.149, 0.18, 0.14, stripe);
-    part(0.367, 0.844 + bob, side * 0.15, 0.028, 0.11, 0.091, "d69882");
-    part(
+    head(0.3, 0.831, side * 0.15, 0.149, 0.18, 0.14, stripe);
+    head(0.367, 0.844, side * 0.15, 0.028, 0.11, 0.091, "d69882");
+    head(
       0.517,
-      0.661 + bob,
+      0.661,
       side * 0.138,
       0.032,
       blink ? 0.021 : 0.092,
       0.061,
       "27221e",
     );
+    head(0.377, 0.89, side * 0.15, 0.064, 0.12, 0.088, "dfa79b");
+    head(0.496, 0.537, side * 0.135, 0.076, 0.062, 0.163, chest);
+    head(0.535, 0.548, side * 0.204, 0.04, 0.018, 0.086, "f1d4ba");
+    head(0.525, 0.524, side * 0.215, 0.043, 0.013, 0.075, "f1d4ba");
+    if (!blink)
+      head(0.536, 0.69, side * 0.135, 0.011, 0.022, 0.027, "fff4db");
+    if (action.accessory === "glasses") {
+      const lens = side * 0.137;
+      head(0.546, 0.718, lens, 0.023, 0.024, 0.143, "745948");
+      head(0.546, 0.614, lens, 0.023, 0.024, 0.143, "745948");
+      head(
+        0.546,
+        0.666,
+        lens + side * 0.066,
+        0.023,
+        0.097,
+        0.023,
+        "745948",
+      );
+    }
+    if (action.accessory === "headset") {
+      head(0.26, 0.78, side * 0.225, 0.13, 0.185, 0.07, "567780");
+    }
     if (working) {
       const reach = side * (action.paw ?? 0);
       part(0.44 + reach, 0.4 + reach, side * 0.13, 0.34, 0.12, 0.14, chest);
@@ -164,6 +216,8 @@ function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {}) {
     }
     part(-0.16, 0.55 + bob, side * 0.199, 0.073, 0.14, 0.02, stripe);
   }
+  if (action.accessory === "headset")
+    head(0.25, 0.86, 0, 0.126, 0.041, 0.49, "86a1a6");
   const sway = Math.sin(time * (asleep ? 1.1 : 4.4)) * 0.1;
   part(-0.43, 0.45 + bob, 0, 0.21, 0.12, 0.115, body);
   part(-0.536, 0.54 + bob, sway * 0.4, 0.12, 0.22, 0.12, body);
@@ -214,30 +268,77 @@ function getProgram(gl) {
   return program;
 }
 
-function cameraView(width, height, expanded, pointer, focus) {
+function dot(a, b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+function cameraView(width, height, bounds, overview) {
   const aspect = width / height;
-  const narrow = aspect < 1;
-  const yaw = 0.17 + pointer[0] * 0.046;
-  const pitch = (narrow ? 0.47 : 0.4) + pointer[1] * 0.04;
-  const sin = Math.sin(yaw),
-    cos = Math.cos(yaw);
+  const pitch = overview ? 0.31 : 0.43;
   const tilt = Math.sin(pitch),
     lift = Math.cos(pitch);
-  const sx = Math.min(
-    narrow ? 0.135 : expanded ? 0.067 : 0.072,
-    0.215 / aspect,
+  const right = [1, 0, 0],
+    up = [0, lift, -tilt],
+    near = [0, tilt, lift];
+  const [x0, x1, y0, y1, z0, z1] = bounds;
+  const xs = [],
+    ys = [];
+  for (const x of [x0, x1])
+    for (const y of [y0, y1])
+      for (const z of [z0, z1]) {
+        const p = [x, y - 0.65, z];
+        xs.push(dot(p, right));
+        ys.push(dot(p, up));
+      }
+  const left = Math.min(...xs),
+    rightEdge = Math.max(...xs),
+    bottom = Math.min(...ys),
+    top = Math.max(...ys);
+  const scaleX = Math.min(
+    1.86 / (rightEdge - left),
+    (overview ? 1.9 : 1.78) / ((top - bottom) * aspect),
   );
+  const scaleY = scaleX * aspect;
   return {
-    right: [cos, 0, -sin],
-    up: [-sin * tilt, lift, -cos * tilt],
-    near: [sin * lift, tilt, cos * lift],
-    scale: [sx, sx * aspect],
+    right,
+    up,
+    near,
+    scale: [scaleX, scaleY],
     offset: [
-      -focus * sx * cos,
-      (expanded ? -0.08 : narrow ? -0.54 : -0.38) +
-        focus * sx * aspect * sin * tilt,
+      -(left + rightEdge) * 0.5 * scaleX,
+      -(bottom + top) * 0.5 * scaleY,
     ],
   };
+}
+
+function catAreas(cats, view, width, height) {
+  const areas = new Map();
+  for (const [id, { point, size }] of cats) {
+    const x =
+      (1 + dot(view.right, point) * view.scale[0] + view.offset[0]) *
+      width *
+      0.5;
+    const y =
+      (1 - dot(view.up, point) * view.scale[1] - view.offset[1]) * height * 0.5;
+    const w = Math.max(44, size * view.scale[0] * width * 0.61);
+    const h = Math.max(44, size * view.scale[1] * height * 0.64);
+    // Partly visible scenery can frame a room; hit areas stay entirely inside the stage.
+    if (
+      x - w / 2 < 0 ||
+      y - h / 2 < 0 ||
+      x + w / 2 > width ||
+      y + h / 2 > height
+    )
+      continue;
+    areas.set(id, {
+      x,
+      y,
+      width: w,
+      height: h,
+      layer: Math.max(1, Math.round(dot(view.near, point) * 3) + 32),
+    });
+  }
+  return areas;
 }
 
 function createWebGLPainter(canvas, gl, building) {
@@ -296,26 +397,49 @@ function createWebGLPainter(canvas, gl, building) {
   };
 }
 
-function animateCats(animation, time) {
+function animateCats(animation, time, activity, picks) {
   animation.count = 0;
-  animateActivities(animation, time, cat, coats);
+  const actor = (
+    mesh,
+    x,
+    y,
+    z,
+    angle,
+    size,
+    coat,
+    stride,
+    clock,
+    action = {},
+  ) => {
+    if (action.id)
+      picks.set(action.id, {
+        point: [x, y + (action.pose === "nap" ? 0.32 : 0.58) * size - 0.65, z],
+        size,
+      });
+    cat(mesh, x, y, z, angle, size, coat, stride, clock, action);
+  };
+  animateActivities(animation, time, actor, coats, activity);
   // Three cats roam the aisle while the others stay in their activity rooms.
   for (let i = 0; i < 3; i++) {
     const phase = time * (0.6 + i * 0.06) + i * 2.1;
     const x = (i - 1) * 8.4 + 1.89 * Math.cos(phase);
     const z = 4.52 + 0.43 * Math.sin(phase);
     const angle = Math.atan2(0.43 * Math.cos(phase), -1.89 * Math.sin(phase));
+    const id = ["button", "biscuit", "ash"][i];
+    const hop =
+      activity?.id === id ? Math.sin(activity.progress * Math.PI) * 0.43 : 0;
     animation.box(x, 0.162, z, 0.71, 0.004, 0.38, "624840", angle);
-    cat(
+    actor(
       animation,
       x,
-      0.17,
+      0.17 + hop,
       z,
       angle,
-      0.96 + i * 0.09,
+      1.18 + i * 0.09,
       coats[7 - i],
       time * 8.6 + i,
       time + i,
+      { id },
     );
   }
   for (let i = 0; i < 28; i++) {
@@ -336,6 +460,7 @@ export function mountScene(canvas) {
   const wrapper = canvas.closest("[data-studio]");
   const toggle = wrapper.querySelector("[data-motion-toggle]");
   const fullscreen = wrapper.querySelector("[data-fullscreen]");
+  const stage = wrapper.querySelector("[data-workshop-stage]");
   const chooser = wrapper.querySelector("[data-stations]");
   const studioTitle = wrapper.querySelector("[data-studio-title]");
   const buttons = [...chooser.querySelectorAll("[data-station]")];
@@ -351,17 +476,27 @@ export function mountScene(canvas) {
   let visible = false,
     paused,
     fullscreenFailed = false;
-  let pointer = [0, 0],
-    camera = [0, 0];
-  let focus = 0;
-  let destination = 0;
   let station = stations[0];
+  let visitorSelectedRoom = false;
+  let framing = station.bounds.slice();
+  let action = null;
+  const interaction = mountCatInteractions(stage, (id, duration) => {
+    action = {
+      id,
+      duration,
+      started: performance.now(),
+      still: motion.matches,
+    };
+    render();
+    setPlayback();
+  });
 
   function activate(nextPainter) {
     painter = nextPainter;
     const fallback = painter?.mode === "canvas";
     canvas.hidden = fallback;
     if (backup) backup.canvas.hidden = !fallback;
+    if (!painter) interaction.layout(new Map());
     if (painter) {
       wrapper.dataset.renderer = painter.mode;
       resize();
@@ -378,8 +513,7 @@ export function mountScene(canvas) {
       surface.className = "hero-scene";
       surface.setAttribute("aria-hidden", "true");
       backup = createCanvasPainter(surface, building);
-      if (backup)
-        wrapper.insertBefore(surface, wrapper.querySelector("figcaption"));
+      if (backup) stage.prepend(surface);
     }
     activate(backup);
   }
@@ -388,25 +522,27 @@ export function mountScene(canvas) {
     if (!painter) return;
     const { width, height } = painter.canvas;
     if (!width || !height) return;
-    const expanded = document.fullscreenElement === wrapper;
-    const view = cameraView(
-      width,
-      height,
-      expanded,
-      painter.mode === "webgl" ? camera : [0, 0],
-      focus,
-    );
-    animateCats(animation, time);
+    const view = cameraView(width, height, framing, station.id === "all");
+    const progress = action
+      ? action.still
+        ? 0.55
+        : (performance.now() - action.started) / (action.duration * 1000)
+      : 0;
+    if (progress >= 1) action = null;
+    const picks = new Map();
+    animateCats(animation, time, action && { id: action.id, progress }, picks);
     painter.paint(view, animation);
+    interaction.layout(
+      catAreas(picks, view, stage.clientWidth, stage.clientHeight),
+    );
     wrapper.dataset.rendered = "";
   }
 
   function resize() {
     if (!painter) return;
-    const { width, height } = wrapper.getBoundingClientRect();
-    destination = station.x * (width < 800 ? 1 : 0.33);
-    if (painter.mode === "canvas" || (paused ?? motion.matches))
-      focus = destination;
+    const { width, height } = stage.getBoundingClientRect();
+    if (!visitorSelectedRoom)
+      selectStation(width < 600 ? stations[1] : stations[0], true);
     const accelerated = painter.mode === "webgl";
     const ratio = Math.min(
       devicePixelRatio,
@@ -425,16 +561,40 @@ export function mountScene(canvas) {
     render();
   }
 
+  function selectStation(next, immediate) {
+    station = next;
+    studioTitle.textContent = next.caption;
+    for (const button of buttons)
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.station === next.id),
+      );
+    if (immediate || painter.mode === "canvas" || (paused ?? motion.matches))
+      framing = next.bounds.slice();
+  }
+
+  function needsFrame() {
+    return (
+      painter &&
+      visible &&
+      !document.hidden &&
+      (!(paused ?? motion.matches) || (action && !action.still))
+    );
+  }
+
   function update(now) {
     if (!previous || painter.mode === "webgl" || now - previous >= 30) {
       const elapsed = previous ? Math.min((now - previous) / 1000, 0.05) : 0;
-      time += elapsed;
       previous = now;
-      camera = camera.map((value, i) => value + (pointer[i] - value) * 0.055);
-      focus += (destination - focus) * 0.075;
+      if (!(paused ?? motion.matches)) {
+        time += elapsed;
+        framing = framing.map(
+          (value, i) => value + (station.bounds[i] - value) * 0.12,
+        );
+      }
       render();
     }
-    frame = requestAnimationFrame(update);
+    frame = needsFrame() ? requestAnimationFrame(update) : 0;
   }
 
   function setPlayback() {
@@ -449,8 +609,7 @@ export function mountScene(canvas) {
       !document.fullscreenEnabled ||
       !wrapper.requestFullscreen;
     toggle.textContent = still ? "Play animation" : "Pause animation";
-    if (painter && !still && visible && !document.hidden)
-      frame = requestAnimationFrame(update);
+    if (needsFrame()) frame = requestAnimationFrame(update);
   }
 
   try {
@@ -464,24 +623,17 @@ export function mountScene(canvas) {
   } catch {
     useFallback();
   }
-  new ResizeObserver(resize).observe(wrapper);
+  new ResizeObserver(resize).observe(stage);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     setPlayback();
   }).observe(wrapper);
-  wrapper.addEventListener("pointermove", (event) => {
-    if (event.pointerType !== "mouse") return;
-    const rect = wrapper.getBoundingClientRect();
-    pointer = [
-      (2 * (event.clientX - rect.left)) / rect.width - 1,
-      (2 * (event.clientY - rect.top)) / rect.height - 1,
-    ];
-  });
-  wrapper.addEventListener("pointerleave", () => {
-    pointer = [0, 0];
-  });
   toggle.addEventListener("click", () => {
     paused = !(paused ?? motion.matches);
+    if (paused) {
+      framing = station.bounds.slice();
+      render();
+    }
     setPlayback();
   });
   for (const button of buttons) {
@@ -490,17 +642,13 @@ export function mountScene(canvas) {
         (station) => station.id === button.dataset.station,
       );
       if (!next || !painter) return;
-      station = next;
-      studioTitle.textContent = station.caption;
-      for (const control of buttons)
-        control.setAttribute("aria-pressed", String(control === button));
-      // Small screens pan across the rooms; wide screens keep the entire set in shot.
-      destination = station.x * (wrapper.clientWidth < 800 ? 1 : 0.33);
-      if (painter.mode === "canvas" || paused || motion.matches) {
-        focus = destination;
-        painter.resize();
-        render();
-      }
+      visitorSelectedRoom = true;
+      interaction.hide();
+      action = null;
+      selectStation(next, false);
+      painter.resize();
+      render();
+      setPlayback();
     });
   }
   fullscreen.addEventListener("click", async () => {
@@ -522,6 +670,9 @@ export function mountScene(canvas) {
   });
   motion.addEventListener("change", () => {
     paused = undefined;
+    action = null;
+    framing = station.bounds.slice();
+    render();
     setPlayback();
   });
   document.addEventListener("visibilitychange", setPlayback);

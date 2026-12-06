@@ -198,8 +198,15 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
 <p>Chat, code, and work on local projects in one macOS app. Pick the model and coding harness that fit the task.</p>
 <div class="actions"><a class="button primary" href="docs/quickstart/">Get started on Mac <span aria-hidden="true">→</span></a><a class="button secondary" href="${docsLink}">Read the docs ${arrow}</a></div></div>
 <figure class="hero-studio" data-studio>
-<picture><source media="(max-aspect-ratio: 1/1)" srcset="media/cat-workshop-mobile.webp" width="565" height="1080"><img class="studio-poster" src="media/cat-workshop.webp" alt="Cats cook dinner, read, write code, nap and water plants in a miniature workshop" width="1920" height="1068"></picture>
+<div class="studio-stage" data-workshop-stage>
+<picture><source media="(width < 600px)" srcset="media/cat-workshop-mobile.webp" width="585" height="450"><img class="studio-poster" src="media/cat-workshop.webp" alt="Cats cook dinner, read, write code, nap and water plants in a miniature workshop" width="1920" height="614"></picture>
 <canvas class="hero-scene" data-scene aria-hidden="true"></canvas>
+<div class="cat-targets" data-cat-targets role="group" aria-label="Meet the workshop cats"></div>
+<div class="cat-dialog" id="studio-cat-dialog" data-cat-dialog hidden>
+  <div class="cat-dialog-copy" aria-live="polite"><strong data-cat-name></strong><p data-cat-line></p></div>
+  <div class="cat-dialog-actions"><button type="button" class="icon-button" data-cat-listen>Hear</button><button type="button" class="icon-button" data-cat-close aria-label="Dismiss cat message">Close</button></div>
+</div>
+</div>
 <figcaption>
   <div class="studio-stations" data-stations role="group" aria-label="Explore the workshop" hidden>${stations.map(({ id, label }) => `<button class="studio-station" type="button" data-station="${id}" aria-pressed="${id === "all"}">${label}</button>`).join("")}</div>
   <div class="studio-playback"><span data-studio-title aria-live="polite">Ditto after hours</span><button class="icon-button" data-motion-toggle type="button" hidden>Pause animation</button><button class="icon-button" data-fullscreen type="button" hidden>Full screen</button></div>
@@ -230,6 +237,8 @@ for (const file of [
   "scene.js",
   "canvas-scene.js",
   "workshop-layout.js",
+  "workshop-cats.js",
+  "workshop-interactions.js",
   "home.js",
   "home.css",
 ])

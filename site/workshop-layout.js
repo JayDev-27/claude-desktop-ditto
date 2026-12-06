@@ -1,19 +1,39 @@
 export const stations = [
-  { id: "all", label: "All", x: 0, caption: "Ditto after hours" },
-  { id: "cook", label: "Kitchen", x: -10, caption: "Miso is making dinner" },
-  { id: "read", label: "Library", x: -4.8, caption: "Tofu is reading" },
-  { id: "nap", label: "Nap nook", x: 0.15, caption: "Ember is asleep" },
+  {
+    id: "all",
+    label: "All",
+    caption: "Ditto after hours",
+    bounds: [-14.9, 14.9, -0.85, 6.95, -5.6, 6.37],
+  },
+  {
+    id: "cook",
+    label: "Kitchen",
+    caption: "Miso is making dinner",
+    bounds: [-14.0, -7.35, 0.12, 3.92, -4.08, 3.24],
+  },
+  {
+    id: "read",
+    label: "Library",
+    caption: "Tofu is reading",
+    bounds: [-7.18, -2.74, 0.12, 2.65, -0.8, 4.0],
+  },
+  {
+    id: "nap",
+    label: "Nap nook",
+    caption: "Ember is asleep",
+    bounds: [-2.45, 2.43, 0.12, 2.34, 1.52, 4.82],
+  },
   {
     id: "code",
     label: "Code lab",
-    x: 4.8,
     caption: "Pebble and Fern are coding",
+    bounds: [2.65, 7.66, 0.12, 2.64, -1.65, 3.39],
   },
   {
     id: "garden",
     label: "Garden",
-    x: 10.15,
     caption: "Moss is watering the plants",
+    bounds: [8.0, 13.27, 0.12, 3.55, -0.63, 4.55],
   },
 ];
 
@@ -395,15 +415,33 @@ export function buildWorkshop(Mesh) {
   return { floor: [grid, terrace, tiles], props };
 }
 
-export function animateActivities(mesh, time, cat, coats) {
+export function animateActivities(mesh, time, cat, coats, activity) {
+  const kick = (id) =>
+    activity?.id === id ? Math.sin(Math.PI * activity.progress) : 0;
+  const clock = (id, speed) =>
+    time + (activity?.id === id ? activity.progress * speed : 0);
   const box = mesh.box.bind(mesh);
-  cat(mesh, -12.35, 5.43, -4.08, -0.16, 0.83, coats[6], time, time, {
+  cat(mesh, -12.35, 5.43, -4.08, 0.44, 1.09, coats[6], time, time, {
+    id: "cloud",
     pose: "work",
-    paw: 0.03,
+    paw: 0.03 + kick("cloud") * 0.25,
   });
-  cat(mesh, 11.24, 5.6, -4.21, -0.3, 0.8, coats[7], time, time + 1, {
-    pose: "work",
-  });
+  cat(
+    mesh,
+    11.17,
+    5.6,
+    -4.14,
+    -0.16 + kick("comet") * 0.37,
+    1.06,
+    coats[7],
+    time,
+    time + 1,
+    {
+      id: "comet",
+      pose: "work",
+      paw: kick("comet") * 0.14,
+    },
+  );
   for (let i = 0; i < 12; i++) {
     const side = i % 2 ? -1 : 1;
     const flicker = (Math.sin(time * 1.3 + i * 1.9) + 1) / 2;
@@ -413,17 +451,21 @@ export function animateActivities(mesh, time, cat, coats) {
     const size = 0.029 + 0.052 * flicker;
     box(x, y, z, size, size, size, i % 3 ? "ae8f7f" : "d79672");
   }
-  const stir = Math.sin(time * 4) * 0.08;
-  cat(mesh, -10.58, 0.2, 1.25, -0.59, 1.46, coats[0], time * 5, time, {
+  const cooking = clock("miso", 3.5);
+  const stir = Math.sin(cooking * 6) * (0.065 + kick("miso") * 0.21);
+  cat(mesh, -10.84, 0.2, 1.42, -0.43, 1.92, coats[0], cooking * 5, time, {
+    id: "miso",
+    accessory: "apron",
     pose: "work",
     hat: true,
+    gaze: 1.0 + kick("miso") * 0.56,
     paw: stir,
   });
   // Copper ladle and curling steam above the pot.
   box(-10.0 + stir, 1.27, 1.1, 0.12, 0.43, 0.11, "d2a167");
   box(-9.94 + stir, 1.52, 1.09, 0.18, 0.12, 0.13, "eed0a4");
   for (let i = 0; i < 5; i++) {
-    const rise = (time * 0.62 + i * 0.21) % 1;
+    const rise = (cooking * 0.62 + i * 0.21) % 1;
     const size = 0.15 + rise * 0.2;
     box(
       -9.61 + Math.sin(rise * 7 + i) * 0.17,
@@ -436,11 +478,16 @@ export function animateActivities(mesh, time, cat, coats) {
     );
   }
 
-  cat(mesh, -4.9, 0.65, 2.43, 0.24, 1.29, coats[2], time, time + 1, {
+  cat(mesh, -5.02, 0.65, 2.43, 0.3, 1.68, coats[2], time, time + 1, {
+    id: "tofu",
+    accessory: "glasses",
     pose: "work",
-    paw: Math.sin(time * 1.4) * 0.035,
+    paw: Math.sin(time * 1.4) * 0.026 + kick("tofu") * 0.22,
   });
-  const page = Math.max(0, Math.sin(time * 1.18)) ** 12;
+  const page =
+    activity?.id === "tofu"
+      ? kick("tofu")
+      : Math.max(0, Math.sin(time * 1.18)) ** 12;
   box(
     -3.83 - page * 0.15,
     0.71 + page * 0.23,
@@ -451,7 +498,22 @@ export function animateActivities(mesh, time, cat, coats) {
     "fbebcc",
   );
 
-  cat(mesh, -0.04, 0.72, 3.22, 0, 1.37, coats[4], time, time, { pose: "nap" });
+  cat(
+    mesh,
+    -0.15,
+    0.72 + kick("ember") * 0.18,
+    3.23,
+    kick("ember") * 0.2,
+    1.78,
+    coats[4],
+    time,
+    time,
+    {
+      id: "ember",
+      accessory: "scarf",
+      pose: kick("ember") > 0.4 ? "work" : "nap",
+    },
+  );
   for (let i = 0; i < 2; i++) {
     const rise = (time * 0.45 + i * 0.49) % 1;
     const y = 1.25 + rise * 0.96,
@@ -485,21 +547,29 @@ export function animateActivities(mesh, time, cat, coats) {
     [4.4, 0.18, 0],
     [6.54, -0.52, 1],
   ]) {
+    const id = i === 0 ? "pebble" : "fern";
+    const typing = clock(id, 3);
     cat(
       mesh,
-      x - 0.28,
+      x - 0.38,
       0.64,
-      z + 0.98,
-      -1.08,
-      1.13,
+      z + 1.16,
+      -0.91,
+      1.54,
       coats[3 + i],
-      time * 8,
+      typing * 8,
       time + i,
-      { pose: "work", paw: Math.sin(time * 11 + i) * 0.07 },
+      {
+        id,
+        pose: "work",
+        accessory: "headset",
+        gaze: 1.06 + kick(id) * 0.95,
+        paw: Math.sin(typing * 11 + i) * (0.05 + kick(id) * 0.12),
+      },
     );
     for (let row = 0; row < 4; row++) {
       const width = [0.98, 0.58, 0.76, 0.44][
-        (row + Math.floor(time * 1.6 + i)) % 4
+        (row + Math.floor(typing * 1.6 + i)) % 4
       ];
       box(
         x - 0.62 + width / 2,
@@ -513,16 +583,19 @@ export function animateActivities(mesh, time, cat, coats) {
     }
   }
 
-  cat(mesh, 9.78, 0.2, 1.87, -0.6, 1.33, coats[5], time * 4, time, {
+  cat(mesh, 9.77, 0.2, 2.03, -0.47, 1.77, coats[5], time * 4, time, {
+    id: "moss",
+    accessory: "scarf",
     pose: "work",
-    paw: Math.sin(time * 3) * 0.065,
+    gaze: 1.03 + kick("moss") * 0.48,
+    paw: Math.sin(time * 3) * 0.065 + kick("moss") * 0.18,
   });
-  const waterAngle = Math.sin(time * 2) * 0.06;
+  const waterAngle = Math.sin(time * 2) * 0.06 + kick("moss") * 0.19;
   box(10.38, 1.05 + waterAngle, 1.54, 0.38, 0.32, 0.28, "679cab");
   box(10.62, 1.06, 1.52, 0.29, 0.07, 0.07, "8bbaca");
   box(10.26, 1.25, 1.55, 0.21, 0.047, 0.13, "8bbaca");
   for (let i = 0; i < 5; i++) {
-    const fall = (time * 0.79 + i * 0.2) % 1;
+    const fall = (clock("moss", 3) * 0.79 + i * 0.2) % 1;
     box(
       10.73 + fall * 0.26,
       1.01 - fall * 0.73,
