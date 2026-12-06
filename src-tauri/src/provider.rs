@@ -70,42 +70,88 @@ impl Provider {
         })
     }
 }
-#[cfg(target_os = "macos")]
-fn secret(account: &str) -> Result<Option<String>, String> {
-    use security_framework::passwords::get_generic_password;
-    match get_generic_password("dev.ditto.workspace", account) {
-        Ok(v) => String::from_utf8(v)
-            .map(Some)
-            .map_err(|_| "Invalid saved credential.".into()),
-        Err(e) if e.code() == -25300 => Ok(None),
-        Err(e) => Err(format!("Keychain: {e}")),
-    }
+/// Provider keys live in a private file (mode 0600) in Ditto's support folder,
+/// like Claude Code's own credentials file. The Keychain asked for the login
+/// password after every rebuild because the app's signature changes, so a key
+/// still in the Keychain is moved to the file the first time it is read.
+fn credentials_path() -> Result<std::path::PathBuf, String> {
+    let home = std::env::var_os("HOME").ok_or("HOME is not set.")?;
+    Ok(std::path::PathBuf::from(home)
+        .join("Library/Application Support/dev.ditto.workspace/credentials.json"))
 }
-#[cfg(not(target_os = "macos"))]
-fn secret(_: &str) -> Result<Option<String>, String> {
+fn read_credentials() -> serde_json::Map<String, Value> {
+    credentials_path()
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+fn write_credentials(map: &serde_json::Map<String, Value>) -> Result<(), String> {
+    use std::io::Write;
+    #[cfg(unix)]
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let path = credentials_path()?;
+    let dir = path.parent().ok_or("Invalid credentials path.")?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("tmp");
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    opts.mode(0o600);
+    let mut f = opts.open(&tmp).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    f.set_permissions(std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+    f.write_all(serde_json::to_string_pretty(map).map_err(|e| e.to_string())?.as_bytes())
+        .map_err(|e| e.to_string())?;
+    f.sync_all().map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+}
+static MIGRATED: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
+    std::sync::Mutex::new(None);
+fn secret(account: &str) -> Result<Option<String>, String> {
+    let mut map = read_credentials();
+    if let Some(v) = map.get(account).and_then(Value::as_str) {
+        return Ok(Some(v.to_owned()));
+    }
+    // Look in the Keychain at most once per account per launch.
+    {
+        let mut tried = MIGRATED.lock().unwrap();
+        if !tried.get_or_insert_with(Default::default).insert(account.to_owned()) {
+            return Ok(None);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use security_framework::passwords::get_generic_password;
+        match get_generic_password("dev.ditto.workspace", account) {
+            Ok(v) => {
+                let key = String::from_utf8(v).map_err(|_| "Invalid saved credential.")?;
+                map.insert(account.to_owned(), Value::String(key.clone()));
+                write_credentials(&map)?;
+                let _ = security_framework::passwords::delete_generic_password(
+                    "dev.ditto.workspace",
+                    account,
+                );
+                return Ok(Some(key));
+            }
+            Err(e) if e.code() == -25300 => {}
+            Err(_) => {}
+        }
+    }
     Ok(None)
 }
 
 #[tauri::command]
 pub fn set_key(provider: Provider, key: String) -> Result<(), String> {
     let account = provider.credential_id()?;
-    #[cfg(target_os = "macos")]
-    {
-        use security_framework::passwords::{delete_generic_password, set_generic_password};
-        if key.trim().is_empty() {
-            return match delete_generic_password("dev.ditto.workspace", &account) {
-                Err(e) if e.code() != -25300 => Err(e.to_string()),
-                _ => Ok(()),
-            };
-        }
-        set_generic_password("dev.ditto.workspace", &account, key.trim().as_bytes())
-            .map_err(|e| e.to_string())
+    let mut map = read_credentials();
+    if key.trim().is_empty() {
+        map.remove(&account);
+    } else {
+        map.insert(account, Value::String(key.trim().to_owned()));
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (account, key);
-        Err("Key storage requires macOS.".into())
-    }
+    write_credentials(&map)
 }
 
 pub(crate) fn allowed_model(id: &str) -> bool {

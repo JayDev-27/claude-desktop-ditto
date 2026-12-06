@@ -2,6 +2,8 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { loadStore } from "./bridge";
 import { PetWindow } from "./Pet";
+import "@fontsource-variable/source-serif-4/opsz.css";
+import "@fontsource-variable/source-serif-4/opsz-italic.css";
 import "./style.css";
 const root = createRoot(document.getElementById("root")!);
 const params = new URLSearchParams(location.search);

@@ -168,7 +168,7 @@ async fn forward(req: Request<Incoming>, r: Arc<Route>) -> Response<Body> {
     let Ok(mut request) = r.provider.authorize(r.client.post(url)) else {
         return fail(
             StatusCode::UNAUTHORIZED,
-            "Provider key is unavailable in Keychain.",
+            "The saved provider key is unavailable.",
         );
     };
     if let Some(version) = version {

@@ -112,7 +112,7 @@ import { Settings, type SettingTab } from "./Settings";
 import { Extensions } from "./Extensions";
 import { Inspector, Review } from "./Inspector";
 import { Pet, floatPet, stateFor } from "./Pet";
-import { Choice, Empty, IconButton, LiveMark, Mark, Modal, Toggle, Verb } from "./UI";
+import { Choice, Empty, IconButton, LiveMark, Mark, Modal, Smooth, Toggle, Verb } from "./UI";
 import {
   ApprovalCard,
   SlashMenu,
@@ -2019,7 +2019,14 @@ export function App({
     </Markdown>
   );
   /** Reply text split around the tool steps that happened in between. */
-  const replyParts = (m: Message): (string | string[])[] => {
+  const replyParts = (m: Message, text = m.content): (string | string[])[] => {
+    // While text is still being revealed, show only the steps it has reached.
+    const partial = text.length < m.content.length;
+    m = {
+      ...m,
+      content: text,
+      steps: m.steps?.filter((st) => !partial || st.at <= text.length),
+    };
     if (!m.steps?.length) return [m.content];
     const out: (string | string[])[] = [];
     let pos = 0;
@@ -2981,7 +2988,12 @@ export function App({
                               ) : m.role === "user" ? (
                                 m.content
                               ) : (
-                                replyParts(m).map((part, n) =>
+                                <Smooth
+                                  text={m.content}
+                                  live={busy && i === thread.messages.length - 1}
+                                >
+                                  {(shownText) =>
+                                replyParts(m, shownText).map((part, n) =>
                                   typeof part === "string" ? (
                                     <div className="reply-text" key={n}>
                                       {markdown(part)}
@@ -2994,11 +3006,13 @@ export function App({
                                       live={
                                         busy &&
                                         i === thread.messages.length - 1 &&
-                                        n === replyParts(m).length - 1
+                                        n === replyParts(m, shownText).length - 1
                                       }
                                     />
                                   ),
                                 )
+                                  }
+                                </Smooth>
                               )}
                             </div>
                             {m.files?.map((f, n) => (

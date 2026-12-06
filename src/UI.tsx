@@ -77,6 +77,64 @@ export function Verb() {
   }, []);
   return <>{verbs[n % verbs.length]}…</>;
 }
+/**
+ * Reveal streamed text at a steady pace instead of in network-sized jumps,
+ * like Claude: it types at least ~90 characters a second and speeds up to
+ * clear any backlog within about a quarter second, then finishes smoothly
+ * after the stream ends.
+ */
+export function useSmoothText(target: string, live: boolean) {
+  const [n, setN] = useState(target.length);
+  const shown = useRef(target.length);
+  const latest = useRef(target);
+  latest.current = target;
+  useEffect(() => {
+    if (
+      document.documentElement.dataset.motion === "reduce" ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      shown.current = target.length;
+      setN(target.length);
+      return;
+    }
+    if (shown.current > target.length) shown.current = live ? 0 : target.length;
+    if (!live && shown.current >= target.length) {
+      setN(target.length);
+      return;
+    }
+    let raf = 0,
+      last = performance.now();
+    const tick = (now: number) => {
+      const t = latest.current;
+      const dt = Math.min(64, now - last);
+      last = now;
+      const backlog = t.length - shown.current;
+      if (backlog <= 0) {
+        shown.current = t.length;
+        setN(t.length);
+        return;
+      }
+      const speed = Math.max(90, backlog * 4);
+      shown.current = Math.min(t.length, shown.current + Math.max(1, Math.round((speed * dt) / 1000)));
+      setN(shown.current);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, live]);
+  return target.slice(0, n);
+}
+export function Smooth({
+  text,
+  live,
+  children,
+}: {
+  text: string;
+  live: boolean;
+  children: (text: string) => ReactNode;
+}) {
+  return <>{children(useSmoothText(text, live))}</>;
+}
 export function IconButton({
   label,
   onClick,

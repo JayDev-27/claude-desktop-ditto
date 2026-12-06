@@ -417,7 +417,7 @@ export function Settings({
                   placeholder={
                     p.local
                       ? "Optional for local servers"
-                      : "Enter a new key to save in Keychain"
+                      : "Enter a new key to save it on this Mac"
                   }
                   onChange={(e) => setKey(e.target.value)}
                 />

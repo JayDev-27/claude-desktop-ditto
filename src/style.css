@@ -18,7 +18,9 @@
   --shadow: 0 16px 65px #0005;
   --message-size: 15px;
   --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
-  --font-serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  /* Claude answers in Anthropic Serif, which is proprietary; Source Serif 4 is
+     the closest open match (bundled, optical sizes). */
+  --font-serif: "Source Serif 4 Variable", "Source Serif 4", "Iowan Old Style", Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   font-family: var(--font-sans);
   font-size: 14px;
@@ -666,7 +668,17 @@ header .spacer {
 }
 .chat .assistant .message-text {
   font-family: var(--font-serif);
-  font-size: calc(var(--message-size) + 2px);
+  font-size: calc(var(--message-size) + 1.5px);
+  line-height: 1.65;
+  letter-spacing: -0.002em;
+  font-optical-sizing: auto;
+  font-feature-settings: "kern", "liga";
+}
+.chat .assistant .message-text :is(strong, b, h1, h2, h3, h4) {
+  font-weight: 600;
+}
+.chat .assistant .message-text :is(code, pre) {
+  font-family: var(--font-mono);
 }
 .assistant-label {
   display: flex;

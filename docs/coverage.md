@@ -23,7 +23,7 @@ The December 6 macOS pass compared the installed Claude and Codex interfaces aga
 | Plugins | Local skill and manifest import, stdio MCP tool discovery and calls | Checked discovery and invocation against a local test server. Remote OAuth connectors, vendor marketplaces and hooks remain open. |
 | Artifacts | Extract, view, copy and export fenced code from chats | Rich interactive artifact hosting and revision history remain open. |
 | Scheduled work | Repeated prompts, pause, run now and local history | Runs while the main application is open. |
-| Settings | Provider URL, model, Keychain credential, theme, layout, instructions, pet selection and storage export | Upstream account, team, subscription, voice and billing settings remain open. |
+| Settings | Provider URL, model, saved provider key (private 0600 file), theme, layout, instructions, pet selection and storage export | Upstream account, team, subscription, voice and billing settings remain open. |
 
 ## Claude Desktop screen comparison for 0.1.1
 
@@ -45,7 +45,7 @@ The macOS comparison on December 6 opened Claude and Ditto side by side. The Cod
 | Your Claude | Workspace-wide instructions, project instruction files and reusable skills. | Managed memory and per-user profile sync. |
 | Capabilities | Local files, project tools, Markdown artifacts and terminal. | Voice, Chrome integration, computer-use connectors and interactive charts. |
 | Notifications | In-app status, dismissible popups, unread dots on sessions that finish in the background and an optional macOS notification (Settings → General). | Per-event toggles, email and attention settings. |
-| Privacy | Local history, export and credentials in macOS Keychain. | Hosted retention, training and location settings. |
+| Privacy | Local history, export and credentials in a private 0600 file. | Hosted retention, training and location settings. |
 | Wellbeing | — | Time limits, focus reminders and reflection settings. |
 | Plugins | All, Connectors and Skills filters, local manifest import and MCP stdio tools. | Vendor catalog, remote OAuth connectors and organization policies. |
 | Code | Codex App Server, optional Claude Code with nested Codex, editable project instructions, review permissions, worktrees and terminal. | Managed cloud sessions, PR workflows, automatic memory and remote control. |
