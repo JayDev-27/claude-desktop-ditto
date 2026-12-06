@@ -1301,3 +1301,34 @@ test("the thinking trail stays collapsed until you open it", async ({ page }) =>
   await page.locator(".thinking-toggle").click();
   await expect(page.getByText("Drafting the paw icon")).toBeVisible();
 });
+
+test("Chat styles, copyable code blocks and interface zoom work like Claude Desktop", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  // Pick the Concise style from the + menu; a chip shows it and the prompt carries it.
+  await page.getByRole("button", { name: "Add context" }).click();
+  await page.getByRole("menuitem", { name: /^Use style/ }).click();
+  await page.getByRole("menu", { name: "Use style" }).getByRole("menuitem", { name: /^Concise/ }).click();
+  await expect(page.getByRole("button", { name: "Style: Concise. Use Normal style" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  const system: string = await page.evaluate(() => (window as any).chats.at(-1)[0]);
+  expect(system).toContain("Style: be concise.");
+  // Code blocks show their language and copy their text.
+  const block = page.locator(".code-block");
+  await expect(block.locator(".code-block-head")).toContainText("python");
+  await block.getByRole("button", { name: "Copy code" }).click();
+  await expect(block.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('print("Hello, Ditto!")');
+  // The chip goes back to Normal.
+  await page.getByRole("button", { name: "Style: Concise. Use Normal style" }).click();
+  await expect(page.locator(".style-chip")).toHaveCount(0);
+  // ⌘+ zooms the interface, ⌘0 resets it, and the level is saved.
+  await page.keyboard.press("Meta+Equal");
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("zoom"))).toBe("1.1");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "null")?.settings?.zoom)).toBe(1.1);
+  await page.keyboard.press("Meta+0");
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("zoom"))).toBe("");
+});

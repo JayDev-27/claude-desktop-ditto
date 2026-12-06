@@ -9,6 +9,9 @@ export const shortcutGroups = (sendEnter: boolean): [string, [string, string][]]
       ["Open project", "⌘ O"],
       ["Toggle sidebar", "⌘ B"],
       ["Settings", "⌘ ,"],
+      ["Zoom in", "⌘ +"],
+      ["Zoom out", "⌘ −"],
+      ["Actual size", "⌘ 0"],
     ],
   ],
   [

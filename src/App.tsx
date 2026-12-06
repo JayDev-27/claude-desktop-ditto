@@ -5,7 +5,7 @@ import { SplitPane } from "./SplitPane";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
-import {
+import React, {
   lazy,
   Suspense,
   useCallback,
@@ -286,6 +286,56 @@ function Divider({
     />
   );
 }
+/** Claude's response styles; each adds an instruction to Chat's system prompt. */
+const chatStyles = {
+  normal: { label: "Normal", description: "Default responses", prompt: "" },
+  concise: {
+    label: "Concise",
+    description: "Shorter responses and more messages",
+    prompt: "Style: be concise. Answer directly in as few words as clarity allows; skip preamble, recaps and filler.",
+  },
+  explanatory: {
+    label: "Explanatory",
+    description: "Educational responses for learning",
+    prompt: "Style: be explanatory. Teach as you answer: explain the reasoning, define terms and give a small example where it helps.",
+  },
+  formal: {
+    label: "Formal",
+    description: "Clear and well-structured responses",
+    prompt: "Style: be formal. Write in clear, precise, professional prose with a logical structure and no slang.",
+  },
+} as const;
+
+/** A fenced code block with its language and a Copy button, like Claude's. */
+function CodeBlock({ children }: { children?: React.ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  const code = React.Children.toArray(children)[0] as React.ReactElement<{ className?: string; children?: React.ReactNode }> | undefined;
+  const language = /language-([\w+#-]+)/.exec(code?.props?.className ?? "")?.[1] ?? "";
+  const text = String(code?.props?.children ?? "").replace(/\n$/, "");
+  return (
+    <div className="code-block">
+      <div className="code-block-head">
+        <span>{language || "text"}</span>
+        <button
+          type="button"
+          aria-label={copied ? "Copied" : "Copy code"}
+          title="Copy code"
+          onClick={() => {
+            void navigator.clipboard.writeText(text).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1600);
+            });
+          }}
+        >
+          {copied ? <Check /> : <Copy />}
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <pre>{children}</pre>
+    </div>
+  );
+}
+
 export function App({
   initial,
   windowSession = null,
@@ -304,6 +354,31 @@ export function App({
   }, []);
   const patch = (v: Partial<Prefs>) =>
     update((a) => ({ ...a, settings: { ...a.settings, ...v } }));
+  // ⌘+ / ⌘− / ⌘0 zoom the interface, as in Claude Desktop.
+  const zoom = s.settings.zoom ?? 1;
+  useEffect(() => {
+    (document.documentElement.style as CSSStyleDeclaration & { zoom: string }).zoom = zoom === 1 ? "" : String(zoom);
+  }, [zoom]);
+  useEffect(() => {
+    const steps = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+    const key = (e: KeyboardEvent) => {
+      if (!(e.metaKey || (!isMac && e.ctrlKey)) || e.altKey) return;
+      const current = ref.current.settings.zoom ?? 1;
+      const at = steps.findIndex((v) => v >= current - 0.001);
+      let next: number | undefined;
+      if (e.key === "=" || e.key === "+") next = steps[Math.min(steps.length - 1, at + 1)];
+      else if (e.key === "-" || e.key === "_") next = steps[Math.max(0, at - 1)];
+      else if (e.key === "0") next = 1;
+      if (next === undefined) return;
+      e.preventDefault();
+      if (next !== current) {
+        patch({ zoom: next });
+        notify(`Zoom ${Math.round(next * 100)}%`);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   const [page, setPage] = useState<Page>("home"),
     [dialog, setDialog] = useState<Dialog>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
@@ -1191,6 +1266,7 @@ export function App({
       const system = [
         "You are Ditto, a desktop assistant. Respond clearly and use Markdown where helpful.",
         a.settings.instructions,
+        t.mode === "chat" ? chatStyles[a.settings.chatStyle ?? "normal"].prompt : "",
         projectInfo,
       ]
         .filter(Boolean)
@@ -2382,6 +2458,7 @@ export function App({
     <Markdown
       remarkPlugins={[remarkGfm]}
       components={{
+        pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
         a: ({ children, href }) => (
           <a
             href={/^https?:\/\//.test(href || "") ? href : undefined}
@@ -2682,6 +2759,20 @@ export function App({
                         ]
                       : [{ label: "Manage skills", onSelect: () => openPlugins("skills") }],
                   },
+                  ...(mode === "chat"
+                    ? ([
+                        {
+                          label: "Use style",
+                          icon: <PenLine />,
+                          items: (Object.keys(chatStyles) as (keyof typeof chatStyles)[]).map((id) => ({
+                            label: chatStyles[id].label,
+                            description: chatStyles[id].description,
+                            checked: (s.settings.chatStyle ?? "normal") === id,
+                            onSelect: () => patch({ chatStyle: id }),
+                          })),
+                        },
+                      ] as MenuItem[])
+                    : []),
                   {
                     label: "Plugins",
                     icon: <Plug />,
@@ -2718,6 +2809,19 @@ export function App({
           >
             <Plus />
           </button>
+          {mode === "chat" && (s.settings.chatStyle ?? "normal") !== "normal" && (
+            <button
+              type="button"
+              className="style-chip"
+              title="Response style. Click to go back to Normal."
+              aria-label={`Style: ${chatStyles[s.settings.chatStyle!].label}. Use Normal style`}
+              onClick={() => patch({ chatStyle: "normal" })}
+            >
+              <PenLine />
+              {chatStyles[s.settings.chatStyle!].label}
+              <X />
+            </button>
+          )}
           {(claudeCode || mode !== "code") && (
             <button
               type="button"

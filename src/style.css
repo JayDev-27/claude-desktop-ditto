@@ -3790,3 +3790,67 @@ body.resizing-row * {
   color: var(--muted);
   margin-bottom: 8px;
 }
+.style-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent, #d97757);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.style-chip svg {
+  width: 13px;
+  height: 13px;
+}
+.style-chip svg:last-child {
+  opacity: 0.6;
+}
+.style-chip:hover svg:last-child {
+  opacity: 1;
+}
+.code-block {
+  margin: 0 0 0.9em;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.code-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--quiet);
+  font: 12px var(--font-sans);
+}
+.code-block-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.code-block-head button:hover {
+  background: var(--line);
+  color: var(--text, inherit);
+}
+.code-block-head svg {
+  width: 13px;
+  height: 13px;
+}
+.message-text .code-block pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}

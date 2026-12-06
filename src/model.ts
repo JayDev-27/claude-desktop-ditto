@@ -156,6 +156,10 @@ export type Settings = {
   /** OpenCode: "account" uses OpenCode's own models (free Zen models included). */
   opencodeInference?: "account" | "provider";
   opencodeModel?: string;
+  /** Claude's response styles for Chat. */
+  chatStyle?: "normal" | "concise" | "explanatory" | "formal";
+  /** Interface zoom, like ⌘+ / ⌘− in Claude Desktop (1 = 100%). */
+  zoom?: number;
   claudeModel: string;
   effort: string;
   displayName: string;
