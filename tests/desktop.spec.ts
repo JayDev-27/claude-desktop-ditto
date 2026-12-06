@@ -1408,3 +1408,26 @@ test("Cmd+F finds text in the open conversation and steps through matches", asyn
   await expect(page.getByRole("search", { name: "Find in conversation" })).toHaveCount(0);
 });
 
+test("a chat reply can be retried with another model", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).models = [
+      { id: "fixture-model", name: "Fixture model", context: 131072 },
+      { id: "second-model", name: "Second model", context: 65536 },
+    ];
+  });
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  await page.getByRole("button", { name: "Retry with another model" }).click();
+  const menu = page.getByRole("menu", { name: "Retry with" });
+  await expect(menu.getByRole("menuitem")).toHaveCount(2);
+  await menu.getByRole("menuitem", { name: /Second model|second-model/i }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).chats.length)).toBe(2);
+  await expect(page.getByText("Here is the greeting.")).toHaveCount(1);
+  // The retry used the chosen model without changing the composer's model.
+  expect(await page.evaluate(() => (window as any).chatModels)).toEqual(["fixture-model", "second-model"]);
+  await expect(page.locator(".inline-model")).toContainText(/Fixture/i);
+});
+

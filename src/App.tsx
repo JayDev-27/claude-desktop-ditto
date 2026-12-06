@@ -1626,6 +1626,13 @@ export function App({
   /** A reply cut off partway (stopped, interrupted or failed mid-stream). */
   const cutOff = (m?: Message) =>
     !!m && m.role === "assistant" && !!m.error && !!m.content.trim() && !m.calls?.length;
+  /** Regenerates the last reply on another model, like Claude's "Retry with". */
+  const retryWith = (other: string) => {
+    if (!thread || busy) return;
+    const t = { ...thread, messages: thread.messages.slice(0, -1) };
+    modifyThread(t.id, () => t);
+    void generate(t, p.id, other);
+  };
   const retry = () => {
     if (!thread || busy || (!model && !harnessAccount)) return;
     const last = thread.messages.at(-1);
@@ -3798,6 +3805,30 @@ export function App({
                                   !m.error && (
                                     <IconButton label="Retry" onClick={retry}>
                                       <RotateCcw />
+                                    </IconButton>
+                                  )}
+                                {m.role === "assistant" &&
+                                  i === thread.messages.length - 1 &&
+                                  thread.mode === "chat" &&
+                                  !thread.harnessSession &&
+                                  (catalogs[p.id]?.length ?? 0) > 1 && (
+                                    <IconButton
+                                      label="Retry with another model"
+                                      onClick={(e) =>
+                                        setMenu({
+                                          label: "Retry with",
+                                          anchor: anchorAbove(e.currentTarget),
+                                          header: "Retry with",
+                                          items: (catalogs[p.id] ?? []).slice(0, 10).map((v) => ({
+                                            label: modelLabel(v.id),
+                                            description: v.id === (m.model ?? model) ? "Used for this reply" : undefined,
+                                            checked: v.id === (m.model ?? model),
+                                            onSelect: () => retryWith(v.id),
+                                          })),
+                                        })
+                                      }
+                                    >
+                                      <ChevronDown />
                                     </IconButton>
                                   )}
                                 {m.role === "assistant" &&

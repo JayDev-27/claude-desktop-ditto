@@ -180,7 +180,7 @@ export function IconButton({
   disabled = false,
 }: {
   label: string;
-  onClick: () => void;
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
   active?: boolean;
   disabled?: boolean;

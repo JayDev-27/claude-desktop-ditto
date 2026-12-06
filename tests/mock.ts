@@ -35,7 +35,7 @@ export async function workspace(page: Page) {
           return;
         }
         if (cmd === "list_models")
-          return [{ id: "fixture-model", name: "Fixture model", context: 131072 }];
+          return w.models ?? [{ id: "fixture-model", name: "Fixture model", context: 131072 }];
         if (cmd === "open_session_window") {
           w.openedWindow = a;
           return;
@@ -265,6 +265,7 @@ export async function workspace(page: Page) {
         }
         if (cmd === "chat") {
           w.chats = [...(w.chats ?? []), a.body.messages.map((m: any) => m.content)];
+          (w.chatModels ||= []).push(a.body.model);
           const cb = callbacks.get(a.events.id)!;
           let index = 0;
           const push = (message: unknown) => cb({ index: index++, message });
