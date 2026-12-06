@@ -24,7 +24,19 @@ export async function loadStore(): Promise<Store> {
   return {
     ...structuredClone(defaults),
     ...data,
-    settings: { ...defaults.settings, ...data.settings },
+    settings: {
+      ...defaults.settings,
+      ...data.settings,
+      // Older builds defaulted to the Claude account; automatic picks the
+      // account only when Claude Code is signed in.
+      ...(data.settings?.inferenceRev !== 2
+        ? {
+            claudeInference:
+              data.settings?.claudeInference === "provider" ? "provider" : "auto",
+            inferenceRev: 2,
+          }
+        : {}),
+    },
   };
 }
 let saveQueue = Promise.resolve();
@@ -105,6 +117,25 @@ export type AgentEvent = {
   activity?: string;
   approval?: Approval;
   complete?: boolean;
+  todos?: import("./ClaudeCode").Todo[];
+  cost?: Cost;
+  init?: {
+    model?: string;
+    permissionMode?: string;
+    slashCommands?: string[];
+    skills?: string[];
+    agents?: string[];
+    plugins?: string[];
+    version?: string;
+  };
+};
+export type Cost = {
+  usd?: number;
+  turns?: number;
+  durationMs?: number;
+  input?: number;
+  output?: number;
+  cacheRead?: number;
 };
 export async function agentTurn(
   id: string,
@@ -116,6 +147,10 @@ export async function agentTurn(
     model: string;
     prompt: string;
     session?: string;
+    permissionMode?: string;
+    inference?: "account" | "provider";
+    effort?: string;
+    images?: { mime: string; data: string }[];
   },
   receive: (v: AgentEvent) => void,
 ) {

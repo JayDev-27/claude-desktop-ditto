@@ -23,8 +23,8 @@ import {
 } from "./model";
 import { native } from "./bridge";
 import { Modal, Row, Toggle } from "./UI";
-import { importArt } from "./petArt";
-import { Pet, floatPet } from "./Pet";
+import { importArt, importCodexPet } from "./petArt";
+import { Pet, floatPet, type PetState } from "./Pet";
 export type SettingTab =
   | "General"
   | "Appearance"
@@ -68,7 +68,8 @@ export function Settings({
   discover,
 }: Props) {
   const [tab, setTab] = useState<SettingTab>(initial),
-    [query, setQuery] = useState("");
+    [query, setQuery] = useState(""),
+    [preview, setPreview] = useState<PetState>("coding");
   const prefs = s.settings,
     p = activeProvider(s);
   const [base, setBase] = useState(p.base),
@@ -179,7 +180,7 @@ export function Settings({
                 />
               </Row>
               <Row name="Desktop version">
-                <span>0.1.1</span>
+                <span>0.1.2</span>
               </Row>
             </>
           )}
@@ -413,6 +414,17 @@ export function Settings({
           )}
           {tab === "Personalization" && (
             <label>
+              What should Ditto call you?
+              <input
+                value={prefs.displayName}
+                onChange={(e) => patch({ displayName: e.target.value })}
+                placeholder="Your name"
+              />
+              <small>Used in greetings on the home screen.</small>
+            </label>
+          )}
+          {tab === "Personalization" && (
+            <label>
               Custom instructions
               <textarea
                 rows={8}
@@ -450,6 +462,35 @@ export function Settings({
                   </div>
                 ))}
               </div>
+              {prefs.pet !== "none" && (
+                <div className="pet-preview">
+                  <div className="pet-preview-stage">
+                    <Pet kind={prefs.pet} state={preview} size={84} />
+                  </div>
+                  <div className="pet-preview-actions" role="group" aria-label="Preview animation">
+                    {(
+                      [
+                        ["idle", "Idle"],
+                        ["coding", "Coding"],
+                        ["cooking", "Cooking"],
+                        ["waiting", "Waiting"],
+                        ["reading", "Reading"],
+                        ["sleeping", "Sleeping"],
+                        ["failed", "Failed"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        aria-pressed={preview === id}
+                        className={preview === id ? "current" : ""}
+                        onClick={() => setPreview(id)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <label className="pet-import">
                 Import a custom sprite sheet
                 <input
@@ -470,8 +511,51 @@ export function Settings({
                     }
                   }}
                 />
-                <small>1536 × 1872 PNG or WebP, 8 columns by 9 rows.</small>
+                <small>
+                  Codex pet atlas: 1536 × 1872 (v1, 8 × 9) or 1536 × 2288 (v2,
+                  8 × 11) PNG or WebP with 192 × 208 cells.
+                </small>
               </label>
+              <Row
+                name="Codex pets"
+                help="Import pets you hatched in Codex from ~/.codex/pets."
+              >
+                <button
+                  onClick={async () => {
+                    try {
+                      const found = await native<
+                        { name: string; mime: string; data: string }[]
+                      >("codex_pets");
+                      if (!found.length) {
+                        setStatus("No Codex pets found in ~/.codex/pets.");
+                        return;
+                      }
+                      const known = new Set(prefs.customPets.map((v) => v.name));
+                      const added = [];
+                      for (const pet of found.filter((v) => !known.has(v.name)))
+                        try {
+                          added.push(await importCodexPet(pet));
+                        } catch (e) {
+                          setStatus(pet.name + ": " + String(e));
+                        }
+                      if (added.length)
+                        patch({
+                          customPets: [...prefs.customPets, ...added],
+                          pet: added[0].id,
+                        });
+                      setStatus(
+                        added.length
+                          ? "Imported " + added.map((v) => v.name).join(", ")
+                          : "Your Codex pets are already imported.",
+                      );
+                    } catch (e) {
+                      setStatus(String(e));
+                    }
+                  }}
+                >
+                  Import from Codex <ChevronRight size={13} />
+                </button>
+              </Row>
               {status && <small>{status}</small>}
               <Row name="Workspace pet size">
                 <input

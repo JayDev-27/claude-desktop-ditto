@@ -14,10 +14,12 @@ A macOS workspace for chatting with local models and coding with the real Codex 
 
 - **Chat** with a streaming model, attach text or images, search history, pin conversations and export Markdown. Text and code artifacts are available from the sidebar.
 - **Code** with OpenAI's installed Codex App Server. The desktop client starts and resumes native harness sessions, displays streamed messages and sends approval decisions back to Codex. The independent model you select supplies inference.
+- **Claude Code** is the default Code harness. Ditto runs the installed Claude Code CLI with your user, project and local settings, so your skills, plugins, hooks, custom slash commands, `CLAUDE.md` and MCP servers load as they do in the terminal. Type `/` in the composer to pick a built-in command, skill or plugin command. Permission modes (Ask, Auto accept edits, Plan, Auto, Bypass), model and effort, question and plan-approval cards, task lists and per-turn cost are shown in the session. There is no sign-in step: inference uses your existing Claude Code login when the CLI has one, otherwise the provider you configured in Ditto (any OpenAI- or Anthropic-compatible endpoint, including free OpenRouter models).
+- **Cowork** runs tasks on Claude Code in a folder you pick, with starter tasks and a side panel for progress, files Claude touched and active plugins.
 - **Choose a harness** in the composer. Claude Code + Codex starts the installed Claude Code CLI and registers a local MCP tool that delegates read-only investigation to the actual Codex CLI. Direct model mode offers individually reviewed file reads and diffs.
 - **Open a project** to inspect files, review Git changes, start a local terminal, edit project instructions or launch a session in a detached worktree. Settings → Appearance switches between Claude Desktop and Codex Desktop code layouts.
 - **Extend the workspace** with local SKILL.md folders, supported plugin manifests and stdio MCP tools. Schedule recurring prompts while the app is running.
-- **Choose a companion** in Settings → Mini & Pets. Select an included character or import an eight-column, nine-row sprite sheet. Pop out the companion to see activity and start a quick chat.
+- **Choose a companion** in Settings → Mini & Pets. Select an included character, import a Codex pet atlas (v1 8×9 or v2 8×11, 192×208 cells) or import pets hatched in Codex from `~/.codex/pets`. Pets play the Codex state rows: idle, working, waiting for input, review when a turn finishes, failed, a jump when clicked and a wave on hover. The included characters also act out what Ditto is doing: they type on a laptop while Claude Code works, cook while a Chat or Cowork reply is coming, read a book when a turn finishes and fall asleep after 90 seconds idle. Settings → Mini & Pets has an animation preview. The floating companion is transparent, faces the direction you drag it, and shows a status bubble. Pop out the companion to see activity and start a quick chat.
 
 ## Quick start
 
@@ -61,3 +63,9 @@ Ditto is an independent implementation. Feature coverage includes local chat, pr
 ## License
 
 [MIT](LICENSE). External runtimes and providers retain their own licenses and access terms.
+
+### Dictation and browser
+
+In the Claude style Code layout, hold the microphone beside the composer and release to insert a local Whisper transcription into the draft. Ditto asks macOS for microphone access only when recording starts. The recording is stored temporarily and removed after transcription. Build the bundled, CPU-only Whisper command and model with `npm run prepare:voice`. For a source build, install CMake first with `brew install cmake`.
+
+Open the side panel and choose Browser to add tabs, navigate HTTP or HTTPS pages, reload, and move back or forward. Each page runs in its own native WebKit view without access to Ditto's project file tools or harness commands. Cookies are shared by browser tabs for the current app session.

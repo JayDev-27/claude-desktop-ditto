@@ -1,14 +1,15 @@
 [package]
 name = "ditto-desktop"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "A model-independent desktop workspace"
 license = "MIT"
 
 [build-dependencies]
+cc = "1"
 tauri-build = { version = "2", features = [] }
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

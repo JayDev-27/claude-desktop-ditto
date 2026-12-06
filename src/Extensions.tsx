@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BookOpen,
   Cable,
@@ -18,7 +18,8 @@ import {
   type Attachment,
   type Server,
 } from "./model";
-import { Modal, IconButton } from "./UI";
+import { Modal, IconButton, Toggle } from "./UI";
+import { kindLabel, type ClaudeCatalog } from "./ClaudeCode";
 type Tool = { name: string; description?: string; inputSchema?: unknown };
 type Props = {
   s: Store;
@@ -26,15 +27,38 @@ type Props = {
   useSkill: (x: Skill) => void;
   attach: (v: Attachment) => void;
   notify: (v: string) => void;
+  useCommand: (name: string) => void;
 };
-export function Extensions({ s, update, useSkill, attach, notify }: Props) {
+export function Extensions({
+  s,
+  update,
+  useSkill,
+  attach,
+  notify,
+  useCommand,
+}: Props) {
+  const [claude, setClaude] = useState<ClaudeCatalog | null>(null),
+    [claudeIssue, setClaudeIssue] = useState("");
+  const loadClaude = () =>
+    native<ClaudeCatalog>("claude_catalog", { root: s.root || null })
+      .then((v) => {
+        setClaude(v);
+        setClaudeIssue("");
+      })
+      .catch((e) => setClaudeIssue(String(e)));
+  useEffect(() => {
+    void loadClaude();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.root]);
   const [bundle, setBundle] = useState<{
     name: string;
     skills: Omit<Skill, "id">[];
     servers: Omit<Server, "id">[];
     skipped: string[];
   } | null>(null);
-  const [tab, setTab] = useState<"all" | "skills" | "servers">("all"),
+  const [tab, setTab] = useState<"all" | "skills" | "servers" | "claude">(
+      "all",
+    ),
     [form, setForm] = useState(false),
     [name, setName] = useState(""),
     [command, setCommand] = useState(""),
@@ -125,6 +149,7 @@ export function Extensions({ s, update, useSkill, attach, notify }: Props) {
         {(
           [
             ["all", "All"],
+            ["claude", "Claude Code"],
             ["servers", "Connectors"],
             ["skills", "Skills"],
           ] as const
@@ -139,7 +164,91 @@ export function Extensions({ s, update, useSkill, attach, notify }: Props) {
           </button>
         ))}
       </div>
-      {tab !== "servers" && (
+      {(tab === "claude" || tab === "all") && (
+        <section className="claude-plugins">
+          {tab === "all" && <h2>Claude Code</h2>}
+          {claudeIssue && <p className="notice">{claudeIssue}</p>}
+          {claude?.plugins.length === 0 && tab === "claude" && (
+            <div className="empty">
+              <Plug />
+              <h3>No Claude Code plugins installed</h3>
+              <p>
+                Install plugins with <code>/plugin</code> in Claude Code. They
+                appear here and in the composer.
+              </p>
+            </div>
+          )}
+          {claude?.plugins.map((v) => (
+            <div className="listrow plugin-row" key={v.id}>
+              <Plug />
+              <div>
+                <h3>{v.name}</h3>
+                <small>
+                  {[
+                    v.description,
+                    v.version && "v" + v.version,
+                    v.marketplace,
+                    v.skills && v.skills + " skills",
+                    v.commands && v.commands + " commands",
+                    v.agents && v.agents + " agents",
+                    v.mcpServers.length && v.mcpServers.length + " MCP servers",
+                    v.hooks && "hooks",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+              </div>
+              <Toggle
+                label={(v.enabled ? "Disable " : "Enable ") + v.name}
+                value={v.enabled}
+                onChange={async (enabled) => {
+                  try {
+                    await native("set_claude_plugin", { id: v.id, enabled });
+                    setClaude((c) =>
+                      c && {
+                        ...c,
+                        plugins: c.plugins.map((p) =>
+                          p.id === v.id ? { ...p, enabled } : p,
+                        ),
+                      },
+                    );
+                    void loadClaude();
+                    notify(
+                      (enabled ? "Enabled " : "Disabled ") +
+                        v.name +
+                        ". New Claude Code sessions use the change.",
+                    );
+                  } catch (e) {
+                    notify(String(e));
+                  }
+                }}
+              />
+            </div>
+          ))}
+          {tab === "claude" && !!claude?.commands.length && (
+            <div className="cards">
+              {claude.commands
+                .filter((v) => v.kind !== "builtin")
+                .map((v) => (
+                  <article className="card" key={v.kind + v.name}>
+                    <BookOpen />
+                    <h3>/{v.name}</h3>
+                    <p>{v.description || kindLabel(v.kind)}</p>
+                    <div className="card-foot">
+                      <small>
+                        {kindLabel(v.kind)} · {v.source}
+                      </small>
+                      <button onClick={() => useCommand(v.name)}>
+                        Use <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  </article>
+                ))}
+            </div>
+          )}
+        </section>
+      )}
+      {tab !== "servers" && tab !== "claude" && (
         <div className="cards">
           {s.skills.map((v) => (
             <article className="card" key={v.id}>
@@ -166,7 +275,7 @@ export function Extensions({ s, update, useSkill, attach, notify }: Props) {
           ))}
         </div>
       )}
-      {tab !== "skills" && (
+      {tab !== "skills" && tab !== "claude" && (
         <>
           {tab === "servers" && s.servers.length === 0 && (
             <div className="empty">

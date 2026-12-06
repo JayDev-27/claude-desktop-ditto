@@ -5,6 +5,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -37,6 +38,7 @@ import {
   House,
   LayoutGrid,
   MessageCircle,
+  Mic,
   Monitor,
   Gauge,
   PanelLeft,
@@ -59,6 +61,7 @@ import {
   activeProvider,
   artifacts,
   codeTools,
+  greeting,
   leaf,
   uid,
   wireMessages,
@@ -86,8 +89,22 @@ import {
 import { Settings, type SettingTab } from "./Settings";
 import { Extensions } from "./Extensions";
 import { Inspector, Review } from "./Inspector";
-import { Pet, floatPet } from "./Pet";
+import { Pet, floatPet, stateFor } from "./Pet";
 import { Choice, Empty, IconButton, Mark, Modal, Toggle } from "./UI";
+import {
+  ApprovalCard,
+  SlashMenu,
+  TodoList,
+  claudeModels,
+  dittoCommands,
+  efforts,
+  kindLabel,
+  modeName,
+  permissionModes,
+  slashMatches,
+  type ClaudeCatalog,
+  type SlashItem,
+} from "./ClaudeCode";
 const TerminalPanel = lazy(() => import("./TerminalPanel"));
 type Model = { id: string; name: string };
 type Dialog =
@@ -105,6 +122,8 @@ type Dialog =
   | "project-order"
   | "more"
   | "engine"
+  | "claude-model"
+  | "commands"
   | null;
 const navItems = [
   ["search", "Search", Search],
@@ -126,6 +145,67 @@ function timeLabel(date: number) {
             day: "numeric",
           });
 }
+/** A draggable column edge. Live width while dragging, saved on release. */
+function Divider({
+  label,
+  value,
+  min,
+  max,
+  edge,
+  onLive,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  edge: "left" | "right";
+  onLive: (v: number) => void;
+  onCommit: (v: number) => void;
+}) {
+  const start = useRef<{ x: number; w: number; v: number } | null>(null);
+  const clamp = (v: number) => Math.round(Math.min(max, Math.max(min, v)));
+  return (
+    <div
+      className={"col-divider " + edge}
+      role="separator"
+      aria-label={label}
+      aria-orientation="vertical"
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        start.current = { x: e.clientX, w: value, v: value };
+        document.body.classList.add("resizing");
+      }}
+      onPointerMove={(e) => {
+        const st = start.current;
+        if (!st) return;
+        const dx = e.clientX - st.x;
+        st.v = clamp(st.w + (edge === "right" ? dx : -dx));
+        onLive(st.v);
+      }}
+      onPointerUp={(e) => {
+        const st = start.current;
+        start.current = null;
+        document.body.classList.remove("resizing");
+        if (e.currentTarget.hasPointerCapture(e.pointerId))
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        if (st) onCommit(st.v);
+      }}
+      onDoubleClick={() => onCommit(clamp(edge === "right" ? 260 : 320))}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        const grow = (e.key === "ArrowRight") === (edge === "right");
+        onCommit(clamp(value + (grow ? 8 : -8)));
+      }}
+    />
+  );
+}
 export function App({ initial }: { initial: Store }) {
   const [s, setS] = useState(initial),
     ref = useRef(s);
@@ -140,7 +220,9 @@ export function App({ initial }: { initial: Store }) {
     [dialog, setDialog] = useState<Dialog>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
     [sidebar, setSidebar] = useState(true),
-    [inspector, setInspector] = useState<"files" | "home" | null>(null),
+    [inspector, setInspector] = useState<"files" | "home" | "browser" | null>(
+      null,
+    ),
     [draft, setDraft] = useState(""),
     [files, setFiles] = useState<Attachment[]>([]),
     [skill, setSkill] = useState<Skill | null>(null),
@@ -154,13 +236,17 @@ export function App({ initial }: { initial: Store }) {
     [rename, setRename] = useState(""),
     [selectedThread, setSelectedThread] = useState(""),
     [art, setArt] = useState<ReturnType<typeof artifacts>[number] | null>(null),
-    [collapsed, setCollapsed] = useState<string[]>([]);
+    [collapsed, setCollapsed] = useState<string[]>([]),
+    [finished, setFinished] = useState(false);
   const [permissions, setPermissions] = useState<Record<string, Approval[]>>(
       {},
     ),
     [bins, setBins] = useState<{ claude?: string; codex?: string }>({});
   const [worktree, setWorktree] = useState(false),
     [starting, setStarting] = useState(false),
+    [recording, setRecording] = useState(false),
+    [transcribing, setTranscribing] = useState(false),
+    [recordSeconds, setRecordSeconds] = useState(0),
     [instructions, setInstructions] = useState<string | null>(null),
     [initialInstructions, setInitialInstructions] = useState<string | null>(
       null,
@@ -174,7 +260,11 @@ export function App({ initial }: { initial: Store }) {
     draftInput = useRef<HTMLTextAreaElement>(null),
     end = useRef<HTMLDivElement>(null),
     scrollBox = useRef<HTMLDivElement>(null),
-    follow = useRef(true);
+    follow = useRef(true),
+    recordingRef = useRef(false),
+    recorderBusy = useRef(false),
+    recordGeneration = useRef(0),
+    recordStartedAt = useRef(0);
   const notify = useCallback((v: string) => {
     setToast(v);
     clearTimeout(timer.current);
@@ -231,10 +321,15 @@ export function App({ initial }: { initial: Store }) {
       .filter((c) => !t.messages.some((m) => m.callId === c.id)) || [];
   const requests = pending(thread);
   const engine: Engine =
-    mode === "chat" ? "direct" : (thread?.engine ?? s.settings.engine);
+    mode === "chat"
+      ? "direct"
+      : mode === "cowork"
+        ? "claude"
+        : (thread?.engine ?? s.settings.engine);
   const engineName = (e: Engine) =>
     ({
       direct: "Direct model",
+      claude: "Claude Code",
       codex: "Codex",
       "claude-codex": "Claude Code + Codex",
     })[e];
@@ -244,6 +339,88 @@ export function App({ initial }: { initial: Store }) {
       .then(setBins)
       .catch(() => {});
   };
+  const claudeEngine = engine === "claude" || engine === "claude-codex";
+  const [liveSide, setLiveSide] = useState<number | null>(null),
+    [livePanel, setLivePanel] = useState<number | null>(null);
+  const sideWidth = liveSide ?? s.settings.sidebarWidth,
+    panelWidth = livePanel ?? s.settings.panelWidth;
+  // A new greeting each time a fresh session opens, as Claude Desktop does.
+  const [systemName, setSystemName] = useState(""),
+    [fresh, setFresh] = useState(0);
+  useEffect(() => {
+    if (desktop)
+      native<string>("user_name")
+        .then(setSystemName)
+        .catch(() => {});
+  }, []);
+  const hello = useMemo(
+    () => greeting(mode, s.settings.displayName || systemName),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mode, s.active, s.settings.displayName, systemName, fresh],
+  );
+  const [auth, setAuth] = useState<{
+    loggedIn?: boolean;
+    authMethod?: string;
+  } | null>(null);
+  // Claude Code uses its own login when it has one; otherwise Ditto's selected
+  // provider supplies inference, so no sign-in is ever required.
+  const accountInference =
+    engine === "claude" &&
+    (s.settings.claudeInference === "account" ||
+      (s.settings.claudeInference === "auto" && auth?.loggedIn === true));
+  // Discover the user's Claude Code skills, commands and plugins for the composer.
+  const [catalog, setCatalog] = useState<ClaudeCatalog | null>(null),
+    [initCommands, setInitCommands] = useState<string[]>([]),
+    [slashIndex, setSlashIndex] = useState(0),
+    [slashClosed, setSlashClosed] = useState("");
+  const loadCatalog = useCallback(
+    (folder: string) =>
+      desktop
+        ? native<ClaudeCatalog>("claude_catalog", { root: folder || null })
+            .then(setCatalog)
+            .catch(() => {})
+        : Promise.resolve(),
+    [],
+  );
+  useEffect(() => {
+    if (mode !== "chat" && engine === "claude") void loadCatalog(root);
+  }, [mode, engine, root, loadCatalog]);
+  const authRef = useRef(auth);
+  authRef.current = auth;
+  const checkAuth = useCallback(() => {
+    if (!desktop) return;
+    native<{ loggedIn?: boolean; authMethod?: string }>("claude_auth")
+      .then(setAuth)
+      .catch((e) => setAuth({ loggedIn: false, authMethod: String(e) }));
+  }, []);
+  useEffect(() => {
+    if (mode !== "chat" && engine === "claude" && !auth) checkAuth();
+  }, [mode, engine, auth, checkAuth]);
+  const slashItems: SlashItem[] = (() => {
+    if (mode === "chat") return [];
+    const known = engine === "claude" ? [...(catalog?.commands ?? [])] : [];
+    const names = new Set(known.map((v) => v.name));
+    for (const n of engine === "claude" ? initCommands : [])
+      if (!names.has(n)) {
+        names.add(n);
+        known.push({ name: n, kind: "command", source: "Claude Code", description: "" });
+      }
+    const skills = s.skills.map(
+      (v): SlashItem => ({
+        name: v.id,
+        kind: "skill",
+        source: "Ditto",
+        description: v.name,
+      }),
+    );
+    return [
+      ...dittoCommands,
+      ...known,
+      ...(engine === "claude" ? [] : skills.filter((v) => !names.has(v.name))),
+    ];
+  })();
+  const slash =
+    slashClosed === draft ? null : slashMatches(draft, slashItems);
   const settings = (t: SettingTab = "General") => {
     setDialog("settings");
     setSetting(t);
@@ -323,9 +500,23 @@ export function App({ initial }: { initial: Store }) {
     if (follow.current) end.current?.scrollIntoView({ block: "end" });
   }, [thread?.messages, thread?.id]);
   useEffect(() => {
-    if (desktop) emit("pet-status", petStatus.current).catch(() => {});
-  }, [running, s.threads, thread, permissions]);
-  const petStatus = useRef("Ready");
+    if (desktop)
+      emit("pet-status", stateFor(petStatus.current, petMode.current)).catch(
+        () => {},
+      );
+  }, [running, s.threads, thread, permissions, finished]);
+  useEffect(() => {
+    if (!finished) return;
+    const t = window.setTimeout(() => setFinished(false), 7000);
+    return () => clearTimeout(t);
+  }, [finished]);
+  const petStatus = useRef("Ready"),
+    petMode = useRef<string>(mode);
+  petMode.current = (
+    Object.keys(running).length
+      ? (s.threads.find((t) => running[t.id])?.mode ?? mode)
+      : mode
+  ) as string;
   petStatus.current =
     Object.values(permissions).some((v) => v.length) || requests.length
       ? "Needs input"
@@ -333,11 +524,15 @@ export function App({ initial }: { initial: Store }) {
         ? "Working"
         : thread?.messages.at(-1)?.error
           ? "Blocked"
-          : "Ready";
+          : finished
+            ? "Done"
+            : "Ready";
   useEffect(() => {
     if (!desktop) return;
     const off = [
-      listen("pet-ready", () => emit("pet-status", petStatus.current)),
+      listen("pet-ready", () =>
+        emit("pet-status", stateFor(petStatus.current, petMode.current)),
+      ),
       listen("pet-hidden", () =>
         update((a) => ({
           ...a,
@@ -355,6 +550,78 @@ export function App({ initial }: { initial: Store }) {
     else if (desktop && s.settings.pet === "none")
       floatPet("none").catch(() => {});
   }, [s.settings.pet, s.settings.floatingPet, notify]);
+  const startVoiceRecording = async () => {
+    if (recorderBusy.current || recordingRef.current) return;
+    recorderBusy.current = true;
+    const generation = ++recordGeneration.current;
+    try {
+      await native("start_recording");
+      if (generation !== recordGeneration.current) {
+        await native("cancel_recording");
+        return;
+      }
+      recordingRef.current = true;
+      recordStartedAt.current = Date.now();
+      setRecording(true);
+      setRecordSeconds(0);
+      notify("Recording · release to transcribe on this Mac");
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      recorderBusy.current = false;
+    }
+  };
+  const stopVoiceRecording = async () => {
+    recordGeneration.current++;
+    if (!recordingRef.current) return;
+    recordingRef.current = false;
+    setRecording(false);
+    setTranscribing(true);
+    recorderBusy.current = true;
+    try {
+      const transcript = await native<string>("stop_recording");
+      if (transcript) {
+        setDraft((value) => {
+          const textarea = draftInput.current;
+          if (!textarea) return value ? value + " " + transcript : transcript;
+          const start = textarea.selectionStart,
+            end = textarea.selectionEnd;
+          const before = value.slice(0, start),
+            after = value.slice(end);
+          const separator = before && !/\s$/.test(before) ? " " : "";
+          const result = before + separator + transcript + after;
+          requestAnimationFrame(() => {
+            textarea.focus();
+            textarea.setSelectionRange(
+              (before + separator + transcript).length,
+              (before + separator + transcript).length,
+            );
+          });
+          return result;
+        });
+        notify("Dictation added");
+      }
+    } catch (e) {
+      notify(String(e));
+    } finally {
+      setTranscribing(false);
+      recorderBusy.current = false;
+    }
+  };
+  useEffect(() => {
+    if (!recording) return;
+    const updateClock = () =>
+      setRecordSeconds(
+        Math.floor((Date.now() - recordStartedAt.current) / 1000),
+      );
+    const timer = window.setInterval(updateClock, 250);
+    const maximum = window.setTimeout(() => void stopVoiceRecording(), 120_000);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(maximum);
+    };
+  }, [recording]);
+
   const clearComposer = () => {
     setDraft("");
     setFiles([]);
@@ -363,6 +630,7 @@ export function App({ initial }: { initial: Store }) {
   };
   const newChat = (m?: Mode, folder?: string) => {
     clearComposer();
+    setFresh((v) => v + 1);
     setDialog(null);
     setPage("home");
     setReview(null);
@@ -422,7 +690,8 @@ export function App({ initial }: { initial: Store }) {
           ? {
               ...t,
               mode: m,
-              engine: m === "chat" ? "direct" : a.settings.engine,
+              engine:
+                m === "chat" ? "direct" : m === "cowork" ? "claude" : a.settings.engine,
             }
           : t,
       ),
@@ -489,50 +758,87 @@ export function App({ initial }: { initial: Store }) {
       }));
     try {
       const selectedEngine =
-        t.mode === "chat" ? "direct" : (t.engine ?? a.settings.engine);
+        t.mode === "chat"
+          ? "direct"
+          : t.mode === "cowork"
+            ? "claude"
+            : (t.engine ?? a.settings.engine);
       if (selectedEngine !== "direct") {
-        const tag = [selectedEngine, provider.id, provider.base, selected].join(
-          "|",
-        );
+        const native_ = selectedEngine === "claude";
+        const account =
+          native_ &&
+          (a.settings.claudeInference === "account" ||
+            (a.settings.claudeInference === "auto" && authRef.current?.loggedIn === true));
+        const turnModel = account ? a.settings.claudeModel : selected;
+        const tag = [
+          selectedEngine,
+          account ? "account" : provider.id,
+          account ? "" : provider.base,
+          turnModel,
+        ].join("|");
         const session = t.sessionTag === tag ? t.harnessSession : undefined;
         const messages = session ? t.messages.slice(-1) : t.messages;
-        if (messages.some((m) => m.files?.some((f) => f.mime)))
+        const last = messages.at(-1);
+        if (!native_ && messages.some((m) => m.files?.some((f) => f.mime)))
           throw Error(
-            "Image attachments in this release use the Direct model connection.",
+            "Image attachments with Codex use the Direct model or Claude Code harness.",
           );
-        const prompt = [
-          a.settings.instructions,
-          ...messages
-            .filter((m) => m.role !== "tool")
-            .map((m) =>
-              [
-                m.role + ": " + m.content,
-                m.skill,
-                ...(m.files ?? []).map((f) => f.name + "\n" + f.content),
+        const body = (m: Message) =>
+          [
+            m.content,
+            m.skill,
+            ...(m.files ?? [])
+              .filter((f) => !f.mime)
+              .map((f) => f.name + "\n" + f.content),
+          ]
+            .filter(Boolean)
+            .join("\n\n");
+        // Claude Code keeps its own transcript: send the newest message as typed so
+        // slash commands and skills reach the harness unchanged.
+        const prompt =
+          native_ && (session || messages.length === 1)
+            ? (last?.content.startsWith("/") || !a.settings.instructions || session
+                ? ""
+                : a.settings.instructions + "\n\n") + body(last!)
+            : [
+                a.settings.instructions,
+                ...messages
+                  .filter((m) => m.role !== "tool")
+                  .map((m) => m.role + ": " + body(m)),
               ]
                 .filter(Boolean)
-                .join("\n"),
-            ),
-        ]
-          .filter(Boolean)
-          .join("\n\n");
+                .join("\n\n");
+        const images = native_
+          ? (last?.files ?? [])
+              .filter((f) => f.mime)
+              .map((f) => ({ mime: f.mime!, data: f.content }))
+          : [];
         let sid = session;
         const activity: string[] = [];
         await agentTurn(
           rid,
           provider,
           {
-            planOnly: a.settings.planOnly,
+            planOnly:
+              a.settings.planOnly || a.settings.permissionMode === "plan",
             engine: selectedEngine,
             root: t.root,
-            model: selected,
+            model: turnModel,
             prompt,
             session,
+            permissionMode: a.settings.permissionMode,
+            inference: account ? "account" : "provider",
+            effort: a.settings.effort || undefined,
+            images,
           },
           (ev) => {
             if (ev.session) sid = ev.session;
             if (ev.usage) change({ usage: ev.usage });
             if (ev.text !== undefined) change({ content: ev.text });
+            if (ev.todos) change({ todos: ev.todos });
+            if (ev.cost) change({ cost: ev.cost });
+            if (ev.init?.slashCommands) setInitCommands(ev.init.slashCommands);
+            if (ev.init?.model) change({ model: ev.init.model });
             if (ev.activity) {
               activity.push(ev.activity);
               change({ activity: [...activity] });
@@ -551,6 +857,7 @@ export function App({ initial }: { initial: Store }) {
           sessionTag: tag,
         }));
         change({ error: undefined });
+        setFinished(true);
         return;
       }
       let projectInfo = "";
@@ -584,6 +891,7 @@ export function App({ initial }: { initial: Store }) {
         change({ content, calls, reasoning }),
       );
       change({ error: undefined });
+      setFinished(true);
     } catch (e) {
       change({ error: String(e).replace(/^Error: /, "") });
     } finally {
@@ -592,13 +900,45 @@ export function App({ initial }: { initial: Store }) {
       setPermissions((v) => ({ ...v, [t.id]: [] }));
     }
   };
+  /** Composer commands Ditto runs itself instead of sending to the harness. */
+  const runLocal = (text: string) => {
+    const name = /^\/([\w-]+)\s*$/.exec(text)?.[1];
+    const item = dittoCommands.find((v) => v.name === name);
+    if (!item) return false;
+    clearComposer();
+    if (name === "clear") newChat(mode, root);
+    else if (name === "model")
+      engine === "claude" && s.settings.claudeInference === "account"
+        ? setDialog("claude-model")
+        : chooseModel();
+    else if (name === "permissions")
+      engine === "direct" ? settings("General") : setDialog("permissions");
+    else if (name === "plugins") nav("plugins");
+    else if (name === "usage") setDialog("usage");
+    else if (name === "help") setDialog("commands");
+    return true;
+  };
+  const chooseSlash = (v: SlashItem) => {
+    setSlashIndex(0);
+    if (v.kind === "ditto") {
+      runLocal("/" + v.name);
+      return;
+    }
+    const own = v.source === "Ditto" && s.skills.find((k) => k.id === v.name);
+    if (own) {
+      setDraft("");
+      setSkill(own);
+    } else setDraft("/" + v.name + " ");
+    setTimeout(() => draftInput.current?.focus(), 0);
+  };
   const send = async () => {
     if ((!draft.trim() && !files.length) || busy || starting || requests.length)
       return;
-    if (!model) {
+    if (!model && !accountInference) {
       settings("Providers");
       return;
     }
+    if (runLocal(draft.trim())) return;
     let destination = root;
     if (worktree && !thread && root && mode === "code") {
       setStarting(true);
@@ -642,10 +982,11 @@ export function App({ initial }: { initial: Store }) {
       threads: [t, ...a.threads.filter((x) => x.id !== t.id)],
     }));
     clearComposer();
+    setFinished(false);
     void generate(t);
   };
   const retry = () => {
-    if (!thread || busy || !model) return;
+    if (!thread || busy || (!model && !accountInference)) return;
     const t = { ...thread, messages: thread.messages.slice(0, -1) };
     modifyThread(t.id, () => t);
     void generate(t);
@@ -798,8 +1139,7 @@ export function App({ initial }: { initial: Store }) {
   const projectChoose = (folder: string) => {
     newChat(mode, folder);
   };
-  const instructionsFile =
-    engine === "claude-codex" ? "CLAUDE.md" : "AGENTS.md";
+  const instructionsFile = claudeEngine ? "CLAUDE.md" : "AGENTS.md";
   const editInstructions = async () => {
     try {
       const original = await native<string | null>("read_file", {
@@ -818,6 +1158,8 @@ export function App({ initial }: { initial: Store }) {
     .reverse()
     .find((m) => m.usage);
   const usage = latestUsage?.usage;
+  const costs = (thread?.messages ?? []).flatMap((m) => (m.cost ? [m.cost] : []));
+  const costModel = thread?.messages.filter((m) => m.cost).at(-1)?.model;
   const footerControls = (
     <>
       {code && (
@@ -832,12 +1174,14 @@ export function App({ initial }: { initial: Store }) {
             ? s.settings.tools
               ? "Review edits"
               : "Chat only"
-            : s.settings.planOnly
-              ? "Plan mode"
-              : "Workspace edits"}
+            : claudeEngine
+              ? modeName(s.settings.permissionMode)
+              : s.settings.planOnly
+                ? "Plan mode"
+                : "Workspace edits"}
         </button>
       )}
-      {mode !== "chat" && (
+      {code && (
         <button className="tool-mode engine-picker" onClick={chooseEngine}>
           {engineName(engine)}
           <ChevronDown />
@@ -845,8 +1189,15 @@ export function App({ initial }: { initial: Store }) {
       )}
 
       {code && (
-        <button className="modelbtn" onClick={chooseModel}>
-          {model || p.name}
+        <button
+          className="modelbtn"
+          onClick={accountInference ? () => setDialog("claude-model") : chooseModel}
+        >
+          {accountInference
+            ? (claudeModels.find((v) => v[0] === s.settings.claudeModel)?.[1] ??
+                s.settings.claudeModel) +
+              (s.settings.effort ? " · " + s.settings.effort : "")
+            : model || p.name}
           <ChevronDown />
         </button>
       )}
@@ -854,6 +1205,30 @@ export function App({ initial }: { initial: Store }) {
   );
   const composer = (
     <div className={"composer-wrap " + (code ? "code-composer" : "")}>
+      {mode === "cowork" && (
+        <div className="environment cowork-environment">
+          <button onClick={() => setDialog("project")}>
+            <Folder />
+            {root ? leaf(root) : "Choose a folder"}
+            <ChevronDown />
+          </button>
+          <span className="spacer" />
+          <button className="tool-mode" onClick={() => setDialog("permissions")}>
+            <SlidersHorizontal />
+            {modeName(s.settings.permissionMode)}
+          </button>
+          <button
+            className="modelbtn"
+            onClick={accountInference ? () => setDialog("claude-model") : chooseModel}
+          >
+            {accountInference
+              ? (claudeModels.find((v) => v[0] === s.settings.claudeModel)?.[1] ??
+                s.settings.claudeModel)
+              : model || p.name}
+            <ChevronDown />
+          </button>
+        </div>
+      )}
       {code && (
         <div className="environment">
           <button onClick={() => setDialog("project")}>
@@ -880,7 +1255,7 @@ export function App({ initial }: { initial: Store }) {
             <>
               <span className="spacer" />
               {footerControls}
-              {engine === "codex" && (
+              {(engine === "codex" || claudeEngine) && (
                 <IconButton
                   label="Session usage"
                   onClick={() => setDialog("usage")}
@@ -914,6 +1289,15 @@ export function App({ initial }: { initial: Store }) {
             ))}
           </div>
         )}
+        {slash && (
+          <SlashMenu
+            items={slash}
+            active={Math.min(slashIndex, Math.max(0, slash.length - 1))}
+            hover={setSlashIndex}
+            choose={chooseSlash}
+            grouped={draft.trim() === "/"}
+          />
+        )}
         <textarea
           ref={draftInput}
           rows={claudeCode ? Math.min(5, draft.split("\n").length) : 2}
@@ -928,8 +1312,40 @@ export function App({ initial }: { initial: Store }) {
                 : "How can I help you today?"
           }
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setSlashIndex(0);
+          }}
+          aria-autocomplete="list"
+          aria-expanded={!!slash}
           onKeyDown={(e) => {
+            if (slash && !e.nativeEvent.isComposing) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const n = slash.length || 1;
+                setSlashIndex(
+                  (i) => (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n,
+                );
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setSlashClosed(draft);
+                return;
+              }
+              const pick = slash[Math.min(slashIndex, slash.length - 1)];
+              if (
+                pick &&
+                (e.key === "Tab" ||
+                  (e.key === "Enter" &&
+                    !e.shiftKey &&
+                    "/" + pick.name !== draft.trim()))
+              ) {
+                e.preventDefault();
+                chooseSlash(pick);
+                return;
+              }
+            }
             if (
               e.key === "Enter" &&
               !e.nativeEvent.isComposing &&
@@ -945,6 +1361,63 @@ export function App({ initial }: { initial: Store }) {
           <IconButton label="Add context" onClick={() => setDialog("attach")}>
             <Plus />
           </IconButton>
+          {claudeCode && (
+            <button
+              type="button"
+              className={"voice-toggle " + (recording ? "recording" : "")}
+              aria-label={
+                recording
+                  ? "Recording " +
+                    Math.floor(recordSeconds / 60) +
+                    ":" +
+                    String(recordSeconds % 60).padStart(2, "0")
+                  : transcribing
+                    ? "Transcribing recording"
+                    : "Press and hold to record"
+              }
+              aria-pressed={recording}
+              disabled={transcribing}
+              title={
+                recording ? "Release to transcribe" : "Press and hold to record"
+              }
+              onPointerDown={() => void startVoiceRecording()}
+              onPointerUp={() => void stopVoiceRecording()}
+              onPointerLeave={() => {
+                if (recordingRef.current) void stopVoiceRecording();
+              }}
+              onClick={(e) => {
+                if (e.detail === 0) {
+                  if (recordingRef.current) void stopVoiceRecording();
+                  else void startVoiceRecording();
+                }
+              }}
+              onPointerCancel={() => void stopVoiceRecording()}
+              onKeyDown={(e) => {
+                if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+                  e.preventDefault();
+                  void startVoiceRecording();
+                }
+              }}
+              onKeyUp={(e) => {
+                if (e.key === " " || e.key === "Enter") {
+                  e.preventDefault();
+                  void stopVoiceRecording();
+                }
+              }}
+            >
+              {transcribing ? (
+                <span className="voice-spinner" aria-hidden="true" />
+              ) : (
+                <Mic />
+              )}
+              {recording && (
+                <span className="record-time">
+                  {Math.floor(recordSeconds / 60)}:
+                  {String(recordSeconds % 60).padStart(2, "0")}
+                </span>
+              )}
+            </button>
+          )}
           {!claudeCode && footerControls}
           <button
             className={"send " + (busy ? "stop" : "")}
@@ -962,7 +1435,7 @@ export function App({ initial }: { initial: Store }) {
           </button>
         </div>
       </div>
-      {!code && (
+      {mode === "chat" && (
         <div className="composer-meta">
           <button onClick={() => setDialog("project")}>
             {root ? leaf(root) : "Project or folder"}
@@ -1017,44 +1490,20 @@ export function App({ initial }: { initial: Store }) {
       {sidebar && (
         <aside
           className="sidebar"
-          style={claudeCode ? { width: s.settings.sidebarWidth } : undefined}
+          style={{ width: sideWidth }}
         >
-          {claudeCode && (
-            <div
-              className="sidebar-divider"
-              role="separator"
-              aria-label="Resize sidebar"
-              aria-orientation="vertical"
-              aria-valuemin={218}
-              aria-valuemax={420}
-              aria-valuenow={s.settings.sidebarWidth}
-              tabIndex={0}
-              onPointerDown={(e) =>
-                e.currentTarget.setPointerCapture(e.pointerId)
-              }
-              onPointerMove={(e) => {
-                if (e.currentTarget.hasPointerCapture(e.pointerId))
-                  patch({
-                    sidebarWidth: Math.min(420, Math.max(218, e.clientX)),
-                  });
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-                  e.preventDefault();
-                  patch({
-                    sidebarWidth: Math.min(
-                      420,
-                      Math.max(
-                        218,
-                        s.settings.sidebarWidth +
-                          (e.key === "ArrowLeft" ? -8 : 8),
-                      ),
-                    ),
-                  });
-                }
-              }}
-            />
-          )}
+          <Divider
+            label="Resize sidebar"
+            value={sideWidth}
+            min={200}
+            max={440}
+            edge="right"
+            onLive={setLiveSide}
+            onCommit={(v) => {
+              setLiveSide(null);
+              patch({ sidebarWidth: v });
+            }}
+          />
           <div className="traffic-space" data-tauri-drag-region>
             <IconButton label="Hide sidebar" onClick={() => setSidebar(false)}>
               <PanelLeft />
@@ -1081,6 +1530,9 @@ export function App({ initial }: { initial: Store }) {
               <div className="title-modes">
                 <IconButton label="Chat" onClick={() => setMode("chat")}>
                   <MessageCircle />
+                </IconButton>
+                <IconButton label="Cowork" onClick={() => setMode("cowork")}>
+                  <BriefcaseBusiness />
                 </IconButton>
                 <IconButton label="Code" active onClick={() => setMode("code")}>
                   <Code2 />
@@ -1297,7 +1749,10 @@ export function App({ initial }: { initial: Store }) {
             <Settings2 />
           </IconButton>
         </header>
-        <div className="work-area">
+        <div
+          className="work-area"
+          style={{ "--panel-width": panelWidth + "px" } as React.CSSProperties}
+        >
           <div className="canvas">
             {page === "home" &&
               (!thread ? (
@@ -1386,15 +1841,35 @@ export function App({ initial }: { initial: Store }) {
                             )}
                             ?
                           </>
-                        ) : mode === "cowork" ? (
-                          "What would you like to get done?"
                         ) : (
-                          "What shall we think through?"
+                          <span key={hello}>{hello}</span>
                         )}
                       </h1>
                     </div>
                   )}
                   {composer}
+                  {mode === "cowork" && (
+                    <div className="cowork-starters">
+                      {[
+                        ["Organize files", "Organize the files in this folder into a clear structure and tell me what you moved."],
+                        ["Summarize documents", "Read the documents in this folder and write a one-page summary of the key points as summary.md."],
+                        ["Build a spreadsheet", "Turn the notes in this folder into a CSV spreadsheet with sensible columns."],
+                        ["Draft a report", "Draft a report from the material in this folder. Ask me questions first if anything is unclear."],
+                      ].map(([title, prompt]) => (
+                        <button
+                          key={title}
+                          onClick={() => {
+                            setDraft(prompt);
+                            if (!root) setDialog("project");
+                            draftInput.current?.focus();
+                          }}
+                        >
+                          <BriefcaseBusiness />
+                          {title}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {!code && library.length > 0 && (
                     <div className="recent-art">
                       <div>
@@ -1439,7 +1914,13 @@ export function App({ initial }: { initial: Store }) {
                             {m.role === "assistant" && (
                               <div className="assistant-label">
                                 <Mark size={21} />
-                                Ditto <span>{m.model}</span>
+                                {thread.mode === "cowork" ||
+                                (thread.mode === "code" &&
+                                  (thread.engine === "claude" ||
+                                    thread.engine === "claude-codex"))
+                                  ? "Claude"
+                                  : "Ditto"}{" "}
+                                <span>{m.model}</span>
                               </div>
                             )}
                             <div className="message-text">
@@ -1527,43 +2008,44 @@ export function App({ initial }: { initial: Store }) {
                                 ))}
                               </details>
                             )}
+                            {m.todos?.length ? (
+                              <TodoList todos={m.todos} />
+                            ) : null}
+                            {m.cost?.usd !== undefined && !busy && (
+                              <div className="turn-cost">
+                                {m.cost.turns ? m.cost.turns + " turns · " : ""}
+                                {((m.cost.input ?? 0) + (m.cost.output ?? 0)).toLocaleString()}{" "}
+                                tokens
+                                {m.cost.usd ? " · $" + m.cost.usd.toFixed(4) : ""}
+                                {m.cost.durationMs
+                                  ? " · " + Math.round(m.cost.durationMs / 1000) + "s"
+                                  : ""}
+                              </div>
+                            )}
                             {i === thread.messages.length - 1 &&
                               (permissions[thread.id] || []).map((req) => (
-                                <div className="approval-card" key={req.id}>
-                                  <strong>
-                                    Permission requested · {req.name}
-                                  </strong>
-                                  <pre>
-                                    {JSON.stringify(req.input, null, 2)}
-                                  </pre>
-                                  <div className="actions">
-                                    {[false, true].map((allow) => (
-                                      <button
-                                        key={String(allow)}
-                                        className={allow ? "primary" : ""}
-                                        onClick={async () => {
-                                          try {
-                                            await native("agent_decision", {
-                                              id: running[thread.id],
-                                              request: req.id,
-                                              allow,
-                                            });
-                                            setPermissions((v) => ({
-                                              ...v,
-                                              [thread.id]: (
-                                                v[thread.id] || []
-                                              ).filter((x) => x.id !== req.id),
-                                            }));
-                                          } catch (e) {
-                                            notify(String(e));
-                                          }
-                                        }}
-                                      >
-                                        {allow ? "Allow once" : "Deny"}
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
+                                <ApprovalCard
+                                  key={req.id}
+                                  req={req}
+                                  decide={async (allow, input) => {
+                                    try {
+                                      await native("agent_decision", {
+                                        id: running[thread.id],
+                                        request: req.id,
+                                        allow,
+                                        input: input ?? null,
+                                      });
+                                      setPermissions((v) => ({
+                                        ...v,
+                                        [thread.id]: (v[thread.id] || []).filter(
+                                          (x) => x.id !== req.id,
+                                        ),
+                                      }));
+                                    } catch (e) {
+                                      notify(String(e));
+                                    }
+                                  }}
+                                />
                               ))}
                             {m.error &&
                               !(i === thread.messages.length - 1 && busy) && (
@@ -1600,6 +2082,12 @@ export function App({ initial }: { initial: Store }) {
                 attach={(v) => {
                   setFiles((a) => [...a, v]);
                   setPage("home");
+                }}
+                useCommand={(name) => {
+                  if (mode === "chat") setMode("code");
+                  setPage("home");
+                  setDraft("/" + name + " ");
+                  setTimeout(() => draftInput.current?.focus(), 40);
                 }}
               />
             )}
@@ -1764,6 +2252,79 @@ export function App({ initial }: { initial: Store }) {
               </Suspense>
             )}
           </div>
+          {page === "home" &&
+            ((mode === "cowork" && thread) ||
+              ((root || claudeCode) && inspector)) && (
+              <Divider
+                label="Resize side panel"
+                value={panelWidth}
+                min={240}
+                max={640}
+                edge="left"
+                onLive={setLivePanel}
+                onCommit={(v) => {
+                  setLivePanel(null);
+                  patch({ panelWidth: v });
+                }}
+              />
+            )}
+          {mode === "cowork" && thread && page === "home" && (
+            <aside className="cowork-panel" aria-label="Task progress">
+              <section>
+                <h3>Progress</h3>
+                {(() => {
+                  const todos = thread.messages
+                    .filter((m) => m.todos?.length)
+                    .at(-1)?.todos;
+                  return todos ? (
+                    <TodoList todos={todos} />
+                  ) : (
+                    <p className="muted">
+                      {busy ? "Claude is getting started…" : "Steps appear here as Claude plans the task."}
+                    </p>
+                  );
+                })()}
+              </section>
+              <section>
+                <h3>Files</h3>
+                {(() => {
+                  const touched = [
+                    ...new Set(
+                      thread.messages
+                        .flatMap((m) => m.activity ?? [])
+                        .filter((a) => /^(Write|Edit|MultiEdit|NotebookEdit) · /.test(a))
+                        .map((a) => a.split(" · ")[1]),
+                    ),
+                  ];
+                  return touched.length ? (
+                    touched.map((f) => (
+                      <div key={f} className="cowork-file">
+                        <FileText size={13} />
+                        {f}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="muted">Files Claude creates or edits are listed here.</p>
+                  );
+                })()}
+              </section>
+              <section>
+                <h3>Context</h3>
+                <div className="cowork-file">
+                  <Folder size={13} />
+                  {thread.root ? leaf(thread.root) : "Scratch folder"}
+                </div>
+                {catalog?.plugins
+                  .filter((v) => v.enabled)
+                  .map((v) => (
+                    <div key={v.id} className="cowork-file">
+                      <Plug size={13} />
+                      {v.name}
+                    </div>
+                  ))}
+              </section>
+            </aside>
+          )}
           {(root || claudeCode) && inspector && page === "home" && (
             <Inspector
               root={root}
@@ -1790,7 +2351,7 @@ export function App({ initial }: { initial: Store }) {
               <Pet
                 kind={s.settings.pet}
                 size={s.settings.petSize}
-                busy={busy}
+                state={stateFor(petStatus.current, petMode.current)}
               />
             </div>
           )}
@@ -1828,7 +2389,121 @@ export function App({ initial }: { initial: Store }) {
           </div>
         </Modal>
       )}
-      {dialog === "permissions" && (
+      {dialog === "permissions" && claudeEngine && (
+        <Modal title="Permission mode" close={() => setDialog(null)}>
+          <div className="form">
+            {permissionModes.map(([id, name, help]) => (
+              <Choice
+                key={id}
+                checked={s.settings.permissionMode === id}
+                onClick={() => {
+                  patch({ permissionMode: id, planOnly: id === "plan" });
+                  setDialog(null);
+                }}
+              >
+                <span>
+                  {name}
+                  <small>{help}</small>
+                </span>
+              </Choice>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {dialog === "claude-model" && (
+        <Modal title="Claude model" close={() => setDialog(null)}>
+          <div className="form">
+            {claudeModels.map(([id, name, help]) => (
+              <Choice
+                key={id}
+                checked={s.settings.claudeModel === id}
+                onClick={() => patch({ claudeModel: id })}
+              >
+                <span>
+                  {name}
+                  <small>
+                    {id === "default" && catalog?.model
+                      ? help + " (" + catalog.model + ")"
+                      : help}
+                  </small>
+                </span>
+              </Choice>
+            ))}
+            <label>
+              Other model ID
+              <input
+                value={
+                  claudeModels.some((v) => v[0] === s.settings.claudeModel)
+                    ? ""
+                    : s.settings.claudeModel
+                }
+                placeholder="claude-opus-5-5"
+                onChange={(e) =>
+                  patch({ claudeModel: e.target.value.trim() || "default" })
+                }
+              />
+            </label>
+            <label>
+              Effort
+              <select
+                aria-label="Effort"
+                value={s.settings.effort}
+                onChange={(e) => patch({ effort: e.target.value })}
+              >
+                {efforts.map((v) => (
+                  <option key={v} value={v}>
+                    {v ? v[0].toUpperCase() + v.slice(1) : "Default"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Inference
+              <select
+                aria-label="Inference"
+                value={s.settings.claudeInference}
+                onChange={(e) =>
+                  patch({
+                    claudeInference: e.target.value as
+                      | "auto"
+                      | "account"
+                      | "provider",
+                  })
+                }
+              >
+                <option value="auto">
+                  Automatic ({auth?.loggedIn ? "Claude Code login" : p.name})
+                </option>
+                <option value="provider">Ditto provider ({p.name})</option>
+                <option value="account">Claude Code login only</option>
+              </select>
+            </label>
+            <button className="primary" onClick={() => setDialog(null)}>
+              Done
+            </button>
+          </div>
+        </Modal>
+      )}
+      {dialog === "commands" && (
+        <Modal title="Commands" close={() => setDialog(null)} wide>
+          <div className="command-list">
+            {slashItems.map((v) => (
+              <button
+                key={v.kind + v.name}
+                onClick={() => {
+                  setDialog(null);
+                  chooseSlash(v);
+                }}
+              >
+                <code>/{v.name}</code>
+                <span>{v.description}</span>
+                <small>{kindLabel(v.kind)}</small>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {dialog === "permissions" && !claudeEngine && (
         <Modal title="Session permissions" close={() => setDialog(null)}>
           <div className="form">
             {[true, false].map((v) => (
@@ -1878,9 +2553,26 @@ export function App({ initial }: { initial: Store }) {
                   )}
                 </dl>
               </>
+            ) : costs.length ? (
+              <>
+                <strong>{costModel}</strong>
+                <dl className="usage-details">
+                  <dt>Turns</dt>
+                  <dd>{costs.length}</dd>
+                  <dt>Input</dt>
+                  <dd>{costs.reduce((a, c) => a + (c.input ?? 0), 0).toLocaleString()} tokens</dd>
+                  <dt>Output</dt>
+                  <dd>{costs.reduce((a, c) => a + (c.output ?? 0), 0).toLocaleString()} tokens</dd>
+                  <dt>Cache reads</dt>
+                  <dd>{costs.reduce((a, c) => a + (c.cacheRead ?? 0), 0).toLocaleString()} tokens</dd>
+                  <dt>Cost</dt>
+                  <dd>${costs.reduce((a, c) => a + (c.usd ?? 0), 0).toFixed(4)}</dd>
+                </dl>
+              </>
             ) : (
               <p>
-                Usage appears when Codex reports token counts for this session.
+                Usage appears when the harness reports token counts for this
+                session.
               </p>
             )}
           </div>
@@ -1950,7 +2642,7 @@ export function App({ initial }: { initial: Store }) {
       {dialog === "engine" && (
         <Modal title="Coding harness" close={() => setDialog(null)}>
           <div className="form">
-            {(["claude-codex", "codex", "direct"] as const).map((e) => (
+            {(["claude", "claude-codex", "codex", "direct"] as const).map((e) => (
               <Choice
                 key={e}
                 checked={engine === e}
@@ -1969,7 +2661,10 @@ export function App({ initial }: { initial: Store }) {
                 <span>
                   {engineName(e)}
                   <small>
-                    {e === "direct"
+                    {e === "claude"
+                      ? "The Claude Code harness with your skills, plugins, hooks, slash commands and MCP servers · " +
+                        (bins.claude ? "installed" : "CLI required")
+                      : e === "direct"
                       ? "Chat Completions with reviewed file tools"
                       : e === "codex"
                         ? "OpenAI Codex App Server · " +

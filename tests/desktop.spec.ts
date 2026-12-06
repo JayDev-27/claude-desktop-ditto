@@ -25,6 +25,67 @@ async function workspace(page: Page) {
         }
         if (cmd === "list_models")
           return [{ id: "fixture-model", name: "Fixture model" }];
+        if (cmd === "browser_control") {
+          (w.browserCalls ||= []).push(a);
+          if (a.operation === "navigate" && !/^https?:\/\//.test(a.address))
+            return { error: "Only HTTP or HTTPS." };
+          const pages: Map<string, any> = (w.browserPages ||= new Map());
+          if (a.operation === "close") {
+            pages.delete(a.tabId);
+            return {};
+          }
+          const current = pages.get(a.tabId) || {
+            url: "",
+            title: "",
+            back: false,
+            forward: false,
+          };
+          if ((a.operation === "open" || a.operation === "navigate") && a.address) {
+            current.url = a.address;
+            current.title = new URL(a.address).hostname;
+            if (a.operation === "navigate") current.back = true;
+            pages.set(a.tabId, current);
+          }
+          return {
+            ...current,
+            loading: false,
+            failure: "",
+          };
+        }
+        if (cmd === "start_recording") {
+          w.recordingStarted = true;
+          return;
+        }
+        if (cmd === "cancel_recording") {
+          w.recordingStarted = false;
+          return;
+        }
+        if (cmd === "stop_recording") {
+          w.recordingStarted = false;
+          return "Make a coding plan";
+        }
+        if (cmd === "claude_catalog")
+          return {
+            commands: [
+              { name: "compact", kind: "builtin", source: "Claude Code", description: "Summarize the conversation" },
+              { name: "tidy", kind: "skill", source: "Personal", description: "Clean up code" },
+              { name: "kit:lint", kind: "plugin-skill", source: "kit", description: "Lint the project" },
+            ],
+            agents: [],
+            plugins: [
+              { id: "kit@market", name: "kit", marketplace: "market", version: "1.0.0", description: "Project kit", enabled: true, skills: 1, commands: 0, agents: 0, mcpServers: [], hooks: false },
+              { id: "off@market", name: "dormant", marketplace: "market", version: "0.1.0", description: "Disabled plugin", enabled: false, skills: 2, commands: 1, agents: 0, mcpServers: ["db"], hooks: true },
+            ],
+            mcpServers: [],
+            model: "opus",
+          };
+        if (cmd === "claude_auth") return w.claudeAuth ?? { loggedIn: true, authMethod: "claude.ai" };
+        if (cmd === "user_name") return "Ada";
+        if (cmd === "set_claude_plugin") {
+          w.pluginToggle = a;
+          return;
+        }
+        if (cmd === "codex_pets") return [];
         if (cmd === "harness_status")
           return { codex: "/fixture/codex", claude: "/fixture/claude" };
         if (cmd === "pick_project") return "/sample/workspace";
@@ -37,6 +98,28 @@ async function workspace(page: Page) {
         }
         if (cmd === "float_pet") {
           w.activePet = a.kind;
+          return;
+        }
+        if (cmd === "agent_turn" && a.turn.engine === "claude") {
+          w.agentTurn = a.turn;
+          const cb = callbacks.get(a.events.id)!;
+          let index = 0;
+          const push = (message: unknown) => cb({ index: index++, message });
+          push({ session: "claude-session", init: { model: "claude-opus-5-5", slashCommands: ["compact", "tidy", "from-init"] }, activity: "Claude Code 2.1 · claude-opus-5-5" });
+          push({ todos: [
+            { content: "Read the notes", status: "completed" },
+            { content: "Write summary.md", status: "in_progress", activeForm: "Writing summary.md" },
+          ] });
+          push({ activity: "Write · summary.md" });
+          push({ approval: { id: "ask-1", name: "AskUserQuestion", input: { questions: [
+            { question: "Which format?", header: "Format", options: [{ label: "Markdown", description: "A .md file" }, { label: "CSV" }] },
+          ] } } });
+          await new Promise<void>((resolve) => {
+            w.allowTool = resolve;
+          });
+          push({ text: "Summary written." });
+          push({ cost: { usd: 0.0123, turns: 3, input: 900, output: 100, durationMs: 4000 } });
+          push({ complete: true });
           return;
         }
         if (cmd === "agent_turn") {
@@ -174,7 +257,7 @@ test("project edit requires diff review and continues with the tool result", asy
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "Open folder" }).click();
   await page.getByRole("button", { name: "Code", exact: true }).click();
-  await page.getByRole("button", { name: "Codex", exact: true }).click();
+  await page.getByRole("button", { name: "Claude Code", exact: true }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /Direct model/ })
@@ -236,6 +319,11 @@ test("Codex receives a plan-mode session and a user approval", async ({
 }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.getByRole("button", { name: "Claude Code", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Codex/ })
+    .click();
   await page
     .getByRole("button", { name: "Workspace edits", exact: true })
     .click();
@@ -247,9 +335,7 @@ test("Codex receives a plan-mode session and a user approval", async ({
     .getByRole("textbox", { name: "Message", exact: true })
     .fill("Inspect the project");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(
-    page.getByText("Permission requested · Project access"),
-  ).toBeVisible();
+  await expect(page.getByText("Allow Project access?")).toBeVisible();
   expect(await page.evaluate(() => (window as any).agentTurn.engine)).toBe(
     "codex",
   );
@@ -368,7 +454,7 @@ test("an artifact template opens in the Code composer for editing before sending
     page.getByRole("textbox", { name: "Message", exact: true }),
   ).toHaveValue(/Write a project brief/);
   await expect(
-    page.getByRole("button", { name: "Codex", exact: true }),
+    page.getByRole("button", { name: "Claude Code", exact: true }),
   ).toBeVisible();
   expect(await page.evaluate(() => (window as any).agentTurn)).toBeUndefined();
 });
@@ -396,4 +482,304 @@ test("workspace search opens a project and plugin filters switch between skills 
   await expect(
     page.getByRole("heading", { name: "Writing partner" }),
   ).toBeVisible();
+});
+
+test("Claude Code browser tabs navigate and share the side panel with project tools", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.getByRole("button", { name: "Open side panel" }).click();
+  const address = page.getByRole("textbox", { name: "Page URL" });
+  await expect(address).toBeHidden();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  await expect(address).toBeVisible();
+  await address.fill("example.com");
+  await page.getByRole("button", { name: "Go to address" }).click();
+  await expect(address).toHaveValue("https://example.com");
+  await address.fill("file:///etc/passwd");
+  await page.getByRole("button", { name: "Go to address" }).click();
+  await expect(page.getByText("Only HTTP or HTTPS.")).toBeVisible();
+  await address.fill("https://example.com");
+  await page.getByRole("button", { name: "Go to address" }).click();
+  await expect(
+    page.getByRole("button", { name: "Back", exact: true }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "New tab" }).click();
+  await expect(page.getByRole("textbox", { name: "Page URL" })).toHaveValue("");
+  await page
+    .locator(".browser-tab-select")
+    .filter({ hasText: "example.com" })
+    .click();
+  await expect(page.getByRole("textbox", { name: "Page URL" })).toHaveValue(
+    "https://example.com",
+  );
+  await page.getByRole("button", { name: "Back to side panel" }).click();
+  await expect(address).toBeHidden();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  await expect(address).toHaveValue("https://example.com");
+  expect(
+    await page.evaluate(() =>
+      ((window as any).browserCalls as any[]).some(
+        (v) => v.operation === "open" && v.address === "https://example.com",
+      ),
+    ),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() =>
+      ((window as any).browserCalls as any[]).some(
+        (v) => v.operation === "layout" && v.width > 0,
+      ),
+    ),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() =>
+      ((window as any).browserCalls as any[]).some(
+        (v) =>
+          v.operation === "navigate" && v.address === "https://example.com",
+      ),
+    ),
+  ).toBe(true);
+  await page.getByRole("button", { name: "Back to side panel" }).click();
+  await expect(
+    page.getByRole("button", { name: "Changes", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  await expect(
+    page.getByText("diff --git a/welcome.txt b/welcome.txt"),
+  ).toBeVisible();
+});
+
+test("hold to record inserts local transcription into the draft before sending", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  const recorder = page.getByRole("button", {
+    name: "Press and hold to record",
+  });
+  const microphoneBox = await recorder.boundingBox();
+  const sendBox = await page
+    .getByRole("button", { name: "Send message", exact: true })
+    .boundingBox();
+  expect(microphoneBox!.x + microphoneBox!.width).toBeLessThanOrEqual(
+    sendBox!.x,
+  );
+  await recorder.dispatchEvent("pointerdown", {
+    pointerId: 1,
+    isPrimary: true,
+    button: 0,
+  });
+  await expect
+    .poll(() => page.evaluate(() => Boolean((window as any).recordingStarted)))
+    .toBe(true);
+  await page.locator(".voice-toggle").dispatchEvent("pointerup", {
+    pointerId: 1,
+    isPrimary: true,
+    button: 0,
+  });
+  await expect(
+    page.getByRole("textbox", { name: "Message", exact: true }),
+  ).toHaveValue("Make a coding plan");
+  expect(
+    await page.evaluate(() => Boolean((window as any).recordingStarted)),
+  ).toBe(false);
+});
+
+test("Claude Code harness offers slash commands, skills and plugins and answers questions", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Claude Code", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ask permissions", exact: true })).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("/");
+  const menu = page.getByRole("listbox", { name: "Commands" });
+  await expect(menu.getByRole("option", { name: /\/tidy/ })).toBeVisible();
+  await expect(menu.getByRole("option", { name: /\/kit:lint/ })).toBeVisible();
+  await expect(menu.getByRole("option", { name: /\/compact/ })).toBeVisible();
+  await box.fill("/li");
+  await expect(menu.getByRole("option").first()).toContainText("/kit:lint");
+  await box.press("Enter");
+  await expect(box).toHaveValue("/kit:lint ");
+  await box.pressSequentially("src");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Which format?")).toBeVisible();
+  const turn = await page.evaluate(() => (window as any).agentTurn);
+  expect(turn.engine).toBe("claude");
+  expect(turn.inference).toBe("account");
+  expect(turn.prompt).toBe("/kit:lint src");
+  expect(turn.permissionMode).toBe("manual");
+  await expect(page.getByText("Writing summary.md")).toBeVisible();
+  await page.getByRole("button", { name: /Markdown/ }).click();
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(page.getByText("Summary written.")).toBeVisible();
+  const decision = await page.evaluate(() => (window as any).decision);
+  expect(decision.allow).toBe(true);
+  expect(decision.input.answers).toEqual({ "Which format?": "Markdown" });
+  await expect(page.getByText(/3 turns · 1,000 tokens · \$0\.0123/)).toBeVisible();
+  // Commands reported by Claude Code at startup join the menu.
+  await box.fill("/from");
+  await expect(menu.getByRole("option", { name: /\/from-init/ })).toBeVisible();
+  // App commands run locally.
+  await box.fill("/permissions");
+  await box.press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: /Plan mode/ }).click();
+  await expect(page.getByRole("button", { name: "Plan mode", exact: true })).toBeVisible();
+});
+
+test("Claude Code works without signing in by using the selected provider", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).claudeAuth = { loggedIn: false, authMethod: "none" };
+  });
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await expect(page.getByText(/Sign in/)).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Hi");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Which format?")).toBeVisible();
+  const turn = await page.evaluate(() => (window as any).agentTurn);
+  expect(turn.inference).toBe("provider");
+});
+
+test("Cowork runs tasks on Claude Code and tracks progress and files", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Cowork", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Summarize documents" }).click();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(/summary/);
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Task progress" });
+  await expect(panel.getByText("Writing summary.md")).toBeVisible();
+  await expect(panel.getByText("summary.md", { exact: true })).toBeVisible();
+  await expect(panel.getByText("kit")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).agentTurn.engine)).toBe("claude");
+});
+
+test("plugins page lists Claude Code plugins and toggles them", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Plugins", exact: true }).click();
+  await page.getByRole("button", { name: "Claude Code", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "dormant" })).toBeVisible();
+  await page.getByRole("switch", { name: "Enable dormant" }).click();
+  expect(await page.evaluate(() => (window as any).pluginToggle)).toEqual({ id: "off@market", enabled: true });
+});
+
+test("pets follow the Codex atlas rows for each workspace state", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
+  await page.getByRole("button", { name: "miso", exact: true }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const pet = page.locator(".workspace-pet .pet");
+  await expect(pet).toHaveAttribute("data-state", "idle");
+  await pet.dispatchEvent("click");
+  await expect(pet).toHaveAttribute("data-state", "jumping");
+  await expect(pet).toHaveAttribute("data-state", "idle", { timeout: 3000 });
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Hello");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(pet).toHaveAttribute("data-state", "reading");
+});
+
+test("imported Codex v2 pet sheets animate only the frames each row defines", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
+  const input = page.locator(".pet-import input[type=file]");
+  await input.evaluate(async (el: HTMLInputElement) => {
+    const canvas = new OffscreenCanvas(1536, 2288);
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#c86";
+    ctx.fillRect(20, 20, 150, 170);
+    const blob = await canvas.convertToBlob({ type: "image/png" });
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], "Pip.png", { type: "image/png" }));
+    el.files = dt.files;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(page.getByRole("button", { name: "Pip", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const pet = page.locator(".workspace-pet .pet");
+  const sheet = pet.locator(".sprite-sheet");
+  await expect(sheet).toHaveCSS("background-size", /800% 1100%/);
+  const frames = new Set<string>();
+  for (let i = 0; i < 12; i++) {
+    frames.add((await pet.getAttribute("data-frame")) ?? "");
+    await page.waitForTimeout(90);
+  }
+  expect([...frames].every((f) => Number(f) < 6)).toBe(true);
+  expect(frames.size).toBeGreaterThan(2);
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Hello");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(pet).toHaveAttribute("data-state", "reading");
+  await expect(sheet).toHaveCSS("background-position", /% 80%$/);
+});
+
+test("home greeting varies and uses the person's name", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const seen = new Set<string>();
+  for (let i = 0; i < 8; i++) {
+    seen.add((await page.getByRole("heading", { level: 1 }).textContent()) ?? "");
+    await page.getByRole("button", { name: "New", exact: true }).click();
+  }
+  expect(seen.size).toBeGreaterThan(1);
+  expect([...seen].some((v) => v.includes("Ada"))).toBe(true);
+});
+
+test("sidebar and side panel columns resize in every mode", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const handle = page.getByRole("separator", { name: "Resize sidebar" });
+  const sidebar = page.locator("aside.sidebar");
+  const before = (await sidebar.boundingBox())!.width;
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + 1, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 81, box.y + 200, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeGreaterThan(before + 60);
+  await handle.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "null")?.settings.sidebarWidth ?? 0),
+    )
+    .toBeGreaterThan(before + 40);
+});
+
+test("built-in pets type on a laptop in Code and cook in Chat", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
+  await page.getByRole("button", { name: "ember", exact: true }).click();
+  const preview = page.locator(".pet-preview .pet");
+  await expect(preview).toHaveAttribute("data-state", "coding");
+  await page.getByRole("group", { name: "Preview animation" }).getByRole("button", { name: "Cooking" }).click();
+  await expect(preview).toHaveAttribute("data-state", "cooking");
+  const frames = new Set<string>();
+  for (let i = 0; i < 8; i++) {
+    frames.add((await preview.getAttribute("data-frame")) ?? "");
+    await page.waitForTimeout(80);
+  }
+  expect(frames.size).toBeGreaterThan(3);
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Write code");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Which format?")).toBeVisible();
+  // Waiting on a question takes priority over the coding animation.
+  await expect(page.locator(".workspace-pet .pet")).toHaveAttribute("data-state", "waiting");
 });

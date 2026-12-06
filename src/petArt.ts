@@ -1,4 +1,4 @@
-export type PetArt = { id: string; name: string; url: string };
+export type PetArt = { id: string; name: string; url: string; rows?: number };
 function openArt(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open("ditto-companions", 1);
@@ -22,27 +22,36 @@ export async function getArt(id: string): Promise<PetArt | undefined> {
     };
   });
 }
-export async function importArt(file: File) {
-  if (
-    !["image/png", "image/webp"].includes(file.type) ||
-    file.size > 20 * 1024 * 1024
-  )
-    throw Error("Choose a PNG or WebP sprite sheet under 20 MiB.");
-  const bitmap = await createImageBitmap(file);
-  const valid = bitmap.width === 1536 && bitmap.height === 1872;
+/** Accept Codex/ChatGPT pet atlases: v1 is 8×9 cells, v2 adds two look-direction rows. */
+async function atlasRows(blob: Blob) {
+  const bitmap = await createImageBitmap(blob);
+  const { width, height } = bitmap;
   bitmap.close();
-  if (!valid)
-    throw Error("Choose a 1536 × 1872 sheet arranged in 8 columns and 9 rows.");
-  const url = await new Promise<string>((resolve, reject) => {
+  if (width === 1536 && height === 1872) return 9;
+  if (width === 1536 && height === 2288) return 11;
+  throw Error(
+    "Choose a Codex pet sheet: 1536 × 1872 (v1, 8×9) or 1536 × 2288 (v2, 8×11) with 192 × 208 cells.",
+  );
+}
+const dataUrl = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result));
     r.onerror = () => reject(r.error);
-    r.readAsDataURL(file);
+    r.readAsDataURL(blob);
   });
+export async function saveArt(blob: Blob, name: string) {
+  if (
+    !["image/png", "image/webp"].includes(blob.type) ||
+    blob.size > 20 * 1024 * 1024
+  )
+    throw Error("Choose a PNG or WebP sprite sheet under 20 MiB.");
+  const rows = await atlasRows(blob);
   const record = {
     id: "custom-" + crypto.randomUUID(),
-    name: file.name.replace(/\.[^.]+$/, ""),
-    url,
+    name,
+    url: await dataUrl(blob),
+    rows,
   };
   const db = await openArt();
   await new Promise<void>((resolve, reject) => {
@@ -53,4 +62,15 @@ export async function importArt(file: File) {
     txn.onabort = () => reject(txn.error);
   }).finally(() => db.close());
   return { id: record.id, name: record.name };
+}
+export const importArt = (file: File) =>
+  saveArt(file, file.name.replace(/\.[^.]+$/, ""));
+/** Import a pet hatched by Codex (stored under ~/.codex/pets). */
+export async function importCodexPet(pet: {
+  name: string;
+  mime: string;
+  data: string;
+}) {
+  const bytes = Uint8Array.from(atob(pet.data), (c) => c.charCodeAt(0));
+  return saveArt(new Blob([bytes], { type: pet.mime }), pet.name);
 }

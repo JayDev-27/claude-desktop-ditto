@@ -1,14 +1,15 @@
 {
   "name": "ditto-desktop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "desktop": "tauri dev",
-    "bundle": "tauri build --bundles app",
-    "test": "playwright test"
+    "bundle": "npm run prepare:voice && tauri build --bundles app",
+    "test": "playwright test",
+    "prepare:voice": "scripts/prepare-voice.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

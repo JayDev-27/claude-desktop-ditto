@@ -6,3 +6,4 @@ src-tauri/gen/
 .env*
 test-results/
 playwright-report/
+src-tauri/voice/

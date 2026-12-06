@@ -1,8 +1,11 @@
 mod gateway;
 mod harness;
 mod mcp;
+mod pets;
+mod claude;
 mod provider;
 mod terminal;
+mod voice;
 mod workspace;
 use tauri::{
     menu::{Menu, MenuItemBuilder, SubmenuBuilder},
@@ -55,8 +58,10 @@ fn float_pet(app: tauri::AppHandle, kind: String) -> Result<(), String> {
         tauri::WebviewUrl::App(format!("index.html?pet={kind}").into()),
     )
     .title("Ditto Companion")
-    .inner_size(178.0, 128.0)
+    .inner_size(220.0, 210.0)
     .decorations(false)
+    .transparent(true)
+    .shadow(false)
     .resizable(false)
     .always_on_top(true)
     .visible_on_all_workspaces(true)
@@ -66,6 +71,71 @@ fn float_pet(app: tauri::AppHandle, kind: String) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     Ok(())
 }
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
+    fn ditto_browser(
+        host: *mut std::ffi::c_void,
+        tab_id: *const std::ffi::c_char,
+        operation: *const std::ffi::c_char,
+        address: *const std::ffi::c_char,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    ) -> *mut std::ffi::c_char;
+}
+#[tauri::command]
+async fn browser_control(
+    window: tauri::WebviewWindow,
+    tab_id: String,
+    operation: String,
+    address: Option<String>,
+    x: Option<f64>,
+    y: Option<f64>,
+    width: Option<f64>,
+    height: Option<f64>,
+) -> Result<serde_json::Value, String> {
+    use std::{
+        ffi::{CStr, CString},
+        sync::mpsc,
+        time::Duration,
+    };
+    let id = CString::new(tab_id).map_err(|e| e.to_string())?;
+    let op = CString::new(operation).map_err(|e| e.to_string())?;
+    let url = CString::new(address.unwrap_or_default()).map_err(|e| e.to_string())?;
+    let (tx, rx) = mpsc::sync_channel(1);
+    window
+        .with_webview(move |webview| {
+            #[cfg(target_os = "macos")]
+            let result = unsafe {
+                let ptr = ditto_browser(
+                    webview.inner(),
+                    id.as_ptr(),
+                    op.as_ptr(),
+                    url.as_ptr(),
+                    x.unwrap_or(0.0),
+                    y.unwrap_or(0.0),
+                    width.unwrap_or(0.0),
+                    height.unwrap_or(0.0),
+                );
+                if ptr.is_null() {
+                    Err("The browser panel did not respond.".into())
+                } else {
+                    let value = CStr::from_ptr(ptr).to_string_lossy().into_owned();
+                    libc::free(ptr.cast());
+                    serde_json::from_str::<serde_json::Value>(&value).map_err(|e| e.to_string())
+                }
+            };
+            #[cfg(not(target_os = "macos"))]
+            let result: Result<serde_json::Value, String> =
+                Err("The embedded browser is available on macOS.".into());
+            let _ = tx.send(result);
+        })
+        .map_err(|e| e.to_string())?;
+    rx.recv_timeout(Duration::from_secs(5))
+        .map_err(|e| format!("The browser panel timed out: {e}"))?
+}
+
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--check-free-harness") {
         let args: Vec<String> = std::env::args().skip(2).collect();
@@ -106,6 +176,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(provider::Network::default())
         .manage(terminal::Terminals::default())
+        .manage(voice::VoiceState::default())
         .manage(harness::Agents::default())
         .setup(|app| {
             app.manage(workspace::restore(app.handle()));
@@ -143,6 +214,11 @@ fn main() {
             open_link,
             pet_request,
             float_pet,
+            pets::codex_pets,
+            claude::claude_catalog,
+            claude::claude_auth,
+            claude::user_name,
+            claude::set_claude_plugin,
             provider::list_models,
             provider::chat,
             provider::stop_run,
@@ -158,7 +234,11 @@ fn main() {
             workspace::export_text,
             workspace::import_skills,
             workspace::import_plugin,
-            mcp::mcp
+            mcp::mcp,
+            voice::start_recording,
+            voice::stop_recording,
+            voice::cancel_recording,
+            browser_control,
         ])
         .build(tauri::generate_context!())
         .expect("Unable to launch Ditto")

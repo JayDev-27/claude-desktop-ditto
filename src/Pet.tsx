@@ -1,18 +1,64 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { native } from "./bridge";
 import { getArt, type PetArt } from "./petArt";
 import { X, ArrowUp } from "lucide-react";
+import { scenes, type Activity, type Px } from "./petScenes";
+
+/** Codex pet atlas contract: 192×208 cells, 8 columns, rows in this order. */
+export type PetState =
+  | "idle"
+  | "running-right"
+  | "running-left"
+  | "waving"
+  | "jumping"
+  | "failed"
+  | "waiting"
+  | "running"
+  | "review"
+  | Activity;
+export const petRows: Record<PetState, { row: number; frames: number; ms: number }> = {
+  idle: { row: 0, frames: 6, ms: 180 },
+  "running-right": { row: 1, frames: 8, ms: 90 },
+  "running-left": { row: 2, frames: 8, ms: 90 },
+  waving: { row: 3, frames: 4, ms: 160 },
+  jumping: { row: 4, frames: 5, ms: 110 },
+  failed: { row: 5, frames: 8, ms: 140 },
+  waiting: { row: 6, frames: 6, ms: 170 },
+  running: { row: 7, frames: 6, ms: 120 },
+  review: { row: 8, frames: 6, ms: 170 },
+  // Built-in companions draw these scenes; imported sheets use the nearest row.
+  coding: { row: 7, frames: 6, ms: 120 },
+  cooking: { row: 7, frames: 6, ms: 120 },
+  reading: { row: 8, frames: 6, ms: 170 },
+  sleeping: { row: 0, frames: 6, ms: 260 },
+};
+const oneShot: PetState[] = ["jumping", "waving"];
+/**
+ * Map the workspace status to an animation. While working, the pet types on a
+ * laptop in Code and cooks in Chat and Cowork; it reads when a turn finishes.
+ */
+export const stateFor = (status: string, mode = "chat"): PetState =>
+  (
+    ({
+      Working: mode === "code" ? "coding" : "cooking",
+      "Needs input": "waiting",
+      Blocked: "failed",
+      Done: "reading",
+    }) as Record<string, PetState>
+  )[status] ?? "idle";
+const SLEEP_AFTER = 90_000;
+
 const rows = [
   "    oo       oo    ",
   "    occo   occo    ",
   "    occco occco    ",
   "   occccccccccco   ",
   "  occccccccccccco  ",
-  "  occpcccccpc cco  ",
+  "  occpcccccpcccco  ",
   "  occdcccccdcccco  ",
-  "   ocwwcp cwwcco   ",
+  "   ocwwcpdcwwcco   ",
   "    owwwwwwwwwo    ",
   "   occcwwwwwccco   ",
   "  occccwwwwwccccoo ",
@@ -20,17 +66,75 @@ const rows = [
   "   occccwwwccccooc ",
   "    ooooccooooo    ",
 ];
+const reducedMotion = () =>
+  document.documentElement.dataset.motion === "reduce" ||
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/** Advance through a state's frames. One-shot states call `done` after a full pass. */
+function useFrame(
+  state: PetState,
+  timing: { frames: number; ms: number },
+  done?: () => void,
+) {
+  const [frame, setFrame] = useState(0);
+  const finish = useRef(done);
+  finish.current = done;
+  useEffect(() => {
+    setFrame(0);
+    if (reducedMotion()) {
+      if (oneShot.includes(state)) {
+        const t = window.setTimeout(() => finish.current?.(), 300);
+        return () => clearTimeout(t);
+      }
+      return;
+    }
+    const { frames, ms } = timing;
+    let n = 0;
+    const t = window.setInterval(() => {
+      n++;
+      if (oneShot.includes(state) && n >= frames) {
+        clearInterval(t);
+        finish.current?.();
+        return;
+      }
+      setFrame(n % frames);
+    }, ms);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, timing.frames, timing.ms]);
+  return frame;
+}
+
 export function Pet({
   kind = "miso",
   busy = false,
+  state,
   size,
+  onPointerDown,
+  interactive = true,
 }: {
   kind?: string;
   busy?: boolean;
+  state?: PetState;
   size?: number;
+  onPointerDown?: (e: React.PointerEvent<HTMLButtonElement>) => void;
+  interactive?: boolean;
 }) {
-  const [jump, setJump] = useState(false);
+  const requested: PetState = state ?? (busy ? "running" : "idle");
+  // Doze off after a long idle, like a real companion.
+  const [asleep, setAsleep] = useState(false);
+  useEffect(() => {
+    setAsleep(false);
+    if (requested !== "idle") return;
+    const t = window.setTimeout(() => setAsleep(true), SLEEP_AFTER);
+    return () => clearTimeout(t);
+  }, [requested]);
+  const base: PetState = requested === "idle" && asleep ? "sleeping" : requested;
+  const [burst, setBurst] = useState<PetState | null>(null);
+  const shown = oneShot.includes(base) ? base : (burst ?? base);
   const [art, setArt] = useState<PetArt>();
+  const scene = !art && shown in scenes ? scenes[shown as Activity] : undefined;
+  const frame = useFrame(shown, scene ?? petRows[shown], () => setBurst(null));
   useEffect(() => {
     let alive = true;
     setArt(undefined);
@@ -49,28 +153,74 @@ export function Pet({
     d: "#292729",
     p: "#865550",
   };
+  const { row } = petRows[shown];
+  const total = art?.rows ?? 9;
+  const box = scene?.box ?? [0, 0, 20, 15];
+  const unit = (size ?? 50) / 20;
+  const body = colors.c;
+  const eyes: Px[] =
+    scene?.eyes === "closed"
+      ? [
+          [5, 5, 1, 1, body],
+          [11, 5, 1, 1, body],
+          [5, 6, 1, 1, body],
+          [11, 6, 1, 1, body],
+          [4, 6, 1, 1, colors.o],
+          [5, 7, 1, 1, colors.o],
+          [6, 6, 1, 1, colors.o],
+          [10, 6, 1, 1, colors.o],
+          [11, 7, 1, 1, colors.o],
+          [12, 6, 1, 1, colors.o],
+        ]
+      : scene?.eyes === "down"
+        ? [
+            [5, 5, 1, 1, body],
+            [11, 5, 1, 1, body],
+          ]
+        : [];
+  const draw = (px: Px[], prefix: string) =>
+    px.map(([x, y, w, h, fill], i) => (
+      <rect key={prefix + i} x={x} y={y} width={w} height={h} fill={fill} />
+    ));
   return (
     <button
-      className={"pet " + (busy ? "busy " : "") + (jump ? "jump" : "")}
-      style={size ? { width: size, height: size * 0.9 } : undefined}
+      type="button"
+      className={
+        "pet state-" + shown + (art ? " sprite" : "") + (scene ? " scene" : "")
+      }
+      data-state={shown}
+      data-frame={frame}
+      style={
+        art
+          ? size
+            ? { width: size, height: size * (208 / 192) }
+            : undefined
+          : { width: box[2] * unit, height: box[3] * unit }
+      }
       aria-label={"Play with " + (art?.name || kind)}
-      onClick={() => {
-        setJump(true);
-        window.setTimeout(() => setJump(false), 550);
-      }}
+      tabIndex={interactive ? 0 : -1}
+      onPointerDown={onPointerDown}
+      onMouseEnter={() => interactive && !burst && base === "idle" && setBurst("waving")}
+      onClick={() => interactive && setBurst("jumping")}
     >
       {art ? (
         <span
           className="sprite-sheet"
           style={{
             backgroundImage: "url(" + art.url + ")",
-            backgroundPositionY: jump ? "62.5%" : busy ? "12.5%" : "0%",
+            backgroundSize: `800% ${total * 100}%`,
+            backgroundPosition: `${(frame / 7) * 100}% ${(row / (total - 1)) * 100}%`,
           }}
         />
       ) : (
-        <svg viewBox="0 0 20 15" shapeRendering="crispEdges" aria-hidden="true">
-          {rows.flatMap((row, y) =>
-            [...row].map((c, x) =>
+        <svg
+          viewBox={box.join(" ")}
+          shapeRendering="crispEdges"
+          aria-hidden="true"
+        >
+          {scene?.back && draw(scene.back(frame, body), "b")}
+          {rows.flatMap((r, y) =>
+            [...r].map((c, x) =>
               colors[c] ? (
                 <rect
                   key={x + "," + y}
@@ -83,17 +233,33 @@ export function Pet({
               ) : null,
             ),
           )}
+          {draw(eyes, "e")}
+          {scene && draw(scene.front(frame, body), "f")}
         </svg>
       )}
     </button>
   );
 }
+
+const statusText: Partial<Record<PetState, string>> = {
+  running: "Working…",
+  coding: "Writing code…",
+  cooking: "Cooking up a reply…",
+  waiting: "Needs your input",
+  failed: "Something went wrong",
+  review: "Done — take a look",
+  reading: "Done — take a look",
+};
+const known = new Set(Object.keys(petRows));
 export function PetWindow({ kind }: { kind: string }) {
   const [visibleKind, setKind] = useState(kind),
     [status, setStatus] = useState("Ready"),
+    [moving, setMoving] = useState<PetState | null>(null),
+    [chat, setChat] = useState(false),
     [prompt, setPrompt] = useState(""),
     [error, setError] = useState("");
   useEffect(() => {
+    document.documentElement.classList.add("companion");
     const off = [
       listen<string>("pet-status", (e) => setStatus(e.payload)),
       listen<string>("pet-kind", (e) => setKind(e.payload)),
@@ -103,43 +269,93 @@ export function PetWindow({ kind }: { kind: string }) {
       off.forEach((p) => p.then((f) => f()));
     };
   }, []);
+  // Face the direction the companion is being dragged, like the Codex pet.
+  useEffect(() => {
+    let last: number | undefined, settle = 0;
+    const w = getCurrentWindow();
+    const un = w.onMoved(({ payload }) => {
+      if (last !== undefined && payload.x !== last)
+        setMoving(payload.x > last ? "running-right" : "running-left");
+      last = payload.x;
+      clearTimeout(settle);
+      settle = window.setTimeout(() => setMoving(null), 260);
+    });
+    return () => {
+      clearTimeout(settle);
+      un.then((f) => f());
+    };
+  }, []);
+  const state =
+    moving ?? (known.has(status) ? (status as PetState) : stateFor(status));
+  const startDrag = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    const x = e.clientX,
+      y = e.clientY;
+    const move = (m: PointerEvent) => {
+      if (Math.hypot(m.clientX - x, m.clientY - y) < 4) return;
+      cleanup();
+      getCurrentWindow().startDragging().catch(() => {});
+    };
+    const cleanup = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", cleanup);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", cleanup);
+  };
   return (
-    <div className="pet-window" data-tauri-drag-region>
-      <button
-        className="pet-close"
-        aria-label="Close companion"
-        onClick={async () => {
-          await emit("pet-hidden", true);
-          await getCurrentWindow().close();
-        }}
-      >
-        <X size={12} />
-      </button>
-      <Pet kind={visibleKind} busy={status === "Working"} />
-      <span data-tauri-drag-region>{status}</span>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!prompt.trim()) return;
-          try {
-            await native("pet_request", { prompt: prompt.trim() });
-            setPrompt("");
-            setError("");
-          } catch (e) {
-            setError(String(e));
-          }
-        }}
-      >
-        <input
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          aria-label="Quick chat"
-          placeholder="Quick chat"
-        />
-        <button aria-label="Send quick chat" disabled={!prompt.trim()}>
-          <ArrowUp />
-        </button>
-      </form>
+    <div className={"pet-window" + (chat ? " chatting" : "")}>
+      {statusText[state] && <div className="pet-bubble" role="status">{statusText[state]}</div>}
+      <div className="pet-stage">
+        <Pet kind={visibleKind} state={state} size={92} onPointerDown={startDrag} />
+        <div className="pet-actions">
+          <button
+            aria-label="Quick chat"
+            title="Quick chat"
+            onClick={() => setChat((v) => !v)}
+          >
+            <ArrowUp size={11} />
+          </button>
+          <button
+            aria-label="Close companion"
+            title="Close companion"
+            onClick={async () => {
+              await emit("pet-hidden", true);
+              await getCurrentWindow().close();
+            }}
+          >
+            <X size={11} />
+          </button>
+        </div>
+      </div>
+      {chat && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!prompt.trim()) return;
+            try {
+              await native("pet_request", { prompt: prompt.trim() });
+              setPrompt("");
+              setError("");
+              setChat(false);
+            } catch (e) {
+              setError(String(e));
+            }
+          }}
+        >
+          <input
+            autoFocus
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setChat(false)}
+            aria-label="Quick chat message"
+            placeholder="Ask Ditto…"
+          />
+          <button aria-label="Send quick chat" disabled={!prompt.trim()}>
+            <ArrowUp />
+          </button>
+        </form>
+      )}
       {error && <small>{error}</small>}
     </div>
   );

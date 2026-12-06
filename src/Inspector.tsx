@@ -1,11 +1,15 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { diffLines } from "diff";
+const BrowserPanel = lazy(() =>
+  import("./BrowserPanel").then((v) => ({ default: v.BrowserPanel })),
+);
 import {
   ArrowLeft,
   Terminal,
   File,
   Files,
   GitPullRequest,
+  Globe,
   Paperclip,
   RefreshCw,
   Search,
@@ -27,11 +31,13 @@ export function Inspector({
   claudeLayout: boolean;
   openTerminal: () => void;
   chooseProject: () => void;
-  initialTab: "home" | "files";
+  initialTab: "home" | "files" | "browser";
   close: () => void;
   attach: (v: Attachment) => void;
 }) {
-  const [tab, setTab] = useState<"home" | "files" | "diff">(initialTab),
+  const [tab, setTab] = useState<"home" | "files" | "diff" | "browser">(
+      initialTab,
+    ),
     [list, setList] = useState<string[]>([]),
     [query, setQuery] = useState(""),
     [path, setPath] = useState(""),
@@ -45,7 +51,7 @@ export function Inspector({
     setContent("");
     setError("");
     setList([]);
-    if (!root || tab === "home") {
+    if (!root || tab === "home" || tab === "browser") {
       setBusy(false);
       return;
     }
@@ -98,10 +104,12 @@ export function Inspector({
               ? "Open in side panel"
               : tab === "files"
                 ? "Files"
-                : "Changes"
+                : tab === "browser"
+                  ? "Browser"
+                  : "Changes"
             : "Project"}
         </b>
-        {tab !== "home" && root && (
+        {tab !== "home" && tab !== "browser" && root && (
           <IconButton
             onClick={() => setRefresh((n) => n + 1)}
             label="Refresh project"
@@ -119,6 +127,10 @@ export function Inspector({
             <GitPullRequest />
             Changes
           </button>
+          <button onClick={() => setTab("browser")}>
+            <Globe />
+            Browser
+          </button>
           <button onClick={() => setTab("files")}>
             <Files />
             Files
@@ -128,6 +140,11 @@ export function Inspector({
             Terminal
           </button>
         </div>
+      )}
+      {claudeLayout && (
+        <Suspense fallback={<small>Opening browser…</small>}>
+          <BrowserPanel visible={tab === "browser"} />
+        </Suspense>
       )}
       {!claudeLayout && (
         <div className="tabs">
@@ -147,7 +164,7 @@ export function Inspector({
           </button>
         </div>
       )}
-      {!root && tab !== "home" && (
+      {!root && (tab === "files" || tab === "diff") && (
         <button onClick={chooseProject}>
           <Files /> Choose a project folder
         </button>
