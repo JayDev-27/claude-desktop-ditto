@@ -221,7 +221,13 @@ ${homeFooter(repo, mark, brand)}
 await mkdir(out, { recursive: true });
 await writeFile(new URL("index.html", out), landing);
 await writeFile(new URL(".nojekyll", out), "");
-for (const file of ["site.js", "scene.js", "home.js", "home.css"])
+for (const file of [
+  "site.js",
+  "scene.js",
+  "canvas-scene.js",
+  "home.js",
+  "home.css",
+])
   await cp(new URL(file, import.meta.url), new URL(file, out));
 const stylesheet = await readFile(
   new URL("style.css", import.meta.url),
