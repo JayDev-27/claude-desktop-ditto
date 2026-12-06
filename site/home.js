@@ -13,6 +13,80 @@ let active = -1;
 const footer = document.querySelector("[data-footer-playground]");
 if (footer) mountFooterCats(footer, motion);
 
+let pointerFrame = 0;
+function hideHeroGlow() {
+  cancelAnimationFrame(pointerFrame);
+  delete hero.dataset.pointer;
+}
+hero.addEventListener("pointermove", (event) => {
+  if (event.pointerType !== "mouse" || motion.matches) return;
+  cancelAnimationFrame(pointerFrame);
+  pointerFrame = requestAnimationFrame(() => {
+    const { left, top } = hero.getBoundingClientRect();
+    hero.style.setProperty("--hero-pointer-x", `${event.clientX - left}px`);
+    hero.style.setProperty("--hero-pointer-y", `${event.clientY - top}px`);
+    hero.dataset.pointer = "";
+  });
+});
+hero.addEventListener("pointerleave", hideHeroGlow);
+motion.addEventListener("change", hideHeroGlow);
+
+const stackMap = document.querySelector(".stack-map");
+if (stackMap) mountStackRoutes(stackMap);
+
+function mountStackRoutes(map) {
+  const touchScreen = matchMedia("(any-pointer: coarse)");
+  let hovered;
+  let focused;
+  let tapped;
+  let navigationTimer;
+
+  function lightRoute() {
+    const side = tapped ?? hovered ?? focused;
+    if (side) map.dataset.route = side;
+    else delete map.dataset.route;
+  }
+
+  for (const branch of map.querySelectorAll(".stack-branch")) {
+    const { side } = branch.dataset;
+    const link = branch.querySelector("a");
+    link.addEventListener("pointerenter", (event) => {
+      if (event.pointerType !== "mouse") return;
+      hovered = side;
+      lightRoute();
+    });
+    link.addEventListener("pointerleave", () => {
+      if (hovered === side) hovered = undefined;
+      lightRoute();
+    });
+    link.addEventListener("focus", () => {
+      if (!link.matches(":focus-visible")) return;
+      focused = side;
+      lightRoute();
+    });
+    link.addEventListener("blur", () => {
+      if (focused === side) focused = undefined;
+      lightRoute();
+    });
+    link.addEventListener("click", (event) => {
+      const touchTap = event.pointerType === "touch" || (!event.pointerType && touchScreen.matches);
+      if (!touchTap || !event.detail || motion.matches || event.defaultPrevented ||
+          event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      tapped = side;
+      lightRoute();
+      clearTimeout(navigationTimer);
+      // Let the light reach Ditto before following the guide link.
+      navigationTimer = setTimeout(() => window.location.assign(link.href), 390);
+    });
+  }
+  window.addEventListener("pagehide", () => {
+    clearTimeout(navigationTimer);
+    tapped = hovered = focused = undefined;
+    lightRoute();
+  });
+}
+
 function updatePosition() {
   scheduled = 0;
   const trigger =

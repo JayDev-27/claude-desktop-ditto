@@ -32,6 +32,34 @@
     transparent 69%
   );
 }
+@media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .hero::before,
+  .hero::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 240ms ease;
+  }
+  .hero::before {
+    background:
+      radial-gradient(ellipse 295px 215px at var(--hero-pointer-x, 50%) var(--hero-pointer-y, 50%),
+        #f8b47834, #b6704926 48%, transparent 100%);
+  }
+  .hero::after {
+    background:
+      radial-gradient(circle at 8px 11px, #f7bb8b 0.7px, transparent 1.5px) 0 0 / 43px 37px,
+      radial-gradient(circle at 17px 8px, #aac78e 0.6px, transparent 1.3px) 9px 3px / 67px 59px;
+    mask-image: radial-gradient(ellipse 220px 150px at var(--hero-pointer-x, 50%) var(--hero-pointer-y, 50%),
+      #0007, transparent 100%);
+  }
+  .hero[data-pointer]::before,
+  .hero[data-pointer]::after {
+    opacity: 1;
+  }
+}
 .provider-strip {
   background: var(--rail);
   border-block: 1px solid var(--line);
@@ -638,6 +666,9 @@
   --stack-branch-gap: 22px;
   --stack-branch-depth: 28px;
   --stack-trunk-depth: 21px;
+  --stack-rail-inset: calc((100% - 2 * var(--stack-branch-gap)) / 6 - 0.5px);
+  --stack-wire: color-mix(in srgb, var(--accent) 82%, var(--bg));
+  --stack-signal: #ffdbb6;
   display: grid;
   justify-items: center;
   padding: 28px 24px 34px;
@@ -657,11 +688,10 @@
 .stack-branches::after {
   content: "";
   position: absolute;
-  inset-inline: calc((100% - 2 * var(--stack-branch-gap)) / 6 - 0.5px);
+  inset-inline: var(--stack-rail-inset);
   bottom: calc(-1 * var(--stack-branch-depth));
   height: 1px;
-  background: var(--accent);
-  opacity: 0.55;
+  background: var(--stack-wire);
 }
 .stack-node {
   --gx: 50%;
@@ -715,9 +745,8 @@
   content: "";
   position: absolute;
   width: 1px;
-  background: var(--accent);
+  background: var(--stack-wire);
   left: calc(50% - 0.5px);
-  opacity: 0.55;
 }
 .stack-branch::after {
   z-index: -1;
@@ -738,6 +767,62 @@
   border-radius: 6px;
   font-weight: 650;
   background: var(--field);
+}
+.stack-branch::before,
+.stack-branches::before,
+.stack-hub::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--stack-signal);
+  box-shadow: 0 0 6px var(--accent), 0 0 13px #e9a481b3;
+}
+.stack-branch::before,
+.stack-hub::after {
+  left: calc(50% - 1px);
+  width: 2px;
+  transform-origin: top;
+}
+.stack-branch::before {
+  top: calc(100% - 2px);
+  height: calc(var(--stack-branch-depth) + 2px);
+}
+.stack-branches::before {
+  z-index: 1;
+  bottom: calc(-1 * var(--stack-branch-depth));
+  height: 2px;
+}
+.stack-hub::after {
+  bottom: 100%;
+  height: var(--stack-trunk-depth);
+}
+.stack-map[data-route="left"] .stack-branches::before {
+  left: var(--stack-rail-inset);
+  right: calc(50% - 1px);
+  opacity: 1;
+  transform-origin: left;
+}
+.stack-map[data-route="right"] .stack-branches::before {
+  left: calc(50% - 1px);
+  right: var(--stack-rail-inset);
+  opacity: 1;
+  transform-origin: right;
+}
+:is(
+  .stack-map[data-route="left"] .stack-branch[data-side="left"],
+  .stack-map[data-route="center"] .stack-branch[data-side="center"],
+  .stack-map[data-route="right"] .stack-branch[data-side="right"]
+)::before,
+.stack-map[data-route] .stack-hub::after {
+  opacity: 1;
+}
+.stack-map[data-route] .stack-hub {
+  border-color: var(--stack-signal);
+  box-shadow: 0 0 20px #e9a4814d;
+}
+.stack-branch .stack-node:active {
+  border-color: var(--accent);
 }
 .setup-actions,
 .community {
@@ -1404,6 +1489,31 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  :is(
+    .stack-map[data-route="left"] .stack-branch[data-side="left"],
+    .stack-map[data-route="center"] .stack-branch[data-side="center"],
+    .stack-map[data-route="right"] .stack-branch[data-side="right"]
+  )::before {
+    animation: draw-vertical 110ms ease-out both;
+  }
+  .stack-map:is([data-route="left"], [data-route="right"]) .stack-branches::before {
+    animation: draw-horizontal 145ms ease-out 95ms both;
+  }
+  .stack-map[data-route] .stack-hub::after {
+    animation: draw-vertical 115ms ease-out 210ms both;
+  }
+  .stack-map[data-route="center"] .stack-hub::after {
+    animation-delay: 95ms;
+  }
+  .stack-hub {
+    transition: border-color 160ms ease, box-shadow 260ms ease;
+  }
+  .stack-map[data-route] .stack-hub {
+    transition-delay: 210ms;
+  }
+  .stack-map[data-route="center"] .stack-hub {
+    transition-delay: 95ms;
+  }
   .stack-map[data-revealed] .stack-branch::after {
     transform-origin: top;
     animation: draw-vertical 340ms ease-out 200ms both;
