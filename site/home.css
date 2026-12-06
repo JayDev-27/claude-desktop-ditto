@@ -63,6 +63,9 @@
   letter-spacing: 0.1em;
   white-space: nowrap;
 }
+.provider-swipe-hint {
+  display: none;
+}
 .provider-viewport {
   overflow-x: auto;
   overflow-y: hidden;
@@ -149,7 +152,8 @@
     "Segoe UI",
     sans-serif;
 }
-.provider-codex {
+.provider-codex,
+.provider-opencode {
   font-family: Geist, Arial, sans-serif;
 }
 .provider-group .provider-claude-code {
@@ -166,6 +170,35 @@
 .provider-group .provider-gemini {
   font-family: "Plus Jakarta Sans", system-ui, sans-serif;
   font-weight: 600;
+}
+@media (max-width: 760px), (any-pointer: coarse) {
+  .provider-strip-inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 9px;
+    padding: 9px 0;
+  }
+  .provider-swipe-hint {
+    display: block;
+    color: var(--muted);
+    font: 11px var(--mono);
+  }
+  .provider-viewport {
+    grid-column: 1 / -1;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 8px;
+  }
+  .provider-group {
+    gap: 10px;
+    padding: 0 8px;
+  }
+  .provider-group li {
+    scroll-snap-align: start;
+  }
+  .provider-group a {
+    padding-inline: 9px;
+    font-size: clamp(16px, 4.6vw, 20px);
+  }
 }
 .tone-peach {
   --tone: var(--accent);
@@ -1255,14 +1288,6 @@
 @media (max-width: 760px) {
   .landing .site-header nav a:first-child {
     display: none;
-  }
-  .provider-strip-inner {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 3px;
-    padding: 9px 0;
-  }
-  .provider-group {
-    padding-block: 0;
   }
   .layer-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
