@@ -371,6 +371,12 @@ export function App({
     recorderBusy = useRef(false),
     recordGeneration = useRef(0),
     recordStartedAt = useRef(0);
+  /** Focuses the composer after a beat, unless a menu or dialog took focus meanwhile. */
+  const focusDraft = (delay = 0) =>
+    setTimeout(() => {
+      if ((document.activeElement as Element | null)?.closest?.(".menu, [role=dialog]")) return;
+      draftInput.current?.focus();
+    }, delay);
   const notify = useCallback((v: string) => {
     setToast(v);
     clearTimeout(timer.current);
@@ -828,7 +834,7 @@ export function App({
           ? [...a.projects.filter((path) => path !== folder), folder]
           : a.projects,
     }));
-    setTimeout(() => draftInput.current?.focus(), 50);
+    focusDraft(50);
   };
   const go = (t: Thread) => {
     setDialog(null);
@@ -1430,7 +1436,7 @@ export function App({
     setSlashIndex(0);
     if (v.kind === "file") {
       setDraft((d) => d.replace(/@[^\s@]*$/, "@" + v.name + " "));
-      setTimeout(() => draftInput.current?.focus(), 0);
+      focusDraft(0);
       return;
     }
     if (v.kind === "ditto" && !v.argumentHint) {
@@ -1442,7 +1448,7 @@ export function App({
       setDraft("");
       setSkill(own);
     } else setDraft("/" + v.name + " ");
-    setTimeout(() => draftInput.current?.focus(), 0);
+    focusDraft(0);
   };
   const send = async () => {
     if ((!draft.trim() && !files.length) || busy || starting || requests.length)
@@ -2032,7 +2038,7 @@ export function App({
     setSkill(v);
     setPage("home");
     setDialog(null);
-    setTimeout(() => draftInput.current?.focus(), 40);
+    focusDraft(40);
   };
   const projectChoose = (folder: string) => {
     newChat(mode, folder);
@@ -2701,7 +2707,7 @@ export function App({
                           onSelect: () => {
                             setSlashClosed("");
                             setDraft("/");
-                            setTimeout(() => draftInput.current?.focus(), 30);
+                            focusDraft(30);
                           },
                         },
                       ] as MenuItem[])
@@ -3319,7 +3325,7 @@ export function App({
                               onClick={() => {
                                 setDraft(text);
                                 setStarter(null);
-                                setTimeout(() => draftInput.current?.focus(), 30);
+                                focusDraft(30);
                               }}
                             >
                               {text}
@@ -3659,7 +3665,7 @@ export function App({
                   if (mode === "chat") setMode("code");
                   setPage("home");
                   setDraft("/" + name + " ");
-                  setTimeout(() => draftInput.current?.focus(), 40);
+                  focusDraft(40);
                 }}
               />
             )}
