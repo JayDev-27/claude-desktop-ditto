@@ -35,7 +35,6 @@ const stackMap = document.querySelector(".stack-map");
 if (stackMap) mountStackRoutes(stackMap);
 
 function mountStackRoutes(map) {
-  const touchScreen = matchMedia("(any-pointer: coarse)");
   let hovered;
   let focused;
   let tapped;
@@ -50,6 +49,13 @@ function mountStackRoutes(map) {
   for (const branch of map.querySelectorAll(".stack-branch")) {
     const { side } = branch.dataset;
     const link = branch.querySelector("a");
+    let pressedByTouch = false;
+    link.addEventListener("pointerdown", (event) => {
+      pressedByTouch = event.pointerType === "touch";
+    });
+    link.addEventListener("pointercancel", () => {
+      pressedByTouch = false;
+    });
     link.addEventListener("pointerenter", (event) => {
       if (event.pointerType !== "mouse") return;
       hovered = side;
@@ -69,7 +75,9 @@ function mountStackRoutes(map) {
       lightRoute();
     });
     link.addEventListener("click", (event) => {
-      const touchTap = event.pointerType === "touch" || (!event.pointerType && touchScreen.matches);
+      // WebKit can report a touch-generated click as a mouse event.
+      const touchTap = pressedByTouch || event.pointerType === "touch";
+      pressedByTouch = false;
       if (!touchTap || !event.detail || motion.matches || event.defaultPrevented ||
           event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
