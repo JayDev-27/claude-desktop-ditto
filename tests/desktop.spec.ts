@@ -226,6 +226,11 @@ async function workspace(page: Page) {
                 },
               ],
             });
+          } else if (a.body.messages.at(-1).content === "Cut off midway") {
+            push({ choices: [{ delta: { content: "The first half of the answer, " } }] });
+            throw Error("Connection reset");
+          } else if (String(a.body.messages.at(-1).content).startsWith("Your previous reply was cut off")) {
+            push({ choices: [{ delta: { content: "and the second half." } }] });
           } else if (a.body.messages.at(-1).content === "Stream slowly") {
             // Two big chunks far apart, like a bursty network.
             push({ choices: [{ delta: { content: "Alpha ".repeat(40) } }] });
@@ -1368,4 +1373,33 @@ test("a new chat starts with no project, and the picker searches, picks and adds
   await picker.getByRole("textbox", { name: "Project name" }).fill("Garden plan");
   await picker.getByRole("button", { name: "Create" }).click();
   await expect(page.locator(".composer-meta .project-button")).toContainText("Garden plan");
+});
+
+test("Continue picks up a reply that was cut off instead of rewriting it", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Cut off midway");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const reply = page.locator(".message.assistant .message-text").last();
+  await expect(reply).toContainText("The first half of the answer,");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(reply).toContainText("The first half of the answer, and the second half.");
+  await expect(page.locator(".message.assistant")).toHaveCount(1);
+  // The model saw its partial reply and was asked to continue, not to start over.
+  const sent = await page.evaluate(() => (window as any).chats.at(-1));
+  expect(sent.at(-2)).toBe("The first half of the answer, ");
+  expect(sent.at(-1)).toContain("Continue from exactly where it stopped");
+});
+
+test("switching mode opens that mode's new session instead of converting the open one", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Hello there");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "null")?.threads?.[0]?.mode))
+    .toBe("chat");
 });

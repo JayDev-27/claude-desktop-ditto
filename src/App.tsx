@@ -880,21 +880,12 @@ export function App({
   };
   const [dragging, setDragging] = useState(false);
   const setMode = (m: Mode) => {
+    // Like Claude Desktop, Chat / Cowork / Code are separate places: switching
+    // opens that mode's new-session page and never converts the open session.
+    const open = ref.current.threads.find((t) => t.id === ref.current.active);
+    if (open && open.mode !== m) return newChat(m);
     setPage("home");
-    update((a) => ({
-      ...a,
-      mode: m,
-      threads: a.threads.map((t) =>
-        t.id === a.active
-          ? {
-              ...t,
-              mode: m,
-              engine:
-                m === "chat" ? "direct" : m === "cowork" ? "claude" : a.settings.engine,
-            }
-          : t,
-      ),
-    }));
+    update((a) => ({ ...a, mode: m }));
   };
   const nav = (v: string) => {
     if (v === "search") {
@@ -927,29 +918,44 @@ export function App({
     t: Thread,
     providerId = ref.current.settings.provider,
     selected = ref.current.settings.models[providerId],
+    /** A reply that was cut off: keep it and continue from where it stopped. */
+    resume?: Message,
   ) => {
     if (jobs.current[t.id]) return;
     const a = ref.current,
       provider = activeProvider(a, providerId),
       rid = uid(),
-      mid = uid();
+      mid = resume?.id ?? uid();
     jobs.current[t.id] = rid;
     setRunning({ ...jobs.current });
     modifyThread(t.id, (v) => ({
       ...v,
       at: Date.now(),
-      messages: [
-        ...v.messages,
-        {
-          id: mid,
-          role: "assistant",
-          content: "",
-          model: selected,
-          provider: provider.id,
-          error: "Interrupted before the reply finished.",
-        },
-      ],
+      messages: resume
+        ? v.messages.map((m) =>
+            m.id === mid ? { ...m, error: "Interrupted before the reply finished." } : m,
+          )
+        : [
+            ...v.messages,
+            {
+              id: mid,
+              role: "assistant",
+              content: "",
+              model: selected,
+              provider: provider.id,
+              error: "Interrupted before the reply finished.",
+            },
+          ],
     }));
+    // New text is added after what was already written.
+    const kept = resume?.content ?? "";
+    const join = (more: string) =>
+      kept ? kept + (/\s$/.test(kept) ? more.replace(/^\s+/, "") : more) : more;
+    const continueNote = kept
+      ? "Your previous reply was cut off. It ended with:\n\n" +
+        kept.slice(-600) +
+        "\n\nContinue from exactly where it stopped. Don't repeat anything already written and don't add a preamble."
+      : "";
     // Time the thinking phase so the transcript can say "Thought for 6s", like Claude.
     const started = Date.now();
     let reasoned = false,
@@ -962,7 +968,11 @@ export function App({
       }
       modifyThread(t.id, (v) => ({
         ...v,
-        messages: v.messages.map((m) => (m.id === mid ? { ...m, ...data } : m)),
+        messages: v.messages.map((m) =>
+          m.id === mid
+            ? { ...m, ...data, ...(kept && data.content !== undefined ? { content: join(data.content) } : {}) }
+            : m,
+        ),
       }));
     };
     try {
@@ -1004,7 +1014,7 @@ export function App({
             .join("\n\n");
         // Claude Code keeps its own transcript: send the newest message as typed so
         // slash commands and skills reach the harness unchanged.
-        const prompt =
+        let prompt =
           native_ && (session || messages.length === 1)
             ? (last?.content.startsWith("/") || !a.settings.instructions || session
                 ? ""
@@ -1017,7 +1027,11 @@ export function App({
               ]
                 .filter(Boolean)
                 .join("\n\n");
-        const images = native_
+        if (continueNote)
+          prompt = session
+            ? continueNote
+            : prompt + "\n\nassistant (cut off): " + kept + "\n\n" + continueNote;
+        const images = native_ && !continueNote
           ? (last?.files ?? [])
               .filter((f) => f.mime)
               .map((f) => ({ mime: f.mime!, data: f.content }))
@@ -1112,6 +1126,12 @@ export function App({
         messages: [
           { role: "system", content: system },
           ...wireMessages(t.messages, provider.id),
+          ...(kept
+            ? [
+                { role: "assistant", content: kept },
+                { role: "user", content: continueNote },
+              ]
+            : []),
         ],
         stream: true,
         ...(tools ? { tools: codeTools } : {}),
@@ -1414,9 +1434,15 @@ export function App({
     setFinished(false);
     void generate(t);
   };
+  /** A reply cut off partway (stopped, interrupted or failed mid-stream). */
+  const cutOff = (m?: Message) =>
+    !!m && m.role === "assistant" && !!m.error && !!m.content.trim() && !m.calls?.length;
   const retry = () => {
     if (!thread || busy || (!model && !accountInference)) return;
+    const last = thread.messages.at(-1);
     const t = { ...thread, messages: thread.messages.slice(0, -1) };
+    // Like Claude, a reply that stopped partway continues instead of starting over.
+    if (cutOff(last)) return void generate(t, undefined, undefined, last);
     modifyThread(t.id, () => t);
     void generate(t);
   };
@@ -3317,7 +3343,7 @@ export function App({
                                 <div className="notice">
                                   {m.error}{" "}
                                   {i === thread.messages.length - 1 && (
-                                    <button onClick={retry}>Retry</button>
+                                    <button onClick={retry}>{cutOff(m) ? "Continue" : "Retry"}</button>
                                   )}
                                 </div>
                               )}
