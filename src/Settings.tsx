@@ -1,3 +1,4 @@
+import { shortcutGroups } from "./shortcuts";
 import { useEffect, useState } from "react";
 import {
   Archive,
@@ -14,6 +15,7 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
+  Code2,
 } from "lucide-react";
 import {
   activeProvider,
@@ -23,11 +25,13 @@ import {
 } from "./model";
 import { native } from "./bridge";
 import { Modal, Row, Toggle } from "./UI";
+import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
 import { Pet, floatPet, type PetState } from "./Pet";
 export type SettingTab =
   | "General"
   | "Appearance"
+  | "Claude Code"
   | "Providers"
   | "Personalization"
   | "Mini & Pets"
@@ -37,6 +41,7 @@ export type SettingTab =
 const groups = [
   ["General", SlidersHorizontal],
   ["Appearance", Palette],
+  ["Claude Code", Code2],
   ["Providers", Plug],
   ["Personalization", Sparkles],
   ["Mini & Pets", PawPrint],
@@ -50,6 +55,7 @@ type Props = {
   close: () => void;
   initial: SettingTab;
   restore: (id: string) => void;
+  remove: (id: string) => void;
   notify: (s: string) => void;
   catalogs: Record<string, { id: string; name: string }[]>;
   discover: (
@@ -63,10 +69,12 @@ export function Settings({
   close,
   initial,
   restore,
+  remove,
   notify,
   catalogs,
   discover,
 }: Props) {
+  const [confirmDelete, setConfirmDelete] = useState("");
   const [tab, setTab] = useState<SettingTab>(initial),
     [query, setQuery] = useState(""),
     [preview, setPreview] = useState<PetState>("coding");
@@ -147,6 +155,71 @@ export function Settings({
         </aside>
         <section className="settings-body">
           <h2>{tab}</h2>
+          {tab === "Claude Code" && (
+            <>
+              <Row
+                name="Allow bypass permissions mode"
+                help="Show Bypass permissions in the mode menu. Claude then runs every tool without asking, so use it only in trusted, isolated folders."
+              >
+                <Toggle
+                  label="Allow bypass permissions mode"
+                  value={prefs.allowBypass}
+                  onChange={(allowBypass) =>
+                    patch({
+                      allowBypass,
+                      ...(!allowBypass && prefs.permissionMode === "bypassPermissions"
+                        ? { permissionMode: "manual" }
+                        : {}),
+                    })
+                  }
+                />
+              </Row>
+              <Row name="Default permission mode" help="Used for new sessions.">
+                <select
+                  aria-label="Default permission mode"
+                  value={prefs.permissionMode}
+                  onChange={(e) =>
+                    patch({ permissionMode: e.target.value, planOnly: e.target.value === "plan" })
+                  }
+                >
+                  {permissionModes
+                    .filter(([id]) => id !== "bypassPermissions" || prefs.allowBypass)
+                    .map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                </select>
+              </Row>
+              <Row
+                name="Branch prefix"
+                help="Worktree sessions start on a new branch with this prefix. Leave empty for a detached checkout."
+              >
+                <input
+                  aria-label="Branch prefix"
+                  value={prefs.branchPrefix}
+                  placeholder="ditto/"
+                  onChange={(e) => patch({ branchPrefix: e.target.value.replace(/[^\w./-]/g, "") })}
+                />
+              </Row>
+              <Row
+                name="Inference"
+                help="Automatic uses your Claude Code login when there is one, otherwise the Ditto provider."
+              >
+                <select
+                  aria-label="Claude Code inference"
+                  value={prefs.claudeInference}
+                  onChange={(e) =>
+                    patch({ claudeInference: e.target.value as Prefs["claudeInference"] })
+                  }
+                >
+                  <option value="auto">Automatic</option>
+                  <option value="provider">Ditto provider</option>
+                  <option value="account">Claude Code login only</option>
+                </select>
+              </Row>
+            </>
+          )}
           {tab === "General" && (
             <>
               <Row
@@ -157,6 +230,16 @@ export function Settings({
                   label="Send with Enter"
                   value={prefs.sendEnter}
                   onChange={(sendEnter) => patch({ sendEnter })}
+                />
+              </Row>
+              <Row
+                name="Notifications"
+                help="Get a macOS notification when a session finishes while Ditto is in the background."
+              >
+                <Toggle
+                  label="Notifications"
+                  value={prefs.notifications}
+                  onChange={(notifications) => patch({ notifications })}
                 />
               </Row>
               <Row
@@ -590,19 +673,15 @@ export function Settings({
             </>
           )}
           {tab === "Keyboard shortcuts" &&
-            Object.entries({
-              "New chat": "⌘ N",
-              "Search chats": "⌘ K",
-              "Open project": "⌘ O",
-              "Toggle sidebar": "⌘ B",
-              Settings: "⌘ ,",
-              "Send a message": prefs.sendEnter ? "Enter" : "⌘ Enter",
-              "New line": prefs.sendEnter ? "Shift Enter" : "Enter",
-              "Close dialog": "Esc",
-            }).map(([k, v]) => (
-              <Row key={k} name={k}>
-                <kbd>{v}</kbd>
-              </Row>
+            shortcutGroups(prefs.sendEnter).map(([group, keys]) => (
+              <section key={group} className="shortcut-group">
+                <h3>{group}</h3>
+                {keys.map(([k, v]) => (
+                  <Row key={k} name={k}>
+                    <kbd>{v}</kbd>
+                  </Row>
+                ))}
+              </section>
             ))}
           {tab === "Archived chats" &&
             (s.threads.some((t) => t.archived) ? (
@@ -610,7 +689,16 @@ export function Settings({
                 .filter((t) => t.archived)
                 .map((t) => (
                   <Row key={t.id} name={t.title}>
-                    <button onClick={() => restore(t.id)}>Restore</button>
+                    <span className="row-actions">
+                      <button onClick={() => restore(t.id)}>Unarchive</button>
+                      {confirmDelete === t.id ? (
+                        <button className="danger" onClick={() => remove(t.id)}>
+                          Delete permanently
+                        </button>
+                      ) : (
+                        <button onClick={() => setConfirmDelete(t.id)}>Delete</button>
+                      )}
+                    </span>
                   </Row>
                 ))
             ) : (

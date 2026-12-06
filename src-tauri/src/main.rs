@@ -24,6 +24,43 @@ fn open_link(url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     Ok(())
 }
+/// macOS notification when a session finishes in the background, like Claude.
+/// Text is passed as arguments, never spliced into the script.
+#[tauri::command]
+fn notify_done(title: String, body: String) -> Result<(), String> {
+    let clip = |s: String| s.chars().take(180).collect::<String>();
+    std::process::Command::new("/usr/bin/osascript")
+        .args([
+            "-e",
+            "on run argv",
+            "-e",
+            "display notification (item 2 of argv) with title (item 1 of argv)",
+            "-e",
+            "end run",
+        ])
+        .arg(clip(title))
+        .arg(clip(body))
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+/// Show a project folder in Finder or open Terminal there.
+#[tauri::command]
+fn reveal_path(path: String, app: String) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    if !p.is_absolute() || !p.exists() {
+        return Err(format!("{path} no longer exists."));
+    }
+    let mut cmd = std::process::Command::new("/usr/bin/open");
+    match app.as_str() {
+        "finder" if p.is_dir() => cmd.arg(p),
+        "finder" => cmd.arg("-R").arg(p),
+        "terminal" => cmd.args(["-a", "Terminal"]).arg(p),
+        _ => return Err("Unsupported app.".into()),
+    };
+    cmd.spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
 #[tauri::command]
 fn pet_request(app: tauri::AppHandle, prompt: String) -> Result<(), String> {
     let win = app
@@ -181,9 +218,23 @@ fn main() {
         .setup(|app| {
             app.manage(workspace::restore(app.handle()));
             let menu = Menu::default(app.handle())?;
+            // Like Claude, Cmd+W closes the current session instead of the window.
+            for item in menu.items()? {
+                if let tauri::menu::MenuItemKind::Submenu(sub) = item {
+                    for it in sub.items()? {
+                        if let tauri::menu::MenuItemKind::Predefined(p) = &it {
+                            if p.text().is_ok_and(|t| t.starts_with("Close")) {
+                                sub.remove(&it)?;
+                            }
+                        }
+                    }
+                }
+            }
             let mut group = SubmenuBuilder::new(app, "Workspace");
             for (id, label, key) in [
-                ("new", "New Chat", "CmdOrCtrl+N"),
+                ("new", "New Session", "CmdOrCtrl+N"),
+                ("close-session", "Close Session", "CmdOrCtrl+W"),
+                ("shortcuts", "Keyboard Shortcuts", "CmdOrCtrl+/"),
                 ("search", "Search Chats", "CmdOrCtrl+K"),
                 ("project", "Open Project…", "CmdOrCtrl+O"),
                 ("sidebar", "Toggle Sidebar", "CmdOrCtrl+B"),
@@ -212,6 +263,8 @@ fn main() {
             terminal::terminal_resize,
             workspace::new_worktree,
             open_link,
+            reveal_path,
+            notify_done,
             pet_request,
             float_pet,
             pets::codex_pets,

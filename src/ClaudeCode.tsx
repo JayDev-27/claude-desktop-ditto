@@ -23,7 +23,8 @@ export type SlashItem = {
     | "command"
     | "plugin-skill"
     | "plugin-command"
-    | "ditto";
+    | "ditto"
+    | "file";
   source: string;
   description: string;
   argumentHint?: string | null;
@@ -65,15 +66,15 @@ export const dittoCommands: SlashItem[] = [
 ];
 
 export const permissionModes = [
-  ["manual", "Ask permissions", "Claude asks before editing files or running commands."],
-  ["acceptEdits", "Auto accept edits", "File edits are applied without asking. Commands still ask."],
-  ["plan", "Plan mode", "Claude explores and proposes a plan without making changes."],
+  ["manual", "Manual", "Claude asks before editing files or running commands."],
+  ["acceptEdits", "Accept edits", "File edits are applied without asking. Commands still ask."],
+  ["plan", "Plan", "Claude explores and proposes a plan without making changes."],
   ["auto", "Auto", "A safety classifier approves routine actions and asks about risky ones."],
   ["bypassPermissions", "Bypass permissions", "Everything runs without asking. Use only in trusted, isolated folders."],
 ] as const;
 export type PermissionMode = (typeof permissionModes)[number][0];
 export const modeName = (m: string) =>
-  permissionModes.find((v) => v[0] === m)?.[1] ?? "Ask permissions";
+  permissionModes.find((v) => v[0] === m)?.[1] ?? "Manual";
 
 export const claudeModels = [
   ["default", "Default", "Use the model from your Claude Code settings"],
@@ -101,6 +102,7 @@ export const kindLabel = (k: SlashItem["kind"]) =>
     skill: "Skill",
     command: "Command",
     "plugin-skill": "Plugin skill",
+    file: "File",
     "plugin-command": "Plugin command",
     ditto: "App",
   })[k];
@@ -164,7 +166,12 @@ export function SlashMenu({
   }, [active]);
   return (
     <div className="slash-menu">
-      <div className="slash-list" role="listbox" aria-label="Commands" ref={list}>
+      <div
+        className="slash-list"
+        role="listbox"
+        aria-label={items[0]?.kind === "file" ? "Files" : "Commands"}
+        ref={list}
+      >
         {items.length ? (
           items.map((v, i) => (
             <div key={v.kind + v.name} role="presentation">
@@ -185,7 +192,8 @@ export function SlashMenu({
               >
                 {icon(v.kind)}
                 <span className="slash-name">
-                  /{v.name}
+                  {v.kind === "file" ? "@" : "/"}
+                  {v.name}
                   {v.argumentHint && <em> {v.argumentHint}</em>}
                 </span>
                 <span className="slash-desc">{v.description}</span>

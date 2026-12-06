@@ -100,6 +100,8 @@ export type Thread = {
   messages: Message[];
   pinned?: boolean;
   archived?: boolean;
+  /** Finished while you were looking at another session. */
+  unread?: boolean;
 };
 export type Server = {
   id: string;
@@ -131,6 +133,14 @@ export type Settings = {
   engine: Engine;
   planOnly: boolean;
   permissionMode: string;
+  /** Settings → Code: show Bypass permissions in the mode menu. */
+  allowBypass: boolean;
+  /** Notify when a session finishes while Ditto is in the background. */
+  notifications: boolean;
+  /** Transcript view: Normal hides steps, Thinking shows reasoning, Verbose shows everything. */
+  transcriptView: "normal" | "thinking" | "verbose";
+  /** Settings → Code: prefix for new worktree branches. */
+  branchPrefix: string;
   claudeInference: "auto" | "account" | "provider";
   claudeModel: string;
   effort: string;
@@ -186,6 +196,10 @@ export const defaults: Store = {
     engine: "claude",
     planOnly: false,
     permissionMode: "manual",
+    allowBypass: false,
+    notifications: true,
+    transcriptView: "normal",
+    branchPrefix: "ditto/",
     claudeInference: "auto",
     claudeModel: "default",
     effort: "",
@@ -353,3 +367,18 @@ export function greeting(mode: Mode, name: string, now = new Date(), pick = Math
         ];
   return options[Math.floor(pick * options.length) % options.length];
 }
+
+/** A short session title from the first message, cut at a word like Claude's titles. */
+export const titleFrom = (text: string, fallback = "New chat") => {
+  const line = text
+    .replace(/```[\s\S]*?(```|$)/g, " ")
+    .split("\n")
+    .map((v) => v.trim())
+    .find(Boolean);
+  if (!line) return fallback;
+  const clean = line.replace(/\s+/g, " ").replace(/^[#>*\-\s]+/, "");
+  if (clean.length <= 48) return clean;
+  const cut = clean.slice(0, 48);
+  const space = cut.lastIndexOf(" ");
+  return (space > 24 ? cut.slice(0, space) : cut).replace(/[\s,.;:!?-]+$/, "") + "…";
+};

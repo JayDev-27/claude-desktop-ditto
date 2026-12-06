@@ -28,6 +28,7 @@ type Props = {
   attach: (v: Attachment) => void;
   notify: (v: string) => void;
   useCommand: (name: string) => void;
+  initialTab?: "all" | "skills" | "servers" | "claude";
 };
 export function Extensions({
   s,
@@ -36,6 +37,7 @@ export function Extensions({
   attach,
   notify,
   useCommand,
+  initialTab = "all",
 }: Props) {
   const [claude, setClaude] = useState<ClaudeCatalog | null>(null),
     [claudeIssue, setClaudeIssue] = useState("");
@@ -57,7 +59,7 @@ export function Extensions({
     skipped: string[];
   } | null>(null);
   const [tab, setTab] = useState<"all" | "skills" | "servers" | "claude">(
-      "all",
+      initialTab,
     ),
     [form, setForm] = useState(false),
     [name, setName] = useState(""),

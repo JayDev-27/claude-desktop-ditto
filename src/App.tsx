@@ -1,4 +1,7 @@
 import { WorkspaceSearch } from "./WorkspaceSearch";
+import { shortcutGroups } from "./shortcuts";
+import { History } from "./History";
+import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
 import {
   lazy,
@@ -56,6 +59,18 @@ import {
   SquarePen,
   Terminal,
   X,
+  Pencil,
+  Trash2,
+  GitFork,
+  CircleDot,
+  PinOff,
+  ArchiveRestore,
+  Keyboard,
+  ImagePlus,
+  Slash,
+  RotateCcw,
+  Eye,
+  ArrowDown,
 } from "lucide-react";
 import {
   activeProvider,
@@ -63,6 +78,7 @@ import {
   codeTools,
   greeting,
   leaf,
+  titleFrom,
   uid,
   wireMessages,
   providers,
@@ -105,6 +121,7 @@ import {
   type ClaudeCatalog,
   type SlashItem,
 } from "./ClaudeCode";
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const TerminalPanel = lazy(() => import("./TerminalPanel"));
 type Model = { id: string; name: string };
 type Dialog =
@@ -114,7 +131,8 @@ type Dialog =
   | "project"
   | "attach"
   | "schedule"
-  | "thread"
+  | "delete-thread"
+  | "shortcuts"
   | "skill"
   | "permissions"
   | "usage"
@@ -235,6 +253,13 @@ export function App({ initial }: { initial: Store }) {
     [review, setReview] = useState<ToolCall | null>(null),
     [rename, setRename] = useState(""),
     [selectedThread, setSelectedThread] = useState(""),
+    [menu, setMenu] = useState<{ items: MenuItem[]; anchor: MenuAnchor; label: string } | null>(null),
+    [renaming, setRenaming] = useState<string | null>(null),
+    [renameAt, setRenameAt] = useState<"row" | "header">("row"),
+    [editing, setEditing] = useState<{ id: string; text: string } | null>(null),
+    [historyTab, setHistoryTab] = useState<"recent" | "archived">("recent"),
+    [atBottom, setAtBottom] = useState(true),
+    [pluginTab, setPluginTab] = useState<"all" | "skills" | "servers" | "claude">("all"),
     [art, setArt] = useState<ReturnType<typeof artifacts>[number] | null>(null),
     [collapsed, setCollapsed] = useState<string[]>([]),
     [finished, setFinished] = useState(false);
@@ -419,8 +444,37 @@ export function App({ initial }: { initial: Store }) {
       ...(engine === "claude" ? [] : skills.filter((v) => !names.has(v.name))),
     ];
   })();
+  // "@" mentions project files in Code, like Claude Code.
+  const [projectFiles, setProjectFiles] = useState<string[]>([]);
+  const mentionQuery = code && root ? /(?:^|\s)@([^\s@]*)$/.exec(draft)?.[1] : undefined;
+  useEffect(() => {
+    if (mentionQuery === undefined || !root) return;
+    let alive = true;
+    native<string[]>("project_files", { root })
+      .then((v) => alive && setProjectFiles(v))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [root, mentionQuery !== undefined]);
+  const mention: SlashItem[] | null =
+    mentionQuery === undefined
+      ? null
+      : projectFiles
+          .filter((f) => f.toLowerCase().includes(mentionQuery.toLowerCase()))
+          .sort(
+            (a, b) =>
+              Number(!leaf(a).toLowerCase().startsWith(mentionQuery.toLowerCase())) -
+                Number(!leaf(b).toLowerCase().startsWith(mentionQuery.toLowerCase())) ||
+              a.split("/").length - b.split("/").length ||
+              a.localeCompare(b),
+          )
+          .slice(0, 12)
+          .map((f) => ({ name: f, kind: "file", source: "", description: "" }));
   const slash =
-    slashClosed === draft ? null : slashMatches(draft, slashItems);
+    slashClosed === draft
+      ? null
+      : (slashMatches(draft, slashItems) ?? (mention?.length ? mention : null));
   const settings = (t: SettingTab = "General") => {
     setDialog("settings");
     setSetting(t);
@@ -496,6 +550,7 @@ export function App({ initial }: { initial: Store }) {
       motion: s.settings.reduceMotion ? "reduce" : "system",
     });
   }, [s.settings]);
+  useEffect(() => setAtBottom(true), [thread?.id]);
   useEffect(() => {
     if (follow.current) end.current?.scrollIntoView({ block: "end" });
   }, [thread?.messages, thread?.id]);
@@ -651,7 +706,13 @@ export function App({ initial }: { initial: Store }) {
     setReview(null);
     setPage("home");
     clearComposer();
-    update((a) => ({ ...a, active: t.id, root: t.root, mode: t.mode }));
+    update((a) => ({
+      ...a,
+      active: t.id,
+      root: t.root,
+      mode: t.mode,
+      threads: a.threads.map((v) => (v.id === t.id && v.unread ? { ...v, unread: false } : v)),
+    }));
   };
   const addProject = async () => {
     try {
@@ -680,6 +741,33 @@ export function App({ initial }: { initial: Store }) {
       notify(String(e));
     }
   };
+  /** Files dropped or pasted into the composer, read in the page like Claude does. */
+  const addLocalFiles = async (list: File[]) => {
+    const images = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+    const out: Attachment[] = [];
+    for (const f of list) {
+      try {
+        if (images.includes(f.type)) {
+          if (f.size > 4 * 1024 * 1024) throw new Error(f.name + " is over 4 MiB.");
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          let bin = "";
+          for (let i = 0; i < bytes.length; i += 0x8000)
+            bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          out.push({ name: f.name || "pasted-image.png", mime: f.type, content: btoa(bin) });
+        } else {
+          if (f.size > 1024 * 1024) throw new Error(f.name + " is over 1 MiB.");
+          const text = await f.text();
+          if (text.includes("\u0000")) throw new Error(f.name + " isn't a text file.");
+          out.push({ name: f.name, content: text });
+        }
+      } catch (e) {
+        notify(String(e).replace(/^Error: /, ""));
+      }
+    }
+    if (out.length) setFiles((a) => [...a, ...out]);
+    draftInput.current?.focus();
+  };
+  const [dragging, setDragging] = useState(false);
   const setMode = (m: Mode) => {
     setPage("home");
     update((a) => ({
@@ -897,6 +985,18 @@ export function App({ initial }: { initial: Store }) {
     } finally {
       delete jobs.current[t.id];
       setRunning({ ...jobs.current });
+      // Like Claude, a session that finishes while you look elsewhere gets an unread dot.
+      if (ref.current.active !== t.id || document.hidden)
+        modifyThread(t.id, (v) => ({ ...v, unread: true }));
+      if (desktop && ref.current.settings.notifications && !document.hasFocus()) {
+        const last = ref.current.threads.find((v) => v.id === t.id)?.messages.at(-1);
+        native("notify_done", {
+          title: t.title,
+          body: last?.error
+            ? "Stopped: " + last.error
+            : (last?.content || "Claude finished.").replace(/\s+/g, " ").slice(0, 160),
+        }).catch(() => {});
+      }
       setPermissions((v) => ({ ...v, [t.id]: [] }));
     }
   };
@@ -907,12 +1007,9 @@ export function App({ initial }: { initial: Store }) {
     if (!item) return false;
     clearComposer();
     if (name === "clear") newChat(mode, root);
-    else if (name === "model")
-      engine === "claude" && s.settings.claudeInference === "account"
-        ? setDialog("claude-model")
-        : chooseModel();
+    else if (name === "model") shortcuts.current("model-menu");
     else if (name === "permissions")
-      engine === "direct" ? settings("General") : setDialog("permissions");
+      engine === "direct" ? settings("General") : shortcuts.current("permission-menu");
     else if (name === "plugins") nav("plugins");
     else if (name === "usage") setDialog("usage");
     else if (name === "help") setDialog("commands");
@@ -920,6 +1017,11 @@ export function App({ initial }: { initial: Store }) {
   };
   const chooseSlash = (v: SlashItem) => {
     setSlashIndex(0);
+    if (v.kind === "file") {
+      setDraft((d) => d.replace(/@[^\s@]*$/, "@" + v.name + " "));
+      setTimeout(() => draftInput.current?.focus(), 0);
+      return;
+    }
     if (v.kind === "ditto") {
       runLocal("/" + v.name);
       return;
@@ -943,7 +1045,10 @@ export function App({ initial }: { initial: Store }) {
     if (worktree && !thread && root && mode === "code") {
       setStarting(true);
       try {
-        destination = await native<string>("new_worktree", { root });
+        destination = await native<string>("new_worktree", {
+          root,
+          prefix: ref.current.settings.branchPrefix,
+        });
         const folder = destination;
         update((a) => ({
           ...a,
@@ -969,7 +1074,7 @@ export function App({ initial }: { initial: Store }) {
       ? { ...thread, messages: [...thread.messages, msg], at: Date.now() }
       : {
           id: uid(),
-          title: (draft.trim() || files[0]?.name || "New chat").slice(0, 72),
+          title: titleFrom(draft, files[0]?.name || "New chat"),
           root: destination,
           mode,
           engine,
@@ -988,6 +1093,22 @@ export function App({ initial }: { initial: Store }) {
   const retry = () => {
     if (!thread || busy || (!model && !accountInference)) return;
     const t = { ...thread, messages: thread.messages.slice(0, -1) };
+    modifyThread(t.id, () => t);
+    void generate(t);
+  };
+  /** Edit an earlier message: later messages are dropped and the reply is regenerated. */
+  const saveEdit = () => {
+    if (!thread || !editing || busy || !editing.text.trim()) return;
+    const at = thread.messages.findIndex((m) => m.id === editing.id);
+    if (at < 0) return;
+    const t = {
+      ...thread,
+      messages: [
+        ...thread.messages.slice(0, at),
+        { ...thread.messages[at], content: editing.text.trim() },
+      ],
+    };
+    setEditing(null);
     modifyThread(t.id, () => t);
     void generate(t);
   };
@@ -1044,7 +1165,7 @@ export function App({ initial }: { initial: Store }) {
     }
     const t: Thread = {
       id: uid(),
-      title: text.slice(0, 72),
+      title: titleFrom(text),
       mode: "chat",
       root: "",
       at: Date.now(),
@@ -1077,6 +1198,42 @@ export function App({ initial }: { initial: Store }) {
     else if (v === "search") nav("search");
     else if (v === "sidebar") setSidebar((b) => !b);
     else if (v === "project") void addProject();
+    else if (v === "close-session") {
+      if (thread) newChat(thread.mode, thread.root);
+    } else if (v === "shortcuts") setDialog("shortcuts");
+    else if (v === "transcript-view") {
+      const order = ["normal", "thinking", "verbose"] as const;
+      const next = order[(order.indexOf(s.settings.transcriptView) + 1) % order.length];
+      patch({ transcriptView: next });
+      notify("Transcript view: " + next[0].toUpperCase() + next.slice(1));
+    }
+    else if (v === "stop") {
+      if (busy) stop();
+    }
+    else if (v === "next-session" || v === "previous-session") {
+      const list = [...recent.filter((t) => t.pinned), ...recent.filter((t) => !t.pinned)];
+      if (!list.length) return;
+      const at = list.findIndex((t) => t.id === thread?.id);
+      const step = v === "next-session" ? 1 : -1;
+      go(list[(at + step + list.length) % list.length] ?? list[0]);
+    } else if (v === "permission-menu" || v === "model-menu" || v === "effort-menu") {
+      const el = document.querySelector(
+        v === "permission-menu" ? "[data-menu=permissions]" : "[data-menu=model]",
+      );
+      if (v === "permission-menu") {
+        if (claudeEngine && el) permissionMenu(anchorAbove(el));
+        else setDialog("permissions");
+      } else if (accountInference && el)
+        (v === "model-menu" ? modelMenu : effortMenu)(anchorAbove(el));
+      else if (v === "model-menu") chooseModel();
+    } else if (v === "terminal") {
+      if (root) setTerminalOpen((b) => !b);
+    } else if (v === "changes") setInspector((x) => (x === "home" ? null : "home"));
+    else if (v === "browser") setInspector((x) => (x === "browser" ? null : "browser"));
+    else if (v === "close-pane") {
+      if (inspector) setInspector(null);
+      else if (terminalOpen) setTerminalOpen(false);
+    }
   };
   useEffect(() => {
     const off = desktop
@@ -1098,36 +1255,231 @@ export function App({ initial }: { initial: Store }) {
         shortcuts.current(action);
       }
     };
+    // Claude Desktop shortcuts that are not in the native menu.
+    const more = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      const mod = e.metaKey || (!isMac && e.ctrlKey);
+      const k = e.key.toLowerCase();
+      const action =
+        mod && !e.shiftKey && e.key === "/"
+          ? "shortcuts"
+          : mod && e.shiftKey && e.code === "BracketRight"
+            ? "next-session"
+            : mod && e.shiftKey && e.code === "BracketLeft"
+              ? "previous-session"
+              : e.ctrlKey && e.key === "Tab"
+                ? e.shiftKey
+                  ? "previous-session"
+                  : "next-session"
+                : mod && e.shiftKey && k === "m"
+                  ? "permission-menu"
+                  : mod && e.shiftKey && k === "i"
+                    ? "model-menu"
+                    : mod && e.shiftKey && k === "e"
+                      ? "effort-menu"
+                      : mod && e.shiftKey && k === "d"
+                        ? "changes"
+                        : mod && e.shiftKey && k === "b"
+                          ? "browser"
+                          : e.ctrlKey && e.code === "Backquote"
+                            ? "terminal"
+                            : e.ctrlKey && !e.metaKey && k === "o"
+                              ? "transcript-view"
+                            : mod && e.key === "\\"
+                              ? "close-pane"
+                              : !desktop && mod && !e.shiftKey && k === "w"
+                                ? "close-session"
+                                : e.key === "Escape" &&
+                                    !document.querySelector("dialog[open], .menu, .slash-menu")
+                                  ? "stop"
+                                  : "";
+      if (action) {
+        e.preventDefault();
+        shortcuts.current(action);
+      }
+    };
+    window.addEventListener("keydown", more);
     window.addEventListener("keydown", key);
     return () => {
       off?.then((f) => f());
       window.removeEventListener("keydown", key);
+      window.removeEventListener("keydown", more);
     };
   }, []);
-  const threadMenu = (t: Thread) => {
-    setSelectedThread(t.id);
-    setRename(t.title);
-    setDialog("thread");
+  const transcript = (t: Thread) =>
+    "# " +
+    t.title +
+    "\n\n" +
+    t.messages
+      .map((m) => "## " + (m.role === "user" ? "You" : "Claude") + "\n\n" + m.content)
+      .join("\n\n");
+  const forkThread = (t: Thread) => {
+    const copy: Thread = {
+      ...t,
+      id: uid(),
+      title: t.title + " (fork)",
+      at: Date.now(),
+      pinned: false,
+      unread: false,
+      harnessSession: undefined,
+      messages: t.messages.map((m) => ({ ...m, id: uid() })),
+    };
+    update((a) => ({ ...a, threads: [copy, ...a.threads] }));
+    go(copy);
   };
+  const archiveThread = (t: Thread) => {
+    modifyThread(t.id, (v) => ({ ...v, archived: true, pinned: false }));
+    if (s.active === t.id) newChat();
+    notify("Session archived");
+  };
+  const transcriptNames = { normal: "Normal", thinking: "Thinking", verbose: "Verbose" };
+  const sessionItems = (t: Thread): MenuItem[] => [
+    {
+      label: t.pinned ? "Unpin" : "Pin",
+      icon: t.pinned ? <PinOff /> : <Pin />,
+      onSelect: () => modifyThread(t.id, (v) => ({ ...v, pinned: !v.pinned })),
+    },
+    { label: "Rename", icon: <Pencil />, onSelect: () => startRename(t.id, "row") },
+    {
+      label: t.unread ? "Mark as read" : "Mark as unread",
+      icon: <CircleDot />,
+      onSelect: () => modifyThread(t.id, (v) => ({ ...v, unread: !v.unread })),
+    },
+    {
+      label: "Transcript view",
+      icon: <Eye />,
+      hint: transcriptNames[s.settings.transcriptView],
+      items: (["normal", "thinking", "verbose"] as const).map((v) => ({
+        label: transcriptNames[v],
+        checked: s.settings.transcriptView === v,
+        shortcut: v === "normal" ? "⌃ O" : undefined,
+        onSelect: () => patch({ transcriptView: v }),
+      })),
+    },
+    "separator",
+    { label: "Fork session", icon: <GitFork />, onSelect: () => forkThread(t) },
+    {
+      label: "Copy",
+      icon: <Copy />,
+      items: [
+        { label: "Session ID", onSelect: () => void copy(t.harnessSession ?? t.id) },
+        { label: "Transcript", onSelect: () => void copy(transcript(t)) },
+        ...(t.root ? [{ label: "Project path", onSelect: () => void copy(t.root) }] : []),
+      ],
+    },
+    {
+      label: "Export transcript",
+      icon: <ArrowDownToLine />,
+      onSelect: () =>
+        native("export_text", {
+          name: t.title.replace(/[^\w -]+/g, "").slice(0, 60).trim() + ".md" || "session.md",
+          content: transcript(t),
+        }).catch((e) => notify(String(e))),
+    },
+    ...(t.root && desktop
+      ? ([
+          {
+            label: "Open in",
+            icon: <FolderOpen />,
+            items: [
+              {
+                label: "Finder",
+                onSelect: () =>
+                  native("reveal_path", { path: t.root, app: "finder" }).catch((e) => notify(String(e))),
+              },
+              {
+                label: "Terminal",
+                onSelect: () =>
+                  native("reveal_path", { path: t.root, app: "terminal" }).catch((e) => notify(String(e))),
+              },
+            ],
+          },
+        ] as MenuItem[])
+      : []),
+    "separator",
+    {
+      label: "Archive",
+      icon: <Archive />,
+      disabled: !!running[t.id],
+      onSelect: () => archiveThread(t),
+    },
+    {
+      label: "Delete",
+      icon: <Trash2 />,
+      danger: true,
+      disabled: !!running[t.id],
+      onSelect: () => {
+        setSelectedThread(t.id);
+        setDialog("delete-thread");
+      },
+    },
+  ];
+  const openPlugins = (t: typeof pluginTab) => {
+    setPluginTab(t);
+    nav("plugins");
+  };
+  const openSessionMenu = (t: Thread, anchor: MenuAnchor) =>
+    setMenu({ items: sessionItems(t), anchor, label: "Session options for " + t.title });
+  const startRename = (id: string, at: "row" | "header") => {
+    setRenameAt(at);
+    setRenaming(id);
+  };
+  const finishRename = (t: Thread, value: string) => {
+    const title = value.trim();
+    if (title && title !== t.title) modifyThread(t.id, (v) => ({ ...v, title }));
+    setRenaming(null);
+  };
+  const renameField = (t: Thread, className: string) => (
+    <input
+      className={className}
+      autoFocus
+      defaultValue={t.title}
+      aria-label={"Rename " + t.title}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={(e) => finishRename(t, e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") finishRename(t, e.currentTarget.value);
+        if (e.key === "Escape") setRenaming(null);
+      }}
+    />
+  );
   const picked = s.threads.find((t) => t.id === selectedThread);
   const threadRow = (t: Thread) => (
     <div
       key={t.id}
       className={
         "thread-row " +
-        (thread?.id === t.id && page === "home" ? "selected" : "")
+        (thread?.id === t.id && page === "home" ? "selected" : "") +
+        (menu?.label === "Session options for " + t.title ? " menu-open" : "") +
+        (t.unread ? " unread" : "")
       }
+      onContextMenu={(e) => {
+        e.preventDefault();
+        openSessionMenu(t, { x: e.clientX, y: e.clientY });
+      }}
     >
-      <button onClick={() => go(t)}>
-        {running[t.id] && <i className="live" />}
-        {t.title}
-      </button>
-      <IconButton
-        label={"Options for " + t.title}
-        onClick={() => threadMenu(t)}
+      {renaming === t.id && renameAt === "row" ? (
+        renameField(t, "rename-input")
+      ) : (
+        <button onClick={() => go(t)} onDoubleClick={() => startRename(t.id, "row")}>
+          {running[t.id] ? (
+            <i className="live" />
+          ) : (
+            t.unread && <i className="unread-dot" aria-label="Unread" />
+          )}
+          {t.title}
+        </button>
+      )}
+      <button
+        type="button"
+        className="iconbutton"
+        title={"Options for " + t.title}
+        aria-label={"Options for " + t.title}
+        aria-haspopup="menu"
+        onClick={(e) => openSessionMenu(t, anchorBelow(e.currentTarget, "end"))}
       >
         <Ellipsis />
-      </IconButton>
+      </button>
     </div>
   );
   const selectSkill = (v: Skill) => {
@@ -1160,13 +1512,61 @@ export function App({ initial }: { initial: Store }) {
   const usage = latestUsage?.usage;
   const costs = (thread?.messages ?? []).flatMap((m) => (m.cost ? [m.cost] : []));
   const costModel = thread?.messages.filter((m) => m.cost).at(-1)?.model;
+  const permissionMenu = (anchor: MenuAnchor) =>
+    setMenu({
+      label: "Permission mode",
+      anchor,
+      items: permissionModes
+        .filter(([id]) => id !== "bypassPermissions" || s.settings.allowBypass || s.settings.permissionMode === id)
+        .map(([id, name, help], i) => ({
+          label: name,
+          description: help,
+          checked: s.settings.permissionMode === id,
+          shortcut: String(i + 1),
+          onSelect: () => patch({ permissionMode: id, planOnly: id === "plan" }),
+        })),
+    });
+  const effortName = (v: string) =>
+    ({ "": "Default", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" })[v] ?? v;
+  const effortItems = (): MenuItem[] =>
+    efforts.map((v) => ({
+      label: effortName(v),
+      checked: s.settings.effort === v,
+      onSelect: () => patch({ effort: v }),
+    }));
+  const modelMenu = (anchor: MenuAnchor) =>
+    setMenu({
+      label: "Model",
+      anchor,
+      items: [
+        ...claudeModels.map(([id, name, help]) => ({
+          label: name,
+          description:
+            id === "default" && catalog?.model ? help + " (" + catalog.model + ")" : help,
+          checked: s.settings.claudeModel === id,
+          onSelect: () => patch({ claudeModel: id }),
+        })),
+        "separator",
+        { label: "Effort", hint: effortName(s.settings.effort), items: effortItems() },
+        "separator",
+        { label: "More model settings…", onSelect: () => setDialog("claude-model") },
+      ],
+    });
+  const effortMenu = (anchor: MenuAnchor) =>
+    setMenu({ label: "Effort", anchor, items: effortItems() });
   const footerControls = (
     <>
       {code && (
         <button
           className="tool-mode"
-          onClick={() =>
-            engine === "direct" ? settings("General") : setDialog("permissions")
+          data-menu="permissions"
+          aria-haspopup={claudeEngine ? "menu" : undefined}
+          onClick={(e) =>
+            engine === "direct"
+              ? settings("General")
+              : claudeEngine
+                ? permissionMenu(anchorAbove(e.currentTarget))
+                : setDialog("permissions")
           }
         >
           <SlidersHorizontal />
@@ -1191,7 +1591,11 @@ export function App({ initial }: { initial: Store }) {
       {code && (
         <button
           className="modelbtn"
-          onClick={accountInference ? () => setDialog("claude-model") : chooseModel}
+          data-menu="model"
+          aria-haspopup={accountInference ? "menu" : undefined}
+          onClick={(e) =>
+            accountInference ? modelMenu(anchorAbove(e.currentTarget)) : chooseModel()
+          }
         >
           {accountInference
             ? (claudeModels.find((v) => v[0] === s.settings.claudeModel)?.[1] ??
@@ -1213,13 +1617,21 @@ export function App({ initial }: { initial: Store }) {
             <ChevronDown />
           </button>
           <span className="spacer" />
-          <button className="tool-mode" onClick={() => setDialog("permissions")}>
+          <button
+            className="tool-mode"
+            data-menu="permissions"
+            aria-haspopup="menu"
+            onClick={(e) => permissionMenu(anchorBelow(e.currentTarget, "end"))}
+          >
             <SlidersHorizontal />
             {modeName(s.settings.permissionMode)}
           </button>
           <button
             className="modelbtn"
-            onClick={accountInference ? () => setDialog("claude-model") : chooseModel}
+            data-menu="model"
+            onClick={(e) =>
+              accountInference ? modelMenu(anchorBelow(e.currentTarget, "end")) : chooseModel()
+            }
           >
             {accountInference
               ? (claudeModels.find((v) => v[0] === s.settings.claudeModel)?.[1] ??
@@ -1267,7 +1679,30 @@ export function App({ initial }: { initial: Store }) {
           )}
         </div>
       )}
-      <div className="composer">
+      <div
+        className={"composer" + (dragging ? " dragging" : "")}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+        }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.files.length) return;
+          e.preventDefault();
+          setDragging(false);
+          void addLocalFiles([...e.dataTransfer.files]);
+        }}
+        onPaste={(e) => {
+          const pasted = [...e.clipboardData.files];
+          if (!pasted.length) return;
+          e.preventDefault();
+          void addLocalFiles(pasted);
+        }}
+      >
+        {dragging && <div className="drop-hint">Drop files to add them to your message</div>}
         {(files.length > 0 || skill) && (
           <div className="attachments">
             {skill && (
@@ -1280,9 +1715,16 @@ export function App({ initial }: { initial: Store }) {
             {files.map((f, i) => (
               <button
                 key={i}
+                className={f.mime ? "image-chip" : undefined}
+                aria-label={"Remove " + f.name}
+                title={f.name}
                 onClick={() => setFiles((a) => a.filter((_, n) => n !== i))}
               >
-                <FileText />
+                {f.mime ? (
+                  <img alt="" src={"data:" + f.mime + ";base64," + f.content} />
+                ) : (
+                  <FileText />
+                )}
                 {f.name}
                 <X />
               </button>
@@ -1358,9 +1800,83 @@ export function App({ initial }: { initial: Store }) {
           }}
         />
         <div className="composer-bar">
-          <IconButton label="Add context" onClick={() => setDialog("attach")}>
+          <button
+            type="button"
+            className="iconbutton"
+            title="Add context"
+            aria-label="Add context"
+            aria-haspopup="menu"
+            onClick={(e) =>
+              setMenu({
+                label: "Add context",
+                anchor: anchorAbove(e.currentTarget),
+                items: [
+                  { label: "Add files or photos", icon: <ImagePlus />, onSelect: () => void upload() },
+                  ...(mode !== "chat"
+                    ? ([{ label: "Add folder", icon: <FolderPlus />, onSelect: () => setDialog("project") }] as MenuItem[])
+                    : []),
+                  ...(root
+                    ? ([
+                        {
+                          label: "Project files",
+                          icon: <Folder />,
+                          onSelect: () => setInspector("files"),
+                        },
+                      ] as MenuItem[])
+                    : []),
+                  "separator",
+                  {
+                    label: "Skills",
+                    icon: <BookOpen />,
+                    items: s.skills.length
+                      ? [
+                          ...s.skills.slice(0, 12).map((v) => ({
+                            label: v.name,
+                            checked: skill?.id === v.id,
+                            onSelect: () => selectSkill(v),
+                          })),
+                          ...(s.skills.length > 12
+                            ? ([{ label: "All skills…", onSelect: () => setDialog("skill") }] as MenuItem[])
+                            : []),
+                        ]
+                      : [{ label: "Manage skills", onSelect: () => openPlugins("skills") }],
+                  },
+                  {
+                    label: "Plugins",
+                    icon: <Plug />,
+                    items: [
+                      { label: "Browse plugins", onSelect: () => openPlugins("all") },
+                      { label: "Manage plugins", onSelect: () => openPlugins("claude") },
+                    ],
+                  },
+                  {
+                    label: "Connectors",
+                    icon: <Box />,
+                    items: [
+                      ...s.servers.slice(0, 8).map((v) => ({ label: v.name, icon: <Plug />, onSelect: () => openPlugins("servers") })),
+                      ...(s.servers.length ? (["separator"] as MenuItem[]) : []),
+                      { label: "Manage connectors", onSelect: () => openPlugins("servers") },
+                    ],
+                  },
+                  ...(mode !== "chat" || claudeEngine
+                    ? ([
+                        {
+                          label: "Slash commands",
+                          icon: <Slash />,
+                          onSelect: () => {
+                            setSlashClosed("");
+                            setDraft("/");
+                            setTimeout(() => draftInput.current?.focus(), 30);
+                          },
+                        },
+                      ] as MenuItem[])
+                    : []),
+                ],
+              })
+            }
+          >
             <Plus />
-          </IconButton>
+          </button>
           {claudeCode && (
             <button
               type="button"
@@ -1485,6 +2001,40 @@ export function App({ initial }: { initial: Store }) {
           >
             <PawPrint />
           </IconButton>
+        </aside>
+      )}
+      {!sidebar && !(code && !claudeCode) && (
+        <aside className="rail mini-rail" aria-label="Collapsed sidebar">
+          <IconButton label="Show sidebar" onClick={() => setSidebar(true)}>
+            <PanelLeft />
+          </IconButton>
+          <button
+            className="rail-home"
+            aria-label={code ? "New session" : "New chat"}
+            title={code ? "New session" : "New chat"}
+            onClick={() => newChat()}
+          >
+            <Plus />
+          </button>
+          <IconButton label="Search" onClick={() => nav("search")}>
+            <Search />
+          </IconButton>
+          <IconButton label="Chat history" onClick={() => { setHistoryTab("recent"); nav("archive"); }}>
+            <MessageCircle />
+          </IconButton>
+          <IconButton label="Projects" onClick={() => nav("projects")}>
+            <FolderOpen />
+          </IconButton>
+          <IconButton label="Artifacts" onClick={() => nav("artifacts")}>
+            <Box />
+          </IconButton>
+          <IconButton label="Plugins" onClick={() => nav("plugins")}>
+            <Plug />
+          </IconButton>
+          <div className="spacer" />
+          <button className="rail-avatar" aria-label="Open settings" title="Settings" onClick={() => settings()}>
+            <Mark size={15} />
+          </button>
         </aside>
       )}
       {sidebar && (
@@ -1691,6 +2241,17 @@ export function App({ initial }: { initial: Store }) {
                     .filter((t) => !t.pinned && (!code || !t.root))
                     .slice(0, 60)
                     .map(threadRow)}
+                  {(recent.length > 0 || s.threads.some((t) => t.archived)) && (
+                    <button
+                      className="view-all"
+                      onClick={() => {
+                        setHistoryTab("recent");
+                        nav("archive");
+                      }}
+                    >
+                      View all
+                    </button>
+                  )}
                   {!recent.length && (
                     <small className="quiet">No conversations yet</small>
                   )}
@@ -1713,16 +2274,25 @@ export function App({ initial }: { initial: Store }) {
           {claudeCode && !thread && page === "home" && (
             <small>New session</small>
           )}
-          {!sidebar && (
+          {!sidebar && code && !claudeCode && (
             <IconButton label="Show sidebar" onClick={() => setSidebar(true)}>
               <PanelLeft />
             </IconButton>
           )}
           {page === "home" && thread && (
-            <button className="header-title" onClick={() => threadMenu(thread)}>
-              {thread.title}
-              <ChevronDown />
-            </button>
+            renaming === thread.id && renameAt === "header" ? (
+              renameField(thread, "rename-input header-rename")
+            ) : (
+              <button
+                className="header-title"
+                aria-haspopup="menu"
+                onClick={(e) => openSessionMenu(thread, anchorBelow(e.currentTarget))}
+                onDoubleClick={() => startRename(thread.id, "header")}
+              >
+                {thread.title}
+                <ChevronDown />
+              </button>
+            )
           )}
           <span className="spacer" data-tauri-drag-region />
           {page === "home" && root && !claudeCode && (
@@ -1901,6 +2471,7 @@ export function App({ initial }: { initial: Store }) {
                       const el = e.currentTarget;
                       follow.current =
                         el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+                      if (follow.current !== atBottom) setAtBottom(follow.current);
                     }}
                   >
                     <div className="message-inner">
@@ -1923,8 +2494,49 @@ export function App({ initial }: { initial: Store }) {
                                 <span>{m.model}</span>
                               </div>
                             )}
+                            {m.role === "assistant" && m.reasoning?.trim() && (
+                              <details
+                                className="thinking-block"
+                                key={"t" + s.settings.transcriptView}
+                                open={s.settings.transcriptView !== "normal"}
+                              >
+                                <summary>
+                                  {busy && i === thread.messages.length - 1 && !m.content
+                                    ? "Thinking…"
+                                    : "Thought process"}
+                                </summary>
+                                <div>{m.reasoning}</div>
+                              </details>
+                            )}
                             <div className="message-text">
-                              {m.role === "user" ? (
+                              {m.role === "user" && editing?.id === m.id ? (
+                                <div className="message-edit">
+                                  <textarea
+                                    autoFocus
+                                    aria-label="Edit message"
+                                    value={editing.text}
+                                    rows={Math.min(8, editing.text.split("\n").length + 1)}
+                                    onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Escape") setEditing(null);
+                                      if (e.key === "Enter" && !e.shiftKey) {
+                                        e.preventDefault();
+                                        saveEdit();
+                                      }
+                                    }}
+                                  />
+                                  <div className="actions end">
+                                    <button onClick={() => setEditing(null)}>Cancel</button>
+                                    <button
+                                      className="primary"
+                                      disabled={!editing.text.trim()}
+                                      onClick={saveEdit}
+                                    >
+                                      Save
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : m.role === "user" ? (
                                 m.content
                               ) : (
                                 <Markdown
@@ -1996,9 +2608,13 @@ export function App({ initial }: { initial: Store }) {
                               </button>
                             ))}
                             {m.activity?.length && (
-                              <details className="activity-log">
+                              <details
+                                className="activity-log"
+                                key={"a" + s.settings.transcriptView}
+                                open={s.settings.transcriptView === "verbose"}
+                              >
                                 <summary>
-                                  {m.activity.length} harness events
+                                  {m.activity.length === 1 ? "1 step" : m.activity.length + " steps"}
                                 </summary>
                                 {m.activity.map((v, i) => (
                                   <div key={i}>
@@ -2056,13 +2672,30 @@ export function App({ initial }: { initial: Store }) {
                                   )}
                                 </div>
                               )}
-                            {m.role === "assistant" && m.content && !busy && (
-                              <IconButton
-                                label="Copy response"
-                                onClick={() => copy(m.content)}
-                              >
-                                <Copy />
-                              </IconButton>
+                            {m.content && !busy && editing?.id !== m.id && (
+                              <div className="msg-actions">
+                                <IconButton
+                                  label={m.role === "user" ? "Copy message" : "Copy response"}
+                                  onClick={() => copy(m.content)}
+                                >
+                                  <Copy />
+                                </IconButton>
+                                {m.role === "user" && !thread.harnessSession && (
+                                  <IconButton
+                                    label="Edit message"
+                                    onClick={() => setEditing({ id: m.id, text: m.content })}
+                                  >
+                                    <Pencil />
+                                  </IconButton>
+                                )}
+                                {m.role === "assistant" &&
+                                  i === thread.messages.length - 1 &&
+                                  !m.error && (
+                                    <IconButton label="Retry" onClick={retry}>
+                                      <RotateCcw />
+                                    </IconButton>
+                                  )}
+                              </div>
                             )}
                           </article>
                         ),
@@ -2070,11 +2703,29 @@ export function App({ initial }: { initial: Store }) {
                       <div ref={end} />
                     </div>
                   </div>
-                  <div className="bottom-composer">{composer}</div>
+                  <div className="bottom-composer">
+                    {!atBottom && (
+                      <button
+                        className="to-bottom"
+                        aria-label="Scroll to bottom"
+                        title="Scroll to bottom"
+                        onClick={() => {
+                          follow.current = true;
+                          setAtBottom(true);
+                          end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+                        }}
+                      >
+                        <ArrowDown />
+                      </button>
+                    )}
+                    {composer}
+                  </div>
                 </>
               ))}
             {page === "plugins" && (
               <Extensions
+                key={pluginTab}
+                initialTab={pluginTab}
                 s={s}
                 update={update}
                 useSkill={selectSkill}
@@ -2160,6 +2811,32 @@ export function App({ initial }: { initial: Store }) {
                   </div>
                 )}
               </div>
+            )}
+            {page === "archive" && (
+              <History
+                key={historyTab}
+                initialTab={historyTab}
+                threads={s.threads}
+                running={running}
+                open={go}
+                setArchived={(ids, archived) =>
+                  update((a) => ({
+                    ...a,
+                    active: archived && ids.includes(a.active ?? "") ? null : a.active,
+                    threads: a.threads.map((t) =>
+                      ids.includes(t.id) ? { ...t, archived, pinned: archived ? false : t.pinned } : t,
+                    ),
+                  }))
+                }
+                remove={(ids) => {
+                  update((a) => ({
+                    ...a,
+                    active: ids.includes(a.active ?? "") ? null : a.active,
+                    threads: a.threads.filter((t) => !ids.includes(t.id)),
+                  }));
+                  notify(ids.length === 1 ? "Chat deleted" : ids.length + " chats deleted");
+                }}
+              />
             )}
             {page === "scheduled" && (
               <div className="library">
@@ -2411,7 +3088,7 @@ export function App({ initial }: { initial: Store }) {
         </Modal>
       )}
       {dialog === "claude-model" && (
-        <Modal title="Claude model" close={() => setDialog(null)}>
+        <Modal title="Model settings" close={() => setDialog(null)}>
           <div className="form">
             {claudeModels.map(([id, name, help]) => (
               <Choice
@@ -2690,6 +3367,10 @@ export function App({ initial }: { initial: Store }) {
           catalogs={catalogs}
           discover={discover}
           restore={(id) => modifyThread(id, (t) => ({ ...t, archived: false }))}
+          remove={(id) => {
+            update((a) => ({ ...a, threads: a.threads.filter((t) => t.id !== id) }));
+            notify("Session deleted");
+          }}
         />
       )}
       {dialog === "search" && (
@@ -2818,6 +3499,7 @@ export function App({ initial }: { initial: Store }) {
                   try {
                     const folder = await native<string>("new_worktree", {
                       root,
+                      prefix: s.settings.branchPrefix,
                     });
                     update((a) => ({
                       ...a,
@@ -2948,74 +3630,59 @@ export function App({ initial }: { initial: Store }) {
           </form>
         </Modal>
       )}
-      {dialog === "thread" && picked && (
-        <Modal title="Chat options" close={() => setDialog(null)}>
+      {dialog === "delete-thread" && picked && (
+        <Modal title="Delete session?" close={() => setDialog(null)}>
           <div className="form">
-            <label>
-              Title
-              <input
-                value={rename}
-                onChange={(e) => setRename(e.target.value)}
-              />
-            </label>
-            <div className="actions">
+            <p className="confirm-text">
+              <strong>{picked.title}</strong> and its messages will be permanently
+              deleted from Ditto. This can't be undone. Files it changed in your
+              project stay as they are.
+            </p>
+            <div className="actions end">
+              <button onClick={() => setDialog(null)}>Cancel</button>
               <button
-                className="primary"
-                disabled={!rename.trim()}
+                className="danger"
+                autoFocus
                 onClick={() => {
-                  modifyThread(picked.id, (t) => ({
-                    ...t,
-                    title: rename.trim(),
+                  update((a) => ({
+                    ...a,
+                    active: a.active === picked.id ? null : a.active,
+                    threads: a.threads.filter((t) => t.id !== picked.id),
                   }));
                   setDialog(null);
+                  notify("Session deleted");
                 }}
               >
-                Save title
-              </button>
-              <button
-                onClick={() => {
-                  modifyThread(picked.id, (t) => ({ ...t, pinned: !t.pinned }));
-                  setDialog(null);
-                }}
-              >
-                <Pin />
-                {picked.pinned ? "Unpin" : "Pin"}
-              </button>
-              <button
-                disabled={!!running[picked.id]}
-                onClick={() => {
-                  modifyThread(picked.id, (t) => ({
-                    ...t,
-                    archived: true,
-                    pinned: false,
-                  }));
-                  if (s.active === picked.id) newChat();
-                  else setDialog(null);
-                }}
-              >
-                <Archive />
-                Archive
+                Delete
               </button>
             </div>
-            <button
-              onClick={() =>
-                native("export_text", {
-                  name: "conversation.md",
-                  content:
-                    "# " +
-                    picked.title +
-                    "\n\n" +
-                    picked.messages
-                      .map((m) => "## " + m.role + "\n\n" + m.content)
-                      .join("\n\n"),
-                }).catch((e) => notify(String(e)))
-              }
-            >
-              <ArrowDownToLine />
-              Export Markdown
-            </button>
           </div>
         </Modal>
+      )}
+      {dialog === "shortcuts" && (
+        <Modal title="Keyboard shortcuts" close={() => setDialog(null)} wide>
+          <div className="shortcut-grid">
+            {shortcutGroups(s.settings.sendEnter).map(([group, keys]) => (
+              <section key={group}>
+                <h3>{group}</h3>
+                {keys.map(([k, v]) => (
+                  <div key={k} className="shortcut-row">
+                    <span>{k}</span>
+                    <kbd>{v}</kbd>
+                  </div>
+                ))}
+              </section>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {menu && (
+        <Menu
+          items={menu.items}
+          anchor={menu.anchor}
+          label={menu.label}
+          close={() => setMenu(null)}
+        />
       )}
       {review && (
         <Review

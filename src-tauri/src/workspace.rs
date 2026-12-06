@@ -344,12 +344,32 @@ mod tests {
         }
         assert!(resolve(&root, "readme.md").is_ok())
     }
+    #[test]
+    fn branch_names() {
+        assert!(super::valid_branch("ditto/app-x1Y2"));
+        assert!(!super::valid_branch("-x"));
+        assert!(!super::valid_branch("a..b"));
+        assert!(!super::valid_branch("a b"));
+        assert!(!super::valid_branch("a/"));
+    }
+}
+
+/// Branch names Ditto creates: letters, digits and `._/-`, no `..` or leading `-`.
+fn valid_branch(b: &str) -> bool {
+    !b.is_empty()
+        && !b.starts_with(['-', '/', '.'])
+        && !b.ends_with(['/', '.'])
+        && !b.contains("..")
+        && !b.contains("//")
+        && !b.ends_with(".lock")
+        && b.chars().all(|c| c.is_ascii_alphanumeric() || "._/-".contains(c))
 }
 
 #[tauri::command]
 pub async fn new_worktree(
     app: AppHandle,
     root: String,
+    prefix: Option<String>,
     ws: State<'_, Workspaces>,
 ) -> Result<String> {
     let project = ws.root(&root)?;
@@ -361,20 +381,23 @@ pub async fn new_worktree(
         .tempdir_in(base)
         .map_err(err)?;
     let path = tmp.path().canonicalize().map_err(err)?;
-    let output = tokio::process::Command::new("/usr/bin/git")
-        .current_dir(project)
-        .args([
-            "-c",
-            "core.hooksPath=/dev/null",
-            "worktree",
-            "add",
-            "--detach",
-        ])
-        .arg(&path)
-        .arg("HEAD")
-        .output()
-        .await
-        .map_err(err)?;
+    // Settings → Code → Branch prefix names the worktree's branch, like Claude.
+    let branch = prefix
+        .filter(|p| !p.is_empty())
+        .map(|p| format!("{p}{}", path.file_name().unwrap_or_default().to_string_lossy()));
+    if let Some(b) = &branch {
+        if !valid_branch(b) {
+            return Err(format!("{b} is not a valid branch name."));
+        }
+    }
+    let mut cmd = tokio::process::Command::new("/usr/bin/git");
+    cmd.current_dir(project)
+        .args(["-c", "core.hooksPath=/dev/null", "worktree", "add"]);
+    match &branch {
+        Some(b) => cmd.arg("-b").arg(b),
+        None => cmd.arg("--detach"),
+    };
+    let output = cmd.arg(&path).arg("HEAD").output().await.map_err(err)?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).into());
     }

@@ -159,6 +159,7 @@ async function workspace(page: Page) {
           return;
         }
         if (cmd === "chat") {
+          w.chats = [...(w.chats ?? []), a.body.messages.map((m: any) => m.content)];
           const cb = callbacks.get(a.events.id)!;
           let index = 0;
           const push = (message: unknown) => cb({ index: index++, message });
@@ -184,7 +185,9 @@ async function workspace(page: Page) {
                 },
               ],
             });
-          } else
+          } else {
+            if (a.body.messages.at(-1).content === "Think first")
+              push({ choices: [{ delta: { reasoning_content: "Weighing a short greeting." } }] });
             push({
               choices: [
                 {
@@ -195,6 +198,7 @@ async function workspace(page: Page) {
                 },
               ],
             });
+          }
           push({ ditto_complete: true });
           cb({ index, end: true });
           return;
@@ -215,10 +219,11 @@ test("conversation survives restart, can be found, pinned, archived and restored
     .fill("Show a greeting");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  // Right-click opens the same session menu as the options button.
   await page
-    .getByRole("button", { name: "Options for Show a greeting" })
-    .click();
-  await page.getByRole("button", { name: "Pin", exact: true }).click();
+    .locator(".thread-row", { hasText: "Show a greeting" })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
   await expect(page.getByText("Pinned", { exact: true })).toBeVisible();
   await expect
     .poll(() =>
@@ -241,13 +246,14 @@ test("conversation survives restart, can be found, pinned, archived and restored
     .click();
   await page
     .getByRole("button", { name: "Options for Show a greeting" })
+    .first()
     .click();
-  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
   await page.getByRole("button", { name: "Open settings" }).click();
   await page
     .getByRole("button", { name: "Archived chats", exact: true })
     .click();
-  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page.getByRole("button", { name: "Unarchive", exact: true }).click();
   await expect(page.getByText("No archived chats.")).toBeVisible();
 });
 test("project edit requires diff review and continues with the tool result", async ({
@@ -597,7 +603,7 @@ test("Claude Code harness offers slash commands, skills and plugins and answers 
   await page.getByRole("button", { name: "Open folder" }).click();
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await expect(page.getByRole("button", { name: "Claude Code", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Ask permissions", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Manual", exact: true })).toBeVisible();
   const box = page.getByRole("textbox", { name: "Message", exact: true });
   await box.fill("/");
   const menu = page.getByRole("listbox", { name: "Commands" });
@@ -630,8 +636,8 @@ test("Claude Code harness offers slash commands, skills and plugins and answers 
   // App commands run locally.
   await box.fill("/permissions");
   await box.press("Enter");
-  await page.getByRole("dialog").getByRole("button", { name: /Plan mode/ }).click();
-  await expect(page.getByRole("button", { name: "Plan mode", exact: true })).toBeVisible();
+  await page.getByRole("menu", { name: "Permission mode" }).getByRole("menuitem", { name: /^Plan/ }).click();
+  await expect(page.getByRole("button", { name: "Plan", exact: true })).toBeVisible();
 });
 
 test("Claude Code works without signing in by using the selected provider", async ({ page }) => {
@@ -782,4 +788,238 @@ test("built-in pets type on a laptop in Code and cook in Chat", async ({ page })
   await expect(page.getByText("Which format?")).toBeVisible();
   // Waiting on a question takes priority over the coding animation.
   await expect(page.locator(".workspace-pet .pet")).toHaveAttribute("data-state", "waiting");
+});
+
+test("session menu renames, marks unread, forks and deletes like Claude", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  const row = page.locator(".thread-row", { hasText: "Show a greeting" });
+
+  // Rename inline from the context menu.
+  await row.click({ button: "right" });
+  const menu = page.getByRole("menu", { name: /Session options/ });
+  await expect(menu.getByRole("menuitem")).toContainText([
+    "Pin", "Rename", "Mark as unread", "Fork session", "Copy", "Export transcript", "Archive", "Delete",
+  ]);
+  await menu.getByRole("menuitem", { name: "Rename" }).click();
+  const field = page.getByRole("textbox", { name: "Rename Show a greeting" });
+  await field.fill("Greeting ideas");
+  await field.press("Enter");
+  const renamed = page.locator(".thread-row", { hasText: "Greeting ideas" });
+  await expect(renamed).toBeVisible();
+  await expect(page.locator("header .header-title")).toHaveText("Greeting ideas");
+
+  // Escape cancels a rename.
+  await renamed.locator("button").first().dblclick();
+  await page.getByRole("textbox", { name: "Rename Greeting ideas" }).fill("Nope");
+  await page.keyboard.press("Escape");
+  await expect(renamed).toBeVisible();
+
+  // Mark unread shows the dot; opening the session clears it.
+  await renamed.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Mark as unread" }).click();
+  await expect(renamed.getByLabel("Unread")).toBeVisible();
+  await renamed.click({ button: "right" });
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await renamed.locator("button").first().click();
+  await expect(renamed.getByLabel("Unread")).toHaveCount(0);
+
+  // Fork copies the conversation into a new session.
+  await page.getByRole("button", { name: "Options for Greeting ideas" }).click();
+  await page.getByRole("menuitem", { name: "Fork session" }).click();
+  const fork = page.locator(".thread-row", { hasText: "Greeting ideas (fork)" });
+  await expect(fork).toBeVisible();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+
+  // Cmd+Shift+[ / ] move between sessions.
+  await page.keyboard.press("Meta+Shift+BracketRight");
+  await expect(page.locator("header .header-title")).toHaveText("Greeting ideas");
+
+  // Delete asks first, then removes the session for good.
+  await fork.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete session?" });
+  await expect(confirm).toContainText("can't be undone");
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(fork).toBeVisible();
+  await fork.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("dialog", { name: "Delete session?" }).getByRole("button", { name: "Delete" }).click();
+  await expect(fork).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        JSON.parse(localStorage.getItem("workspace") || "{}").threads?.map((t: any) => t.title),
+      ),
+    )
+    .toEqual(["Greeting ideas"]);
+
+  // Cmd+/ lists the keyboard shortcuts.
+  await page.keyboard.press("Meta+/");
+  const keys = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(keys).toContainText("Close session");
+  await expect(keys).toContainText("⌘ ⇧ M");
+  await page.keyboard.press("Escape");
+
+  // The + button opens Claude's add menu.
+  await page.getByRole("button", { name: "Add context" }).click();
+  const add = page.getByRole("menu", { name: "Add context" });
+  await expect(add.getByRole("menuitem", { name: "Add files or photos" })).toBeVisible();
+  await add.getByRole("menuitem", { name: "Plugins" }).hover();
+  await expect(page.getByRole("menu", { name: "Plugins" }).getByRole("menuitem", { name: "Manage plugins" })).toBeVisible();
+  await page.keyboard.press("Escape");
+});
+
+test("permission and model pickers are menus with keyboard shortcuts", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.keyboard.press("Meta+Shift+M");
+  const modes = page.getByRole("menu", { name: "Permission mode" });
+  await expect(modes.getByRole("menuitem")).toHaveText([/^Manual/, /^Accept edits/, /^Plan/, /^Auto/]);
+  await page.keyboard.press("2");
+  await expect(page.getByRole("button", { name: "Accept edits", exact: true })).toBeVisible();
+  // Bypass appears only after enabling it in settings.
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Claude Code", exact: true }).last().click();
+  await page.getByRole("switch", { name: "Allow bypass permissions mode" }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Accept edits", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: /^Bypass permissions/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Default/ }).click();
+  const models = page.getByRole("menu", { name: "Model" });
+  await models.getByRole("menuitem", { name: /^Effort/ }).hover();
+  await page.getByRole("menu", { name: "Effort" }).getByRole("menuitem", { name: "High", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Default · high/ })).toBeVisible();
+});
+
+test("messages can be copied, edited and retried", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  await page.locator(".message.user").hover();
+  await page.getByRole("button", { name: "Edit message" }).click();
+  const edit = page.getByRole("textbox", { name: "Edit message" });
+  await edit.fill("Show a warmer greeting");
+  await edit.press("Enter");
+  await expect(page.locator(".message.user")).toHaveText(/Show a warmer greeting/);
+  await expect(page.locator(".message.assistant")).toHaveCount(1);
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.locator(".message.assistant")).toHaveCount(1);
+  const chats = await page.evaluate(() => (window as any).chats as string[][]);
+  expect(chats).toHaveLength(3);
+  expect(chats[1].at(-1)).toBe("Show a warmer greeting");
+  expect(chats[2].filter((c) => c === "Show a warmer greeting")).toHaveLength(1);
+});
+
+test("View all lists chat history with search, select, archive and delete", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  for (const text of ["Show a greeting", "Plan a trip"]) {
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await box.fill(text);
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.locator(".message.assistant")).toHaveCount(1);
+  }
+  await page.getByRole("button", { name: "View all" }).click();
+  await expect(page.getByRole("heading", { name: "Your chat history" })).toBeVisible();
+  await expect(page.getByText("You have 2 previous chats in Ditto")).toBeVisible();
+  await page.getByRole("textbox", { name: "Search your chats" }).fill("trip");
+  await expect(page.locator(".history-row")).toHaveCount(1);
+  await page.getByRole("textbox", { name: "Search your chats" }).fill("");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Select Plan a trip" }).check();
+  await page.getByRole("button", { name: "Archive" }).click();
+  await expect(page.locator(".history-row")).toHaveCount(1);
+  await page.getByRole("tab", { name: "Archived" }).click();
+  await expect(page.locator(".history-row")).toHaveText(/Plan a trip/);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Select all" }).check();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog", { name: "Delete chat?" }).getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("No archived chats.")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        JSON.parse(localStorage.getItem("workspace") || "{}").threads?.map((t: any) => t.title),
+      ),
+    )
+    .toEqual(["Show a greeting"]);
+});
+
+test("pasting an image attaches it and @ mentions project files", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.focus();
+  await page.evaluate(() => {
+    const bytes = Uint8Array.from(
+      atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="),
+      (c) => c.charCodeAt(0),
+    );
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], "shot.png", { type: "image/png" }));
+    document
+      .querySelector("textarea[aria-label=Message]")!
+      .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByRole("button", { name: "Remove shot.png" })).toBeVisible();
+  await expect(page.locator(".image-chip img")).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await box.fill("Look at @wel");
+  const files = page.getByRole("listbox", { name: "Files" });
+  await expect(files.getByRole("option", { name: /@welcome\.txt/ })).toBeVisible();
+  await box.press("Enter");
+  await expect(box).toHaveValue("Look at @welcome.txt ");
+});
+
+test("thought process collapses in Normal view and Ctrl+O cycles transcript views", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Think first");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  const thinking = page.locator(".thinking-block");
+  await expect(thinking.locator("summary")).toHaveText("Thought process");
+  await expect(thinking.getByText("Weighing a short greeting.")).toBeHidden();
+  await page.keyboard.press("Control+o");
+  await expect(thinking.getByText("Weighing a short greeting.")).toBeVisible();
+  await page.locator("header .header-title").click();
+  await page.getByRole("menuitem", { name: /^Transcript view/ }).hover();
+  await expect(page.getByRole("menu", { name: "Transcript view" }).getByRole("menuitem", { name: "Thinking" })).toHaveAttribute("class", /menu-item/);
+  await page.getByRole("menu", { name: "Transcript view" }).getByRole("menuitem", { name: "Normal" }).click();
+  await expect(thinking.getByText("Weighing a short greeting.")).toBeHidden();
+});
+
+test("collapsed sidebar becomes an icon rail and long prompts get short titles", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "Message", exact: true })
+    .fill("Please write a detailed travel itinerary for a week in Lisbon with food tips");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator(".message.assistant")).toHaveCount(1);
+  await expect(page.locator("header .header-title")).toHaveText("Please write a detailed travel itinerary for a…");
+  await page.getByRole("button", { name: "Hide sidebar" }).click();
+  const rail = page.getByRole("complementary", { name: "Collapsed sidebar" });
+  await expect(rail).toBeVisible();
+  await rail.getByRole("button", { name: "Chat history" }).click();
+  await expect(page.getByRole("heading", { name: "Your chat history" })).toBeVisible();
+  await rail.getByRole("button", { name: "New chat" }).click();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+  await rail.getByRole("button", { name: "Show sidebar" }).click();
+  await expect(rail).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
 });
