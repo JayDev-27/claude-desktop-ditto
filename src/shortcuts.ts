@@ -7,6 +7,7 @@ export const shortcutGroups = (sendEnter: boolean): [string, [string, string][]]
       ["New session", "⌘ N"],
       ["Search", "⌘ K"],
       ["Find in conversation", "⌘ F"],
+      ["Quick entry (from any app)", "⌥ Space"],
       ["Open project", "⌘ O"],
       ["Toggle sidebar", "⌘ B"],
       ["Settings", "⌘ ,"],

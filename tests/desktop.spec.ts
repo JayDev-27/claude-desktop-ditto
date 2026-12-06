@@ -1464,3 +1464,31 @@ test("replies take thumbs feedback and Extended thinking asks the model to reaso
   await chip.click();
   await expect(chip).toHaveCount(0);
 });
+
+test("Quick entry hands its prompt to a new chat and Web search needs OpenRouter", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  // ⌥Space's floating prompt sends its text to the main window as a new chat.
+  await expect.poll(() => page.evaluate(() => typeof (window as any).fire)).toBe("function");
+  await page.evaluate(() => (window as any).fire("quick-entry", "Show a greeting"));
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).chats.length)).toBe(1);
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveClass(/selected/);
+
+  // Web search is offered in Chat but only works through OpenRouter.
+  await page.getByRole("button", { name: "Add context" }).click();
+  const web = page.getByRole("menuitem", { name: /^Web search/ });
+  await expect(web).toBeDisabled();
+  await expect(web).toContainText("Available with OpenRouter");
+});
+
+test("the Quick entry window sends on Enter", async ({ page }) => {
+  await workspace(page);
+  await page.goto(page.url().replace(/\?.*$/, "") + "?quick=1");
+  const box = page.getByRole("textbox", { name: "Quick entry" });
+  await expect(box).toBeFocused();
+  await box.fill("What's new in Tauri?");
+  await box.press("Enter");
+  await expect.poll(() => page.evaluate(() => (window as any).quickSent)).toBe("What's new in Tauri?");
+  await expect(box).toHaveValue("");
+});

@@ -27,7 +27,18 @@ export async function workspace(page: Page) {
       },
       unregisterCallback: (id: number) => callbacks.delete(id),
       invoke: async (cmd: string, a: any) => {
+        if (cmd === "plugin:event|listen") {
+          // Tests fire app events with window.fire(name, payload).
+          (w.listeners ||= {})[a.event] = [...(w.listeners[a.event] ?? []), a.handler];
+          w.fire ||= (event: string, payload: unknown) =>
+            (w.listeners[event] ?? []).forEach((h: number) => callbacks.get(h)?.({ event, id: 0, payload }));
+          return a.handler;
+        }
         if (cmd.startsWith("plugin:event")) return 1;
+        if (cmd === "quick_entry_send") {
+          w.quickSent = a.text;
+          return;
+        }
         if (cmd === "load_state")
           return JSON.parse(localStorage.getItem("workspace") || "null");
         if (cmd === "save_state") {

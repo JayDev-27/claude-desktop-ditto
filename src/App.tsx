@@ -78,6 +78,7 @@ import {
   RotateCcw,
   ThumbsUp,
   ThumbsDown,
+  Globe,
   Lightbulb,
   Eye,
   ArrowDown,
@@ -1309,6 +1310,10 @@ export function App({
             ? { reasoning: { effort: "high" } }
             : { reasoning_effort: "high" }
           : {}),
+        // Web search: OpenRouter's web plugin fetches live results for the reply.
+        ...(t.mode === "chat" && a.settings.webSearch && ["openrouter", "free"].includes(provider.id)
+          ? { plugins: [{ id: "web" }] }
+          : {}),
       };
       await stream(rid, provider, body, (content, calls, reasoning) =>
         change({ content, calls, reasoning }),
@@ -1614,6 +1619,22 @@ export function App({
     setFinished(false);
     void generate(t);
   };
+  // Quick entry (⌥Space): the floating prompt hands its text over as a new chat.
+  const [quickEntry, setQuickEntry] = useState<string | null>(null);
+  useEffect(() => {
+    if (!desktop || windowSession) return;
+    const off = listen<string>("quick-entry", (e) => {
+      newChat("chat");
+      setDraft(e.payload);
+      setQuickEntry(e.payload);
+    });
+    return () => void off.then((f) => f());
+  }, []);
+  useEffect(() => {
+    if (quickEntry === null || thread || mode !== "chat" || draft !== quickEntry) return;
+    setQuickEntry(null);
+    void send();
+  });
   // Send the next queued message once its session's turn has ended.
   const dispatched = useRef<Record<string, number>>({});
   useEffect(() => {
@@ -2871,6 +2892,16 @@ export function App({
                           onSelect: () => patch({ extendedThinking: !s.settings.extendedThinking }),
                         },
                         {
+                          label: "Web search",
+                          icon: <Globe />,
+                          description: ["openrouter", "free"].includes(p.id)
+                            ? "Search the web for current answers"
+                            : "Available with OpenRouter",
+                          disabled: !["openrouter", "free"].includes(p.id),
+                          checked: !!s.settings.webSearch && ["openrouter", "free"].includes(p.id),
+                          onSelect: () => patch({ webSearch: !s.settings.webSearch }),
+                        },
+                        {
                           label: "Use style",
                           icon: <PenLine />,
                           items: (Object.keys(chatStyles) as (keyof typeof chatStyles)[]).map((id) => ({
@@ -2918,6 +2949,19 @@ export function App({
           >
             <Plus />
           </button>
+          {mode === "chat" && s.settings.webSearch && ["openrouter", "free"].includes(p.id) && (
+            <button
+              type="button"
+              className="style-chip"
+              title="Web search is on. Click to turn it off."
+              aria-label="Web search on. Turn off"
+              onClick={() => patch({ webSearch: false })}
+            >
+              <Globe />
+              Web search
+              <X />
+            </button>
+          )}
           {mode === "chat" && s.settings.extendedThinking && (
             <button
               type="button"

@@ -109,6 +109,56 @@ fn float_pet(app: tauri::AppHandle, kind: String) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     Ok(())
 }
+/// Claude's Quick entry: ⌥Space anywhere opens a small floating prompt.
+fn toggle_quick_entry(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("quick") {
+        if w.is_visible().unwrap_or(false) {
+            let _ = w.hide();
+        } else {
+            let _ = w.center();
+            let _ = w.show();
+            let _ = w.set_focus();
+            let _ = w.emit("quick-open", true);
+        }
+        return;
+    }
+    let built = tauri::WebviewWindowBuilder::new(
+        app,
+        "quick",
+        tauri::WebviewUrl::App("index.html?quick=1".into()),
+    )
+    .title("Quick entry")
+    .inner_size(640.0, 132.0)
+    .decorations(false)
+    .transparent(true)
+    .shadow(true)
+    .resizable(false)
+    .always_on_top(true)
+    .visible_on_all_workspaces(true)
+    .skip_taskbar(true)
+    .center()
+    .focused(true)
+    .build();
+    if let Ok(w) = built {
+        let _ = w.set_focus();
+    }
+}
+/// Quick entry's Enter: hand the prompt to the main window as a new chat.
+#[tauri::command]
+fn quick_entry_send(app: tauri::AppHandle, text: String) -> Result<(), String> {
+    if let Some(q) = app.get_webview_window("quick") {
+        let _ = q.hide();
+    }
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return Ok(());
+    }
+    let main = app.get_webview_window("main").ok_or("Ditto's window is closed.")?;
+    let _ = main.unminimize();
+    main.show().map_err(|e| e.to_string())?;
+    let _ = main.set_focus();
+    app.emit_to("main", "quick-entry", text).map_err(|e| e.to_string())
+}
 /// Claude's "Open in → New window": one session in its own window.
 #[tauri::command]
 fn open_session_window(app: tauri::AppHandle, id: String, title: String) -> Result<(), String> {
@@ -251,6 +301,15 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        toggle_quick_entry(app);
+                    }
+                })
+                .build(),
+        )
         .manage(provider::Network::default())
         .manage(terminal::Terminals::default())
         .manage(voice::VoiceState::default())
@@ -287,6 +346,13 @@ fn main() {
             }
             menu.append(&group.build()?)?;
             app.set_menu(menu)?;
+            {
+                use tauri_plugin_global_shortcut::GlobalShortcutExt;
+                // Another app may already own ⌥Space; Ditto still opens without it.
+                if let Err(e) = app.global_shortcut().register("alt+space") {
+                    eprintln!("Quick entry shortcut unavailable: {e}");
+                }
+            }
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -317,6 +383,7 @@ fn main() {
             reveal_path,
             notify_done,
             open_session_window,
+            quick_entry_send,
             pet_request,
             float_pet,
             pets::codex_pets,

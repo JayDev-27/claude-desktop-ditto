@@ -161,6 +161,7 @@ export type Settings = {
   opencodeModel?: string;
   /** Chat asks reasoning models to think longer before answering. */
   extendedThinking?: boolean;
+  webSearch?: boolean;
   /** Claude's response styles for Chat. */
   chatStyle?: "normal" | "concise" | "explanatory" | "formal";
   /** Interface zoom, like ⌘+ / ⌘− in Claude Desktop (1 = 100%). */
