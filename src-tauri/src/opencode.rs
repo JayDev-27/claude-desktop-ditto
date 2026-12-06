@@ -193,7 +193,7 @@ pub async fn run(
                                 if !model.is_empty() && model != "default" && model != current {
                                     setup.push(json!({"configId":"model","value":model}));
                                 }
-                                let plan = t.plan_only || t.permission_mode.as_deref() == Some("plan");
+                                let plan = t.plan_only;
                                 if options.is_empty() || has("mode", if plan { "plan" } else { "build" }) {
                                     setup.push(json!({"configId":"mode","value": if plan { "plan" } else { "build" }}));
                                 }

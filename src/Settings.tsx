@@ -26,7 +26,7 @@ import {
   type Store,
 } from "./model";
 import { native } from "./bridge";
-import { Modal, Row, Toggle } from "./UI";
+import { Choice, Modal, Row, Toggle } from "./UI";
 import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
 import { Pet, floatPet, type PetState } from "./Pet";
@@ -162,20 +162,28 @@ export function Settings({
           {tab === "Code" && (
             <>
               <HarnessSetup />
-              <Row
-                name="Coding harness"
-                help="Code and Cowork sessions run on this agent. Claude Code loads your skills, plugins, hooks, slash commands and MCP servers."
-              >
-                <select
-                  aria-label="Coding harness"
-                  value={prefs.engine === "codex" || prefs.engine === "opencode" ? prefs.engine : "claude"}
-                  onChange={(e) => patch({ engine: e.target.value as Prefs["engine"] })}
-                >
-                  <option value="claude">Claude Code</option>
-                  <option value="codex">Codex</option>
-                  <option value="opencode">OpenCode</option>
-                </select>
-              </Row>
+              <div className="harness-picker">
+                <strong>Coding harness</strong>
+                <small>Code sessions run on this agent. Cowork always uses Claude Code.</small>
+                <div className="form" role="radiogroup" aria-label="Coding harness">
+                  {(
+                    [
+                      ["claude", "Claude Code", "Your skills, plugins, hooks, slash commands and MCP servers"],
+                      ["codex", "Codex", "OpenAI's Codex App Server, with your ChatGPT login"],
+                      ["opencode", "OpenCode", "OpenCode with its free models, no account needed"],
+                      ["claude-codex", "Claude Code + Codex", "Claude Code with a read-only Codex review tool"],
+                      ["direct", "Direct model", "Any provider's model, with reviewed file reads and edits"],
+                    ] as const
+                  ).map(([id, label, help]) => (
+                    <Choice key={id} radio checked={(prefs.engine ?? "claude") === id} onClick={() => patch({ engine: id })}>
+                      <span>
+                        {label}
+                        <small>{help}</small>
+                      </span>
+                    </Choice>
+                  ))}
+                </div>
+              </div>
               <Row
                 name="Allow bypass permissions mode"
                 help="Show Bypass permissions in the mode menu. Claude then runs every tool without asking, so use it only in trusted, isolated folders."

@@ -435,20 +435,13 @@ export function App({
       : mode === "cowork"
         ? "claude"
         : (thread?.engine ?? s.settings.engine);
-  const engineName = (e: Engine) =>
-    ({
-      direct: "Direct model",
-      claude: "Claude Code",
-      codex: "Codex",
-      "claude-codex": "Claude Code + Codex",
-      opencode: "OpenCode",
-    })[e];
-  const chooseEngine = () => {
-    setDialog("engine");
+  // Which harness CLIs are installed, for the model menu's empty state.
+  useEffect(() => {
+    if (!desktop || mode === "chat") return;
     native<typeof bins>("harness_status")
       .then(setBins)
       .catch(() => {});
-  };
+  }, [mode, engine]);
   const claudeEngine = engine === "claude" || engine === "claude-codex";
   const [liveSide, setLiveSide] = useState<number | null>(null),
     [livePanel, setLivePanel] = useState<number | null>(null);
@@ -1112,8 +1105,11 @@ export function App({
           rid,
           provider,
           {
-            planOnly:
-              a.settings.planOnly || a.settings.permissionMode === "plan",
+            // Claude Code's permission mode applies to Claude only; Codex and
+            // OpenCode follow their own Plan / Build choice.
+            planOnly: native_ || selectedEngine === "claude-codex"
+              ? a.settings.planOnly || a.settings.permissionMode === "plan"
+              : !!a.settings.planOnly,
             engine: selectedEngine,
             root: t.root,
             model: turnModel,
@@ -1679,7 +1675,7 @@ export function App({
       if (v === "permission-menu") {
         if (claudeEngine && el) permissionMenu(anchorAbove(el));
         else setDialog("permissions");
-      } else if (accountInference && el)
+      } else if (engine !== "direct" && el)
         (v === "model-menu" ? modelMenu : effortMenu)(anchorAbove(el));
       else if (v === "model-menu") chooseModel();
     } else if (v === "terminal") {
@@ -2162,11 +2158,11 @@ export function App({
           onSelect: () => useCustom(v.id),
         })),
         { label: "Choose a custom model…", onSelect: () => useCustom() },
+        "separator",
+        { label: "Effort", hint: effortName(s.settings.effort), items: effortItems() },
         ...(codexEngine
           ? []
           : ([
-              "separator",
-              { label: "Effort", hint: effortName(s.settings.effort), items: effortItems() },
               "separator",
               { label: "More model settings…", onSelect: () => setDialog("claude-model") },
             ] as MenuItem[])),
@@ -2221,6 +2217,16 @@ export function App({
             chooseModel();
           },
         },
+        "separator",
+        {
+          label: "Effort",
+          hint: effortName(s.settings.effort),
+          items: (["", "low", "high", "max"] as const).map((v) => ({
+            label: effortName(v),
+            checked: (s.settings.effort || "") === v,
+            onSelect: () => patch({ effort: v }),
+          })),
+        },
       ],
     });
   };
@@ -2244,13 +2250,33 @@ export function App({
         <button
           className="tool-mode"
           data-menu="permissions"
-          aria-haspopup={claudeEngine ? "menu" : undefined}
+          aria-haspopup={engine !== "direct" ? "menu" : undefined}
           onClick={(e) =>
             engine === "direct"
               ? settings("General")
               : claudeEngine
                 ? permissionMenu(anchorAbove(e.currentTarget))
-                : setDialog("permissions")
+                : setMenu({
+                    label: engine === "opencode" ? "OpenCode mode" : "Codex mode",
+                    anchor: anchorAbove(e.currentTarget),
+                    items: [
+                      {
+                        label: engine === "opencode" ? "Build" : "Workspace edits",
+                        description:
+                          engine === "opencode"
+                            ? "OpenCode's default agent: edits files and runs commands"
+                            : "Edit the project; asks before anything outside it",
+                        checked: !s.settings.planOnly,
+                        onSelect: () => patch({ planOnly: false }),
+                      },
+                      {
+                        label: "Plan",
+                        description: "Read-only: explore the code and propose a plan",
+                        checked: !!s.settings.planOnly,
+                        onSelect: () => patch({ planOnly: true }),
+                      },
+                    ],
+                  })
           }
         >
           <SlidersHorizontal />
@@ -2261,8 +2287,10 @@ export function App({
             : claudeEngine
               ? modeName(s.settings.permissionMode)
               : s.settings.planOnly
-                ? "Plan mode"
-                : "Workspace edits"}
+                ? "Plan"
+                : engine === "opencode"
+                  ? "Build"
+                  : "Workspace edits"}
         </button>
       )}
 
@@ -2275,7 +2303,7 @@ export function App({
             engine !== "direct" ? modelMenu(anchorAbove(e.currentTarget)) : chooseModel()
           }
         >
-          {harnessModelLabel + (accountInference && s.settings.effort ? " · " + s.settings.effort : "")}
+          {harnessModelLabel + (s.settings.effort ? " · " + effortName(s.settings.effort) : "")}
           <ChevronDown />
         </button>
       )}
@@ -2439,7 +2467,7 @@ export function App({
               engine !== "direct" ? modelMenu(anchorBelow(e.currentTarget, "end")) : chooseModel()
             }
           >
-            {harnessModelLabel}
+            {harnessModelLabel + (s.settings.effort ? " · " + effortName(s.settings.effort) : "")}
             <ChevronDown />
           </button>
         </div>
@@ -4266,50 +4294,6 @@ export function App({
               <Settings2 />
               Settings
             </button>
-          </div>
-        </Modal>
-      )}
-      {dialog === "engine" && (
-        <Modal title="Coding harness" close={() => setDialog(null)}>
-          <div className="form">
-            {(["claude", "claude-codex", "codex", "opencode", "direct"] as const).map((e) => (
-              <Choice
-                key={e}
-                checked={engine === e}
-                onClick={() => {
-                  patch({ engine: e });
-                  if (thread)
-                    modifyThread(thread.id, (t) => ({
-                      ...t,
-                      engine: e,
-                      harnessSession: undefined,
-                      sessionTag: undefined,
-                    }));
-                  setDialog(null);
-                }}
-              >
-                <span>
-                  {engineName(e)}
-                  <small>
-                    {e === "claude"
-                      ? "The Claude Code harness with your skills, plugins, hooks, slash commands and MCP servers · " +
-                        (bins.claude ? "installed" : "CLI required")
-                      : e === "direct"
-                      ? "Chat Completions with reviewed file tools"
-                      : e === "codex"
-                        ? "OpenAI Codex App Server · " +
-                          (bins.codex ? "installed" : "CLI required")
-                      : e === "opencode"
-                        ? "OpenCode over ACP, with its free models · " +
-                          (bins.opencode ? "installed" : "CLI required")
-                        : "Claude Code with a delegated Codex review tool · " +
-                          (bins.codex && bins.claude
-                            ? "both installed"
-                            : "CLIs required")}
-                  </small>
-                </span>
-              </Choice>
-            ))}
           </div>
         </Modal>
       )}

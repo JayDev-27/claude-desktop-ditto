@@ -3791,3 +3791,14 @@ body.resizing-row * {
 .plugin-state.on {
   color: var(--text);
 }
+
+.harness-picker {
+  display: grid;
+  gap: 4px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.harness-picker > small {
+  color: var(--muted);
+  margin-bottom: 8px;
+}

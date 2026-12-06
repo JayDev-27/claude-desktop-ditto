@@ -443,10 +443,8 @@ test("Codex receives a plan-mode session and a user approval", async ({
   await page
     .getByRole("button", { name: "Workspace edits", exact: true })
     .click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /Plan mode/ })
-    .click();
+  await page.getByRole("menu", { name: "Codex mode" }).getByRole("menuitem", { name: /^Plan/ }).click();
+  await expect(page.getByRole("button", { name: "Plan", exact: true })).toBeVisible();
   await page
     .getByRole("textbox", { name: "Message", exact: true })
     .fill("Inspect the project");
@@ -1041,7 +1039,8 @@ test("permission and model pickers are menus with keyboard shortcuts", async ({ 
   // Bypass appears only after enabling it in settings.
   await page.getByRole("button", { name: "Open settings" }).click();
   await page.getByRole("button", { name: "Code", exact: true }).last().click();
-  await expect(page.getByRole("combobox", { name: "Coding harness" })).toHaveValue("claude");
+  await expect(page.getByRole("radio", { name: /^Claude Code Your skills/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radiogroup", { name: "Coding harness" }).getByRole("radio")).toHaveCount(5);
   await page.getByRole("switch", { name: "Allow bypass permissions mode" }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Accept edits", exact: true }).click();
@@ -1051,7 +1050,7 @@ test("permission and model pickers are menus with keyboard shortcuts", async ({ 
   const models = page.getByRole("menu", { name: "Model" });
   await models.getByRole("menuitem", { name: /^Effort/ }).hover();
   await page.getByRole("menu", { name: "Effort" }).getByRole("menuitem", { name: "High", exact: true }).click();
-  await expect(page.getByRole("button", { name: /Default · high/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Default · High/ })).toBeVisible();
 });
 
 test("messages can be copied, edited and retried", async ({ page }) => {
@@ -1515,6 +1514,11 @@ test("Settings → Code installs and signs in to the harnesses", async ({ page }
   expect(await page.evaluate(() => (window as any).installed)).toBe("codex");
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await expect(page.getByText("2.3.0 · free models ready")).toBeVisible();
+  await page.getByRole("radio", { name: /^OpenCode/ }).click();
+  await expect(page.getByRole("radio", { name: /^OpenCode/ })).toHaveAttribute("aria-checked", "true");
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "null")?.settings?.engine))
+    .toBe("opencode");
 });
 
 test("Claude Code runs on a custom model and reports its context window", async ({ page }) => {
@@ -1580,9 +1584,18 @@ test("OpenCode harness lists free models and runs on them without a provider", a
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await page.waitForTimeout(300);
   await setEngine(page, "opencode");
+  // OpenCode's own Build / Plan modes, separate from Claude Code's permission mode.
+  await expect(page.getByRole("button", { name: "Build", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Build", exact: true }).click();
+  await page.getByRole("menu", { name: "OpenCode mode" }).getByRole("menuitem", { name: /^Plan/ }).click();
+  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await page.getByRole("menu", { name: "OpenCode mode" }).getByRole("menuitem", { name: /^Build/ }).click();
   await page.locator("[data-menu=model]").first().click();
   const menu = page.getByRole("menu", { name: "Model" });
   await expect(menu.getByText("Free models")).toBeVisible();
+  await menu.getByRole("menuitem", { name: /^Effort/ }).click();
+  await page.getByRole("menuitem", { name: /^High/ }).click();
+  await page.locator("[data-menu=model]").first().click();
   await menu.getByRole("menuitem", { name: /big-pickle/ }).click();
   await expect(page.locator("[data-menu=model]").first()).toContainText("big-pickle");
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Write hello.txt");
@@ -1592,6 +1605,8 @@ test("OpenCode harness lists free models and runs on them without a provider", a
   expect(turn.engine).toBe("opencode");
   expect(turn.inference).toBe("account");
   expect(turn.model).toBe("opencode/big-pickle");
+  expect(turn.effort).toBe("high");
+  expect(turn.planOnly).toBe(false);
   await page.getByRole("button", { name: /Session usage, context 5% full/ }).click();
   await expect(page.getByRole("dialog", { name: "Session usage" }).getByText("10,476 / 200,000 tokens · 5%")).toBeVisible();
 });

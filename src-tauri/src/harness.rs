@@ -477,7 +477,9 @@ async fn run(
                             }else if i==1{
                                 let sid=v.pointer("/result/thread/id").and_then(Value::as_str).ok_or("Codex returned no thread id.")?;
                                 event(&ch,json!({"session":sid}))?;
-                                write(&mut w,json!({"id":2,"method":"turn/start","params":{"threadId":sid,"input":[{"type":"text","text":t.prompt}]}})).await?;
+                                let mut params=json!({"threadId":sid,"input":[{"type":"text","text":t.prompt}]});
+                                if let Some(e)=t.effort.as_deref().filter(|e|!e.is_empty()){params["effort"]=json!(e)}
+                                write(&mut w,json!({"id":2,"method":"turn/start","params":params})).await?;
                             }
                             continue
                         }

@@ -310,13 +310,21 @@ export function Choice({
   checked,
   children,
   onClick,
+  radio,
 }: {
   checked: boolean;
   children: ReactNode;
   onClick: () => void;
+  /** Part of a radiogroup: announced as a radio button. */
+  radio?: boolean;
 }) {
   return (
-    <button className={"choice " + (checked ? "chosen" : "")} onClick={onClick}>
+    <button
+      type="button"
+      className={"choice " + (checked ? "chosen" : "")}
+      onClick={onClick}
+      {...(radio ? { role: "radio", "aria-checked": checked } : {})}
+    >
       {children}
       {checked && <Check size={15} />}
     </button>
