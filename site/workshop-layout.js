@@ -121,6 +121,9 @@ export function buildWorkshop(Mesh) {
     terrace = new Mesh(),
     tiles = new Mesh(),
     props = new Mesh();
+  // Furniture gets soft bevelled edges that catch the light.
+  props.round = 0.2;
+  props.minRound = 0.05;
   for (let i = -34; i <= 34; i += 2) {
     grid.box(i, -0.88, 0, 0.017, 0.011, 35, "302b32");
     grid.box(0, -0.876, i / 2, 68, 0.011, 0.017, "302b32");

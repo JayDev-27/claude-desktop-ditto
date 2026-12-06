@@ -23,16 +23,82 @@ const faces = [
 const triangles = [0, 1, 2, 0, 2, 3];
 const colorCache = new Map();
 
+// Unit superellipsoids, cached by detail and roundness. A roundness near 1
+// is an egg-like blob (cat bodies); a small one is a box with soft bevels
+// (furniture). Each entry holds quads as [position, normal] per corner,
+// ordered counter-clockwise when seen from outside, like the box faces.
+const shapes = new Map();
+const spow = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+function shape(segU, segV, e) {
+  const key = `${segU}:${segV}:${e}`;
+  if (shapes.has(key)) return shapes.get(key);
+  const at = (i, j) => {
+    const u = -Math.PI + (i / segU) * Math.PI * 2;
+    const v = -Math.PI / 2 + (j / segV) * Math.PI;
+    const cv = Math.cos(v), sv = Math.sin(v), cu = Math.cos(u), su = Math.sin(u);
+    const p = [spow(cv, e) * spow(cu, e), spow(sv, e), spow(cv, e) * spow(su, e)];
+    const n = [spow(cv, 2 - e) * spow(cu, 2 - e), spow(sv, 2 - e), spow(cv, 2 - e) * spow(su, 2 - e)];
+    const l = Math.hypot(...n) || 1;
+    return [p, n.map((c) => c / l)];
+  };
+  // Flattened in triangle order: x, y, z, nx, ny, nz for six corners per quad.
+  const out = [];
+  for (let j = 0; j < segV; j++)
+    for (let i = 0; i < segU; i++) {
+      const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
+      for (const k of triangles) out.push(...q[k][0], ...q[k][1]);
+    }
+  const quads = new Float32Array(out);
+  shapes.set(key, quads);
+  return quads;
+}
+// A cone with a rounded-square base and a soft tip (cat ears), in the same
+// flattened layout as shape().
+function cone(segU, segV) {
+  const key = `cone:${segU}:${segV}`;
+  if (shapes.has(key)) return shapes.get(key);
+  const at = (i, j) => {
+    const u = -Math.PI + (i / segU) * Math.PI * 2;
+    const t = j / segV;
+    const r = (1 - t) * 0.92 + 0.08 * Math.sin(t * Math.PI);
+    const cu = Math.cos(u), su = Math.sin(u);
+    const p = j === segV ? [0, 1, 0] : [spow(cu, 0.75) * r, -1 + 2 * t, spow(su, 0.75) * r];
+    const n = [cu, 0.5 + t * 0.6, su];
+    const l = Math.hypot(...n);
+    return [p, n.map((c) => c / l)];
+  };
+  const out = [];
+  for (let j = 0; j < segV; j++)
+    for (let i = 0; i < segU; i++) {
+      const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
+      for (const k of triangles) out.push(...q[k][0], ...q[k][1]);
+    }
+  const quads = new Float32Array(out);
+  shapes.set(key, quads);
+  return quads;
+}
+
 export class Mesh {
   vertices = new Float32Array(120_000);
   count = 0;
+  /** 0 draws plain boxes; above 0 draws rounded shapes (1 = ellipsoid). */
+  round = 0;
+  /** Parts smaller than this stay boxes (whiskers, glints). */
+  minRound = 0;
+  /** Adds a fine fur grain to rounded parts. */
+  fur = false;
+  /** Draws the next parts as cones (ears). */
+  cone = false;
 
-  box(x, y, z, width, height, depth, hex, yaw = 0) {
-    if (this.count + 216 > this.vertices.length) {
-      const expanded = new Float32Array(this.vertices.length * 2);
-      expanded.set(this.vertices);
+  grow(n) {
+    if (this.count + n > this.vertices.length) {
+      const expanded = new Float32Array(Math.max(this.vertices.length * 2, this.count + n));
+      expanded.set(this.vertices.subarray(0, this.count));
       this.vertices = expanded;
     }
+  }
+
+  box(x, y, z, width, height, depth, hex, yaw = 0) {
     if (!colorCache.has(hex)) {
       colorCache.set(
         hex,
@@ -42,6 +108,44 @@ export class Mesh {
     const color = colorCache.get(hex);
     const cos = Math.cos(yaw),
       sin = Math.sin(yaw);
+    const smallest = Math.min(width, height, depth);
+    if (this.round > 0 && smallest > this.minRound) {
+      const biggest = Math.max(width, height, depth);
+      const rel = this.minRound > 0 ? biggest / (this.minRound * 8) : 2;
+      const segU = rel > 1.6 ? 12 : rel > 0.7 ? 8 : 6;
+      const segV = segU > 8 ? 7 : segU > 6 ? 5 : 4;
+      const quads = this.cone ? cone(8, 4) : shape(segU, segV, this.round);
+      this.grow(quads.length);
+      const hw = width / 2, hh = height / 2, hd = depth / 2;
+      const ihw = 1 / hw, ihh = 1 / hh, ihd = 1 / hd;
+      const v = this.vertices;
+      const [r, g, b] = color;
+      const fur = this.fur;
+      let o = this.count;
+      for (let k = 0; k < quads.length; k += 6) {
+        const lx = quads[k] * hw, lz = quads[k + 2] * hd;
+        const wx = x + lx * cos - lz * sin, wy = y + quads[k + 1] * hh, wz = z + lx * sin + lz * cos;
+        let ax = quads[k + 3] * ihw, ay = quads[k + 4] * ihh, az = quads[k + 5] * ihd;
+        const len = 1 / (Math.sqrt(ax * ax + ay * ay + az * az) || 1);
+        ax *= len; ay *= len; az *= len;
+        const nx = ax * cos - az * sin, nz = ax * sin + az * cos;
+        let l = 0.6 + 0.33 * ay + 0.15 * nz + 0.07 * nx;
+        l = l < 0.36 ? 0.36 : l > 1.05 ? 1.05 : l;
+        if (fur) {
+          const h = Math.sin(wx * 1143.9 + wy * 2805.3 + wz * 672.3) * 43758.5453;
+          l *= 0.95 + (h - Math.floor(h)) * 0.1;
+        }
+        const cool = l < 0.72 ? (0.72 - l) * 0.35 : 0;
+        v[o] = wx; v[o + 1] = wy; v[o + 2] = wz;
+        v[o + 3] = r * l * (1 - cool * 0.5);
+        v[o + 4] = g * l * (1 - cool * 0.2);
+        v[o + 5] = b * l * (1 + cool * 0.4);
+        o += 6;
+      }
+      this.count = o;
+      return;
+    }
+    this.grow(216);
     const points = corners.map(([a, b, c]) => [
       x + (a * width * cos - c * depth * sin) / 2,
       y + (b * height) / 2,
@@ -82,6 +186,10 @@ export const coats = [
  */
 export function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {}) {
   const [body, chest, stripe, iris = "c9a43c"] = coat;
+  const saved = [mesh.round, mesh.minRound, mesh.fur];
+  mesh.round = 0.62;
+  mesh.minRound = size * 0.028;
+  mesh.fur = true;
   const cos = Math.cos(angle),
     sin = Math.sin(angle);
   const pose = action.pose;
@@ -118,7 +226,15 @@ export function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {})
   const part = (px, py, pz, w, h, d, color) =>
     box(px * cos - pz * sin, py, px * sin + pz * cos, w, h, d, color, angle);
   const headX = sitting ? 0.22 : 0.29;
+  // Chibi proportions: the head is drawn a fifth larger around its centre.
+  const K = 1.2;
   const head = (px, py, pz, w, h, d, color) => {
+    px = 0.31 + (px - 0.31) * K;
+    py = 0.64 + (py - 0.62) * K;
+    pz *= K;
+    w *= K;
+    h *= K;
+    d *= K;
     const offset = px - 0.29;
     box(
       headX * cos + offset * headCos - pz * headSin,
@@ -153,7 +269,7 @@ export function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {})
     part(0.21, 0.39 + bob, 0, 0.19, 0.3, 0.33, chest);
     if (!working)
       for (let k = 0; k < 3; k++)
-        part(-0.3 + k * 0.17, 0.605 + bob + breathe / 2, 0, 0.055, 0.02, 0.4, stripe);
+        part(-0.3 + k * 0.17, 0.43 + bob + breathe / 2, 0, 0.06, 0.375 + breathe, asleep ? 0.515 : 0.395, stripe);
     for (const side of [-1, 1]) {
       part(-0.3, 0.38 + bob, side * 0.17, 0.26, 0.28, 0.06, body);
       part(0.12, 0.42 + bob, side * 0.165, 0.16, 0.22, 0.06, body);
@@ -191,17 +307,18 @@ export function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {})
   for (const side of [-1, 1]) {
     const twitch = flick(side);
     const ear = side * (0.15 + twitch * 0.6);
-    head(0.3, 0.81, side * 0.15, 0.16, 0.07, 0.15, body);
-    head(0.305, 0.865, ear, 0.12, 0.06, 0.1, body);
-    head(0.31, 0.91 - twitch * 0.4, ear + side * 0.012, 0.07, 0.05, 0.05, stripe);
-    head(0.375, 0.845, side * 0.15, 0.02, 0.08, 0.075, "e1a196");
-    head(0.372, 0.885, ear, 0.02, 0.04, 0.04, "e1a196");
+    mesh.cone = true;
+    head(0.3, 0.86 - twitch * 0.3, ear, 0.17, 0.23, 0.16, body);
+    head(0.34, 0.85 - twitch * 0.3, ear, 0.05, 0.16, 0.1, "e1a196");
+    head(0.3, 0.955 - twitch * 0.3, ear, 0.05, 0.05, 0.05, stripe);
+    mesh.cone = false;
 
     // Eyes: an iris with a slit pupil and a catchlight.
-    head(0.512, 0.664, side * 0.128, 0.03, blink ? 0.02 : 0.095, 0.09, blink ? "3b302b" : iris);
+    head(0.512, 0.66, side * 0.13, 0.035, blink ? 0.02 : 0.125, 0.115, blink ? "3b302b" : iris);
     if (!blink) {
-      head(0.522, 0.664, side * 0.128, 0.02, 0.085, 0.026, "1d1815");
-      head(0.531, 0.688, side * 0.112, 0.012, 0.022, 0.022, "fff7e6");
+      head(0.524, 0.656, side * 0.13, 0.025, 0.105, 0.06, "1d1815");
+      head(0.536, 0.69, side * 0.112, 0.016, 0.034, 0.034, "fff7e6");
+      head(0.536, 0.632, side * 0.145, 0.012, 0.018, 0.018, "fff7e6");
     }
 
     // Whisker pads and three whiskers fanning out on each side.
@@ -252,7 +369,7 @@ export function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {})
         leg === 1 ? chest : body,
       );
     }
-    part(-0.16, 0.55 + bob, side * 0.193, 0.073, 0.14, 0.02, stripe);
+    part(-0.16, 0.5 + bob, side * 0.16, 0.08, 0.16, 0.08, stripe);
   }
   if (action.accessory === "headset")
     head(0.25, 0.86, 0, 0.126, 0.041, 0.49, "86a1a6");
@@ -273,9 +390,9 @@ export function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {})
         -0.28 + Math.sin(a) * reach * 0.9 - (sitting ? 0.1 : 0) + wave,
         (sitting ? 0.06 : 0.2) + t * 0.02,
         (0.24 - Math.cos(a) * 0.24) * (sitting ? 1.15 : 1),
-        thick,
+        thick * 1.35,
         thick * 0.9,
-        thick,
+        thick * 1.35,
         color,
       );
       continue;
@@ -292,4 +409,5 @@ export function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {})
       color,
     );
   }
+  [mesh.round, mesh.minRound, mesh.fur] = saved;
 }

@@ -35,6 +35,24 @@ const LOOKS = {
 };
 
 const rand = (a, b) => a + Math.random() * (b - a);
+// Every footer cat, so a walking cat can see who is in its way.
+let world = [];
+/** The live cats, for tests. */
+export const footerWorld = () => world;
+const sameGround = (a, b) =>
+  a.surface.kind === b.surface.kind && (a.surface.kind === "floor" || a.surface.i === b.surface.i);
+/** The nearest grounded cat within `reach` ahead of `c` on the same surface. */
+function blocker(c, reach) {
+  let found, best = reach;
+  for (const o of world) {
+    if (o === c || o.air || !sameGround(c, o)) continue;
+    const d = (o.x - c.x) * c.facing;
+    if (d > 4 && d < best) [found, best] = [o, d];
+  }
+  return found;
+}
+const bounds = (c) =>
+  c.surface.kind === "floor" ? [FLOOR.x0, FLOOR.x1] : [TOPS[c.surface.i].x0, TOPS[c.surface.i].x1];
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (t) => t * t * (3 - 2 * t);
 const turn = (from, to, rate) => {
@@ -114,6 +132,22 @@ function walk(x) {
       }
       c.facing = Math.sign(dx);
       c.yawTarget = c.facing > 0 ? 0.32 : Math.PI - 0.32;
+      // Someone in the way: hop clean over them, or give up if there's no room.
+      const o = blocker(c, SIZE * 0.85);
+      if (o) {
+        const [lo, hi] = bounds(c);
+        const past = o.x + c.facing * SIZE * 0.9;
+        const clear = !world.some((w) => w !== c && w !== o && !w.air && sameGround(c, w) && Math.abs(w.x - past) < SIZE * 0.7);
+        if (past > lo + 4 && past < hi - 4 && clear) {
+          const y = c.y, surface = c.surface;
+          c.queue.unshift(
+            arc(past, y, surface, { height: 46, duration: 0.6, nose: [0.4, -0.4] }),
+            walk((x - past) * c.facing > 0 ? x : past),
+          );
+          return true;
+        }
+        return true;
+      }
       const step = Math.min(Math.abs(dx), 58 * dt);
       c.x += c.facing * step;
       c.stride += step / (SIZE * 0.085);
@@ -128,6 +162,7 @@ function arc(x, y, surface, { height = 40, duration = 0.7, nose = [0.45, -0.5], 
     from;
   return {
     update(c, dt) {
+      c.air = true;
       if (!from) {
         from = { x: c.x, y: c.y, z: c.z, roll: c.roll };
         if (Math.abs(x - c.x) > 2) c.facing = Math.sign(x - c.x);
@@ -143,6 +178,7 @@ function arc(x, y, surface, { height = 40, duration = 0.7, nose = [0.45, -0.5], 
       const pitch = lerp(nose[0], nose[1], t) * Math.sin(Math.PI * t);
       c.roll = lerp(from.roll, 0, Math.min(1, t * 2.2)) + c.facing * pitch;
       if (t < 1) return false;
+      c.air = false;
       c.roll = 0;
       c.surface = surface;
       landing?.(c);
@@ -159,6 +195,7 @@ function climb(wall, land) {
     update(c, dt) {
       const f = wall.facing;
       c.facing = f;
+      c.air = true;
       c.yawTarget = f > 0 ? 0 : Math.PI;
       c.gaze = 0;
       if (phase === 0) {
@@ -253,8 +290,10 @@ export function mountFooterCats(scene, motion) {
       queue: [sit(rand(1.2, 4.5))],
       task: undefined,
       attention: false,
+      air: false,
     };
   });
+  world = cats;
 
   const mesh = new Mesh();
   let active;
@@ -362,7 +401,13 @@ export function mountFooterCats(scene, motion) {
         }
         return [sit(rand(1, 3))];
       }
-      const x = Math.min(FLOOR.x1, Math.max(FLOOR.x0, c.x + rand(-70, 70)));
+      const floorCats = cats.filter((o) => o !== c && o.surface.kind === "floor").map((o) => o.x);
+      let x;
+      for (let k = 0; k < 8 && x === undefined; k++) {
+        const want = Math.min(FLOOR.x1, Math.max(FLOOR.x0, c.x + rand(-90, 90)));
+        if (floorCats.every((o) => Math.abs(o - want) > SIZE * 0.9)) x = want;
+      }
+      if (x === undefined) return [sit(rand(1, 3))];
       return [
         arc(x, FLOOR.y, { kind: "floor", z: FLOOR.z }, { height: 26, duration: 0.8, nose: [0.25, -0.8], landing: landed }),
         sit(rand(0.6, 1.4)),
