@@ -15,7 +15,14 @@ export default function TerminalPanel({
   close: () => void;
 }) {
   const view = useRef<HTMLDivElement>(null),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    // Drag the top edge up or down to resize, like Claude's terminal pane.
+    [height, setHeight] = useState(
+      () => Number(localStorage.getItem("ditto-terminal-height")) || 240,
+    );
+  const clampHeight = (v: number) =>
+    Math.round(Math.min(window.innerHeight - 160, Math.max(110, v)));
+  const saveHeight = (v: number) => localStorage.setItem("ditto-terminal-height", String(v));
   useEffect(() => {
     if (!view.current) return;
     const id = uid(),
@@ -78,7 +85,41 @@ export default function TerminalPanel({
     };
   }, [root]);
   return (
-    <section className="terminal-pane">
+    <section className="terminal-pane" style={{ height }}>
+      <div
+        className="row-divider"
+        role="separator"
+        aria-label="Resize terminal"
+        aria-orientation="horizontal"
+        aria-valuenow={height}
+        tabIndex={0}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          const startY = e.clientY,
+            startH = height;
+          let h = startH;
+          document.body.classList.add("resizing-row");
+          const move = (m: PointerEvent) => {
+            h = clampHeight(startH + (startY - m.clientY));
+            setHeight(h);
+          };
+          const up = () => {
+            document.body.classList.remove("resizing-row");
+            window.removeEventListener("pointermove", move);
+            window.removeEventListener("pointerup", up);
+            saveHeight(h);
+          };
+          window.addEventListener("pointermove", move);
+          window.addEventListener("pointerup", up);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+          e.preventDefault();
+          const h = clampHeight(height + (e.key === "ArrowUp" ? 24 : -24));
+          setHeight(h);
+          saveHeight(h);
+        }}
+      />
       <div className="panel-title">
         <TerminalSquare size={15} />
         <b>Terminal</b>

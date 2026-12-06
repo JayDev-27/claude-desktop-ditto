@@ -149,9 +149,14 @@ export type Settings = {
   claudeModel: string;
   effort: string;
   displayName: string;
+  /** Account profile, like Claude's Settings → Account. */
+  fullName: string;
+  avatar: string;
+  work: string;
   inferenceRev?: number;
   /** Bumped when Ditto moves everyone to Claude Desktop's layout. */
   layoutRev?: number;
+  engineRev?: number;
   floatingPet: boolean;
   theme: "system" | "light" | "dark";
   size: "compact" | "standard" | "large";
@@ -199,6 +204,10 @@ export const defaults: Store = {
     panelWidth: 320,
     dismissedInstructions: [],
     codeLayout: "claude",
+    // New workspaces are already migrated.
+    layoutRev: 1,
+    inferenceRev: 2,
+    engineRev: 1,
     engine: "claude",
     planOnly: false,
     permissionMode: "manual",
@@ -210,6 +219,9 @@ export const defaults: Store = {
     claudeModel: "default",
     effort: "",
     displayName: "",
+    fullName: "",
+    avatar: "",
+    work: "",
     floatingPet: false,
     theme: "system",
     size: "standard",

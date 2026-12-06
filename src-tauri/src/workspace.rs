@@ -62,10 +62,31 @@ pub fn load_state(app: AppHandle) -> Result<Value> {
 }
 #[tauri::command]
 pub fn save_state(app: AppHandle, state: Value) -> Result<()> {
-    atomic(
-        &dir(&app)?.join("workspace.json"),
-        &serde_json::to_vec(&state).map_err(err)?,
-    )
+    let path = dir(&app)?.join("workspace.json");
+    // Safety net: when a save would drop sessions, keep the previous file in
+    // backups/ (the newest 10), so chats can always be recovered.
+    if let Ok(old) = fs::read(&path) {
+        let count = |v: &Value| v["threads"].as_array().map_or(0, |a| a.len());
+        let before = serde_json::from_slice::<Value>(&old).map(|v| count(&v)).unwrap_or(0);
+        if count(&state) < before {
+            let backups = dir(&app)?.join("backups");
+            fs::create_dir_all(&backups).map_err(err)?;
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis());
+            atomic(&backups.join(format!("workspace-{stamp}.json")), &old)?;
+            let mut files: Vec<_> = fs::read_dir(&backups)
+                .map_err(err)?
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|x| x == "json"))
+                .collect();
+            files.sort();
+            for f in files.iter().rev().skip(10) {
+                let _ = fs::remove_file(f);
+            }
+        }
+    }
+    atomic(&path, &serde_json::to_vec(&state).map_err(err)?)
 }
 #[tauri::command]
 pub async fn pick_project(app: AppHandle, ws: State<'_, Workspaces>) -> Result<Option<String>> {

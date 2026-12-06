@@ -68,15 +68,36 @@ export function LiveMark({
     </svg>
   );
 }
-/** Claude Code's rotating status words while a turn starts. */
-const verbs = ["Thinking", "Pondering", "Working", "Considering", "Puzzling", "Crafting", "Brewing", "Mulling"];
-export function Verb() {
-  const [n, setN] = useState(0);
+/** Claude Code's spinner words, shown while a turn works. */
+const verbs = [
+  "Thinking", "Pondering", "Cogitating", "Considering", "Deliberating", "Ruminating",
+  "Mulling", "Musing", "Percolating", "Brewing", "Simmering", "Marinating",
+  "Crafting", "Forging", "Synthesizing", "Computing", "Processing", "Working",
+  "Noodling", "Puzzling", "Conjuring", "Hatching", "Churning", "Inferring",
+];
+function useTicker() {
+  const [start] = useState(() => Date.now());
+  const [now, setNow] = useState(start);
   useEffect(() => {
-    const t = window.setInterval(() => setN((v) => v + 1), 2600);
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  return <>{verbs[n % verbs.length]}…</>;
+  return Math.floor((now - start) / 1000);
+}
+export function Verb() {
+  const secs = useTicker();
+  const [pick] = useState(() => Math.floor(Math.random() * verbs.length));
+  // A new word every few seconds, like the Claude Code spinner.
+  return <>{verbs[(pick + Math.floor(secs / 4)) % verbs.length]}…</>;
+}
+/** "(12s · esc to interrupt)" beside the spinner word. */
+export function Elapsed() {
+  const secs = useTicker();
+  return (
+    <small className="verb-meta">
+      ({secs < 60 ? secs + "s" : Math.floor(secs / 60) + "m " + (secs % 60) + "s"} · esc to interrupt)
+    </small>
+  );
 }
 /**
  * Reveal streamed text at a steady pace instead of in network-sized jumps,

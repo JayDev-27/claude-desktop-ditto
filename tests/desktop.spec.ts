@@ -2,6 +2,19 @@ import { test, expect, type Page } from "@playwright/test";
 
 // Exercise the renderer through its normal controls. Native provider, filesystem,
 // MCP, and terminal checks run separately on macOS.
+/** The harness lives in settings now; tests switch it by editing saved state. */
+async function setEngine(page: Page, engine: string) {
+  // Patch on the next load, after the app has flushed its own state on unload.
+  await page.addInitScript((e) => {
+    const raw = localStorage.getItem("workspace");
+    if (!raw || sessionStorage.getItem("engine-set")) return;
+    const s = JSON.parse(raw);
+    s.settings.engine = e;
+    localStorage.setItem("workspace", JSON.stringify(s));
+    sessionStorage.setItem("engine-set", "1");
+  }, engine);
+  await page.reload();
+}
 async function workspace(page: Page) {
   await page.addInitScript(() => {
     const w = window as any;
@@ -284,11 +297,8 @@ test("project edit requires diff review and continues with the tool result", asy
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "Open folder" }).click();
   await page.getByRole("button", { name: "Code", exact: true }).click();
-  await page.getByRole("button", { name: "Claude Code", exact: true }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /Direct model/ })
-    .click();
+  await page.waitForTimeout(300);
+  await setEngine(page, "direct");
   await page
     .getByRole("textbox", { name: "Message", exact: true })
     .fill("Edit the greeting");
@@ -346,11 +356,8 @@ test("Codex receives a plan-mode session and a user approval", async ({
 }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Code", exact: true }).click();
-  await page.getByRole("button", { name: "Claude Code", exact: true }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /^Codex/ })
-    .click();
+  await page.waitForTimeout(300);
+  await setEngine(page, "codex");
   await page
     .getByRole("button", { name: "Workspace edits", exact: true })
     .click();
@@ -480,9 +487,7 @@ test("an artifact template opens in the Code composer for editing before sending
   await expect(
     page.getByRole("textbox", { name: "Message", exact: true }),
   ).toHaveValue(/Write a project brief/);
-  await expect(
-    page.getByRole("button", { name: "Claude Code", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator(".engine-picker")).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).agentTurn)).toBeUndefined();
 });
 
@@ -623,7 +628,6 @@ test("Claude Code harness offers slash commands, skills and plugins and answers 
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "Open folder" }).click();
   await page.getByRole("button", { name: "Code", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Claude Code", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Manual", exact: true })).toBeVisible();
   const box = page.getByRole("textbox", { name: "Message", exact: true });
   await box.fill("/");
@@ -954,7 +958,8 @@ test("permission and model pickers are menus with keyboard shortcuts", async ({ 
   await expect(page.getByRole("button", { name: "Accept edits", exact: true })).toBeVisible();
   // Bypass appears only after enabling it in settings.
   await page.getByRole("button", { name: "Open settings" }).click();
-  await page.getByRole("button", { name: "Claude Code", exact: true }).last().click();
+  await page.getByRole("button", { name: "Code", exact: true }).last().click();
+  await expect(page.getByRole("combobox", { name: "Coding harness" })).toHaveValue("claude");
   await page.getByRole("switch", { name: "Allow bypass permissions mode" }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Accept edits", exact: true }).click();
@@ -1126,7 +1131,7 @@ test("chat home offers Claude-style starter chips and an in-composer model picke
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   const chips = page.getByRole("group", { name: "Prompt starters" });
-  await expect(chips.getByRole("button")).toHaveText(["Write", "Learn", "Code", "Life stuff", "Claude's choice"]);
+  await expect(chips.getByRole("button")).toHaveText(["Write", "Learn", "Code", "Life stuff", "Ditto's choice"]);
   await chips.getByRole("button", { name: "Learn prompts" }).click();
   await page.getByRole("listitem").filter({ hasText: "budgeting" }).click();
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
@@ -1222,4 +1227,24 @@ test("a reply streamed while the window is hidden is shown in full", async ({ pa
   });
   await expect(reply).toContainText("Alpha ".repeat(40).trim(), { timeout: 300 });
   await expect(reply).toContainText("Omega ".repeat(40).trim());
+});
+
+test("account menu opens from the sidebar and Account settings keep the profile", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Account menu" }).click();
+  const menu = page.getByRole("menu", { name: "Account" });
+  await expect(menu.getByRole("menuitem", { name: /^Settings/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^Usage/ })).toBeVisible();
+  await menu.getByRole("menuitem", { name: /^Account/ }).click();
+  await page.getByRole("textbox", { name: "Full name" }).fill("Ada Lovelace");
+  await page.getByRole("textbox", { name: "What should Ditto call you?" }).fill("Ada");
+  await page.getByRole("combobox", { name: "What best describes your work?" }).selectOption("Researcher");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  const button = page.getByRole("button", { name: "Account menu" });
+  await expect(button).toContainText("Ada Lovelace");
+  await expect(button).toContainText("Researcher");
+  await expect(button.locator(".user-avatar")).toHaveText("AL");
+  // The composer has no harness button; Code uses Claude Code by default.
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await expect(page.locator(".engine-picker")).toHaveCount(0);
 });

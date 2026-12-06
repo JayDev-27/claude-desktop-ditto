@@ -45,12 +45,15 @@ export function Menu({
   close,
   label = "Menu",
   nested = false,
+  header,
 }: {
   items: MenuItem[];
   anchor: MenuAnchor;
   close: () => void;
   label?: string;
   nested?: boolean;
+  /** A quiet first line, like the account email in Claude's menu. */
+  header?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(-1);
@@ -146,6 +149,7 @@ export function Menu({
         onContextMenu={(e) => e.preventDefault()}
         style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: -9999 }}
       >
+        {header && <div className="menu-header">{header}</div>}
         {items.map((v, i) =>
           v === "separator" ? (
             <div key={i} className="menu-sep" role="separator" />

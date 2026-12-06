@@ -14,7 +14,9 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
-  Sparkles,
+  NotebookPen,
+  UserRound,
+  Camera,
   Code2,
 } from "lucide-react";
 import {
@@ -29,9 +31,10 @@ import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
 import { Pet, floatPet, type PetState } from "./Pet";
 export type SettingTab =
+  | "Account"
   | "General"
   | "Appearance"
-  | "Claude Code"
+  | "Code"
   | "Providers"
   | "Personalization"
   | "Mini & Pets"
@@ -39,11 +42,12 @@ export type SettingTab =
   | "Archived chats"
   | "Device storage";
 const groups = [
+  ["Account", UserRound],
   ["General", SlidersHorizontal],
   ["Appearance", Palette],
-  ["Claude Code", Code2],
+  ["Code", Code2],
   ["Providers", Plug],
-  ["Personalization", Sparkles],
+  ["Personalization", NotebookPen],
   ["Mini & Pets", PawPrint],
   ["Keyboard shortcuts", Keyboard],
   ["Archived chats", Archive],
@@ -155,8 +159,21 @@ export function Settings({
         </aside>
         <section className="settings-body">
           <h2>{tab}</h2>
-          {tab === "Claude Code" && (
+          {tab === "Code" && (
             <>
+              <Row
+                name="Coding harness"
+                help="Code and Cowork sessions run on this agent. Claude Code loads your skills, plugins, hooks, slash commands and MCP servers."
+              >
+                <select
+                  aria-label="Coding harness"
+                  value={prefs.engine === "codex" ? "codex" : "claude"}
+                  onChange={(e) => patch({ engine: e.target.value as Prefs["engine"] })}
+                >
+                  <option value="claude">Claude Code</option>
+                  <option value="codex">Codex</option>
+                </select>
+              </Row>
               <Row
                 name="Allow bypass permissions mode"
                 help="Show Bypass permissions in the mode menu. Claude then runs every tool without asking, so use it only in trusted, isolated folders."
@@ -495,16 +512,77 @@ export function Settings({
               )}
             </>
           )}
-          {tab === "Personalization" && (
-            <label>
-              What should Ditto call you?
-              <input
-                value={prefs.displayName}
-                onChange={(e) => patch({ displayName: e.target.value })}
-                placeholder="Your name"
-              />
-              <small>Used in greetings on the home screen.</small>
-            </label>
+          {tab === "Account" && (
+            <>
+              <Row name="Profile photo" help="PNG, JPEG or WebP, up to 5 MB. Stays on this Mac.">
+                <div className="avatar-edit">
+                  <Avatar name={prefs.fullName || prefs.displayName} src={prefs.avatar} size={44} />
+                  <label className="button">
+                    <Camera size={14} /> {prefs.avatar ? "Change" : "Upload"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      aria-label="Upload profile photo"
+                      hidden
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!f) return;
+                        if (f.size > 5 * 1024 * 1024) return notify("Choose an image under 5 MB.");
+                        shrinkImage(f)
+                          .then((avatar) => patch({ avatar }))
+                          .catch(() => notify("That image could not be read."));
+                      }}
+                    />
+                  </label>
+                  {prefs.avatar && (
+                    <button onClick={() => patch({ avatar: "" })}>Remove</button>
+                  )}
+                </div>
+              </Row>
+              <Row name="Full name">
+                <input
+                  aria-label="Full name"
+                  value={prefs.fullName}
+                  placeholder="Your full name"
+                  onChange={(e) => patch({ fullName: e.target.value })}
+                />
+              </Row>
+              <Row name="What should Ditto call you?" help="Used in greetings on the home screen.">
+                <input
+                  aria-label="What should Ditto call you?"
+                  value={prefs.displayName}
+                  placeholder="Your name"
+                  onChange={(e) => patch({ displayName: e.target.value })}
+                />
+              </Row>
+              <Row
+                name="What best describes your work?"
+                help="Shared with the model so answers fit how you work."
+              >
+                <select
+                  aria-label="What best describes your work?"
+                  value={prefs.work}
+                  onChange={(e) => patch({ work: e.target.value })}
+                >
+                  <option value="">Not set</option>
+                  {[
+                    "Software engineer",
+                    "Data scientist",
+                    "Designer",
+                    "Product manager",
+                    "Researcher",
+                    "Student",
+                    "Writer",
+                    "Educator",
+                    "Founder",
+                    "Other",
+                  ].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </Row>
+            </>
           )}
           {tab === "Personalization" && (
             <label>
@@ -740,4 +818,42 @@ export function Settings({
       </div>
     </Modal>
   );
+}
+
+/** Initials in a circle, or the profile photo when there is one. */
+export function Avatar({ name, src, size = 26 }: { name: string; src?: string; size?: number }) {
+  const initials =
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? "")
+      .join("") || "D";
+  return src ? (
+    <img className="user-avatar" src={src} alt="" width={size} height={size} />
+  ) : (
+    <span className="user-avatar initials" style={{ width: size, height: size, fontSize: size * 0.4 }}>
+      {initials}
+    </span>
+  );
+}
+/** Resize a picked photo to a 256 px square data URL so the workspace file stays small. */
+function shrinkImage(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      c.getContext("2d")!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.88));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("unreadable"));
+    };
+    img.src = url;
+  });
 }

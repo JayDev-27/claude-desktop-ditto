@@ -15,7 +15,7 @@ import {
   Globe,
   ListTodo,
   Search,
-  Sparkles,
+  Wrench,
   Plug,
   Puzzle,
   Terminal,
@@ -104,7 +104,7 @@ const stepIcon = {
   fetch: Globe,
   todo: ListTodo,
   agent: Bot,
-  other: Sparkles,
+  other: Wrench,
 } as const;
 const stepVerb = (tool: string) =>
   ({

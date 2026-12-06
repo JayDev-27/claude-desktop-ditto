@@ -1437,7 +1437,7 @@ button.subtle {
   }
 }
 .terminal-pane {
-  height: clamp(155px, 27vh, 320px);
+  position: relative;
   flex: none;
   background: #1c1b1a;
   color: #ddd8d4;
@@ -3500,4 +3500,101 @@ button.session-card:hover {
   background: transparent;
   border: 0;
   box-shadow: none;
+}
+
+/* Terminal resize edge. */
+.row-divider {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  cursor: row-resize;
+  z-index: 5;
+}
+.row-divider:hover,
+.row-divider:focus-visible {
+  background: linear-gradient(transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px);
+  outline: none;
+}
+body.resizing-row,
+body.resizing-row * {
+  cursor: row-resize !important;
+  user-select: none;
+}
+
+.working-verb {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.verb-meta {
+  color: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Account button and menu, like Claude's sidebar footer. */
+.sidebar .profile {
+  margin: 6px 8px 8px;
+  width: calc(100% - 16px);
+  border-top: 0;
+  border-radius: 10px;
+  padding: 7px 9px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.sidebar .profile:hover {
+  background: var(--hover);
+}
+.sidebar .profile > span:not(.user-avatar) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar .profile small {
+  font-size: 11px;
+  font-weight: 400;
+}
+.sidebar .profile > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.user-avatar {
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.user-avatar.initials {
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  color: #1b1a19;
+  background: var(--accent);
+}
+.menu-header {
+  padding: 6px 10px 6px;
+  color: var(--quiet);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.avatar-edit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.avatar-edit .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 0.5px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 13px;
 }

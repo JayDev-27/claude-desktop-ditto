@@ -239,6 +239,16 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        // One Ditto at a time, like Claude Desktop: a second launch focuses the
+        // running window. Two copies each saved their own chat list over the
+        // same file, which deleted the other copy's chats.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .manage(provider::Network::default())
         .manage(terminal::Terminals::default())

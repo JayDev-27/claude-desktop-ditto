@@ -39,6 +39,10 @@ export async function loadStore(): Promise<Store> {
       // Ditto now matches Claude Desktop's layout: move saved Codex layouts over
       // once. The Codex layout stays available in Settings → Appearance.
       ...(data.settings?.layoutRev !== 1 ? { codeLayout: "claude", layoutRev: 1 } : {}),
+      // Code runs on Claude Code by default; Codex is the one alternative in Settings.
+      ...(data.settings?.engineRev !== 1
+        ? { engine: data.settings?.engine === "codex" ? "codex" : "claude", engineRev: 1 }
+        : {}),
     },
   };
 }

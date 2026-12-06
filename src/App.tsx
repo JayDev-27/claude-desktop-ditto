@@ -45,6 +45,9 @@ import {
   Mic,
   Monitor,
   Gauge,
+  CircleHelp,
+  KeyRound,
+  UserRound,
   PanelLeft,
   PanelRight,
   Paperclip,
@@ -75,7 +78,7 @@ import {
   PenLine,
   GraduationCap,
   Coffee,
-  Sparkles,
+  Dices,
 } from "lucide-react";
 import {
   activeProvider,
@@ -108,11 +111,11 @@ import {
   agentTurn,
   type Approval,
 } from "./bridge";
-import { Settings, type SettingTab } from "./Settings";
+import { Avatar, Settings, type SettingTab } from "./Settings";
 import { Extensions } from "./Extensions";
 import { Inspector, Review } from "./Inspector";
 import { Pet, floatPet, stateFor } from "./Pet";
-import { Choice, Empty, IconButton, LiveMark, Mark, Modal, Smooth, Toggle, Verb } from "./UI";
+import { Choice, Empty, IconButton, Elapsed, LiveMark, Mark, Modal, Smooth, Toggle, Verb } from "./UI";
 import {
   ApprovalCard,
   SlashMenu,
@@ -168,8 +171,8 @@ const starters: Record<string, [typeof PenLine, string[]]> = {
       "Build a simple morning routine I can stick to",
     ],
   ],
-  "Claude's choice": [
-    Sparkles,
+  "Ditto's choice": [
+    Dices,
     [
       "Tell me something surprising about octopuses",
       "Give me a creative writing prompt and a first line",
@@ -317,7 +320,12 @@ export function App({
     [review, setReview] = useState<ToolCall | null>(null),
     [rename, setRename] = useState(""),
     [selectedThread, setSelectedThread] = useState(""),
-    [menu, setMenu] = useState<{ items: MenuItem[]; anchor: MenuAnchor; label: string } | null>(null),
+    [menu, setMenu] = useState<{
+      items: MenuItem[];
+      anchor: MenuAnchor;
+      label: string;
+      header?: string;
+    } | null>(null),
     [renaming, setRenaming] = useState<string | null>(null),
     [renameAt, setRenameAt] = useState<"row" | "header">("row"),
     [editing, setEditing] = useState<{ id: string; text: string } | null>(null),
@@ -1020,7 +1028,18 @@ export function App({
             images,
           },
           (ev) => {
-            if (ev.session) sid = ev.session;
+            if (ev.session && ev.session !== sid) {
+              sid = ev.session;
+              // Keep the session at once, so a failed turn doesn't make the
+              // next one start a fresh Claude Code session that forgot the chat.
+              const keep = sid;
+              modifyThread(t.id, (v) => ({
+                ...v,
+                engine: selectedEngine,
+                harnessSession: keep,
+                sessionTag: tag,
+              }));
+            }
             if (ev.usage) change({ usage: ev.usage });
             if (ev.reasoning !== undefined) change({ reasoning: ev.reasoning });
             if (ev.text !== undefined) {
@@ -1256,7 +1275,7 @@ export function App({
       case "doctor":
       case "status":
       case "hooks":
-        settings("Claude Code");
+        settings("Code");
         break;
       case "usage":
         setDialog("usage");
@@ -1583,6 +1602,14 @@ export function App({
     // Claude Desktop shortcuts that are not in the native menu.
     const more = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return;
+      // Keys typed in the terminal belong to the shell (Esc, Ctrl+O, Ctrl+Tab,
+      // arrows …); only Cmd shortcuts and Ctrl+` still reach the app.
+      if (
+        (e.target as HTMLElement | null)?.closest?.(".terminal-output") &&
+        !e.metaKey &&
+        !(e.ctrlKey && e.code === "Backquote")
+      )
+        return;
       const mod = e.metaKey || (!isMac && e.ctrlKey);
       const k = e.key.toLowerCase();
       const action =
@@ -1933,12 +1960,6 @@ export function App({
                 : "Workspace edits"}
         </button>
       )}
-      {code && (
-        <button className="tool-mode engine-picker" onClick={chooseEngine}>
-          {engineName(engine)}
-          <ChevronDown />
-        </button>
-      )}
 
       {code && (
         <button
@@ -1953,12 +1974,38 @@ export function App({
             ? (claudeModels.find((v) => v[0] === s.settings.claudeModel)?.[1] ??
                 s.settings.claudeModel) +
               (s.settings.effort ? " · " + s.settings.effort : "")
-            : model || p.name}
+            : model
+              ? modelLabel(model)
+              : p.name}
           <ChevronDown />
         </button>
       )}
     </>
   );
+  const profileName = s.settings.fullName || s.settings.displayName || systemName;
+  /** Claude's account menu: who you are, then settings, usage and help. */
+  const openAccountMenu = (el: HTMLElement) =>
+    setMenu({
+      anchor: anchorAbove(el),
+      label: "Account",
+      header: profileName || "Ditto",
+      items: [
+        { label: "Settings", icon: <Settings2 />, shortcut: "⌘ ,", onSelect: () => settings() },
+        { label: "Account", icon: <UserRound />, onSelect: () => settings("Account") },
+        { label: "Usage", icon: <Gauge />, onSelect: () => setDialog("usage") },
+        {
+          label: "Help",
+          icon: <CircleHelp />,
+          items: [
+            { label: "Keyboard shortcuts", shortcut: "⌘ /", onSelect: () => setDialog("shortcuts") },
+            { label: "Slash commands", onSelect: () => setDialog("commands") },
+          ],
+        },
+        "separator",
+        { label: "Providers and API keys", icon: <KeyRound />, onSelect: () => settings("Providers") },
+        { label: "Companions", icon: <PawPrint />, onSelect: () => settings("Mini & Pets") },
+      ],
+    });
   const titleControls = (
     <>
             <IconButton
@@ -2096,7 +2143,9 @@ export function App({
             {accountInference
               ? (claudeModels.find((v) => v[0] === s.settings.claudeModel)?.[1] ??
                 s.settings.claudeModel)
-              : model || p.name}
+              : model
+                ? modelLabel(model)
+                : p.name}
             <ChevronDown />
           </button>
         </div>
@@ -2689,14 +2738,18 @@ export function App({
                 </>
               )}
           </div>
-          <button className="profile" onClick={() => settings()}>
-            <span className="avatar">
-              <Mark size={17} />
-            </span>
+          <button
+            className="profile"
+            aria-label="Account menu"
+            aria-haspopup="menu"
+            onClick={(e) => openAccountMenu(e.currentTarget)}
+          >
+            <Avatar name={profileName} src={s.settings.avatar} size={28} />
             <span>
-              Local workspace<small>Ditto</small>
+              {profileName || "Set up your profile"}
+              <small>{s.settings.work || "Ditto"}</small>
             </span>
-            <Settings2 />
+            <ChevronDown />
           </button>
         </aside>
       )}
@@ -2989,7 +3042,10 @@ export function App({
                                 m.content
                               ) : (
                                 <Smooth
-                                  text={m.content}
+                                  // A failed turn's error is shown once, in the notice below.
+                                  text={
+                                    m.error && m.content.trim() === m.error.trim() ? "" : m.content
+                                  }
                                   live={busy && i === thread.messages.length - 1}
                                 >
                                   {(shownText) =>
@@ -3066,7 +3122,7 @@ export function App({
                             ) : null}
                             {m.cost?.usd !== undefined && !busy && (
                               <div className="turn-cost">
-                                {m.cost.turns ? m.cost.turns + " turns · " : ""}
+                                {m.cost.turns ? m.cost.turns + (m.cost.turns === 1 ? " turn · " : " turns · ") : ""}
                                 {((m.cost.input ?? 0) + (m.cost.output ?? 0)).toLocaleString()}{" "}
                                 tokens
                                 {m.cost.usd ? " · $" + m.cost.usd.toFixed(4) : ""}
@@ -3107,9 +3163,12 @@ export function App({
                                   <LiveMark
                                     phase={m.content ? "writing" : "thinking"}
                                   />
-                                  {!m.content && !m.reasoning && thread.mode !== "chat" && (
-                                    <span className="shimmer">
-                                      {m.activity?.at(-1) ?? <Verb />}
+                                  {thread.mode !== "chat" && (
+                                    <span className="working-verb">
+                                      <span className="shimmer">
+                                        <Verb />
+                                      </span>
+                                      <Elapsed />
                                     </span>
                                   )}
                                 </div>
@@ -4174,6 +4233,7 @@ export function App({
           items={menu.items}
           anchor={menu.anchor}
           label={menu.label}
+          header={menu.header}
           close={() => setMenu(null)}
         />
       )}
