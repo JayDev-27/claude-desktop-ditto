@@ -266,6 +266,7 @@ export async function workspace(page: Page) {
         if (cmd === "chat") {
           w.chats = [...(w.chats ?? []), a.body.messages.map((m: any) => m.content)];
           (w.chatModels ||= []).push(a.body.model);
+          (w.chatBodies ||= []).push(a.body);
           const cb = callbacks.get(a.events.id)!;
           let index = 0;
           const push = (message: unknown) => cb({ index: index++, message });

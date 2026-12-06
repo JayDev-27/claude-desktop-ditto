@@ -76,6 +76,9 @@ import {
   ImagePlus,
   Slash,
   RotateCcw,
+  ThumbsUp,
+  ThumbsDown,
+  Lightbulb,
   Eye,
   ArrowDown,
   PenLine,
@@ -401,6 +404,8 @@ export function App({
     [queued, setQueued] = useState<Record<string, Message[]>>({}),
     /** ⌘F find bar; the number remounts it to refocus. */
     [find, setFind] = useState(0),
+    /** The thumbs-down note being written. */
+    [feedback, setFeedback] = useState<{ thread: string; message: string; note: string } | null>(null),
     [catalogs, setCatalogs] = useState<Record<string, Model[]>>({}),
     [loading, setLoading] = useState(false),
     [modelError, setModelError] = useState(""),
@@ -1298,6 +1303,12 @@ export function App({
         ],
         stream: true,
         ...(tools ? { tools: codeTools } : {}),
+        // Extended thinking: OpenRouter's unified field, otherwise OpenAI's reasoning_effort.
+        ...(t.mode === "chat" && a.settings.extendedThinking
+          ? ["openrouter", "free"].includes(provider.id)
+            ? { reasoning: { effort: "high" } }
+            : { reasoning_effort: "high" }
+          : {}),
       };
       await stream(rid, provider, body, (content, calls, reasoning) =>
         change({ content, calls, reasoning }),
@@ -1626,6 +1637,13 @@ export function App({
   /** A reply cut off partway (stopped, interrupted or failed mid-stream). */
   const cutOff = (m?: Message) =>
     !!m && m.role === "assistant" && !!m.error && !!m.content.trim() && !m.calls?.length;
+  const rate = (threadId: string, messageId: string, value?: "up" | "down", note?: string) =>
+    modifyThread(threadId, (t) => ({
+      ...t,
+      messages: t.messages.map((m) =>
+        m.id === messageId ? { ...m, feedback: value, feedbackNote: value === "down" ? note || undefined : undefined } : m,
+      ),
+    }));
   /** Regenerates the last reply on another model, like Claude's "Retry with". */
   const retryWith = (other: string) => {
     if (!thread || busy) return;
@@ -2846,6 +2864,13 @@ export function App({
                   ...(mode === "chat"
                     ? ([
                         {
+                          label: "Extended thinking",
+                          icon: <Lightbulb />,
+                          description: "Think longer for complex tasks",
+                          checked: !!s.settings.extendedThinking,
+                          onSelect: () => patch({ extendedThinking: !s.settings.extendedThinking }),
+                        },
+                        {
                           label: "Use style",
                           icon: <PenLine />,
                           items: (Object.keys(chatStyles) as (keyof typeof chatStyles)[]).map((id) => ({
@@ -2893,6 +2918,19 @@ export function App({
           >
             <Plus />
           </button>
+          {mode === "chat" && s.settings.extendedThinking && (
+            <button
+              type="button"
+              className="style-chip"
+              title="Extended thinking is on. Click to turn it off."
+              aria-label="Extended thinking on. Turn off"
+              onClick={() => patch({ extendedThinking: false })}
+            >
+              <Lightbulb />
+              Extended thinking
+              <X />
+            </button>
+          )}
           {mode === "chat" && (s.settings.chatStyle ?? "normal") !== "normal" && (
             <button
               type="button"
@@ -3792,6 +3830,31 @@ export function App({
                                 >
                                   <Copy />
                                 </IconButton>
+                                {m.role === "assistant" && !!m.content && (
+                                  <>
+                                    <IconButton
+                                      label="Give positive feedback"
+                                      active={m.feedback === "up"}
+                                      onClick={() => {
+                                        rate(thread.id, m.id, m.feedback === "up" ? undefined : "up");
+                                        if (m.feedback !== "up") notify("Thanks for the feedback");
+                                      }}
+                                    >
+                                      <ThumbsUp />
+                                    </IconButton>
+                                    <IconButton
+                                      label="Give negative feedback"
+                                      active={m.feedback === "down"}
+                                      onClick={() =>
+                                        m.feedback === "down"
+                                          ? rate(thread.id, m.id, undefined)
+                                          : setFeedback({ thread: thread.id, message: m.id, note: "" })
+                                      }
+                                    >
+                                      <ThumbsDown />
+                                    </IconButton>
+                                  </>
+                                )}
                                 {m.role === "user" && !thread.harnessSession && (
                                   <IconButton
                                     label="Edit message"
@@ -4199,6 +4262,39 @@ export function App({
             </div>
           )}
       </main>
+      {feedback && (
+        <Modal title="Give feedback" close={() => setFeedback(null)}>
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              rate(feedback.thread, feedback.message, "down", feedback.note.trim());
+              setFeedback(null);
+              notify("Thanks for the feedback");
+            }}
+          >
+            <label>
+              What was wrong with this response?
+              <textarea
+                autoFocus
+                rows={4}
+                value={feedback.note}
+                placeholder="It was inaccurate, unhelpful, too long… (optional)"
+                onChange={(e) => setFeedback({ ...feedback, note: e.target.value })}
+              />
+            </label>
+            <p className="muted">Ditto keeps feedback with the conversation on this Mac. Nothing is sent anywhere.</p>
+            <div className="actions">
+              <button type="button" className="button" onClick={() => setFeedback(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="button primary">
+                Submit
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {instructions !== null && (
         <Modal title={instructionsFile} close={() => setInstructions(null)}>
           <div className="form">

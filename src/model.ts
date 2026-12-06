@@ -80,6 +80,9 @@ export type Message = {
   model?: string;
   provider?: string;
   reasoning?: string;
+  /** Thumbs up or down on a reply, with an optional note. Kept on this Mac. */
+  feedback?: "up" | "down";
+  feedbackNote?: string;
   /** How long the model thought before answering. */
   thoughtMs?: number;
   error?: string;
@@ -156,6 +159,8 @@ export type Settings = {
   /** OpenCode: "account" uses OpenCode's own models (free Zen models included). */
   opencodeInference?: "account" | "provider";
   opencodeModel?: string;
+  /** Chat asks reasoning models to think longer before answering. */
+  extendedThinking?: boolean;
   /** Claude's response styles for Chat. */
   chatStyle?: "normal" | "concise" | "explanatory" | "formal";
   /** Interface zoom, like ⌘+ / ⌘− in Claude Desktop (1 = 100%). */

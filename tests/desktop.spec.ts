@@ -1431,3 +1431,36 @@ test("a chat reply can be retried with another model", async ({ page }) => {
   await expect(page.locator(".inline-model")).toContainText(/Fixture/i);
 });
 
+
+test("replies take thumbs feedback and Extended thinking asks the model to reason", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Add context" }).click();
+  await page.getByRole("menuitem", { name: /^Extended thinking/ }).click();
+  const chip = page.getByRole("button", { name: "Extended thinking on. Turn off" });
+  await expect(chip).toBeVisible();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  const body = await page.evaluate(() => (window as any).chatBodies.at(-1));
+  expect(body.reasoning_effort ?? body.reasoning?.effort).toBe("high");
+
+  // Thumbs up toggles on and off.
+  const up = page.getByRole("button", { name: "Give positive feedback" });
+  await up.click();
+  await expect(up).toHaveClass(/selected/);
+  await up.click();
+  await expect(up).not.toHaveClass(/selected/);
+
+  // Thumbs down asks what went wrong and keeps the note.
+  await page.getByRole("button", { name: "Give negative feedback" }).click();
+  const dialog = page.getByRole("dialog", { name: "Give feedback" });
+  await dialog.getByRole("textbox").fill("Too short");
+  await dialog.getByRole("button", { name: "Submit" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Give negative feedback" })).toHaveClass(/selected/);
+
+  // Turning it off drops the parameter.
+  await chip.click();
+  await expect(chip).toHaveCount(0);
+});
