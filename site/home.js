@@ -51,14 +51,23 @@ function updatePosition() {
     active = current;
   }
 
+  const previews = [...document.querySelectorAll(".station-preview")];
+  const showcase = document.querySelector(".product");
+
   if (motion.matches) {
     hero.style.removeProperty("--hero-lift");
+    hero.style.removeProperty("--hero-scale");
+    hero.style.removeProperty("--hero-fade");
     rail.style.removeProperty("--progress");
     banner.style.removeProperty("--banner-scroll");
+    showcase?.style.removeProperty("--showcase-lift");
+    for (const p of previews) p.style.removeProperty("--card-shift");
     return;
   }
 
-  const top = hero.getBoundingClientRect().top;
+  const heroRect = hero.getBoundingClientRect();
+  const top = heroRect.top;
+  const scrollRatio = Math.min(1, Math.max(0, -top / Math.max(260, heroRect.height)));
   const bounds = banner.getBoundingClientRect();
   const journey = Math.max(
     0,
@@ -70,8 +79,21 @@ function updatePosition() {
   );
   hero.style.setProperty(
     "--hero-lift",
-    `${Math.min(34, Math.max(0, -top * 0.09))}px`,
+    `${Math.min(34, Math.max(0, -top * 0.09)).toFixed(1)}px`,
   );
+  hero.style.setProperty("--hero-scale", (1 - scrollRatio * 0.035).toFixed(4));
+  hero.style.setProperty("--hero-fade", (1 - scrollRatio * 0.38).toFixed(3));
+  if (showcase) {
+    const sr = showcase.getBoundingClientRect();
+    const sk = (sr.top + sr.height / 2 - innerHeight / 2) / Math.max(1, innerHeight);
+    showcase.style.setProperty("--showcase-lift", `${Math.max(-18, Math.min(18, sk * -22)).toFixed(1)}px`);
+  }
+  for (const p of previews) {
+    const pr = p.getBoundingClientRect();
+    if (pr.bottom < 0 || pr.top > innerHeight) continue;
+    const pk = (pr.top + pr.height / 2 - innerHeight / 2) / Math.max(1, innerHeight);
+    p.style.setProperty("--card-shift", `${(pk * -18).toFixed(1)}px`);
+  }
   const first = positions[0].top;
   const last = positions.at(-1).bottom;
   const progress = Math.min(
@@ -98,15 +120,15 @@ function observeReveals() {
         }
       }
     },
-    { rootMargin: "0px 0px -7% 0px" },
+    { rootMargin: "0px 0px -6% 0px" },
   );
   for (const item of document.querySelectorAll("[data-reveal]"))
     reveals.observe(item);
 }
 
 if ("IntersectionObserver" in window) {
-  if (window.scrollY > 0) observeReveals();
-  else window.addEventListener("scroll", observeReveals, { once: true, passive: true });
+  document.body.setAttribute("data-reveal-ready", "");
+  observeReveals();
 }
 
 const status = document.createElement("span");

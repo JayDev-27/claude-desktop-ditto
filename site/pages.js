@@ -136,8 +136,8 @@ addEventListener("scroll", schedule, { passive: true });
 addEventListener("resize", schedule);
 frame();
 
-// Hero art tilts toward the pointer; cards glow where the pointer is.
-if (!reduce && matchMedia("(hover: hover)").matches) {
+// Hero art tilts toward the pointer; cards glow where the pointer is; subtle paw-boop ripple on click.
+if (!reduce && matchMedia("(hover: hover) and (pointer: fine)").matches) {
   for (const art of $$("[data-tilt]")) {
     art.addEventListener("pointermove", (e) => {
       const r = art.getBoundingClientRect();
@@ -149,12 +149,22 @@ if (!reduce && matchMedia("(hover: hover)").matches) {
       art.style.setProperty("--ry", "0deg");
     });
   }
-  for (const card of $$("[data-glow]"))
+  for (const card of $$("[data-glow], .layer-card, .stack-node, .station-preview, .setup-actions details"))
     card.addEventListener("pointermove", (e) => {
       const r = card.getBoundingClientRect();
       card.style.setProperty("--gx", e.clientX - r.left + "px");
       card.style.setProperty("--gy", e.clientY - r.top + "px");
     });
+  document.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    const boop = document.createElement("span");
+    boop.className = "paw-boop";
+    boop.style.left = `${e.clientX}px`;
+    boop.style.top = `${e.clientY}px`;
+    document.body.append(boop);
+    boop.addEventListener("animationend", () => boop.remove(), { once: true });
+    setTimeout(() => boop.remove(), 400);
+  });
 }
 
 // Footer cats and the GitHub star count on product pages.

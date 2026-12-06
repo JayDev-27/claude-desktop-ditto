@@ -1,7 +1,7 @@
 import { characters } from "./workshop-cats.js";
 import { playCatMeow } from "./cat-meows.js";
 
-export function mountCatInteractions(stage, onAction) {
+export function mountCatInteractions(stage, onAction, onHover) {
   const hotzones = stage.querySelector("[data-cat-targets]");
   const hero = stage.closest(".hero");
   const header = document.querySelector(".site-header");
@@ -92,6 +92,8 @@ export function mountCatInteractions(stage, onAction) {
     button.setAttribute("aria-controls", "studio-cat-dialog");
     button.setAttribute("aria-expanded", "false");
     button.addEventListener("click", (event) => show(nearestCat(event, id)));
+    button.addEventListener("pointerenter", () => onHover?.(id));
+    button.addEventListener("pointerleave", () => onHover?.(null));
     hotzones.append(button);
     targets.set(id, { button, area: null });
   }

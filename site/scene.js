@@ -170,7 +170,7 @@ function createWebGLPainter(canvas, gl, building) {
   };
 }
 
-function animateCats(animation, time, dt, activity, picks, roamers) {
+function animateCats(animation, time, dt, activity, hovered, picks, roamers) {
   animation.count = 0;
   const actor = (
     mesh,
@@ -184,6 +184,13 @@ function animateCats(animation, time, dt, activity, picks, roamers) {
     clock,
     action = {},
   ) => {
+    if (hovered && hovered === action.id && (!activity || activity.id !== action.id)) {
+      action = {
+        ...action,
+        earPerk: 0.85,
+        headRoll: (action.headRoll ?? 0) + Math.sin(time * 2.2) * 0.14,
+      };
+    }
     if (activity && activity.id === action.id) {
       const pulse = Math.sin(activity.progress * Math.PI);
       const loft = y > 4;
@@ -538,14 +545,21 @@ export function mountScene(canvas) {
     time = 1.57;
   let visible = false;
   let action = null;
-  const interaction = mountCatInteractions(stage, (id, duration) => {
-    action = {
-      id,
-      duration,
-      started: performance.now(),
-    };
-    render(0);
-  });
+  let hovered = null;
+  const interaction = mountCatInteractions(
+    stage,
+    (id, duration) => {
+      action = {
+        id,
+        duration,
+        started: performance.now(),
+      };
+      render(0);
+    },
+    (id) => {
+      hovered = id;
+    },
+  );
 
   function activate(nextPainter) {
     painter = nextPainter;
@@ -584,7 +598,7 @@ export function mountScene(canvas) {
       : 0;
     if (progress >= 1) action = null;
     const picks = new Map();
-    animateCats(animation, time, dt, action && { id: action.id, progress }, picks, roamers);
+    animateCats(animation, time, dt, action && { id: action.id, progress }, hovered, picks, roamers);
     painter.paint(view, animation);
     interaction.layout(
       catAreas(picks, view, stage.clientWidth, stage.clientHeight),

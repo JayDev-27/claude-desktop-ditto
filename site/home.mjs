@@ -270,11 +270,11 @@ export function homeFooter(repo, mark, brand, base = "./") {
   return `<section class="final-banner" data-reveal><div class="content-width final-cta"><div class="banner-copy"><div class="kicker">DITTO FOR MACOS</div><h2><span>Make it your</span> <span>workspace.</span></h2><p>Windows is under development.</p></div><div class="actions"><a class="button primary" href="${base}download/">Download for Mac →</a><a class="button secondary" href="${base}docs/quickstart/">Open the quickstart</a></div><div class="banner-mark" aria-hidden="true">${mark}</div></div></section></main>
   <footer class="home-footer">
     <div class="content-width">
-      <div class="footer-main">
-        <div class="footer-identity">${brand(base)}<p>Open-source AI workspace for macOS.</p></div>
-        ${groups.map(([label, links]) => `<nav aria-label="${label}"><h2>${label}</h2>${links.map(([text, url]) => `<a href="${at(url)}">${text}</a>`).join("")}</nav>`).join("")}
+      <div class="footer-main" data-reveal="footer-links">
+        <div class="footer-identity">${brand(base)}<p>Open-source AI workspace for macOS.</p><span class="footer-badge"><span class="status-dot" aria-hidden="true"></span> Local-first · MIT</span></div>
+        ${groups.map(([label, links]) => `<nav aria-label="${label}"><h2>${label}</h2>${links.map(([text, url]) => `<a href="${at(url)}"><span>${text}</span></a>`).join("")}</nav>`).join("")}
       </div>
-      <div class="footer-base"><span>${icon(Check, 14)} Built for macOS</span><a href="#top">Back to top ↑</a></div>
+      <div class="footer-base"><span class="footer-os">${icon(Check, 14)} Built for macOS</span><a class="footer-top-link" href="#top">Back to top <span aria-hidden="true">↑</span></a></div>
     </div>
     ${footerPlayground()}
   </footer>`;

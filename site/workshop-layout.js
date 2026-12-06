@@ -6,16 +6,40 @@ const mint = "a8e0bc";
 const amber = "ffd89c";
 const oak = "906348";
 
-function planter(box, x, y, z, size, color, seed) {
+const PLANT_SPOTS = [
+  [-12.8 - 0.97, 5.45 - 0.015, -4.35, 0.79, "a9b985", -1],
+  [12.1 + 0.97, 5.63 - 0.015, -4.33, 0.79, "a9b985", 1],
+  [-1.91, 0.21, 3.65, 0.7, "9aa778", 0.2],
+  [7.08, 0.21, -2.48, 0.86, "acd182", 1.4],
+  ...Array.from({ length: 6 }, (_, col) => [
+    9.12 + col * 0.54,
+    1.24,
+    0.3,
+    0.55 + (col % 2) * 0.16,
+    col % 2 ? "bfd27e" : "82af8b",
+    col,
+  ]),
+  [12.27, 0.205, 2.55, 1.39, "a3c38a", 12.27],
+  [8.97, 0.205, 2.69, 0.9, "a3c38a", 8.97],
+  [11.42, 0.205, 3.49, 0.79, "a3c38a", 11.42],
+  [12.48, 0.205, 4.3, 1.11, "a3c38a", 12.48],
+];
+
+function planterPot(box, x, y, z, size) {
   box(x, y + 0.16 * size, z, 0.53 * size, 0.32 * size, 0.53 * size, "835d4e");
   box(x, y + 0.34 * size, z, 0.6 * size, 0.1 * size, 0.6 * size, "ba876b");
   box(x, y + 0.39 * size, z, 0.46 * size, 0.03 * size, 0.46 * size, "54432f");
   box(x, y + 0.6 * size, z, 0.08 * size, 0.49 * size, 0.08 * size, "708354");
+}
+
+function planterLeaves(box, x, y, z, size, color, seed, time, bounce = 0) {
   for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * t + seed;
+    const sway = Math.sin(time * 1.55 + seed * 1.9 + i * 1.1) * 0.11;
+    const a = (i / 5) * t + seed + sway;
+    const bob = Math.sin(time * 2.1 + seed + i) * 0.014 * size + bounce * 0.035;
     box(
       x + Math.cos(a) * 0.25 * size,
-      y + (0.71 + i * 0.075) * size,
+      y + (0.71 + i * 0.075) * size + bob,
       z + Math.sin(a) * 0.25 * size,
       0.35 * size,
       0.13 * size,
@@ -102,18 +126,7 @@ function monitor(box, x, z, top, large = false) {
     "273a49",
   );
   box(x, top + 0.29, z + 0.092, width - 0.08, 0.08, 0.035, "9fa5b8");
-  box(x + 0.25, top + 0.29, z + 0.115, 0.07, 0.031, 0.012, mint);
   box(x, top + 0.05, z + 0.63, 1.06, 0.065, 0.36, "454956");
-  for (let k = 0; k < 8; k++)
-    box(
-      x - 0.43 + k * 0.12,
-      top + 0.092,
-      z + 0.64,
-      0.076,
-      0.016,
-      0.118,
-      "b7b9c7",
-    );
 }
 
 export function buildWorkshop(Mesh) {
@@ -166,7 +179,6 @@ export function buildWorkshop(Mesh) {
     box(x, 0.32, -4.7, 0.42, 0.53, 0.45, "59413b");
     box(x, 1.57, -4.7, 0.16, 2.75, 0.19, "8a6154");
     box(x + direction * 0.28, 2.8, -4.7, 0.62, 0.12, 0.42, "b58b62");
-    box(x + direction * 0.5, 2.55, -4.7, 0.38, 0.44, 0.4, "ffc58c");
     box(x + direction * 0.5, 2.28, -4.7, 0.47, 0.105, 0.47, "7d5b54");
   }
 
@@ -188,30 +200,9 @@ export function buildWorkshop(Mesh) {
       const lightX = x - side * (j * 0.76 - 1.08);
       const lightY = height + 0.26 + (j - 2) ** 2 * 0.078;
       box(lightX, lightY, z + 0.31, 0.36, 0.016, 0.038, "94735e");
-      box(
-        lightX,
-        lightY - 0.125,
-        z + 0.31,
-        0.09,
-        0.21,
-        0.105,
-        j % 2 ? "f3b986" : "f9d5a3",
-      );
     }
-    planter(
-      box,
-      x + side * 0.97,
-      height - 0.015,
-      z - 0.05,
-      0.79,
-      "a9b985",
-      side,
-    );
   }
   box(11.83, 5.76, -4.26, 0.2, 0.5, 0.2, "7b7779");
-  box(11.97, 6.04, -4.31, 0.75, 0.3, 0.29, "99b2b3", -0.38);
-  box(12.28, 6.05, -4.44, 0.25, 0.42, 0.42, "d1ac89", -0.38);
-  box(12.42, 6.05, -4.48, 0.117, 0.29, 0.31, "7e9eaa", -0.38);
 
   // Kitchen: tiled backsplash, copper cookware and a bright enamel stove.
   for (let row = 0; row < 3; row++)
@@ -229,11 +220,8 @@ export function buildWorkshop(Mesh) {
   cabinet(box, -10.57, -1.24, 3.98, 0.74, "87606a", "dfae92");
   cabinet(box, -9.6, 0.64, 1.56, 0.65, "b8634d", "e3bfac");
   box(-9.59, 0.98, 0.57, 1.36, 0.14, 0.87, "47434a");
-  for (const x of [-9.9, -9.33])
-    box(x, 1.059, 0.6, 0.37, 0.027, 0.39, "bb6d51");
   box(-9.61, 1.19, 0.53, 0.67, 0.24, 0.66, "ba7352");
   box(-9.61, 1.328, 0.53, 0.58, 0.04, 0.57, "7b3d38");
-  box(-9.61, 1.355, 0.53, 0.45, 0.027, 0.44, "ecad65");
   for (const x of [-10.02, -9.2])
     box(x, 1.24, 0.54, 0.24, 0.052, 0.13, "d38b67");
   box(-11.53, 2.1, -1.77, 2.26, 0.13, 0.34, oak);
@@ -310,7 +298,6 @@ export function buildWorkshop(Mesh) {
   box(0.19, 1.03, 2.44, 3.32, 0.72, 0.22, "96576c");
   for (let i = -3; i <= 3; i++)
     box(0.19 + i * 0.44, 1.26, 2.56, 0.18, 0.11, 0.025, "c47e92");
-  planter(box, -1.91, 0.21, 3.65, 0.7, "9aa778", 0.2);
 
   // Coding desks: glass, keys, seats and a small server rack.
   for (const [x, z, i] of [
@@ -323,34 +310,12 @@ export function buildWorkshop(Mesh) {
     box(x, 0.58, z + 1.14, 0.69, 0.18, 0.65, "7686a2");
   }
   box(3.17, 0.85, -0.99, 0.76, 1.43, 0.75, "395264");
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 5; i++)
     box(3.17, 0.33 + i * 0.234, -0.606, 0.64, 0.16, 0.025, "547487");
-    box(
-      3.36,
-      0.33 + i * 0.234,
-      -0.581,
-      0.05,
-      0.064,
-      0.018,
-      i % 2 ? mint : "81b9dc",
-    );
-  }
-  planter(box, 7.08, 0.21, -2.48, 0.86, "acd182", 1.4);
 
   // Garden: glasshouse frame, planting bench, leaves and flowers.
   box(10.51, 0.72, 0.38, 3.38, 0.91, 1.43, "6d6951");
   box(10.51, 1.18, 0.38, 3.52, 0.15, 1.49, "a2b075");
-  for (let col = 0; col < 6; col++) {
-    planter(
-      box,
-      9.12 + col * 0.54,
-      1.24,
-      0.3,
-      0.55 + (col % 2) * 0.16,
-      col % 2 ? "bfd27e" : "82af8b",
-      col,
-    );
-  }
   for (const x of [8.88, 12.14]) {
     box(x, 1.78, -0.49, 0.13, 3.18, 0.13, "839a77");
     box(x, 0.74, 1.12, 0.11, 1.08, 0.12, "6f936e");
@@ -359,19 +324,12 @@ export function buildWorkshop(Mesh) {
   box(10.51, 2.65, -0.51, 3.32, 0.083, 0.086, "879969");
   for (let i = 0; i < 5; i++)
     box(9.23 + i * 0.64, 2.38, -0.56, 0.043, 1.67, 0.046, "6b8b69");
-  for (const [x, z, s] of [
-    [12.27, 2.55, 1.39],
-    [8.97, 2.69, 0.9],
-    [11.42, 3.49, 0.79],
-    [12.48, 4.3, 1.11],
-  ]) {
-    planter(box, x, 0.205, z, s, "a3c38a", x);
-  }
+
+  for (const [px, py, pz, ps] of PLANT_SPOTS) planterPot(box, px, py, pz, ps);
 
   // Scattered low details finish the front edge without covering the cats.
   for (const x of [-13.4, -8, -2.8, 3.2, 7.5, 13.15]) {
     box(x, 0.27, 5.21, 0.38, 0.23, 0.36, "82584a");
-    box(x, 0.49, 5.21, 0.15, 0.25, 0.15, "ffc18c");
     box(x, 0.64, 5.21, 0.23, 0.055, 0.23, "ffd6a7");
   }
   for (const x of [-0.4, 0.4])
@@ -389,6 +347,48 @@ export function animateActivities(mesh, time, cat, coats, activity) {
   const happyFor = (id) => activity?.id === id;
   const box = mesh.box.bind(mesh);
 
+  // Warm loft string-light lanterns swaying gently in the breeze + flickering loft lamps.
+  for (const [x, z, height, side] of [
+    [-12.8, -4.3, 5.45, -1],
+    [12.1, -4.28, 5.63, 1],
+  ]) {
+    for (let j = 0; j < 5; j++) {
+      const lightX = x - side * (j * 0.76 - 1.08);
+      const lightY = height + 0.26 + (j - 2) ** 2 * 0.078;
+      const sway = Math.sin(time * 1.45 + j * 1.2 + side) * 0.045;
+      const bright = Math.sin(time * 2.2 + j * 1.7) > 0;
+      box(
+        lightX + sway,
+        lightY - 0.125,
+        z + 0.31,
+        0.09,
+        0.21,
+        0.105,
+        bright ? "ffe5b2" : j % 2 ? "f3b986" : "f9d5a3",
+        sway * 1.5,
+      );
+    }
+  }
+  for (const [x, direction] of [
+    [-13.45, -1],
+    [13.45, 1],
+  ]) {
+    const glow = 0.38 + Math.sin(time * 2.4 + direction) * 0.025;
+    box(x + direction * 0.5, 2.55, -4.7, glow, 0.44, glow, "ffd59a");
+  }
+  // Gently flickering front walkway bollards.
+  for (const x of [-13.4, -8, -2.8, 3.2, 7.5, 13.15]) {
+    const pulse = (Math.sin(time * 2.6 + x * 0.8) + 1) * 0.5;
+    box(x, 0.49, 5.21, 0.15, 0.25, 0.15, pulse > 0.55 ? "ffe0ab" : "ffb97d");
+  }
+
+  // Swaying leaves across all 14 workshop planters (garden plants bounce when watered).
+  const waterPulse = (Math.sin(clock("moss", 3) * 4) + 1) * 0.5 * (0.4 + kick("moss"));
+  for (const [px, py, pz, ps, pcol, pseed] of PLANT_SPOTS) {
+    const inGarden = px > 8 && py < 1.5;
+    planterLeaves(box, px, py, pz, ps, pcol, pseed, time, inGarden ? waterPulse : 0);
+  }
+
   // Cloud (snow-white, top-left loft): peers down at the workshop, bats playfully, occasionally grooms.
   const cloudGroom = !happyFor("cloud") && time % 14 > 11.2;
   cat(mesh, -12.35, 5.43, -4.08, 0.44, 1.09, coats[6], time, time, {
@@ -403,8 +403,13 @@ export function animateActivities(mesh, time, cat, coats, activity) {
     earPerk: happyFor("cloud") ? 0.8 : 0.35,
   });
 
-  // Comet (starry midnight tuxedo, top-right observatory): peers through telescope, then gazes up at sky.
+  // Comet (starry midnight tuxedo, top-right observatory) + gently panning telescope & lens glint.
   const cometStargaze = !happyFor("comet") && time % 11 > 7.5;
+  const scopeYaw = -0.38 + Math.sin(time * 0.55) * 0.12;
+  const scopeBob = Math.sin(time * 0.9) * 0.03;
+  box(11.97, 6.04 + scopeBob, -4.31, 0.75, 0.3, 0.29, "99b2b3", scopeYaw);
+  box(12.28, 6.05 + scopeBob * 1.3, -4.44, 0.25, 0.42, 0.42, "d1ac89", scopeYaw);
+  box(12.42, 6.05 + scopeBob * 1.5, -4.48, 0.117, 0.29, 0.31, Math.sin(time * 3.1) > 0.7 ? "b8e7ff" : "7e9eaa", scopeYaw);
   cat(
     mesh,
     11.17,
@@ -427,19 +432,27 @@ export function animateActivities(mesh, time, cat, coats, activity) {
       tailMood: happyFor("comet") ? "happy" : "normal",
     },
   );
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 14; i++) {
     const side = i % 2 ? -1 : 1;
-    const flicker = (Math.sin(time * 1.3 + i * 1.9) + 1) / 2;
-    const x = side * (9.15 + (i % 5) * 1.11);
-    const y = 3.4 + (i % 4) * 0.96 + Math.sin(time * 0.44 + i) * 0.11;
-    const z = -4.7 + (i % 3) * 0.52;
-    const size = 0.029 + 0.052 * flicker;
-    box(x, y, z, size, size, size, i % 3 ? "ae8f7f" : "d79672");
+    const flicker = (Math.sin(time * 1.5 + i * 1.9) + 1) / 2;
+    const x = side * (8.5 + (i % 6) * 1.11) + Math.sin(time * 0.4 + i) * 0.25;
+    const y = 3.2 + (i % 4) * 0.96 + Math.sin(time * 0.54 + i) * 0.16;
+    const z = -4.6 + (i % 3) * 0.52;
+    const size = 0.028 + 0.054 * flicker;
+    box(x, y, z, size, size, size, i % 3 ? "caa78d" : "ffd19c");
   }
 
-  // Miso (sunny ginger tabby, kitchen): cheerful swaying chef stirring the pot.
+  // Miso (sunny ginger tabby, kitchen): cheerful swaying chef + glowing burners & simmering soup.
   const cooking = clock("miso", 3.5);
   const stir = Math.sin(cooking * 6) * (0.075 + kick("miso") * 0.2);
+  for (const bx of [-9.9, -9.33])
+    box(bx, 1.059, 0.6, 0.37, 0.027, 0.39, Math.sin(cooking * 4 + bx) > 0 ? "e68657" : "bb6d51");
+  box(-9.61, 1.355 + Math.sin(cooking * 5) * 0.012, 0.53, 0.45, 0.027, 0.44, "f2b868");
+  for (let b = 0; b < 3; b++) {
+    const pop = (cooking * 1.4 + b * 0.33) % 1;
+    const bs = 0.07 * Math.sin(pop * Math.PI);
+    box(-9.73 + b * 0.12, 1.37 + pop * 0.06, 0.48 + (b % 2) * 0.09, bs, bs, bs, "ffe1a8");
+  }
   cat(mesh, -10.84, 0.2, 1.42, -0.43, 1.88, coats[0], cooking * 5, time, {
     id: "miso",
     accessory: "apron",
@@ -470,7 +483,7 @@ export function animateActivities(mesh, time, cat, coats, activity) {
     );
   }
 
-  // Tofu (creamy milk-tea Siamese with glasses, library): reads & tilts head while turning pages.
+  // Tofu (creamy milk-tea Siamese with glasses, library): reads & tilts head while pages curl & flip.
   cat(mesh, -5.02, 0.65, 2.43, 0.3, 1.66, coats[2], time, time + 1, {
     id: "tofu",
     accessory: "glasses",
@@ -482,19 +495,13 @@ export function animateActivities(mesh, time, cat, coats, activity) {
     eyes: happyFor("tofu") ? "happy" : undefined,
     tailMood: happyFor("tofu") ? "happy" : "normal",
   });
-  const page =
-    activity?.id === "tofu"
-      ? kick("tofu")
-      : Math.max(0, Math.sin(time * 1.18)) ** 12;
-  box(
-    -3.83 - page * 0.15,
-    0.71 + page * 0.23,
-    2.76,
-    0.035 + 0.33 * (1 - page),
-    0.04 + page * 0.37,
-    0.62,
-    "fbebcc",
-  );
+  const flipPhase = activity?.id === "tofu" ? activity.progress : (time * 0.42) % 1;
+  const pageTurn = flipPhase > 0.65 ? Math.sin(((flipPhase - 0.65) / 0.35) * Math.PI) : 0;
+  // Softly fluttering & turning book page with curved arch + tiny ink line.
+  const px = -3.83 + (0.18 - pageTurn * 0.36);
+  const py = 0.69 + pageTurn * 0.26;
+  box(px, py, 2.76, 0.36 * (1 - pageTurn * 0.55), 0.03 + pageTurn * 0.14, 0.62, "fdf2dc", pageTurn * 0.6);
+  box(px, py + 0.02 + pageTurn * 0.04, 2.76, 0.2, 0.012, 0.015, "9a7c70");
 
   // Ember (charcoal-plum tortie with ember patches, nap nook): cozy curled nap + periodic big cat stretch!
   const emberCycle = time % 15;
@@ -531,30 +538,14 @@ export function animateActivities(mesh, time, cat, coats, activity) {
         x = 0.61 + rise * 0.3;
       const scale = 0.72 + rise * 0.27;
       box(x, y + 0.135 * scale, z, 0.23 * scale, 0.037, 0.026, "eab1bd");
-      box(
-        x + 0.03 * scale,
-        y + 0.088 * scale,
-        z,
-        0.056 * scale,
-        0.055 * scale,
-        0.025,
-        "eab1bd",
-      );
+      box(x + 0.03 * scale, y + 0.088 * scale, z, 0.056 * scale, 0.055 * scale, 0.025, "eab1bd");
       box(x, y + 0.043 * scale, z, 0.05 * scale, 0.055 * scale, 0.025, "eab1bd");
-      box(
-        x - 0.04 * scale,
-        y - 0.01 * scale,
-        z,
-        0.052 * scale,
-        0.055 * scale,
-        0.025,
-        "eab1bd",
-      );
+      box(x - 0.04 * scale, y - 0.01 * scale, z, 0.052 * scale, 0.055 * scale, 0.025, "eab1bd");
       box(x, y - 0.05 * scale, z, 0.23 * scale, 0.037, 0.026, "eab1bd");
     }
   }
 
-  // Pebble (periwinkle-blue tuxedo, desk 1) and Fern (pastel lavender tabby, desk 2).
+  // Pebble & Fern (coding desks): animated typing keycaps, scrolling code, blinking cursor, power & server LEDs!
   for (const [x, z, i] of [
     [4.4, 0.18, 0],
     [6.54, -0.52, 1],
@@ -562,6 +553,8 @@ export function animateActivities(mesh, time, cat, coats, activity) {
     const id = i === 0 ? "pebble" : "fern";
     const typing = clock(id, 3);
     const coat = i === 0 ? coats[3] : coats[8];
+    const deskZ = z - 0.2;
+    const top = 0.995;
     cat(
       mesh,
       x - 0.38,
@@ -587,20 +580,47 @@ export function animateActivities(mesh, time, cat, coats, activity) {
         tailMood: happyFor(id) ? "happy" : "normal",
       },
     );
-    for (let row = 0; row < 4; row++) {
-      const width = [0.98, 0.58, 0.76, 0.44][
-        (row + Math.floor(typing * 1.6 + i)) % 4
-      ];
+    // Animated monitor LED pulse.
+    box(x + 0.25, top + 0.29, deskZ + 0.115, 0.07, 0.031, 0.012, Math.sin(typing * 3.5 + i) > 0 ? mint : "ffd89c");
+    // Animated depressing keyboard keys.
+    const activeKey = Math.floor(typing * 6 + i * 3) % 8;
+    for (let k = 0; k < 8; k++) {
+      const pressed = k === activeKey;
       box(
-        x - 0.62 + width / 2,
-        1.91 - row * 0.16,
-        z - 0.092,
-        width,
-        0.039,
-        0.013,
-        [mint, "81b9dc", peach, "d5aeda"][row],
+        x - 0.43 + k * 0.12,
+        top + (pressed ? 0.082 : 0.094),
+        deskZ + 0.64,
+        0.076,
+        0.016,
+        0.118,
+        pressed ? "f2aa87" : "b7b9c7",
       );
     }
+    // Scrolling syntax-highlighted code lines + blinking terminal cursor!
+    const large = i === 0;
+    const baseLineY = large ? 1.91 : 1.78;
+    for (let row = 0; row < 4; row++) {
+      const width = [0.98, 0.58, 0.76, 0.44][(row + Math.floor(typing * 1.8 + i)) % 4] * (large ? 1 : 0.78);
+      const lineX = x - (large ? 0.62 : 0.44) + width / 2;
+      const lineY = baseLineY - row * 0.14;
+      box(lineX, lineY, z - 0.092, width, 0.039, 0.013, [mint, "81b9dc", peach, "d5aeda"][row]);
+      if (row === 3 && Math.floor(time * 2.8 + i) % 2 === 0) {
+        box(lineX + width / 2 + 0.05, lineY, z - 0.09, 0.036, 0.05, 0.014, "fff6e8");
+      }
+    }
+  }
+  // Animated server rack LEDs blinking cleanly on all 5 units.
+  for (let i = 0; i < 5; i++) {
+    const blink = (Math.floor(time * 4.5 + i * 1.7) + i) % 3 === 0;
+    box(
+      3.36,
+      0.33 + i * 0.234,
+      -0.581,
+      0.05,
+      0.064,
+      0.018,
+      blink ? "ffd89c" : i % 2 ? mint : "81b9dc",
+    );
   }
 
   // Moss (matcha sage-mint tabby with berry-coral scarf, garden): sways gently watering plants.

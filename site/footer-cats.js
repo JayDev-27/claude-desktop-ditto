@@ -642,6 +642,67 @@ export function mountFooterCats(scene, motion) {
 
   // ---- Drawing ----
 
+  function footerProp(px, py, pz, w, h, d, hex, yaw = 0) {
+    const start = mesh.count;
+    mesh.flat = true;
+    mesh.box(0, h / 2, 0, w, h, d, hex, yaw);
+    mesh.flat = false;
+    const v = mesh.vertices;
+    for (let k = start; k < mesh.count; k += 6) {
+      const lx = v[k],
+        ly = v[k + 1],
+        lz = v[k + 2];
+      v[k] = px + lx;
+      v[k + 1] = py - ly + lz * TILT;
+      v[k + 2] = pz + lz - ly * 0.05;
+    }
+  }
+
+  function drawSceneProps(t) {
+    // Live open book on "I" with gently fluttering pages.
+    const bx = 468,
+      by = 158,
+      bz = -16;
+    footerProp(bx, by, bz, 30, 4, 22, "855e6e");
+    footerProp(bx, by - 3, bz, 28, 3, 20, "efe0c8");
+    const flip = (t * 0.45) % 1;
+    const turnPage = flip > 0.65 ? Math.sin(((flip - 0.65) / 0.35) * Math.PI) : 0;
+    footerProp(bx + (6 - turnPage * 12), by - 4 - turnPage * 9, bz, 13 * (1 - turnPage * 0.4), 2 + turnPage * 3, 19, "fff6e3");
+
+    // Live mini laptop on "T2" with scrolling code lines and blinking cursor.
+    const lx = 842,
+      ly = 154,
+      lz = -18;
+    footerProp(lx, ly, lz + 9, 28, 3, 14, "6d7388"); // keyboard base
+    footerProp(lx, ly - 1, lz + 9, 22, 2, 9, "3f4455"); // keybed
+    footerProp(lx, ly - 2, lz, 30, 21, 3, "565b6e"); // monitor frame
+    footerProp(lx, ly - 4, lz + 1.8, 25, 16, 1.5, "1c2b38"); // screen
+    const step = Math.floor(t * 2.4);
+    const codeClrs = ["a8e0bc", "81b9dc", "f0a47f"];
+    for (let r = 0; r < 3; r++) {
+      const cw = [17, 11, 14][(r + step) % 3];
+      footerProp(lx - 10 + cw / 2, ly - 15 + r * 4, lz + 3, cw, 2, 1, codeClrs[r]);
+    }
+    if (Math.floor(t * 3) % 2 === 0) {
+      footerProp(lx + 4, ly - 7, lz + 3.2, 2.5, 2.8, 1, "fff6e8");
+    }
+
+    // Subtle twinkling platform lights along the terrace front edge.
+    for (let i = 0; i < 11; i++) {
+      const tx = 228 + i * 82;
+      const lit = (Math.floor(t * 3.5) + i) % 5 < 2;
+      footerProp(tx, FLOOR.y + 8, FLOOR.z + 18, 9, 3, 4, lit ? "ffd8a6" : "7d584a");
+    }
+
+    // Gentle floating warm firefly motes around the DITTO letters.
+    for (let i = 0; i < 8; i++) {
+      const mx = 220 + i * 116 + Math.sin(t * 0.7 + i * 1.9) * 18;
+      const my = 70 + (i % 3) * 44 + Math.cos(t * 0.9 + i * 1.4) * 12;
+      const sz = 2.5 + Math.sin(t * 2.2 + i) * 1.1;
+      footerProp(mx, my, 20, sz, sz, sz, i % 2 ? "ffd9a6" : "ffbfa0");
+    }
+  }
+
   function draw() {
     const dpr = Math.min(2, devicePixelRatio || 1);
     const width = Math.round(canvas.clientWidth * dpr);
@@ -651,6 +712,7 @@ export function mountFooterCats(scene, motion) {
       canvas.height = height;
     }
     mesh.count = 0;
+    drawSceneProps(cats[0]?.clock ?? 0);
     for (const c of cats) {
       const start = mesh.count;
       const happy = c.clock < c.happyUntil;
