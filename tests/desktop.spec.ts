@@ -34,6 +34,36 @@ async function workspace(page: Page) {
           w.applied = a;
           return;
         }
+        if (cmd === "float_pet") {
+          w.activePet = a.kind;
+          return;
+        }
+        if (cmd === "agent_turn") {
+          w.agentTurn = a.turn;
+          const cb = callbacks.get(a.events.id)!;
+          cb({ index: 0, message: { session: "fixture-session" } });
+          cb({
+            index: 1,
+            message: {
+              approval: {
+                id: "request-one",
+                name: "Project access",
+                input: { path: "welcome.txt" },
+              },
+            },
+          });
+          await new Promise<void>((resolve) => {
+            w.allowTool = resolve;
+          });
+          cb({ index: 2, message: { text: "Codex finished." } });
+          cb({ index: 3, message: { complete: true } });
+          return;
+        }
+        if (cmd === "agent_decision") {
+          w.decision = a;
+          w.allowTool();
+          return;
+        }
         if (cmd === "chat") {
           const cb = callbacks.get(a.events.id)!;
           let index = 0;
@@ -185,4 +215,51 @@ test("skills, artifacts, appearance and pets are accessible from the workspace",
   await expect(
     page.getByRole("button", { name: "Play with ember" }),
   ).toBeVisible();
+});
+
+test("Codex receives a plan-mode session and a user approval", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Workspace edits", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Plan mode/ })
+    .click();
+  await page
+    .getByRole("textbox", { name: "Message", exact: true })
+    .fill("Inspect the project");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(
+    page.getByText("Permission requested · Project access"),
+  ).toBeVisible();
+  expect(await page.evaluate(() => (window as any).agentTurn.engine)).toBe(
+    "codex",
+  );
+  expect(await page.evaluate(() => (window as any).agentTurn.planOnly)).toBe(
+    true,
+  );
+  await page.getByRole("button", { name: "Allow once" }).click();
+  await expect(page.getByText("Codex finished.")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).decision.allow)).toBe(true);
+});
+test("switching an open companion updates the floating window", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
+  await page.getByRole("button", { name: "miso", exact: true }).click();
+  await page.getByRole("button", { name: "Pop out" }).click();
+  await page.getByRole("button", { name: "ember", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).activePet))
+    .toBe("ember");
+  await page.getByRole("button", { name: "Hide companion" }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).activePet))
+    .toBe("none");
 });

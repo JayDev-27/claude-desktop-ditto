@@ -5,7 +5,7 @@
 
 A macOS workspace for chatting with local models and coding with the real Codex harness.
 
-[Quick start](#quick-start) · [Model connections](#model-connections) · [Research and coverage](docs/research.md)
+[Quick start](#quick-start) · [Model connections](#model-connections) · [Feature coverage](docs/coverage.md) · [Research](docs/research.md)
 </div>
 
 <img src="assets/local-conversation.png" width="100%" alt="A local Qwen model writes and explains a Python function in Ditto Desktop">
@@ -54,7 +54,7 @@ npm test
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 ```
 
-Live verification used Ollama with Qwen and OpenRouter's free NVIDIA Nemotron Ultra route. A Codex App Server integration check asked the model to read a random marker from an isolated project and checked the returned value. The renderer tests use a controlled native bridge. They run separately from live provider checks.
+Live verification used Ollama with Qwen and OpenRouter's free NVIDIA Nemotron Ultra route. A Codex App Server integration check asked the model to read a random marker from an isolated project and checked the returned value. A live Claude Code session connected the Codex MCP adapter, invoked the review tool and returned the isolated project marker. The renderer tests use a controlled native bridge. They run separately from live provider checks.
 
 Ditto is an independent implementation. Feature coverage includes local chat, project work, skills, MCP, companion controls and scheduling while the app is open. Live voice, hosted VMs, vendor account sync and billing, team workspaces, marketplace entitlements and full artifact hosting remain open parity work. The [implementation plan](docs/plan.md) and [protocol research](docs/research.md) describe the boundaries.
 

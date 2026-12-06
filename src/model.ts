@@ -112,6 +112,7 @@ export type Schedule = {
 export type Settings = {
   codeLayout: "claude" | "codex";
   engine: Engine;
+  planOnly: boolean;
   floatingPet: boolean;
   theme: "system" | "light" | "dark";
   size: "compact" | "standard" | "large";
@@ -151,6 +152,7 @@ export const defaults: Store = {
   settings: {
     codeLayout: "claude",
     engine: "codex",
+    planOnly: false,
     floatingPet: false,
     theme: "system",
     size: "standard",

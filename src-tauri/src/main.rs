@@ -153,6 +153,14 @@ fn main() {
             workspace::import_plugin,
             mcp::mcp
         ])
-        .run(tauri::generate_context!())
-        .expect("Unable to launch Ditto");
+        .build(tauri::generate_context!())
+        .expect("Unable to launch Ditto")
+        .run(|app, event| {
+            if let tauri::RunEvent::Reopen { .. } = event {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
+        });
 }

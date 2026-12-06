@@ -182,6 +182,8 @@ pub struct AgentTurn {
     pub engine: String,
     pub root: String,
     pub model: String,
+    #[serde(default)]
+    pub plan_only: bool,
     pub prompt: String,
     pub session: Option<String>,
 }
@@ -196,7 +198,7 @@ fn event(ch: &Channel<Value>, v: Value) -> Result<()> {
 }
 fn claude_cmd(g: &Gateway, t: &AgentTurn, root: &Path, config: &Path) -> Result<Command> {
     let mut c = Command::new(executable("claude")?);
-    c.current_dir(root).args(["--print","--verbose","--input-format","stream-json","--output-format","stream-json","--include-partial-messages","--permission-prompts","host","--permission-mode","default","--strict-mcp-config","--setting-sources","","--model",&t.model,"--mcp-config"])
+    c.current_dir(root).args(["--print","--verbose","--input-format","stream-json","--output-format","stream-json","--include-partial-messages","--permission-prompts","host","--permission-mode",if t.plan_only{"plan"}else{"default"},"--strict-mcp-config","--setting-sources","","--model",&t.model,"--mcp-config"])
         .arg(config).args(["--append-system-prompt","You are working in Ditto Desktop. You can ask the Codex review tool for an independent project investigation. Use it when explicitly requested."]);
     if let Some(s) = &t.session {
         c.args(["--resume", s]);
@@ -340,7 +342,7 @@ async fn run(
                         if let Some(i)=v["id"].as_i64().filter(|_|v.get("method").is_none()){
                             if i==0{
                                 write(&mut w,json!({"method":"initialized","params":{}})).await?;
-                                let mut params=json!({"cwd":root,"model":t.model,"modelProvider":"ditto","sandbox":"workspace-write","approvalPolicy":"on-request"});
+                                let mut params=json!({"cwd":root,"model":t.model,"modelProvider":"ditto","sandbox":if t.plan_only{"read-only"}else{"workspace-write"},"approvalPolicy":"on-request"});
                                 if let Some(s)=&t.session{params["threadId"]=json!(s)}
                                 write(&mut w,json!({"id":1,"method":if t.session.is_some(){"thread/resume"}else{"thread/start"},"params":params})).await?;
                             }else if i==1{
@@ -466,6 +468,7 @@ pub async fn check_free(engine: String, model: String) -> Result<()> {
             root: String::new(),
             model,
             prompt: task.into(),
+            plan_only: false,
             session: None,
         },
         project.path(),

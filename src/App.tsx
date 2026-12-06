@@ -93,6 +93,7 @@ type Dialog =
   | "schedule"
   | "thread"
   | "skill"
+  | "permissions"
   | "engine"
   | null;
 const navItems = [
@@ -253,7 +254,8 @@ export function App({ initial }: { initial: Store }) {
       ev.preventDefault();
       try {
         await persist(ref.current);
-        await getCurrentWindow().destroy();
+        if (ref.current.settings.floatingPet) await getCurrentWindow().hide();
+        else await getCurrentWindow().destroy();
       } catch (e) {
         notify(String(e));
       }
@@ -465,6 +467,7 @@ export function App({ initial }: { initial: Store }) {
           rid,
           provider,
           {
+            planOnly: a.settings.planOnly,
             engine: selectedEngine,
             root: t.root,
             model: selected,
@@ -831,9 +834,22 @@ export function App({ initial }: { initial: Store }) {
             <Plus />
           </IconButton>
           {code && (
-            <button className="tool-mode" onClick={() => settings("General")}>
+            <button
+              className="tool-mode"
+              onClick={() =>
+                engine === "direct"
+                  ? settings("General")
+                  : setDialog("permissions")
+              }
+            >
               <SlidersHorizontal />
-              {s.settings.tools ? "Review edits" : "Chat only"}
+              {engine === "direct"
+                ? s.settings.tools
+                  ? "Review edits"
+                  : "Chat only"
+                : s.settings.planOnly
+                  ? "Plan mode"
+                  : "Workspace edits"}
             </button>
           )}
           {mode !== "chat" && (
@@ -1566,6 +1582,31 @@ export function App({ initial }: { initial: Store }) {
             >
               Save instructions
             </button>
+          </div>
+        </Modal>
+      )}
+      {dialog === "permissions" && (
+        <Modal title="Session permissions" close={() => setDialog(null)}>
+          <div className="form">
+            {[true, false].map((v) => (
+              <Choice
+                key={String(v)}
+                checked={s.settings.planOnly === v}
+                onClick={() => {
+                  patch({ planOnly: v });
+                  setDialog(null);
+                }}
+              >
+                <span>
+                  {v ? "Plan mode" : "Workspace edits"}
+                  <small>
+                    {v
+                      ? "Investigate files and propose a plan."
+                      : "Let the harness edit the selected project and request additional permissions."}
+                  </small>
+                </span>
+              </Choice>
+            ))}
           </div>
         </Modal>
       )}

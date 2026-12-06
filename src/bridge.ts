@@ -103,6 +103,7 @@ export async function agentTurn(
   id: string,
   provider: Provider,
   turn: {
+    planOnly: boolean;
     engine: string;
     root: string;
     model: string;
