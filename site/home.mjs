@@ -209,9 +209,9 @@ export function homeEcosystem(repo, mark) {
     <div class="content-width stack-inner">
      <div class="section-heading" data-reveal><div><div class="kicker">YOUR SETUP</div><h2 id="stack-title">Keep the tools you already like.</h2></div><p>One desktop workspace connects the pieces you choose.</p></div>
      <div class="stack-map" data-reveal><div class="stack-branches">
-       ${node("Model providers", "docs/providers/", icon(CircuitBoard))}
-       ${node("Coding harnesses", "docs/harness/", icon(Workflow))}
-       ${node("Skills & MCP", "docs/extensions/", icon(Plug))}
+       <div class="stack-branch">${node("Model providers", "docs/providers/", icon(CircuitBoard))}</div>
+       <div class="stack-branch">${node("Coding harnesses", "docs/harness/", icon(Workflow))}</div>
+       <div class="stack-branch">${node("Skills & MCP", "docs/extensions/", icon(Plug))}</div>
      </div><div class="stack-hub">${mark}<span>Ditto Desktop</span></div></div>
      <div class="setup-actions"><details data-reveal><summary>Build Ditto from source</summary><pre><code id="source-setup">git clone ${repo}.git
 cd claude-desktop-ditto
