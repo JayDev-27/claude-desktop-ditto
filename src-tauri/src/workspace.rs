@@ -261,6 +261,44 @@ pub struct Attachment {
     name: String,
     content: String,
 }
+/// Claude's "Take a screenshot": macOS's own area picker; Esc cancels.
+#[tauri::command]
+pub async fn take_screenshot(app: AppHandle) -> Result<Option<Attachment>> {
+    use base64::Engine;
+    let main = app.get_webview_window("main");
+    if let Some(w) = &main {
+        let _ = w.hide();
+    }
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let file = dir.path().join("screenshot.png");
+    let status = tokio::process::Command::new("/usr/sbin/screencapture")
+        .args(["-i", "-x", "-t", "png"])
+        .arg(&file)
+        .status()
+        .await;
+    if let Some(w) = &main {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    status.map_err(|e| format!("Could not take a screenshot: {e}"))?;
+    if !file.exists() {
+        return Ok(None);
+    }
+    // Large Retina captures are scaled down to stay under the 4 MiB image limit.
+    if std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0) > 3 * 1024 * 1024 {
+        let _ = tokio::process::Command::new("/usr/bin/sips")
+            .args(["-Z", "2000"])
+            .arg(&file)
+            .output()
+            .await;
+    }
+    let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
+    Ok(Some(Attachment {
+        mime: Some("image/png".into()),
+        name: "Screenshot.png".into(),
+        content: base64::engine::general_purpose::STANDARD.encode(bytes),
+    }))
+}
 #[tauri::command]
 pub async fn attach_text(app: AppHandle) -> Result<Vec<Attachment>> {
     let mut out = Vec::new();

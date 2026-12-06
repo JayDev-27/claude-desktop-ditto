@@ -35,6 +35,10 @@ export async function workspace(page: Page) {
           return a.handler;
         }
         if (cmd.startsWith("plugin:event")) return 1;
+        if (cmd === "take_screenshot")
+          return w.screenshotCancelled
+            ? null
+            : { name: "Screenshot.png", mime: "image/png", content: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" };
         if (cmd === "quick_entry_send") {
           w.quickSent = a.text;
           return;

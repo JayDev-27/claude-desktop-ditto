@@ -384,6 +384,7 @@ fn main() {
             notify_done,
             open_session_window,
             quick_entry_send,
+            workspace::take_screenshot,
             pet_request,
             float_pet,
             pets::codex_pets,

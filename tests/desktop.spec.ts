@@ -1569,3 +1569,16 @@ test("editing a message branches the conversation and arrows switch branches", a
   await versions.getByRole("button", { name: "Next version" }).click();
   await expect(page.locator(".message-text", { hasText: "Show a friendly greeting" })).toBeVisible();
 });
+
+test("Take a screenshot attaches the captured image", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Add context" }).click();
+  await page.getByRole("menuitem", { name: "Take a screenshot" }).click();
+  await expect(page.getByText("Screenshot.png")).toBeVisible();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("What is on my screen?");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  const body = await page.evaluate(() => (window as any).chatBodies.at(-1));
+  expect(JSON.stringify(body.messages.at(-1))).toContain("data:image/png;base64,");
+});

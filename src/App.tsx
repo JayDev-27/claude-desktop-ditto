@@ -30,6 +30,7 @@ import {
   Box,
   Check,
   ChevronDown,
+  Camera,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -969,6 +970,15 @@ export function App({
       const v = await native<Attachment[]>("attach_text");
       setFiles((a) => [...a, ...v]);
       draftInput.current?.focus();
+    } catch (e) {
+      notify(String(e));
+    }
+  };
+  const screenshot = async () => {
+    try {
+      const shot = await native<Attachment | null>("take_screenshot");
+      if (shot) setFiles((a) => [...a, shot]);
+      focusDraft(60);
     } catch (e) {
       notify(String(e));
     }
@@ -2905,6 +2915,9 @@ export function App({
                 anchor: anchorAbove(e.currentTarget),
                 items: [
                   { label: "Add files or photos", icon: <ImagePlus />, onSelect: () => void upload() },
+                  ...(isMac && desktop
+                    ? ([{ label: "Take a screenshot", icon: <Camera />, onSelect: () => void screenshot() }] as MenuItem[])
+                    : []),
                   ...(mode !== "chat"
                     ? ([{ label: "Add folder", icon: <FolderPlus />, onSelect: () => setDialog("project") }] as MenuItem[])
                     : []),
