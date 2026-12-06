@@ -1,0 +1,1 @@
+Run `node test.js`. It fails. Fix slugify.js so all the tests pass. Do not change test.js.

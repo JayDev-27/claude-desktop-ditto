@@ -37,7 +37,7 @@ async function workspace(page: Page) {
           return;
         }
         if (cmd === "list_models")
-          return [{ id: "fixture-model", name: "Fixture model" }];
+          return [{ id: "fixture-model", name: "Fixture model", context: 131072 }];
         if (cmd === "open_session_window") {
           w.openedWindow = a;
           return;
@@ -103,6 +103,60 @@ async function workspace(page: Page) {
           return;
         }
         if (cmd === "codex_pets") return [];
+        if (cmd === "codex_auth") return { loggedIn: true, authMethod: "chatgpt" };
+        if (cmd === "opencode_models")
+          return [
+            { id: "opencode/big-pickle", name: "big-pickle", provider: "opencode", free: true },
+            { id: "opencode/deepseek-v4.1-flash-free", name: "deepseek-v4.1-flash-free", provider: "opencode", free: true },
+          ];
+        if (cmd === "agent_turn" && a.turn.engine === "opencode") {
+          w.agentTurn = a.turn;
+          const cb = callbacks.get(a.events.id)!;
+          let index = 0;
+          const push = (message: unknown) => cb({ index: index++, message });
+          push({ activity: "OpenCode 2.3.0" });
+          push({ session: "ses_1", init: { model: a.turn.model } });
+          push({ activity: "Edit · hello.txt" });
+          push({ text: "done" });
+          push({ cost: { usd: 0, turns: 1, input: 31009, output: 240, cacheRead: 13440, context: 10476, contextWindow: 200000, durationMs: 8594 } });
+          push({ complete: true });
+          return;
+        }
+        if (cmd === "harness_setup")
+          return w.harnessSetup ?? {
+            claude: { version: "2.1.337 (Claude Code)", loggedIn: true },
+            codex: { version: null, loggedIn: false },
+            opencode: { version: "2.3.0", loggedIn: true },
+          };
+        if (cmd === "install_harness") {
+          w.installed = a.name;
+          w.harnessSetup = {
+            claude: { version: "2.1.337 (Claude Code)", loggedIn: true },
+            codex: { version: "codex-cli 0.174.0", loggedIn: false },
+            opencode: { version: "2.3.0", loggedIn: true },
+          };
+          return "Installed";
+        }
+        if (cmd === "codex_models")
+          return [
+            { id: "gpt-6.2-sol", name: "GPT-6.2-Sol", description: "Fast" },
+            { id: "gpt-6.2-astra", name: "GPT-6.2-Astra", description: "Most capable" },
+          ];
+        if (cmd === "codex_catalog")
+          return {
+            skills: [{ name: "frontend-library", kind: "skill", source: "Codex", description: "Pick UI libraries" }],
+            plugins: [
+              {
+                id: "chrome@openai-bundled", name: "Chrome", marketplace: "openai-bundled", version: "1.0",
+                description: "Use Chrome", developer: "OpenAI", enabled: true, skills: 2, mcpServers: 1,
+                logo: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnLz4=",
+              },
+              {
+                id: "iki@iki", name: "Iki", marketplace: "iki", version: "0.5", description: "", developer: "Zeikar",
+                authorUrl: "https://github.com/zeikar", enabled: false, skills: 0, mcpServers: 0,
+              },
+            ],
+          };
         if (cmd === "harness_status")
           return { codex: "/fixture/codex", claude: "/fixture/claude" };
         if (cmd === "pick_project") return "/sample/workspace";
@@ -135,6 +189,17 @@ async function workspace(page: Page) {
           const cb = callbacks.get(a.events.id)!;
           cb({ index: 0, message: { text: "Side answer: it uses Vite." } });
           cb({ index: 1, message: { complete: true } });
+          return;
+        }
+        if (cmd === "agent_turn" && a.turn.engine === "claude" && a.turn.prompt.includes("Custom usage")) {
+          w.agentTurn = a.turn;
+          const cb = callbacks.get(a.events.id)!;
+          let index = 0;
+          const push = (message: unknown) => cb({ index: index++, message });
+          push({ session: "custom-session", init: { model: a.turn.model } });
+          push({ text: "Done on the custom model." });
+          push({ cost: { usd: 0, turns: 2, input: 11800, output: 200, cacheRead: 9000, cacheWrite: 2000, context: 12000, contextWindow: 200000, maxOutput: 32000, model: a.turn.model, durationMs: 3000 } });
+          push({ complete: true });
           return;
         }
         if (cmd === "agent_turn" && a.turn.engine === "claude") {
@@ -1402,4 +1467,131 @@ test("switching mode opens that mode's new session instead of converting the ope
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "null")?.threads?.[0]?.mode))
     .toBe("chat");
+});
+
+test("fast typing in the composer keeps every character in order", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.click();
+  const text = "Write a 400-word story about a lighthouse keeper and a stray cat.";
+  await page.keyboard.type(text, { delay: 0 });
+  await expect(box).toHaveValue(text);
+});
+
+
+test("Codex plugins show their real logos and Codex skills are listed", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Plugins", exact: true }).first().click();
+  await page.getByRole("button", { name: "Codex", exact: true }).last().click();
+  const chrome = page.locator(".plugin-row", { hasText: "Chrome" });
+  await expect(chrome.locator("img.plugin-logo")).toHaveAttribute("src", /^data:image\/svg/);
+  const iki = page.locator(".plugin-row", { hasText: "Iki" });
+  await expect(iki.locator("img.plugin-logo")).toHaveAttribute("src", "https://github.com/zeikar.png?size=68");
+  await expect(page.getByText("frontend-library")).toBeVisible();
+});
+
+test("the Code model menu offers signed-in Codex models and custom models", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+  await setEngine(page, "codex");
+  await page.waitForTimeout(500);
+  await page.locator("[data-menu=model]").first().click();
+  const menu = page.getByRole("menu", { name: "Model" });
+  await expect(menu.getByRole("menuitem", { name: /GPT-6.2-Astra/ })).toBeVisible();
+  await expect(menu.getByText("Custom models")).toBeVisible();
+  await menu.getByRole("menuitem", { name: /GPT-6.2-Astra/ }).click();
+  await expect(page.locator("[data-menu=model]").first()).toContainText("GPT-6.2-Astra");
+});
+
+test("Settings → Code installs and signs in to the harnesses", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).last().click();
+  await expect(page.getByText("2.1.337 (Claude Code) · signed in")).toBeVisible();
+  await page.getByRole("button", { name: "Install", exact: true }).click();
+  await expect(page.getByText("codex-cli 0.174.0 · not signed in")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).installed)).toBe("codex");
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByText("2.3.0 · free models ready")).toBeVisible();
+});
+
+test("Claude Code runs on a custom model and reports its context window", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+  await page.addInitScript(() => {
+    const raw = localStorage.getItem("workspace");
+    if (!raw || sessionStorage.getItem("custom-set")) return;
+    const s = JSON.parse(raw);
+    s.settings.engine = "claude";
+    s.settings.claudeInference = "provider";
+    localStorage.setItem("workspace", JSON.stringify(s));
+    sessionStorage.setItem("custom-set", "1");
+  });
+  await page.reload();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Custom usage check");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Done on the custom model.")).toBeVisible();
+  const turn = await page.evaluate(() => (window as any).agentTurn);
+  expect(turn.inference).toBe("provider");
+  expect(turn.model).toBe("fixture-model");
+  // The provider catalog's window (131,072) wins over Claude Code's guess (200,000).
+  await page.getByRole("button", { name: /Session usage, context 9% full/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Session usage" });
+  await expect(dialog.getByText("12,000 / 131,072 tokens · 9%")).toBeVisible();
+  await expect(dialog.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "9");
+  await expect(dialog.getByText("9,000 tokens", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("2,000 tokens", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Cost")).toHaveCount(0);
+});
+
+test("a chat with a project folder sends the project's files to the model", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Project or folder" }).click();
+  await page.getByRole("dialog", { name: "Project or folder" }).getByRole("button", { name: "Add folder" }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Improve the welcome text");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).chats?.length ?? 0)).toBeGreaterThan(0);
+  const system: string = await page.evaluate(() => (window as any).chats.at(-1)[0]);
+  expect(system).toContain('<file path="welcome.txt">');
+  expect(system).toContain("Original");
+  expect(system).toContain("Never reply with JSON");
+});
+
+test("a chat with a project stays out of Code's sidebar, so Code never opens Chat", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Project or folder" }).click();
+  await page.getByRole("dialog", { name: "Project or folder" }).getByRole("button", { name: "Add folder" }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Polish the welcome page");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const sidebar = page.getByRole("complementary");
+  await expect(sidebar.getByRole("button", { name: "Polish the welcome page", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Code", exact: true }).first().click();
+  await expect(sidebar.getByRole("button", { name: "Polish the welcome page", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Code", exact: true }).first()).toHaveClass(/selected/);
+});
+
+test("OpenCode harness lists free models and runs on them without a provider", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+  await setEngine(page, "opencode");
+  await page.locator("[data-menu=model]").first().click();
+  const menu = page.getByRole("menu", { name: "Model" });
+  await expect(menu.getByText("Free models")).toBeVisible();
+  await menu.getByRole("menuitem", { name: /big-pickle/ }).click();
+  await expect(page.locator("[data-menu=model]").first()).toContainText("big-pickle");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Write hello.txt");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("done", { exact: true })).toBeVisible();
+  const turn = await page.evaluate(() => (window as any).agentTurn);
+  expect(turn.engine).toBe("opencode");
+  expect(turn.inference).toBe("account");
+  expect(turn.model).toBe("opencode/big-pickle");
+  await page.getByRole("button", { name: /Session usage, context 5% full/ }).click();
+  await expect(page.getByRole("dialog", { name: "Session usage" }).getByText("10,476 / 200,000 tokens · 5%")).toBeVisible();
 });

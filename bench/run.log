@@ -1,0 +1,21 @@
+trial 1 · bugfix · claude … PASS 14.4s 2 tools 
+trial 1 · bugfix · codex … PASS 24.9s 8 tools 
+trial 1 · cli · claude … PASS 26.6s 2 tools 
+trial 1 · cli · codex … PASS 39.5s 7 tools 
+trial 1 · failing-test · claude … PASS 15.7s 2 tools 
+trial 1 · failing-test · codex … PASS 21.8s 10 tools 
+trial 1 · feature · claude … PASS 18.6s 2 tools 
+trial 1 · feature · codex … PASS 25.7s 6 tools 
+trial 1 · refactor · claude … PASS 33.0s 3 tools 
+trial 1 · refactor · codex … PASS 30.7s 9 tools 
+trial 2 · bugfix · claude … PASS 19.7s 2 tools 
+trial 2 · bugfix · codex … PASS 41.4s 9 tools 
+trial 2 · cli · claude … PASS 32.3s 2 tools 
+trial 2 · cli · codex … PASS 50.0s 6 tools 
+trial 2 · failing-test · claude … PASS 13.7s 2 tools 
+trial 2 · failing-test · codex … PASS 20.2s 10 tools 
+trial 2 · feature · claude … PASS 18.4s 2 tools 
+trial 2 · feature · codex … PASS 26.5s 7 tools 
+trial 2 · refactor · claude … PASS 22.2s 4 tools 
+trial 2 · refactor · codex … PASS 22.3s 6 tools 
+wrote /Users/jatin/Projects/codex-claude-desktop/bench/results.json

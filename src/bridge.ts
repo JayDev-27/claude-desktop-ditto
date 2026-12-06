@@ -40,6 +40,8 @@ export async function loadStore(): Promise<Store> {
       // once. The Codex layout stays available in Settings → Appearance.
       ...(data.settings?.layoutRev !== 1 ? { codeLayout: "claude", layoutRev: 1 } : {}),
       // Code runs on Claude Code by default; Codex is the one alternative in Settings.
+      // Replies use the serif, like Claude. An older build saved "sans" here.
+      ...(data.settings?.fontRev !== 1 ? { responseFont: "default", fontRev: 1 } : {}),
       ...(data.settings?.engineRev !== 1
         ? { engine: data.settings?.engine === "codex" ? "codex" : "claude", engineRev: 1 }
         : {}),
@@ -152,6 +154,12 @@ export type Cost = {
   input?: number;
   output?: number;
   cacheRead?: number;
+  cacheWrite?: number;
+  /** Tokens in the context window after the turn's last model call. */
+  context?: number | null;
+  contextWindow?: number | null;
+  maxOutput?: number | null;
+  model?: string | null;
 };
 export async function agentTurn(
   id: string,

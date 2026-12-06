@@ -1,6 +1,7 @@
 mod gateway;
 mod harness;
 mod mcp;
+mod opencode;
 mod pets;
 mod claude;
 mod provider;
@@ -321,6 +322,13 @@ fn main() {
             pets::codex_pets,
             claude::claude_catalog,
             claude::claude_auth,
+            claude::codex_auth,
+            claude::codex_catalog,
+            claude::codex_models,
+            opencode::opencode_models,
+            claude::harness_setup,
+            claude::install_harness,
+            claude::sign_in_harness,
             claude::user_name,
             claude::set_claude_plugin,
             provider::list_models,

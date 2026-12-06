@@ -184,7 +184,7 @@ const starters: Record<string, [typeof PenLine, string[]]> = {
   ],
 };
 const TerminalPanel = lazy(() => import("./TerminalPanel"));
-type Model = { id: string; name: string };
+type Model = { id: string; name: string; context?: number };
 type Dialog =
   | "search"
   | "settings"
@@ -343,7 +343,7 @@ export function App({
   const [permissions, setPermissions] = useState<Record<string, Approval[]>>(
       {},
     ),
-    [bins, setBins] = useState<{ claude?: string; codex?: string }>({});
+    [bins, setBins] = useState<{ claude?: string; codex?: string; opencode?: string }>({});
   const [worktree, setWorktree] = useState(false),
     [starting, setStarting] = useState(false),
     [recording, setRecording] = useState(false),
@@ -421,6 +421,9 @@ export function App({
   };
   const library = artifacts(s.threads.filter((t) => !t.incognito)),
     recent = s.threads.filter((t) => !t.archived && !t.incognito).sort((a, b) => b.at - a.at);
+  // Like Claude Desktop, each mode's sidebar lists only that mode's sessions, so
+  // opening one from Code never drops you into a Chat (chats can have folders too).
+  const sidebarRecent = recent.filter((t) => t.mode === s.mode);
   const pending = (t?: Thread) =>
     t?.messages
       .flatMap((m) => m.calls || [])
@@ -438,6 +441,7 @@ export function App({
       claude: "Claude Code",
       codex: "Codex",
       "claude-codex": "Claude Code + Codex",
+      opencode: "OpenCode",
     })[e];
   const chooseEngine = () => {
     setDialog("engine");
@@ -504,6 +508,29 @@ export function App({
   useEffect(() => {
     if (mode !== "chat" && engine === "claude" && !auth) checkAuth();
   }, [mode, engine, auth, checkAuth]);
+  // Codex uses its own login (ChatGPT or API key) when it has one.
+  const [codexAuthState, setCodexAuthState] = useState<{ loggedIn?: boolean } | null>(null);
+  const codexAuth = useRef(codexAuthState);
+  codexAuth.current = codexAuthState;
+  const [codexModels, setCodexModels] = useState<{ id: string; name: string; description: string }[]>([]);
+  useEffect(() => {
+    if (!desktop || mode === "chat" || engine !== "codex" || codexAuthState) return;
+    native<{ loggedIn?: boolean }>("codex_auth")
+      .then(setCodexAuthState)
+      .catch(() => setCodexAuthState({ loggedIn: false }));
+    native<typeof codexModels>("codex_models").then(setCodexModels).catch(() => {});
+  }, [mode, engine, codexAuthState]);
+  const codexAccountMode =
+    engine === "codex" && s.settings.codexInference !== "provider" && codexAuthState?.loggedIn === true;
+  // OpenCode runs its own models, free OpenCode Zen ones included, with no sign-in.
+  const [opencodeModels, setOpencodeModels] = useState<{ id: string; name: string; provider: string; free: boolean }[]>([]);
+  useEffect(() => {
+    if (!desktop || mode === "chat" || engine !== "opencode" || opencodeModels.length) return;
+    native<typeof opencodeModels>("opencode_models").then(setOpencodeModels).catch(() => {});
+  }, [mode, engine, opencodeModels.length]);
+  const opencodeAccountMode = engine === "opencode" && s.settings.opencodeInference !== "provider";
+  /** The harness runs on its own account or models, so no Ditto provider is needed. */
+  const harnessAccount = accountInference || codexAccountMode || opencodeAccountMode;
   const slashItems: SlashItem[] = (() => {
     if (mode === "chat") return [];
     const builtIn = new Set(dittoCommands.map((v) => v.name));
@@ -914,6 +941,32 @@ export function App({
     setDialog("models");
     if (!catalogs[p.id]) refresh();
   };
+  /** The project's file list and the contents of its text files, within a budget. */
+  const projectContext = async (root: string) => {
+    const paths = await native<string[]>("project_files", { root }).catch(() => [] as string[]);
+    const text = /\.(md|mdx|txt|html?|css|scss|less|js|jsx|mjs|cjs|ts|tsx|json|ya?ml|toml|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|sh|sql|vue|svelte|xml|csv|env\.example|gitignore)$/i;
+    const skip = /(^|\/)(node_modules|\.git|dist|build|target|\.next|vendor)\/|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock)$/;
+    let budget = 120_000;
+    const files: string[] = [];
+    for (const path of paths.filter((p) => text.test(p) && !skip.test(p)).slice(0, 200)) {
+      if (budget <= 0) break;
+      const body = await native<string | null>("read_file", { root, path }).catch(() => null);
+      if (!body) continue;
+      const cut = body.length > budget ? body.slice(0, budget) + "\n…(truncated)" : body;
+      budget -= cut.length;
+      files.push(`<file path="${path}">\n${cut}\n</file>`);
+    }
+    return (
+      "\nThe user attached the project folder " +
+      leaf(root) +
+      ". You can't open or edit files in this chat: everything available is below. " +
+      "Answer in prose and Markdown, quoting code in fenced blocks. Never reply with JSON or a request for files; " +
+      "if a change needs files that aren't shown, say so, or suggest Code mode to edit the project directly.\n" +
+      "Project files:\n" +
+      paths.slice(0, 350).join("\n") +
+      (files.length ? "\n\nFile contents:\n" + files.join("\n") : "")
+    );
+  };
   const generate = async (
     t: Thread,
     providerId = ref.current.settings.provider,
@@ -988,17 +1041,32 @@ export function App({
           native_ &&
           (a.settings.claudeInference === "account" ||
             (a.settings.claudeInference === "auto" && authRef.current?.loggedIn === true));
-        const turnModel = account ? a.settings.claudeModel : selected;
+        const codexAccount =
+          selectedEngine === "codex" &&
+          a.settings.codexInference !== "provider" &&
+          codexAuth.current?.loggedIn === true;
+        const opencodeAccount =
+          selectedEngine === "opencode" && a.settings.opencodeInference !== "provider";
+        const turnModel = account
+          ? a.settings.claudeModel
+          : codexAccount
+            ? a.settings.codexModel || ""
+            : opencodeAccount
+              ? a.settings.opencodeModel || ""
+              : selected;
+        const ownModels = account || codexAccount || opencodeAccount;
+        // Claude Code and OpenCode keep their own transcript between turns.
+        const keepsTranscript = native_ || selectedEngine === "opencode";
         const tag = [
           selectedEngine,
-          account ? "account" : provider.id,
-          account ? "" : provider.base,
+          ownModels ? "account" : provider.id,
+          ownModels ? "" : provider.base,
           turnModel,
         ].join("|");
         const session = t.sessionTag === tag ? t.harnessSession : undefined;
         const messages = session ? t.messages.slice(-1) : t.messages;
         const last = messages.at(-1);
-        if (!native_ && messages.some((m) => m.files?.some((f) => f.mime)))
+        if (!keepsTranscript && messages.some((m) => m.files?.some((f) => f.mime)))
           throw Error(
             "Image attachments with Codex use the Direct model or Claude Code harness.",
           );
@@ -1015,7 +1083,7 @@ export function App({
         // Claude Code keeps its own transcript: send the newest message as typed so
         // slash commands and skills reach the harness unchanged.
         let prompt =
-          native_ && (session || messages.length === 1)
+          keepsTranscript && (session || messages.length === 1)
             ? (last?.content.startsWith("/") || !a.settings.instructions || session
                 ? ""
                 : a.settings.instructions + "\n\n") + body(last!)
@@ -1031,7 +1099,7 @@ export function App({
           prompt = session
             ? continueNote
             : prompt + "\n\nassistant (cut off): " + kept + "\n\n" + continueNote;
-        const images = native_ && !continueNote
+        const images = keepsTranscript && !continueNote
           ? (last?.files ?? [])
               .filter((f) => f.mime)
               .map((f) => ({ mime: f.mime!, data: f.content }))
@@ -1052,7 +1120,7 @@ export function App({
             prompt,
             session,
             permissionMode: a.settings.permissionMode,
-            inference: account ? "account" : "provider",
+            inference: ownModels ? "account" : "provider",
             effort: a.settings.effort || undefined,
             images,
           },
@@ -1082,7 +1150,7 @@ export function App({
             if (ev.activity) {
               activity.push(ev.activity);
               // Startup and housekeeping notes stay in the verbose log only.
-              if (!/^Claude Code\b|^Conversation compacted/.test(ev.activity))
+              if (!/^Claude Code\b|^OpenCode \d|^Conversation compacted/.test(ev.activity))
                 steps.push({ at: shown, text: ev.activity });
               change({ activity: [...activity], steps: [...steps] });
             }
@@ -1113,6 +1181,10 @@ export function App({
           ". Project file names:\n" +
           paths.slice(0, 350).join("\n") +
           "\nUse project tools for file contents and edits. The user reviews each request.";
+      } else if (t.mode === "chat" && t.root) {
+        // Chat has no file tools, so the project's text files go in as context,
+        // like a Claude project's knowledge. Otherwise models invent file requests.
+        projectInfo = await projectContext(t.root);
       }
       const system = [
         "You are Ditto, a desktop assistant. Respond clearly and use Markdown where helpful.",
@@ -1379,7 +1451,7 @@ export function App({
   const send = async () => {
     if ((!draft.trim() && !files.length) || busy || starting || requests.length)
       return;
-    if (!model && !accountInference) {
+    if (!model && !harnessAccount) {
       settings("Providers");
       return;
     }
@@ -1438,7 +1510,7 @@ export function App({
   const cutOff = (m?: Message) =>
     !!m && m.role === "assistant" && !!m.error && !!m.content.trim() && !m.calls?.length;
   const retry = () => {
-    if (!thread || busy || (!model && !accountInference)) return;
+    if (!thread || busy || (!model && !harnessAccount)) return;
     const last = thread.messages.at(-1);
     const t = { ...thread, messages: thread.messages.slice(0, -1) };
     // Like Claude, a reply that stopped partway continues instead of starting over.
@@ -1482,7 +1554,7 @@ export function App({
   };
   /** Send to a session that isn't the main one (split view). */
   const sendTo = (t: Thread, text: string) => {
-    if (running[t.id] || (!model && !accountInference)) return;
+    if (running[t.id] || (!model && !harnessAccount)) return;
     const next: Thread = {
       ...t,
       at: Date.now(),
@@ -1595,7 +1667,7 @@ export function App({
       if (busy) stop();
     }
     else if (v === "next-session" || v === "previous-session") {
-      const list = [...recent.filter((t) => t.pinned), ...recent.filter((t) => !t.pinned)];
+      const list = [...sidebarRecent.filter((t) => t.pinned), ...sidebarRecent.filter((t) => !t.pinned)];
       if (!list.length) return;
       const at = list.findIndex((t) => t.id === thread?.id);
       const step = v === "next-session" ? 1 : -1;
@@ -1989,7 +2061,29 @@ export function App({
     .find((m) => m.usage);
   const usage = latestUsage?.usage;
   const costs = (thread?.messages ?? []).flatMap((m) => (m.cost ? [m.cost] : []));
-  const costModel = thread?.messages.filter((m) => m.cost).at(-1)?.model;
+  const lastCost = thread?.messages.filter((m) => m.cost).at(-1);
+  const costModel = lastCost?.cost?.model || lastCost?.model;
+  /** What the open session holds in its context window now, and the window size. */
+  const contextUse = (() => {
+    const lastTurn = thread?.messages.filter((m) => m.cost || m.usage).at(-1);
+    if (!lastTurn) return null;
+    if (lastTurn.usage)
+      return {
+        used: lastTurn.usage.last.totalTokens,
+        window: lastTurn.usage.modelContextWindow ?? undefined,
+        model: lastTurn.model,
+      };
+    const c = lastTurn.cost!;
+    if (!c.context) return null;
+    // A custom model's catalog knows its real window; Claude Code reports its own guess.
+    const listed = Object.values(catalogs)
+      .flat()
+      .find((m) => m.id === lastTurn.model || m.id === c.model)?.context;
+    const own = c.model?.startsWith("claude-");
+    return { used: c.context, window: (own ? c.contextWindow : listed ?? c.contextWindow) ?? undefined, model: c.model || lastTurn.model };
+  })();
+  const contextPct =
+    contextUse?.window ? Math.min(100, Math.round((100 * contextUse.used) / contextUse.window)) : null;
   const permissionMenu = (anchor: MenuAnchor) =>
     setMenu({
       label: "Permission mode",
@@ -2012,24 +2106,136 @@ export function App({
       checked: s.settings.effort === v,
       onSelect: () => patch({ effort: v }),
     }));
-  const modelMenu = (anchor: MenuAnchor) =>
+  /**
+   * One model menu for both harnesses: the models of the signed-in Claude Code
+   * or Codex account, then any custom model from Ditto's providers.
+   */
+  const modelMenu = (anchor: MenuAnchor) => {
+    if (engine === "opencode") return opencodeMenu(anchor);
+    const codexEngine = engine === "codex";
+    const signedIn = codexEngine ? codexAuthState?.loggedIn === true : auth?.loggedIn === true;
+    const usingAccount = codexEngine ? codexAccountMode : accountInference;
+    const useAccount = (v: Partial<Prefs>) =>
+      patch(codexEngine ? { codexInference: "account", ...v } : { claudeInference: "account", ...v });
+    const useCustom = (id?: string) => {
+      patch(codexEngine ? { codexInference: "provider" } : { claudeInference: "provider" });
+      if (id) patch({ models: { ...s.settings.models, [p.id]: id } });
+      else chooseModel();
+    };
+    const custom = (catalogs[p.id] ?? []).slice(0, 6);
     setMenu({
       label: "Model",
       anchor,
       items: [
-        ...claudeModels.map(([id, name, help]) => ({
-          label: name,
-          description:
-            id === "default" && catalog?.model ? help + " (" + catalog.model + ")" : help,
-          checked: s.settings.claudeModel === id,
-          onSelect: () => patch({ claudeModel: id }),
+        {
+          label: codexEngine ? "Codex" : "Claude",
+          description: signedIn ? "Your signed-in account" : "Sign in to " + (codexEngine ? "Codex" : "Claude Code") + " to use these",
+          disabled: true,
+        },
+        ...(codexEngine
+          ? [
+              { id: "", name: "Default", description: "Codex's default model" },
+              ...codexModels,
+            ].map((v) => ({
+              label: v.name,
+              description: v.description,
+              disabled: !signedIn,
+              checked: usingAccount && (s.settings.codexModel || "") === v.id,
+              onSelect: () => useAccount({ codexModel: v.id }),
+            }))
+          : claudeModels.map(([id, name, help]) => ({
+              label: name,
+              description:
+                id === "default" && catalog?.model ? help + " (" + catalog.model + ")" : help,
+              disabled: !signedIn,
+              checked: usingAccount && s.settings.claudeModel === id,
+              onSelect: () => useAccount({ claudeModel: id }),
+            }))),
+        "separator",
+        { label: "Custom models", description: p.name, disabled: true },
+        ...(model && !custom.some((v) => v.id === model)
+          ? [{ label: modelLabel(model), checked: !usingAccount, onSelect: () => useCustom(model) }]
+          : []),
+        ...custom.map((v) => ({
+          label: modelLabel(v.id),
+          checked: !usingAccount && model === v.id,
+          onSelect: () => useCustom(v.id),
         })),
-        "separator",
-        { label: "Effort", hint: effortName(s.settings.effort), items: effortItems() },
-        "separator",
-        { label: "More model settings…", onSelect: () => setDialog("claude-model") },
+        { label: "Choose a custom model…", onSelect: () => useCustom() },
+        ...(codexEngine
+          ? []
+          : ([
+              "separator",
+              { label: "Effort", hint: effortName(s.settings.effort), items: effortItems() },
+              "separator",
+              { label: "More model settings…", onSelect: () => setDialog("claude-model") },
+            ] as MenuItem[])),
       ],
     });
+  };
+  /** OpenCode's own models (free ones first), then Ditto's custom models. */
+  const opencodeMenu = (anchor: MenuAnchor) => {
+    const own = opencodeAccountMode;
+    const current = s.settings.opencodeModel || "";
+    const custom = (catalogs[p.id] ?? []).slice(0, 6);
+    const group = (free: boolean): MenuItem[] =>
+      opencodeModels
+        .filter((v) => v.free === free)
+        .map((v) => ({
+          label: v.name,
+          description: v.provider + (free ? " · Free" : ""),
+          checked: own && current === v.id,
+          onSelect: () => patch({ opencodeInference: "account", opencodeModel: v.id }),
+        }));
+    const free = group(true),
+      paid = group(false);
+    setMenu({
+      label: "Model",
+      anchor,
+      items: [
+        { label: "OpenCode", description: "Runs on OpenCode's own models, no sign-in needed", disabled: true },
+        {
+          label: "Default",
+          description: "OpenCode's default model",
+          checked: own && !current,
+          onSelect: () => patch({ opencodeInference: "account", opencodeModel: "" }),
+        },
+        ...(free.length ? [{ label: "Free models", disabled: true } as MenuItem, ...free] : []),
+        ...(paid.length ? ["separator" as const, ...paid] : []),
+        ...(!opencodeModels.length
+          ? [{ label: bins.opencode === undefined ? "Loading models…" : "Install OpenCode in Settings → Code", disabled: true }]
+          : []),
+        "separator",
+        { label: "Custom models", description: p.name, disabled: true },
+        ...custom.map((v) => ({
+          label: modelLabel(v.id),
+          checked: !own && model === v.id,
+          onSelect: () => {
+            patch({ opencodeInference: "provider", models: { ...s.settings.models, [p.id]: v.id } });
+          },
+        })),
+        {
+          label: "Choose a custom model…",
+          onSelect: () => {
+            patch({ opencodeInference: "provider" });
+            chooseModel();
+          },
+        },
+      ],
+    });
+  };
+  /** The model the open harness will use, for the composer button. */
+  const harnessModelLabel = opencodeAccountMode
+    ? s.settings.opencodeModel
+      ? (opencodeModels.find((v) => v.id === s.settings.opencodeModel)?.name ?? s.settings.opencodeModel.split("/").pop()!)
+      : "OpenCode default"
+    : accountInference
+    ? (claudeModels.find((v) => v[0] === s.settings.claudeModel)?.[1] ?? s.settings.claudeModel)
+    : codexAccountMode
+      ? (codexModels.find((v) => v.id === s.settings.codexModel)?.name ?? "Codex default")
+      : model
+        ? modelLabel(model)
+        : p.name;
   const effortMenu = (anchor: MenuAnchor) =>
     setMenu({ label: "Effort", anchor, items: effortItems() });
   const footerControls = (
@@ -2064,18 +2270,12 @@ export function App({
         <button
           className="modelbtn"
           data-menu="model"
-          aria-haspopup={accountInference ? "menu" : undefined}
+          aria-haspopup={engine !== "direct" ? "menu" : undefined}
           onClick={(e) =>
-            accountInference ? modelMenu(anchorAbove(e.currentTarget)) : chooseModel()
+            engine !== "direct" ? modelMenu(anchorAbove(e.currentTarget)) : chooseModel()
           }
         >
-          {accountInference
-            ? (claudeModels.find((v) => v[0] === s.settings.claudeModel)?.[1] ??
-                s.settings.claudeModel) +
-              (s.settings.effort ? " · " + s.settings.effort : "")
-            : model
-              ? modelLabel(model)
-              : p.name}
+          {harnessModelLabel + (accountInference && s.settings.effort ? " · " + s.settings.effort : "")}
           <ChevronDown />
         </button>
       )}
@@ -2236,15 +2436,10 @@ export function App({
             className="modelbtn"
             data-menu="model"
             onClick={(e) =>
-              accountInference ? modelMenu(anchorBelow(e.currentTarget, "end")) : chooseModel()
+              engine !== "direct" ? modelMenu(anchorBelow(e.currentTarget, "end")) : chooseModel()
             }
           >
-            {accountInference
-              ? (claudeModels.find((v) => v[0] === s.settings.claudeModel)?.[1] ??
-                s.settings.claudeModel)
-              : model
-                ? modelLabel(model)
-                : p.name}
+            {harnessModelLabel}
             <ChevronDown />
           </button>
         </div>
@@ -2275,12 +2470,16 @@ export function App({
             <>
               <span className="spacer" />
               {footerControls}
-              {(engine === "codex" || claudeEngine) && (
+              {(engine === "codex" || engine === "opencode" || claudeEngine) && (
                 <IconButton
-                  label="Session usage"
+                  label={contextPct != null ? `Session usage, context ${contextPct}% full` : "Session usage"}
                   onClick={() => setDialog("usage")}
                 >
-                  <Gauge />
+                  {contextPct != null ? (
+                    <span className="context-ring" style={{ ["--pct" as string]: contextPct }} />
+                  ) : (
+                    <Gauge />
+                  )}
                 </IconButton>
               )}
             </>
@@ -2754,13 +2953,13 @@ export function App({
                 </button>
               )}
             </nav>
-            {recent.some((t) => t.pinned) && (
+            {sidebarRecent.some((t) => t.pinned) && (
               <>
                 <div className="sectionlabel">
                   <Pin />
                   Pinned
                 </div>
-                {recent.filter((t) => t.pinned).map(threadRow)}
+                {sidebarRecent.filter((t) => t.pinned).map(threadRow)}
               </>
             )}
             {code && s.projects.length > 0 && (
@@ -2839,7 +3038,7 @@ export function App({
                     </div>
                     {!collapsed.includes(path) && (
                       <div className="nested">
-                        {recent
+                        {sidebarRecent
                           .filter((t) => t.root === path && !t.pinned)
                           .slice(0, 12)
                           .map(threadRow)}
@@ -2850,12 +3049,12 @@ export function App({
               </>
             )}
             {s.settings.showRecents &&
-              (!claudeCode || recent.some((t) => !t.root)) && (
+              (!claudeCode || sidebarRecent.some((t) => !t.root)) && (
                 <>
                   <div className="sectionlabel">
                     Recents <ChevronDown />
                   </div>
-                  {recent
+                  {sidebarRecent
                     .filter((t) => !t.pinned && (!code || !t.root))
                     .slice(0, 60)
                     .map(threadRow)}
@@ -3925,42 +4124,79 @@ export function App({
       {dialog === "usage" && (
         <Modal title="Session usage" close={() => setDialog(null)}>
           <div className="form">
-            {usage ? (
+            {usage || costs.length ? (
               <>
-                <strong>{latestUsage?.model}</strong>
+                <strong>{contextUse?.model || latestUsage?.model || costModel}</strong>
+                {contextUse && (
+                  <div className="context-meter" role="group" aria-label="Context window">
+                    <div className="context-meter-label">
+                      <span>Context window</span>
+                      <span>
+                        {contextUse.used.toLocaleString()}
+                        {contextUse.window ? " / " + contextUse.window.toLocaleString() : ""} tokens
+                        {contextPct != null ? ` · ${contextPct}%` : ""}
+                      </span>
+                    </div>
+                    {contextPct != null && (
+                      <div
+                        className="context-meter-bar"
+                        role="progressbar"
+                        aria-valuenow={contextPct}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <span style={{ width: Math.max(contextPct, 1) + "%" }} />
+                      </div>
+                    )}
+                  </div>
+                )}
                 <dl className="usage-details">
-                  <dt>Latest turn</dt>
-                  <dd>{usage.last.totalTokens.toLocaleString()} tokens</dd>
-                  <dt>Session input</dt>
-                  <dd>{usage.total.inputTokens.toLocaleString()} tokens</dd>
-                  <dt>Session output</dt>
-                  <dd>{usage.total.outputTokens.toLocaleString()} tokens</dd>
-                  <dt>Session total</dt>
-                  <dd>{usage.total.totalTokens.toLocaleString()} tokens</dd>
-                  {usage.modelContextWindow != null && (
+                  {usage ? (
                     <>
-                      <dt>Context window</dt>
+                      <dt>Latest turn</dt>
+                      <dd>{usage.last.totalTokens.toLocaleString()} tokens</dd>
+                      <dt>Session input</dt>
+                      <dd>{usage.total.inputTokens.toLocaleString()} tokens</dd>
+                      <dt>Session output</dt>
+                      <dd>{usage.total.outputTokens.toLocaleString()} tokens</dd>
+                      <dt>Session total</dt>
+                      <dd>{usage.total.totalTokens.toLocaleString()} tokens</dd>
+                    </>
+                  ) : (
+                    <>
+                      <dt>Turns</dt>
+                      <dd>{costs.length}</dd>
+                      <dt>Latest turn</dt>
                       <dd>
-                        {usage.modelContextWindow.toLocaleString()} tokens
+                        {((costs.at(-1)?.input ?? 0) + (costs.at(-1)?.output ?? 0)).toLocaleString()} tokens
                       </dd>
+                      <dt>Session input</dt>
+                      <dd>{costs.reduce((a, c) => a + (c.input ?? 0), 0).toLocaleString()} tokens</dd>
+                      <dt>…read from cache</dt>
+                      <dd>{costs.reduce((a, c) => a + (c.cacheRead ?? 0), 0).toLocaleString()} tokens</dd>
+                      <dt>…written to cache</dt>
+                      <dd>{costs.reduce((a, c) => a + (c.cacheWrite ?? 0), 0).toLocaleString()} tokens</dd>
+                      <dt>Session output</dt>
+                      <dd>{costs.reduce((a, c) => a + (c.output ?? 0), 0).toLocaleString()} tokens</dd>
+                      {costs.at(-1)?.maxOutput ? (
+                        <>
+                          <dt>Max output per reply</dt>
+                          <dd>{costs.at(-1)!.maxOutput!.toLocaleString()} tokens</dd>
+                        </>
+                      ) : null}
+                      <dt>Time</dt>
+                      <dd>{(costs.reduce((a, c) => a + (c.durationMs ?? 0), 0) / 1000).toFixed(1)} s</dd>
+                      {costs.some((c) => c.usd) && (
+                        <>
+                          <dt>Cost</dt>
+                          <dd>
+                            ${costs.reduce((a, c) => a + (c.usd ?? 0), 0).toFixed(4)}
+                            {costModel?.startsWith("claude-") && " (API price; plans use limits instead)"}
+                          </dd>
+                        </>
+                      )}
                     </>
                   )}
-                </dl>
-              </>
-            ) : costs.length ? (
-              <>
-                <strong>{costModel}</strong>
-                <dl className="usage-details">
-                  <dt>Turns</dt>
-                  <dd>{costs.length}</dd>
-                  <dt>Input</dt>
-                  <dd>{costs.reduce((a, c) => a + (c.input ?? 0), 0).toLocaleString()} tokens</dd>
-                  <dt>Output</dt>
-                  <dd>{costs.reduce((a, c) => a + (c.output ?? 0), 0).toLocaleString()} tokens</dd>
-                  <dt>Cache reads</dt>
-                  <dd>{costs.reduce((a, c) => a + (c.cacheRead ?? 0), 0).toLocaleString()} tokens</dd>
-                  <dt>Cost</dt>
-                  <dd>${costs.reduce((a, c) => a + (c.usd ?? 0), 0).toFixed(4)}</dd>
                 </dl>
               </>
             ) : (
@@ -4036,7 +4272,7 @@ export function App({
       {dialog === "engine" && (
         <Modal title="Coding harness" close={() => setDialog(null)}>
           <div className="form">
-            {(["claude", "claude-codex", "codex", "direct"] as const).map((e) => (
+            {(["claude", "claude-codex", "codex", "opencode", "direct"] as const).map((e) => (
               <Choice
                 key={e}
                 checked={engine === e}
@@ -4063,6 +4299,9 @@ export function App({
                       : e === "codex"
                         ? "OpenAI Codex App Server · " +
                           (bins.codex ? "installed" : "CLI required")
+                      : e === "opencode"
+                        ? "OpenCode over ACP, with its free models · " +
+                          (bins.opencode ? "installed" : "CLI required")
                         : "Claude Code with a delegated Codex review tool · " +
                           (bins.codex && bins.claude
                             ? "both installed"

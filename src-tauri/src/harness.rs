@@ -28,7 +28,11 @@ pub fn executable(name: &str) -> Result<PathBuf> {
     let mut dirs =
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect::<Vec<_>>();
     if let Some(home) = std::env::var_os("HOME") {
-        dirs.push(PathBuf::from(home).join(".local/bin"))
+        let home = PathBuf::from(home);
+        // Official installers' folders: Claude Code, OpenCode, and npm/bun globals.
+        for d in [".local/bin", ".opencode/bin", ".local/node/bin", ".bun/bin", ".npm-global/bin"] {
+            dirs.push(home.join(d))
+        }
     }
     dirs.extend(
         [
@@ -143,7 +147,7 @@ fn nested_review(task: &str) -> Result<String> {
     }
     std::fs::read_to_string(file.path()).map_err(err)
 }
-type Decision = (String, bool, Option<Value>);
+pub type Decision = (String, bool, Option<Value>);
 struct Control {
     cancel: CancellationToken,
     decisions: mpsc::Sender<Decision>,
@@ -152,7 +156,7 @@ struct Control {
 pub struct Agents(Mutex<HashMap<String, Control>>);
 #[tauri::command]
 pub fn harness_status() -> Value {
-    json!({"claude":executable("claude").ok(),"codex":executable("codex").ok()})
+    json!({"claude":executable("claude").ok(),"codex":executable("codex").ok(),"opencode":executable("opencode").ok()})
 }
 #[tauri::command]
 pub fn stop_agent(id: String, agents: State<Agents>) {
@@ -210,7 +214,11 @@ pub struct Image {
 }
 impl AgentTurn {
     fn account(&self) -> bool {
-        self.engine == "claude" && self.inference.as_deref() != Some("provider")
+        // Claude Code and Codex can each use their own CLI login.
+        matches!(self.engine.as_str(), "claude" | "codex") && self.inference.as_deref() == Some("account")
+            || self.engine == "claude" && self.inference.is_none()
+            // OpenCode's own models (free OpenCode Zen ones too) unless a custom model is chosen.
+            || self.engine == "opencode" && self.inference.as_deref() != Some("provider")
     }
 }
 async fn write(w: &mut ChildStdin, v: Value) -> Result<()> {
@@ -372,16 +380,22 @@ async fn run(
     mut decisions: mpsc::Receiver<Decision>,
     cancel: CancellationToken,
 ) -> Result<()> {
+    if t.engine == "opencode" {
+        return crate::opencode::run(t, root, g, ch, decisions, cancel).await;
+    }
     let codex = t.engine == "codex";
     if !matches!(t.engine.as_str(), "codex" | "claude-codex" | "claude") {
         return Err("Unknown harness.".into());
     }
     let mut cfg = tempfile::NamedTempFile::new().map_err(err)?;
     let mut cmd = if codex {
-        let g = g.ok_or("Codex needs a model provider.")?;
         let mut c = Command::new(executable("codex")?);
-        c.args(codex_config(&g.base))
-            .args(["app-server", "--listen", "stdio://"]);
+        // With a provider, inference goes through Ditto's gateway; otherwise
+        // Codex uses its own login (ChatGPT or API key), as in the terminal.
+        if let Some(g) = g {
+            c.args(codex_config(&g.base));
+        }
+        c.args(["app-server", "--listen", "stdio://"]);
         c
     } else if t.engine == "claude-codex" {
         let g = g.ok_or("Claude Code + Codex needs a model provider.")?;
@@ -434,7 +448,7 @@ async fn run(
                 parts.push(json!({"type":"text","text":t.prompt}));json!(parts)};
             write(&mut w,json!({"type":"user","message":{"role":"user","content":content},"parent_tool_use_id":null,"session_id":""})).await?;
         }
-        let mut approvals=HashMap::<String,Value>::new();let mut text=String::new();let mut current=String::new();let mut thinking=String::new();
+        let mut approvals=HashMap::<String,Value>::new();let mut text=String::new();let mut current=String::new();let mut thinking=String::new();let mut context:u64=0;
         loop{
             tokio::select!{
                 _=cancel.cancelled()=>return Err("Stopped".into()),
@@ -455,7 +469,9 @@ async fn run(
                         if let Some(i)=v["id"].as_i64().filter(|_|v.get("method").is_none()){
                             if i==0{
                                 write(&mut w,json!({"method":"initialized","params":{}})).await?;
-                                let mut params=json!({"cwd":root,"model":t.model,"modelProvider":"ditto","sandbox":if t.plan_only{"read-only"}else{"workspace-write"},"approvalPolicy":"on-request"});
+                                let mut params=json!({"cwd":root,"sandbox":if t.plan_only{"read-only"}else{"workspace-write"},"approvalPolicy":"on-request"});
+                                if g.is_some(){params["modelProvider"]=json!("ditto")}
+                                if !t.model.is_empty()&&t.model!="default"{params["model"]=json!(t.model)}
                                 if let Some(s)=&t.session{params["threadId"]=json!(s)}
                                 write(&mut w,json!({"id":1,"method":if t.session.is_some(){"thread/resume"}else{"thread/start"},"params":params})).await?;
                             }else if i==1{
@@ -493,6 +509,8 @@ async fn run(
                             "system" if v["subtype"]=="compact_boundary"=>{event(&ch,json!({"activity":"Conversation compacted"}))?},
                             "stream_event"=>{if let Some(delta)=v.pointer("/event/delta/text").and_then(Value::as_str){current.push_str(delta);event(&ch,json!({"text":format!("{text}{current}")}))?}else if let Some(delta)=v.pointer("/event/delta/thinking").and_then(Value::as_str){thinking.push_str(delta);event(&ch,json!({"reasoning":thinking}))?}},
                             "assistant"=>{
+                                // Tokens in the context window after the latest model call.
+                                if let Some(u)=v.pointer("/message/usage"){let n=|k:&str|u[k].as_u64().unwrap_or(0);let c=n("input_tokens")+n("cache_read_input_tokens")+n("cache_creation_input_tokens")+n("output_tokens");if c>0{context=c}}
                                 if let Some(parts)=v.pointer("/message/content").and_then(Value::as_array){
                                     let mut block=String::new();
                                     for part in parts{if part["type"]=="thinking"{if let Some(t)=part["thinking"].as_str().filter(|t|!t.is_empty()&&!thinking.contains(*t)){if !thinking.is_empty(){thinking.push_str("\n\n")}thinking.push_str(t);event(&ch,json!({"reasoning":thinking}))?}}else if let Some(t)=part["text"].as_str(){block.push_str(t)}else if part["type"]=="tool_use"{
@@ -509,7 +527,10 @@ async fn run(
                                 }else{write(&mut w,json!({"type":"control_response","response":{"subtype":"error","request_id":v["request_id"],"error":"Unsupported control request"}})).await?}
                             },
                             "result"=>{
-                                event(&ch,json!({"cost":{"usd":v["total_cost_usd"],"turns":v["num_turns"],"durationMs":v["duration_ms"],"input":v.pointer("/usage/input_tokens"),"output":v.pointer("/usage/output_tokens"),"cacheRead":v.pointer("/usage/cache_read_input_tokens")}}))?;
+                                let usage=&v["usage"];let n=|k:&str|usage[k].as_u64().unwrap_or(0);
+                                // modelUsage lists every model the turn used (subagents too); the main one is the largest.
+                                let main=v["modelUsage"].as_object().and_then(|m|m.iter().max_by_key(|(_,x)|x["inputTokens"].as_u64().unwrap_or(0)+x["cacheReadInputTokens"].as_u64().unwrap_or(0)+x["cacheCreationInputTokens"].as_u64().unwrap_or(0)));
+                                event(&ch,json!({"cost":{"usd":v["total_cost_usd"],"turns":v["num_turns"],"durationMs":v["duration_ms"],"input":n("input_tokens")+n("cache_read_input_tokens")+n("cache_creation_input_tokens"),"output":n("output_tokens"),"cacheRead":n("cache_read_input_tokens"),"cacheWrite":n("cache_creation_input_tokens"),"context":if context>0{json!(context)}else{Value::Null},"contextWindow":main.map(|(_,x)|x["contextWindow"].clone()).unwrap_or(Value::Null),"maxOutput":main.map(|(_,x)|x["maxOutputTokens"].clone()).unwrap_or(Value::Null),"model":main.map(|(k,_)|k.clone())}}))?;
                                 if v["is_error"]==true{return Err(v["result"].as_str().or_else(||v["errors"].as_array().and_then(|e|e.first()).and_then(Value::as_str)).unwrap_or("Claude Code could not complete this turn.").into())}
                                 // The result repeats only the last text block; keep the full interleaved reply.
                                 if text.trim().is_empty(){if let Some(result)=v["result"].as_str().filter(|s|!s.is_empty()){event(&ch,json!({"text":result}))?}}return Ok(())},

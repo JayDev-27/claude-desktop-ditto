@@ -1,0 +1,1 @@
+In the shop package, rename the function calc_total to order_total everywhere (its definition and every use), and add type hints to its signature: items is a list of (price: float, qty: int) tuples and it returns a float. Behaviour must not change.

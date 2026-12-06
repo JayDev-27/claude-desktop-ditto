@@ -19,7 +19,8 @@ import {
   type Server,
 } from "./model";
 import { Modal, IconButton, Toggle } from "./UI";
-import { kindLabel, type ClaudeCatalog } from "./ClaudeCode";
+import { kindLabel, type ClaudeCatalog, type CodexCatalog } from "./ClaudeCode";
+import PluginLogo from "./PluginLogo";
 type Tool = { name: string; description?: string; inputSchema?: unknown };
 type Props = {
   s: Store;
@@ -28,7 +29,7 @@ type Props = {
   attach: (v: Attachment) => void;
   notify: (v: string) => void;
   useCommand: (name: string) => void;
-  initialTab?: "all" | "skills" | "servers" | "claude";
+  initialTab?: "all" | "skills" | "servers" | "claude" | "codex";
 };
 export function Extensions({
   s,
@@ -48,6 +49,10 @@ export function Extensions({
         setClaudeIssue("");
       })
       .catch((e) => setClaudeIssue(String(e)));
+  const [codex, setCodex] = useState<CodexCatalog | null>(null);
+  useEffect(() => {
+    native<CodexCatalog>("codex_catalog").then(setCodex).catch(() => setCodex(null));
+  }, []);
   useEffect(() => {
     void loadClaude();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -58,7 +63,7 @@ export function Extensions({
     servers: Omit<Server, "id">[];
     skipped: string[];
   } | null>(null);
-  const [tab, setTab] = useState<"all" | "skills" | "servers" | "claude">(
+  const [tab, setTab] = useState<"all" | "skills" | "servers" | "claude" | "codex">(
       initialTab,
     ),
     [form, setForm] = useState(false),
@@ -152,6 +157,7 @@ export function Extensions({
           [
             ["all", "All"],
             ["claude", "Claude Code"],
+            ["codex", "Codex"],
             ["servers", "Connectors"],
             ["skills", "Skills"],
           ] as const
@@ -182,7 +188,13 @@ export function Extensions({
           )}
           {claude?.plugins.map((v) => (
             <div className="listrow plugin-row" key={v.id}>
-              <Plug />
+              <PluginLogo
+                name={v.name}
+                logo={v.logo}
+                marketplace={v.marketplace}
+                developer={v.developer}
+                authorUrl={v.authorUrl}
+              />
               <div>
                 <h3>{v.name}</h3>
                 <small>
@@ -250,7 +262,64 @@ export function Extensions({
           )}
         </section>
       )}
-      {tab !== "servers" && tab !== "claude" && (
+      {(tab === "codex" || tab === "all") && (
+        <section className="claude-plugins">
+          {tab === "all" && <h2>Codex</h2>}
+          {!codex?.plugins.length && tab === "codex" && (
+            <div className="empty">
+              <Plug />
+              <h3>No Codex plugins installed</h3>
+              <p>
+                Install plugins with <code>/plugins</code> in Codex. They appear here.
+              </p>
+            </div>
+          )}
+          {codex?.plugins.map((v) => (
+            <div className="listrow plugin-row" key={v.id}>
+              <PluginLogo
+                name={v.name}
+                logo={v.logo}
+                marketplace={v.marketplace}
+                developer={v.developer}
+                authorUrl={v.authorUrl}
+                brandColor={v.brandColor}
+              />
+              <div>
+                <h3>{v.name}</h3>
+                <small>
+                  {[
+                    v.description,
+                    v.developer && "by " + v.developer,
+                    v.version && "v" + v.version,
+                    v.skills && v.skills + " skills",
+                    v.mcpServers && v.mcpServers + " MCP servers",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+              </div>
+              <span className={"plugin-state" + (v.enabled ? " on" : "")}>
+                {v.enabled ? "Enabled" : "Off"}
+              </span>
+            </div>
+          ))}
+          {tab === "codex" && !!codex?.skills.length && (
+            <div className="cards">
+              {codex.skills.map((v) => (
+                <article className="card" key={v.name}>
+                  <BookOpen />
+                  <h3>{v.name}</h3>
+                  <p>{v.description || "Codex skill"}</p>
+                  <div className="card-foot">
+                    <small>Skill · Codex</small>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+      {tab !== "servers" && tab !== "claude" && tab !== "codex" && (
         <div className="cards">
           {s.skills.map((v) => (
             <article className="card" key={v.id}>
@@ -277,7 +346,7 @@ export function Extensions({
           ))}
         </div>
       )}
-      {tab !== "skills" && tab !== "claude" && (
+      {tab !== "skills" && tab !== "claude" && tab !== "codex" && (
         <>
           {tab === "servers" && s.servers.length === 0 && (
             <div className="empty">

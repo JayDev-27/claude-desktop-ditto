@@ -126,6 +126,90 @@ const BUILTIN: &[(&str, &str)] = &[
     ("release-notes", "Show Claude Code release notes"),
 ];
 
+/// A plugin's own logo file as a data URL, so the real brand mark shows.
+fn logo(dir: &Path, rel: Option<&str>) -> Option<String> {
+    use base64::Engine;
+    let rel = rel?.trim_start_matches("./");
+    let p = dir.join(rel);
+    if !p.starts_with(dir) || rel.contains("..") {
+        return None;
+    }
+    let bytes = std::fs::read(&p).ok().filter(|b| b.len() < 400_000)?;
+    let mime = match p.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "svg" => "image/svg+xml",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        _ => return None,
+    };
+    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+/// The newest installed version folder of a cached plugin.
+fn newest(dir: &Path) -> Option<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    v.sort_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
+    v.pop()
+}
+
+/// Codex's personal skills and the plugins enabled in ~/.codex/config.toml.
+#[tauri::command]
+pub fn codex_catalog() -> Result<Value> {
+    let home = std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex")))
+        .ok_or("Could not find your home folder.")?;
+    let mut skill_list = vec![];
+    skills(&home.join("skills"), "", "Codex", &mut skill_list);
+    let config = std::fs::read_to_string(home.join("config.toml")).unwrap_or_default();
+    // [plugins."name@marketplace"] followed by enabled = true|false.
+    let mut plugins = vec![];
+    let mut current: Option<String> = None;
+    let mut entries: Vec<(String, bool)> = vec![];
+    for line in config.lines().map(str::trim) {
+        if line.starts_with('[') {
+            current = line
+                .strip_prefix("[plugins.\"")
+                .and_then(|r| r.strip_suffix("\"]"))
+                .map(str::to_owned);
+            if let Some(id) = &current {
+                entries.push((id.clone(), true));
+            }
+        } else if let (Some(_), Some(v)) = (&current, line.strip_prefix("enabled")) {
+            if let Some(last) = entries.last_mut() {
+                last.1 = v.trim_start_matches([' ', '=']).trim() == "true";
+            }
+        }
+    }
+    for (id, enabled) in entries {
+        let (name, market) = id.split_once('@').unwrap_or((&id, ""));
+        let Some(dir) = newest(&home.join("plugins/cache").join(market).join(name)) else { continue };
+        let mut manifest = read_json(&dir.join(".codex-plugin/plugin.json"));
+        if manifest.is_null() {
+            manifest = read_json(&dir.join(".claude-plugin/plugin.json"));
+        }
+        let ui = &manifest["interface"];
+        let mut own = vec![];
+        skills(&dir.join("skills"), &format!("{name}:"), name, &mut own);
+        plugins.push(json!({
+            "id": id,
+            "name": ui["displayName"].as_str().or(manifest["name"].as_str()).unwrap_or(name),
+            "marketplace": market,
+            "version": manifest["version"].as_str().unwrap_or(""),
+            "description": ui["shortDescription"].as_str().or(manifest["description"].as_str()).unwrap_or(""),
+            "developer": ui["developerName"].as_str().or(manifest["author"]["name"].as_str()).unwrap_or(""),
+            "authorUrl": manifest["author"]["url"].as_str().or(manifest["homepage"].as_str()),
+            "brandColor": ui["brandColor"],
+            "logo": logo(&dir, ui["logo"].as_str().or(ui["composerIcon"].as_str())),
+            "enabled": enabled,
+            "skills": own.len(),
+            "mcpServers": read_json(&dir.join(".mcp.json"))["mcpServers"].as_object().map(|m| m.len()).unwrap_or(0),
+        }));
+    }
+    plugins.sort_by_key(|p| p["name"].as_str().unwrap_or("").to_lowercase());
+    Ok(json!({"skills": skill_list, "plugins": plugins}))
+}
+
 fn read_json(p: &Path) -> Value {
     std::fs::read_to_string(p)
         .ok()
@@ -175,6 +259,9 @@ pub fn catalog(home: &Path, root: Option<&Path>) -> Value {
                 "agents": own_agents.len(),
                 "mcpServers": mcp["mcpServers"].as_object().map(|m| m.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),
                 "hooks": path.join("hooks/hooks.json").is_file(),
+                "developer": manifest["author"]["name"].as_str().unwrap_or(""),
+                "authorUrl": manifest["author"]["url"].as_str().or(manifest["homepage"].as_str()).or(manifest["repository"].as_str()),
+                "logo": logo(&path, manifest["icon"].as_str().or(manifest["logo"].as_str())),
             }));
             if enabled {
                 for mut v in own {
@@ -231,6 +318,117 @@ pub async fn claude_auth() -> Result<Value> {
         v["authMethod"] = json!("api_key");
     }
     Ok(v)
+}
+
+/// Whether the Codex CLI is signed in (ChatGPT or an API key), so Codex
+/// turns can use its own login like they do in the terminal.
+#[tauri::command]
+pub async fn codex_auth() -> Result<Value> {
+    let bin = crate::harness::executable("codex")?;
+    let mut c = Command::new(bin);
+    c.args(["login", "status"]);
+    clean_env(&mut c);
+    let out = tokio::time::timeout(std::time::Duration::from_secs(15), c.output())
+        .await
+        .map_err(|_| "Codex did not report its login status.".to_string())?
+        .map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    let logged = out.status.success() && text.contains("Logged in");
+    let method = if text.contains("ChatGPT") { "chatgpt" } else if text.contains("API key") { "api_key" } else { "" };
+    Ok(json!({"loggedIn": logged, "authMethod": method}))
+}
+
+/// Installed version and login state of Claude Code and Codex.
+#[tauri::command]
+pub async fn harness_setup() -> Value {
+    async fn version(name: &str) -> Option<String> {
+        let bin = crate::harness::executable(name).ok()?;
+        let mut c = Command::new(bin);
+        c.arg("--version");
+        clean_env(&mut c);
+        let out = tokio::time::timeout(std::time::Duration::from_secs(10), c.output()).await.ok()?.ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+    let (cv, xv, ov) = tokio::join!(version("claude"), version("codex"), version("opencode"));
+    let (ca, xa) = tokio::join!(
+        async { if cv.is_some() { claude_auth().await.ok() } else { None } },
+        async { if xv.is_some() { codex_auth().await.ok() } else { None } }
+    );
+    json!({
+        "claude": {"version": cv, "loggedIn": ca.as_ref().map(|v| v["loggedIn"] == true).unwrap_or(false)},
+        "codex": {"version": xv, "loggedIn": xa.as_ref().map(|v| v["loggedIn"] == true).unwrap_or(false)},
+        // OpenCode's free models need no account.
+        "opencode": {"version": ov, "loggedIn": ov.is_some()},
+    })
+}
+
+/// Install a harness with its vendor's official installer. Ditto never ships
+/// Claude Code itself (it is proprietary); Codex is downloaded the same way
+/// so both stay up to date on their own.
+#[tauri::command]
+pub async fn install_harness(name: String) -> Result<String> {
+    let script = match name.as_str() {
+        "claude" => "curl -fsSL https://claude.ai/install.sh | bash",
+        "codex" => "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+        "opencode" => "curl -fsSL https://opencode.ai/install | bash",
+        _ => return Err("Unknown harness.".into()),
+    };
+    let mut c = Command::new("/bin/bash");
+    c.args(["-lc", script]);
+    clean_env(&mut c);
+    let out = tokio::time::timeout(std::time::Duration::from_secs(600), c.output())
+        .await
+        .map_err(|_| "The installer took longer than 10 minutes.".to_string())?
+        .map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        return Err(text.lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n"));
+    }
+    Ok(text.lines().last().unwrap_or("Installed.").to_string())
+}
+
+/// Start the harness's own browser sign-in (Claude account or ChatGPT).
+#[tauri::command]
+pub async fn sign_in_harness(name: String) -> Result<()> {
+    let bin = crate::harness::executable(&name)?;
+    let mut c = Command::new(bin);
+    match name.as_str() {
+        "claude" => c.args(["auth", "login"]),
+        "codex" => c.arg("login"),
+        _ => return Err("Unknown harness.".into()),
+    };
+    clean_env(&mut c);
+    c.stdin(std::process::Stdio::null());
+    let out = tokio::time::timeout(std::time::Duration::from_secs(600), c.output())
+        .await
+        .map_err(|_| "Sign-in timed out. Try again.".to_string())?
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().lines().last().unwrap_or("Sign-in failed.").to_string())
+    }
+}
+
+/// The models the signed-in Codex CLI offers, from its own model cache.
+#[tauri::command]
+pub fn codex_models() -> Value {
+    let home = std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex")));
+    let Some(home) = home else { return json!([]) };
+    let cache = read_json(&home.join("models_cache.json"));
+    let mut list: Vec<Value> = cache["models"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|m| m["visibility"] == "list")
+                .map(|m| json!({"id": m["slug"], "name": m["display_name"], "description": m["description"], "priority": m["priority"]}))
+                .collect()
+        })
+        .unwrap_or_default();
+    list.sort_by_key(|m| m["priority"].as_i64().unwrap_or(999));
+    json!(list)
 }
 
 /// The first name of the macOS account, for home-screen greetings.

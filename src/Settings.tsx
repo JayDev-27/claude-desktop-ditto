@@ -161,17 +161,19 @@ export function Settings({
           <h2>{tab}</h2>
           {tab === "Code" && (
             <>
+              <HarnessSetup />
               <Row
                 name="Coding harness"
                 help="Code and Cowork sessions run on this agent. Claude Code loads your skills, plugins, hooks, slash commands and MCP servers."
               >
                 <select
                   aria-label="Coding harness"
-                  value={prefs.engine === "codex" ? "codex" : "claude"}
+                  value={prefs.engine === "codex" || prefs.engine === "opencode" ? prefs.engine : "claude"}
                   onChange={(e) => patch({ engine: e.target.value as Prefs["engine"] })}
                 >
                   <option value="claude">Claude Code</option>
                   <option value="codex">Codex</option>
+                  <option value="opencode">OpenCode</option>
                 </select>
               </Row>
               <Row
@@ -496,7 +498,8 @@ export function Settings({
               {p.id === "opencode" && (
                 <small>
                   Use a Console model enabled for external inference. OpenCode
-                  reserves its free chat models for its own client.
+                  keeps its free models for its own client: pick OpenCode as
+                  the coding harness in Settings → Code to use them.
                 </small>
               )}
               {p.freeOnly && (
@@ -856,4 +859,68 @@ function shrinkImage(file: File) {
     };
     img.src = url;
   });
+}
+
+type HarnessState = { version: string | null; loggedIn: boolean };
+/** Install and sign in to Claude Code and Codex from inside Ditto. */
+function HarnessSetup() {
+  const [state, setState] = useState<{ claude: HarnessState; codex: HarnessState; opencode?: HarnessState } | null>(null);
+  const [busy, setBusy] = useState("");
+  const [issue, setIssue] = useState("");
+  const load = () =>
+    native<{ claude: HarnessState; codex: HarnessState; opencode?: HarnessState }>("harness_setup").then(setState).catch(() => {});
+  useEffect(() => {
+    void load();
+  }, []);
+  const run = async (key: string, cmd: string, name: string) => {
+    setBusy(key);
+    setIssue("");
+    try {
+      await native(cmd, { name });
+      await load();
+    } catch (e) {
+      setIssue(String(e).replace(/^Error: /, ""));
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <>
+      {(
+        [
+          ["claude", "Claude Code", "Anthropic's official installer. Needs a Claude Pro, Max, Team or Console account, or a custom model below."],
+          ["codex", "Codex", "OpenAI's official installer (Apache-2.0). Sign in with ChatGPT, or use a custom model."],
+          ["opencode", "OpenCode", "OpenCode's official installer (MIT). Free models work without an account."],
+        ] as const
+      ).map(([id, label, help]) => {
+        const h = state?.[id];
+        return (
+          <Row
+            key={id}
+            name={label}
+            help={
+              !state
+                ? "Checking…"
+                : h?.version
+                  ? h.version + (id === "opencode" ? " · free models ready" : h.loggedIn ? " · signed in" : " · not signed in")
+                  : help
+            }
+          >
+            {state && !h?.version && (
+              <button disabled={!!busy} onClick={() => run(id + "-install", "install_harness", id)}>
+                {busy === id + "-install" ? "Installing…" : "Install"}
+              </button>
+            )}
+            {h?.version && !h.loggedIn && (
+              <button disabled={!!busy} onClick={() => run(id + "-login", "sign_in_harness", id)}>
+                {busy === id + "-login" ? "Finish in your browser…" : "Sign in"}
+              </button>
+            )}
+            {h?.version && h.loggedIn && <span className="plugin-state on">Ready</span>}
+          </Row>
+        );
+      })}
+      {issue && <p className="notice">{issue}</p>}
+    </>
+  );
 }

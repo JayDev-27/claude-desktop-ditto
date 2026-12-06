@@ -1,5 +1,5 @@
 export type Mode = "chat" | "code" | "cowork";
-export type Engine = "direct" | "codex" | "claude-codex" | "claude";
+export type Engine = "direct" | "codex" | "claude-codex" | "claude" | "opencode";
 export type Page =
   "home" | "projects" | "artifacts" | "scheduled" | "plugins" | "archive";
 export type Provider = {
@@ -128,6 +128,7 @@ export type Schedule = {
 export type Settings = {
   interfaceFont: "system" | "sans" | "serif";
   responseFont: "default" | "sans" | "serif" | "mono";
+  fontRev?: number;
   transcriptWidth: "standard" | "narrow" | "wide";
   reduceMotion: boolean;
   persistentPopups: boolean;
@@ -148,6 +149,13 @@ export type Settings = {
   /** Settings → Code: prefix for new worktree branches. */
   branchPrefix: string;
   claudeInference: "auto" | "account" | "provider";
+  /** Codex: its own login (auto/account) or Ditto's provider. */
+  codexInference?: "auto" | "account" | "provider";
+  /** Codex model when signed in; empty uses Codex's default. */
+  codexModel?: string;
+  /** OpenCode: "account" uses OpenCode's own models (free Zen models included). */
+  opencodeInference?: "account" | "provider";
+  opencodeModel?: string;
   claudeModel: string;
   effort: string;
   displayName: string;
@@ -198,6 +206,7 @@ export const defaults: Store = {
   settings: {
     interfaceFont: "system",
     responseFont: "default",
+    fontRev: 1,
     transcriptWidth: "standard",
     reduceMotion: false,
     persistentPopups: false,

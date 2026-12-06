@@ -18,6 +18,9 @@ pub struct Provider {
 pub struct Model {
     pub id: String,
     name: String,
+    /// Context window in tokens, when the provider's catalog reports it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context: Option<u64>,
 }
 
 pub struct Network {
@@ -253,6 +256,10 @@ pub(crate) async fn fetch_models(provider: &Provider, net: &Network) -> Result<V
         result.push(Model {
             id: id.into(),
             name: entry["name"].as_str().unwrap_or(id).into(),
+            context: ["/context_length", "/context_window", "/limit/context", "/top_provider/context_length", "/max_context_length", "/max_model_len"]
+                .iter()
+                .find_map(|k| entry.pointer(k).and_then(Value::as_u64))
+                .filter(|n| *n > 0),
         });
     }
     result.sort_by(|a, b| a.id.cmp(&b.id));

@@ -1,0 +1,1 @@
+stats.py has bugs: median() is wrong for lists with an even number of items, and mode() should return the smallest value when there is a tie. Fix both functions. Keep the function names and signatures.

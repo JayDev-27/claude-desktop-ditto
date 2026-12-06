@@ -217,7 +217,25 @@ export type ClaudePlugin = {
   agents: number;
   mcpServers: string[];
   hooks: boolean;
+  developer?: string;
+  authorUrl?: string | null;
+  logo?: string | null;
 };
+export type CodexPlugin = {
+  id: string;
+  name: string;
+  marketplace: string;
+  version: string;
+  description: string;
+  developer: string;
+  authorUrl?: string | null;
+  brandColor?: string | null;
+  logo?: string | null;
+  enabled: boolean;
+  skills: number;
+  mcpServers: number;
+};
+export type CodexCatalog = { skills: SlashItem[]; plugins: CodexPlugin[] };
 export type ClaudeCatalog = {
   commands: SlashItem[];
   agents: { name: string; description: string; source: string }[];

@@ -1785,6 +1785,40 @@ body.resizing * {
   font-variant-numeric: tabular-nums;
   margin: 0;
 }
+.usage-details dt {
+  color: var(--muted);
+}
+.context-meter {
+  display: grid;
+  gap: 6px;
+}
+.context-meter-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.context-meter-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.context-meter-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.context-ring {
+  --pct: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: conic-gradient(currentColor calc(var(--pct) * 1%), color-mix(in srgb, currentColor 25%, transparent) 0);
+  -webkit-mask: radial-gradient(circle, transparent 4px, #000 4.5px);
+  mask: radial-gradient(circle, transparent 4px, #000 4.5px);
+}
 .sectionlabel button + button {
   margin-left: 0;
 }
@@ -3726,4 +3760,34 @@ body.resizing-row * {
 }
 .picker-new small {
   color: var(--muted);
+}
+
+/* Plugin logos: the plugin's own image, the Claude mark, an avatar or a letter. */
+.plugin-logo {
+  flex: none;
+  border-radius: 9px;
+  object-fit: contain;
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+}
+.plugin-mark,
+.plugin-letter {
+  display: grid;
+  place-items: center;
+}
+.plugin-letter {
+  color: #fff;
+  font-weight: 650;
+  font-size: 15px;
+  background: #5b5b66;
+}
+.plugin-state {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+}
+.plugin-state.on {
+  color: var(--text);
 }

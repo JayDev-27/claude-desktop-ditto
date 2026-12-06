@@ -190,3 +190,78 @@ async fn forward(req: Request<Incoming>, r: Arc<Route>) -> Response<Body> {
         .map_err(|e| Box::new(e) as Box<dyn Error + Send + Sync>);
     b.body(StreamBody::new(stream).boxed_unsync()).unwrap()
 }
+
+/// End-to-end check of both harnesses on a custom model through this gateway.
+/// Needs Ollama running with the model pulled, and both CLIs installed:
+///   DITTO_E2E_MODEL=qwen3.5:4b cargo test --release harness_on_custom_model -- --ignored --nocapture
+#[cfg(test)]
+mod e2e {
+    use super::*;
+    use tokio::process::Command;
+
+    fn task_dir(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("ditto-e2e-{name}-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+    const PROMPT: &str = "Create a file named hello.txt in the current folder containing exactly the text: hi from ditto. Then reply done.";
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn harness_on_custom_model() {
+        let model = std::env::var("DITTO_E2E_MODEL").unwrap_or("qwen3.5:4b".into());
+        let p = Provider {
+            id: "ollama".into(),
+            base: std::env::var("DITTO_E2E_BASE").unwrap_or("http://localhost:11434/v1".into()),
+            models_url: None,
+            free_only: false,
+        };
+        let net = Network::default();
+        let g = Gateway::open(p, model.clone(), &net).await.unwrap();
+        let mut failures = vec![];
+
+        // Claude Code, with the environment Ditto sets for a custom model.
+        let dir = task_dir("claude");
+        let t0 = std::time::Instant::now();
+        let mut c = Command::new("claude");
+        crate::claude::clean_env(&mut c);
+        c.current_dir(&dir)
+            .args(["--print", "--output-format", "json", "--permission-mode", "acceptEdits", "--setting-sources", "", PROMPT])
+            .env("ANTHROPIC_BASE_URL", &g.base)
+            .env("ANTHROPIC_AUTH_TOKEN", &g.token)
+            .env("ANTHROPIC_API_KEY", "")
+            .env_remove("CLAUDE_CODE_OAUTH_TOKEN")
+            .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
+            .env("CLAUDE_CODE_DISABLE_1M_CONTEXT", "1");
+        for k in ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"] {
+            c.env(k, &model);
+        }
+        let out = c.output().await.unwrap();
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+        let file = std::fs::read_to_string(dir.join("hello.txt")).unwrap_or_default();
+        println!(
+            "claude: {:.1}s exit={} file={:?} turns={} usage={} modelUsage={}",
+            t0.elapsed().as_secs_f32(), out.status, file.trim(), v["num_turns"], v["usage"], v["modelUsage"]
+        );
+        if !file.contains("hi from ditto") {
+            failures.push(format!("claude: {} {}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
+        }
+
+        // Codex, with the provider config Ditto passes.
+        let dir = task_dir("codex");
+        let t0 = std::time::Instant::now();
+        let mut c = Command::new("codex");
+        c.current_dir(&dir).arg("exec").arg("--json").arg("--skip-git-repo-check").args(["--sandbox", "workspace-write"]);
+        c.args(crate::harness::codex_config(&g.base));
+        c.args(["-m", &model]).arg(PROMPT).env("DITTO_SESSION_TOKEN", &g.token);
+        let out = c.output().await.unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+        let usage = stdout.lines().filter(|l| l.contains("usage")).last().unwrap_or("").to_string();
+        let file = std::fs::read_to_string(dir.join("hello.txt")).unwrap_or_default();
+        println!("codex: {:.1}s exit={} file={:?} usage={}", t0.elapsed().as_secs_f32(), out.status, file.trim(), usage);
+        if !file.contains("hi from ditto") {
+            failures.push(format!("codex: {} {}", stdout.chars().rev().take(1500).collect::<String>().chars().rev().collect::<String>(), String::from_utf8_lossy(&out.stderr)));
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n---\n"));
+    }
+}
