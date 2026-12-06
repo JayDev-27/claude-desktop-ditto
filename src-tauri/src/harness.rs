@@ -647,7 +647,9 @@ pub async fn check_free(engine: String, model: String, brief: bool) -> Result<()
     let cancel = CancellationToken::new();
     let stop = cancel.clone();
     let timeout = tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(150)).await;
+        // DITTO_CHECK_SECONDS gives slow local models longer than the default.
+        let secs = std::env::var("DITTO_CHECK_SECONDS").ok().and_then(|v| v.parse().ok()).unwrap_or(150u64);
+        tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
         stop.cancel()
     });
     let r = run(
