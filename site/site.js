@@ -1,6 +1,43 @@
 if (document.querySelector("[data-chapter]")) import("./home.js");
 import("./pages.js");
 
+const productButton = document.querySelector("[data-drop]");
+if (productButton) {
+  const dropdown = productButton.parentElement;
+  const panel = document.getElementById(productButton.getAttribute("aria-controls"));
+  const hoverMenu = matchMedia("(min-width: 861px) and (hover: hover)");
+  let pinned = false;
+
+  function setOpen(open) {
+    productButton.setAttribute("aria-expanded", String(open));
+    panel.hidden = !open;
+  }
+
+  function close() {
+    pinned = false;
+    setOpen(false);
+  }
+
+  productButton.addEventListener("click", () => {
+    pinned = !pinned;
+    setOpen(pinned);
+  });
+  dropdown.addEventListener("pointerenter", (event) => {
+    if (hoverMenu.matches && event.pointerType === "mouse") setOpen(true);
+  });
+  dropdown.addEventListener("pointerleave", () => {
+    if (!pinned && !panel.contains(document.activeElement)) setOpen(false);
+  });
+  document.addEventListener("click", (event) => {
+    if (!dropdown.contains(event.target)) close();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || panel.hidden) return;
+    if (panel.contains(document.activeElement)) productButton.focus();
+    close();
+  });
+}
+
 const repositoryLink = document.querySelector("[data-repo-api]");
 if (repositoryLink) {
   fetch(repositoryLink.dataset.repoApi, {

@@ -1,41 +1,7 @@
-// Scroll and pointer animations for Ditto's product pages (and the shared header).
+// Scroll and pointer animations for Ditto's product pages.
 // Everything is skipped or reduced when the visitor prefers reduced motion.
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-
-// Header: Product drop-down.
-for (const btn of $$("[data-drop]")) {
-  const dropdown = btn.parentElement;
-  const panel = document.getElementById(btn.getAttribute("aria-controls"));
-  const hoverMenu = matchMedia("(min-width: 861px) and (hover: hover)");
-  let pinned = false;
-  const set = (open) => {
-    btn.setAttribute("aria-expanded", String(open));
-    panel.hidden = !open;
-  };
-  const close = () => {
-    pinned = false;
-    set(false);
-  };
-  btn.addEventListener("click", () => {
-    pinned = !pinned;
-    set(pinned);
-  });
-  dropdown.addEventListener("pointerenter", (event) => {
-    if (hoverMenu.matches && event.pointerType === "mouse") set(true);
-  });
-  dropdown.addEventListener("pointerleave", () => {
-    if (!pinned && !panel.contains(document.activeElement)) set(false);
-  });
-  document.addEventListener("click", (event) => {
-    if (!dropdown.contains(event.target)) close();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || panel.hidden) return;
-    if (panel.contains(document.activeElement)) btn.focus();
-    close();
-  });
-}
 
 // Copy buttons for install commands.
 for (const b of $$("[data-copy]"))
