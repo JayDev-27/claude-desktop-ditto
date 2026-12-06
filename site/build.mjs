@@ -151,8 +151,8 @@ const theme = Object.fromEntries(
 );
 const mark = `<svg class="mark" aria-hidden="true" width="28" height="28" viewBox="${logo.viewBox}" fill="currentColor">${logo.columns.flatMap((x) => logo.rows.map((y) => `<rect x="${x}" y="${y}" width="${logo.tile.width}" height="${logo.tile.height}" rx="${logo.tile.rx}" />`)).join("")}</svg>`;
 const arrow = '<span aria-hidden="true">↗</span>';
-const brand = (root, docs = false) =>
-  `<a class="brand" href="${root}">${mark}<strong>Ditto</strong>${docs ? "<span>Docs</span>" : ""}</a>`;
+const brand = (root) =>
+  `<a class="brand" href="${root}" target="_self" aria-label="Ditto home">${mark}<strong>Ditto</strong></a>`;
 const head = (
   title,
   description,
@@ -171,7 +171,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}"><link rel="canonic
 <meta property="og:image:alt" content="${escape(previewAlt)}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${escape(title)}">
 <meta name="twitter:description" content="${escape(description)}"><meta name="twitter:image" content="${previewUrl}"><meta name="twitter:image:alt" content="${escape(previewAlt)}">
-<title>${escape(title)}</title><link rel="icon" href="${base}media/icon.png"><link rel="stylesheet" href="${base}style.css">${base === "./" || base === "../" ? `<link rel="stylesheet" href="${base}home.css"><link rel="stylesheet" href="${base}pages.css">` : ""}
+<title>${escape(title)}</title><link rel="icon" href="${base}media/icon.png"><link rel="stylesheet" href="${base}style.css">${canonical ? `<link rel="stylesheet" href="${base}home.css"><link rel="stylesheet" href="${base}pages.css">` : ""}
 <script type="module" src="${base}site.js"></script></head>`;
 };
 const previews = [
@@ -367,8 +367,8 @@ for (const [i, page] of pages.entries()) {
   const html = `${head(page.title + " · Ditto Docs", page.description, root, path)}
   <body class="docs" data-catalog="${docsRoot}search.json" data-docs-root="${docsRoot}">
   <a href="#main" class="skip">Skip to content</a>
-  <header class="docs-mobile">${brand(root, true)}<button class="icon-button" type="button" data-menu aria-label="Toggle docs navigation" aria-expanded="false" aria-controls="docs-sidebar">☰</button><button class="icon-button" type="button" data-search aria-label="Search docs">⌕</button></header>
-  <aside id="docs-sidebar" class="docs-sidebar">${brand(root, true)}
+  ${siteHeader(root, brand, repo, repoApi, "docs")}
+  <aside id="docs-sidebar" class="docs-sidebar">
   <button class="search-button" type="button" data-search>⌕ <span>Search docs</span><kbd>⌘ K</kbd></button>
   <div class="docs-product"><span class="docs-product-icon" aria-hidden="true">⌘</span><div>Ditto Desktop<small>macOS · Open source</small></div></div>
   <nav aria-label="Documentation navigation">${groups
@@ -383,9 +383,9 @@ for (const [i, page] of pages.entries()) {
           .join("")}</div></details>`,
     )
     .join("")}</nav>
-  <div class="sidebar-footer"><a href="${root}">Website ${arrow}</a><a href="${repo}">GitHub ${arrow}</a><a href="${docsRoot}llms.txt">llms.txt ${arrow}</a></div></aside>
+  <div class="sidebar-footer"><a href="${root}" target="_self">Website <span aria-hidden="true">→</span></a><a href="${repo}">GitHub ${arrow}</a><a href="${docsRoot}llms.txt">llms.txt ${arrow}</a></div></aside>
   <div class="docs-shell">
-  <header class="docs-top"><nav aria-label="Breadcrumb">${crumbs}</nav><button type="button" class="icon-button" data-copy="${docsRoot}${page.file}.md">Copy page</button></header>
+  <header class="docs-top"><nav aria-label="Breadcrumb">${crumbs}</nav><div class="docs-mobile-actions"><button class="icon-button" type="button" data-menu aria-expanded="false" aria-controls="docs-sidebar">Docs menu</button><button class="icon-button" type="button" data-search>Search docs</button></div><button type="button" class="icon-button" data-copy-page="${docsRoot}${page.file}.md">Copy page</button></header>
   <div class="docs-layout"><main id="main" class="docs-main">
   <header class="doc-hero"><span class="eyebrow"><span class="status-dot"></span> ${page.group}</span><h1>${page.title}</h1><p>${page.description}</p></header>
   <article class="prose">${rendered}</article>

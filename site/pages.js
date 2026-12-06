@@ -167,19 +167,11 @@ if (!reduce && matchMedia("(hover: hover) and (pointer: fine)").matches) {
   });
 }
 
-// Footer cats and the GitHub star count on product pages.
+// Footer cats on product pages.
 if (document.body.classList.contains("product-page")) {
   const footer = document.querySelector("[data-footer-playground]");
   if (footer)
     import("./footer-cats.js").then(({ mountFooterCats }) =>
       mountFooterCats(footer, matchMedia("(prefers-reduced-motion: reduce)")),
     );
-  const gh = document.querySelector("[data-repo-api]");
-  if (gh)
-    fetch(gh.dataset.repoApi, { credentials: "omit" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.stargazers_count != null) gh.querySelector("[data-repo-stars]").textContent = d.stargazers_count;
-      })
-      .catch(() => {});
 }

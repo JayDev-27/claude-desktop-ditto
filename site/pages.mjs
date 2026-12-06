@@ -306,7 +306,7 @@ export function siteHeader(base, brand, repo, repoApi, current = "") {
 <nav aria-label="Main navigation" class="main-nav">
 <div class="nav-drop"><button type="button" aria-expanded="false" aria-controls="product-menu" data-drop>Product <span aria-hidden="true">▾</span></button>
 <div class="drop-panel" id="product-menu" hidden>${productNav.map(([slug, name, help]) => `<a href="${base}${slug}/"${current === slug ? ' aria-current="page"' : ""}><strong>${name}</strong><small>${help}</small></a>`).join("")}</div></div>
-${topNav.map(([slug, name]) => `<a href="${base}${slug}/"${current === slug ? ' aria-current="page"' : ""}>${name}</a>`).join("")}<a class="docs-nav-link" href="${base}docs/" target="_self">Docs</a></nav>
+${topNav.map(([slug, name]) => `<a href="${base}${slug}/"${current === slug ? ' aria-current="page"' : ""}>${name}</a>`).join("")}<a class="docs-nav-link" href="${base}docs/" target="_self"${current === "docs" ? ' aria-current="location"' : ""}>Docs</a></nav>
 <div class="header-actions"><a class="github-link" href="${repo}" data-repo-api="${repoApi}" aria-label="Ditto on GitHub"><img src="${base}media/github-mark.png" alt="" width="18" height="18"><span data-repo-stars>1</span></a><a class="button primary small" href="${base}download/">Download →</a></div></div></header>`;
 }
 

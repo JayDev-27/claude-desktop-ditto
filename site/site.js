@@ -1,6 +1,27 @@
 if (document.querySelector("[data-chapter]")) import("./home.js");
 import("./pages.js");
 
+const repositoryLink = document.querySelector("[data-repo-api]");
+if (repositoryLink) {
+  fetch(repositoryLink.dataset.repoApi, {
+    credentials: "omit",
+    signal: AbortSignal.timeout?.(4000),
+  })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((repo) => {
+      const stars = repo?.stargazers_count;
+      if (!Number.isInteger(stars) || stars < 0) return;
+      repositoryLink.querySelector("[data-repo-stars]").textContent =
+        new Intl.NumberFormat("en", { notation: "compact" }).format(stars);
+      const label = `${stars.toLocaleString("en")} ${stars === 1 ? "star" : "stars"}`;
+      repositoryLink.setAttribute("aria-label", `Ditto on GitHub, ${label}`);
+      repositoryLink.title = `${label} on GitHub`;
+    })
+    .catch(() => {
+      // The published count remains available when GitHub's API can't respond.
+    });
+}
+
 const canvas = document.querySelector("[data-scene]");
 if (canvas) import("./scene.js").then(({ mountScene }) => mountScene(canvas));
 
@@ -156,11 +177,11 @@ if (dialog) {
   });
 }
 
-const copy = document.querySelector("[data-copy]");
+const copy = document.querySelector("[data-copy-page]");
 copy?.addEventListener("click", async () => {
   copy.disabled = true;
   try {
-    const response = await fetch(copy.dataset.copy);
+    const response = await fetch(copy.dataset.copyPage);
     if (!response.ok) throw new Error("Markdown unavailable");
     await navigator.clipboard.writeText(await response.text());
     copy.textContent = "Copied";
@@ -176,13 +197,14 @@ copy?.addEventListener("click", async () => {
 
 const toc = [...document.querySelectorAll(".toc nav a")];
 if (toc.length) {
+  const headingOffset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 8;
   const sections = toc.map((link) =>
     document.getElementById(link.hash.slice(1)),
   );
   function currentSection() {
     let active = 0;
     sections.forEach((section, index) => {
-      if (section && section.getBoundingClientRect().top <= 140) active = index;
+      if (section && section.getBoundingClientRect().top <= headingOffset) active = index;
     });
     toc.forEach((link, index) => {
       if (index === active) link.setAttribute("aria-current", "location");

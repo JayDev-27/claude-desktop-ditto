@@ -1,20 +1,7 @@
 .landing {
   --nav-height: 66px;
 }
-.landing .site-header {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  backdrop-filter: blur(15px);
-}
-.landing .site-header .brand {
-  gap: 8px;
-}
-.landing .site-header nav {
-  white-space: nowrap;
-}
-.landing .site-header .mark rect,
+.site-header .mark rect,
 .home-footer .mark rect,
 .stack-hub .mark rect,
 .banner-mark rect {
@@ -1217,21 +1204,21 @@
   .hero-studio {
     animation-delay: 125ms;
   }
-  .landing .site-header .mark rect,
+  .site-header .mark rect,
   .landing .brand:is(:hover, :focus-visible) .mark rect,
   .stack-map[data-revealed] .stack-hub .mark rect {
     animation: tile-pop 520ms cubic-bezier(0.27, 0.68, 0.3, 1) both;
   }
-  .landing :is(.brand, .stack-hub) .mark rect:nth-child(2) {
+  :is(.brand, .stack-hub) .mark rect:nth-child(2) {
     animation-delay: 65ms;
   }
-  .landing :is(.brand, .stack-hub) .mark rect:nth-child(3) {
+  :is(.brand, .stack-hub) .mark rect:nth-child(3) {
     animation-delay: 130ms;
   }
-  .landing :is(.brand, .stack-hub) .mark rect:nth-child(4) {
+  :is(.brand, .stack-hub) .mark rect:nth-child(4) {
     animation-delay: 195ms;
   }
-  .landing .site-header .brand:is(:hover, :focus-visible) rect {
+  .site-header .brand:is(:hover, :focus-visible) rect {
     animation-name: tile-hover;
   }
   @keyframes tile-hover {
@@ -1326,9 +1313,6 @@
   }
 }
 @media (max-width: 760px) {
-  .landing .site-header nav a:first-child {
-    display: none;
-  }
   .layer-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1403,9 +1387,6 @@
   }
 }
 @media (max-width: 405px) {
-  .landing .site-header nav a:nth-child(2) {
-    display: none;
-  }
   .chapter-nav a span {
     display: none;
   }

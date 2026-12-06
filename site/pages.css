@@ -18,6 +18,7 @@
   position: relative;
 }
 .main-nav a[aria-current="page"],
+.main-nav .docs-nav-link[aria-current],
 .nav-drop button[aria-expanded="true"] {
   color: var(--text);
 }

@@ -7,32 +7,11 @@ const nav = document.querySelector(".chapter-nav");
 const chapters = [...document.querySelectorAll("[data-chapter]")];
 const chapterLinks = [...nav.querySelectorAll("a")];
 const rail = nav.querySelector(".chapter-progress");
-const repositoryLink = document.querySelector("[data-repo-api]");
 let scheduled = 0;
 let active = -1;
 
 const footer = document.querySelector("[data-footer-playground]");
 if (footer) mountFooterCats(footer, motion);
-
-if (repositoryLink) {
-  fetch(repositoryLink.dataset.repoApi, {
-    credentials: "omit",
-    signal: AbortSignal.timeout?.(4000),
-  })
-    .then((response) => (response.ok ? response.json() : null))
-    .then((repo) => {
-      const stars = repo?.stargazers_count;
-      if (!Number.isInteger(stars) || stars < 0) return;
-      repositoryLink.querySelector("[data-repo-stars]").textContent =
-        new Intl.NumberFormat("en", { notation: "compact" }).format(stars);
-      const label = `${stars.toLocaleString("en")} ${stars === 1 ? "star" : "stars"}`;
-      repositoryLink.setAttribute("aria-label", `Ditto on GitHub, ${label}`);
-      repositoryLink.title = `${label} on GitHub`;
-    })
-    .catch(() => {
-      // The published count remains available when GitHub's API can't respond.
-    });
-}
 
 function updatePosition() {
   scheduled = 0;

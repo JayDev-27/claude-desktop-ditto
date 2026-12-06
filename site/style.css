@@ -5,6 +5,7 @@
   --green: #9aba8c;
   --mono: var(--font-mono);
   --sans: var(--font-sans);
+  --site-header-height: 67px;
 }
 * {
   box-sizing: border-box;
@@ -130,11 +131,6 @@ ol {
 .brand span + strong {
   letter-spacing: -0.045em;
 }
-.brand strong + span {
-  font-size: 14px;
-  color: var(--muted);
-  padding-left: 4px;
-}
 .status-dot {
   display: inline-block;
   width: 7px;
@@ -144,12 +140,20 @@ ol {
   flex: none;
 }
 .site-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(15px);
   border-bottom: 1px solid var(--line);
+}
+.site-header .brand {
+  gap: 8px;
 }
 .header-inner {
   max-width: 1360px;
   margin: auto;
-  min-height: 66px;
+  min-height: calc(var(--site-header-height) - 1px);
   padding: 0 34px;
   display: flex;
   align-items: center;
@@ -165,12 +169,12 @@ ol {
 .header-inner nav,
 .github-link {
   color: var(--muted);
+  white-space: nowrap;
 }
 .github-link {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .github-link img {
@@ -467,26 +471,30 @@ ol {
 .missing .actions {
   margin-top: 18px;
 }
-.docs {
+html:has(> body.docs) {
   --doc-header: 52px;
+  --docs-controls-bottom: calc(var(--site-header-height) + var(--doc-header));
+  scroll-padding-top: calc(var(--docs-controls-bottom) + 16px);
+}
+.docs {
   display: grid;
   grid-template-columns: 244px minmax(0, 1fr);
   align-items: start;
   min-height: 100vh;
 }
+.docs > .site-header {
+  grid-column: 1 / -1;
+}
 .docs-sidebar {
   position: sticky;
-  top: 0;
-  height: 100dvh;
+  top: var(--site-header-height);
+  height: calc(100dvh - var(--site-header-height));
   overflow: auto;
   padding: 19px 13px 12px;
   display: flex;
   flex-direction: column;
   gap: 16px;
   background: var(--bg);
-}
-.docs-sidebar .brand {
-  padding: 3px 8px;
 }
 .search-button,
 .icon-button {
@@ -603,7 +611,7 @@ ol {
   justify-content: space-between;
 }
 .docs-shell {
-  min-height: calc(100vh - 16px);
+  min-height: calc(100vh - var(--site-header-height) - 16px);
   margin: 8px 8px 8px 0;
   border: 1px solid var(--line);
   background: var(--bg);
@@ -611,7 +619,7 @@ ol {
 }
 .docs-top {
   position: sticky;
-  top: 0;
+  top: var(--site-header-height);
   z-index: 2;
   display: flex;
   justify-content: space-between;
@@ -741,7 +749,7 @@ ol {
 }
 .toc {
   position: sticky;
-  top: 80px;
+  top: calc(var(--docs-controls-bottom) + 12px);
   height: max-content;
   color: var(--muted);
   font-size: 13px;
@@ -789,7 +797,7 @@ ol {
   color: var(--muted);
   font-size: 12px;
 }
-.docs-mobile {
+.docs-mobile-actions {
   display: none;
 }
 .search-dialog {
@@ -903,27 +911,13 @@ ol {
   .docs {
     display: block;
   }
-  .docs-mobile {
-    display: flex;
-    gap: 8px;
-    position: sticky;
-    top: 0;
-    z-index: 4;
-    background: var(--bg);
-    align-items: center;
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--line);
-  }
-  .docs-mobile .brand {
-    margin-right: auto;
-  }
   .docs-sidebar {
     display: none;
     position: fixed;
-    top: 52px;
+    top: var(--docs-controls-bottom);
     inset-inline: 0;
     height: auto;
-    max-height: calc(100dvh - 52px);
+    max-height: calc(100dvh - var(--docs-controls-bottom));
     z-index: 3;
     border-bottom: 1px solid var(--line);
     box-shadow: 0 12px 25px #0c0a09c1;
@@ -931,24 +925,22 @@ ol {
   .docs-sidebar[data-open] {
     display: flex;
   }
-  .docs-sidebar .brand {
-    display: none;
-  }
   .docs-shell {
     border: 0;
     border-radius: 0;
     margin: 0;
-    min-height: calc(100vh - 52px);
+    min-height: calc(100vh - var(--site-header-height));
   }
   .docs-top {
-    position: static;
     padding-inline: 15px;
     border-radius: 0;
   }
   .docs-top nav {
-    font-size: 12px;
-    flex-wrap: wrap;
-    gap: 5px;
+    display: none;
+  }
+  .docs-mobile-actions {
+    display: flex;
+    gap: 8px;
   }
   .docs-layout {
     padding: 27px 18px 40px;
@@ -1004,18 +996,6 @@ ol {
   border-radius: 10px;
   padding: 0;
   cursor: pointer;
-}
-.cat-target::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: calc(50% - 3px);
-  width: 6px;
-  height: 6px;
-  border: 1px solid #fff5ce;
-  background: #edab8a;
-  border-radius: 50%;
-  box-shadow: 0 0 6px #281b17;
 }
 .cat-target:focus-visible {
   outline: 2px solid var(--accent);
@@ -1106,11 +1086,6 @@ ol {
   outline-color: #704839;
 }
 @media (max-width: 480px) {
-  .cat-target::after {
-    top: 6px;
-    width: 5px;
-    height: 5px;
-  }
   .cat-dialog {
     width: 172px;
   }
