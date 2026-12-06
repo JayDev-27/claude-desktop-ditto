@@ -181,7 +181,11 @@ export function homeProviders() {
   return `<section class="provider-strip" data-provider-strip aria-labelledby="provider-strip-title"><div class="provider-strip-inner content-width" data-reveal="providers">
   <h2 id="provider-strip-title">Connects with</h2>
   <div class="provider-viewport" tabindex="0" role="region" aria-label="Model providers and coding harnesses">
-    <div class="provider-track"><ul class="provider-group">${brands.map(([style, name, link]) => `<li><a class="provider-name provider-${style}" href="${link}">${name}</a></li>`).join("")}</ul></div>
+    <div class="provider-track"><ul class="provider-group">${brands.map(([style, name, link]) => {
+      const label = style === "nvidia" ? '<span><span class="provider-nvidia-initial">N</span>VIDIA</span>' : name;
+      const accessibleName = style === "nvidia" ? ' aria-label="NVIDIA"' : "";
+      return `<li><a class="provider-name provider-${style}" href="${link}"${accessibleName}>${label}</a></li>`;
+    }).join("")}</ul></div>
   </div>
 </div></section>`;
 }

@@ -185,6 +185,11 @@
   font-weight: 800;
   letter-spacing: 0.015em;
 }
+.provider-nvidia-initial {
+  font-size: 1.36em;
+  line-height: 0;
+  text-transform: lowercase;
+}
 .provider-group .provider-gemini {
   font-family: "Google Sans", Arial, Helvetica, sans-serif;
   font-weight: 500;
