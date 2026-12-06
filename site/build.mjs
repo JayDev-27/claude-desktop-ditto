@@ -3,7 +3,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
-import { homeTour, homeEcosystem, homeFooter } from "./home.mjs";
+import { homeTour, homeEcosystem, homeFooter, homeProviders } from "./home.mjs";
 
 const out = new URL("./dist/", import.meta.url);
 const repo = "https://github.com/JayDev-27/claude-desktop-ditto";
@@ -186,7 +186,7 @@ const previews = [
 const landing = `${head("Ditto — Your models. Your workspace.", "An open source macOS workspace for chat, coding, and project work with the models you choose.", "./")}
 <body class="landing" id="top">
 <a href="#main" class="skip">Skip to content</a>
-<div class="topline"><span class="status-dot"></span> Built for macOS <span class="topline-sep">/</span> <a href="docs/quickstart/">Read the quickstart →</a></div>
+<div class="topline"><span class="status-dot"></span> <span>Available on macOS</span><span class="topline-sep" aria-hidden="true">/</span><a href="docs/installation/#windows">Windows under development</a></div>
 <header class="site-header"><div class="header-inner">${brand("./")}
 <nav aria-label="Main navigation"><a href="#features">Explore</a><a href="#walkthrough">Walkthrough</a><a href="${docsLink}">Docs</a></nav>
 <div class="header-actions"><a class="github-link" href="${repo}">GitHub ${arrow}</a><a class="button primary small" href="docs/quickstart/">Get started →</a></div></div></header>
@@ -202,7 +202,7 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
 <figcaption>Ditto’s cat workshop <button class="icon-button" data-motion-toggle type="button" hidden>Pause animation</button></figcaption>
 </figure>
 </section>
-<div class="provider-strip"><div class="provider-strip-inner content-width"><span>Connects with</span><a href="docs/providers/">Ollama</a><a href="docs/providers/">OpenRouter</a><a href="docs/providers/">LM Studio</a><a href="docs/harness/">Codex</a><a href="docs/harness/">Claude Code</a></div></div>
+${homeProviders()}
 ${homeTour()}
 <section class="content-width showcase" id="workspace">
 <div class="section-heading" data-reveal><div><div class="kicker">THE DESKTOP</div><h2>A place to get to work.</h2></div><p>Start in Chat, open a project in Code, or run tasks in Cowork.</p></div>
@@ -213,7 +213,8 @@ ${homeEcosystem(repo, mark)}
 <section class="content-width faq"><div data-reveal><div class="kicker">GOOD TO KNOW</div><h2>Before you start.</h2></div><div>
 <details><summary>Can I run Ditto with a local model?</summary><p>Yes. Start an Ollama or LM Studio server on your Mac and connect to it in Settings → Providers.</p></details>
 <details><summary>Does Ditto include Codex or Claude Code?</summary><p>Install the CLI for the harness you want to use. Ditto connects to the executable and uses your selected connection for model inference when configured.</p></details>
-<details><summary>How do I install Ditto?</summary><p>Follow the source build instructions for macOS. The <a href="docs/installation/">installation guide</a> covers the app bundle and optional local dictation resources.</p></details></div></section>
+<details><summary>How do I install Ditto?</summary><p>Follow the source build instructions for macOS. The <a href="docs/installation/">installation guide</a> covers the app bundle and optional local dictation resources.</p></details>
+<details><summary>Is Ditto available on Windows?</summary><p>Windows support is <a href="docs/installation/#windows">under development</a>. Ditto is currently available on macOS.</p></details></div></section>
 ${homeFooter(repo, mark, brand)}
 </body></html>`;
 
@@ -240,6 +241,9 @@ await cp(
   new URL("cat-workshop.webp", import.meta.url),
   new URL("media/cat-workshop.webp", out),
 );
+await cp(new URL("fonts/", import.meta.url), new URL("fonts/", out), {
+  recursive: true,
+});
 for (const path of [
   "docs/images/code-home.png",
   "assets/chat-workspace.png",

@@ -7,6 +7,10 @@ xcode-select --install
 brew install cmake
 ```
 
+## Windows
+
+Windows support is under development. Ditto currently ships for macOS.
+
 ## Run from source
 
 Clone the repository, then run these commands from its root.

@@ -118,6 +118,23 @@ const chapters = [
   },
 ];
 
+export function homeProviders() {
+  const brands = [
+    ["ollama", "Ollama", "docs/providers/"],
+    ["openrouter", "OpenRouter", "docs/providers/"],
+    ["lm-studio", "LM Studio", "docs/providers/"],
+    ["codex", "OpenAI Codex", "docs/harness/"],
+    ["claude-code", "Claude Code", "docs/harness/"],
+  ];
+  return `<section class="provider-strip" data-provider-strip aria-labelledby="provider-strip-title"><div class="provider-strip-inner content-width">
+  <h2 id="provider-strip-title">Connects with</h2>
+  <div class="provider-viewport" tabindex="0" role="region" aria-label="Model providers and coding harnesses">
+    <div class="provider-track"><ul class="provider-group">${brands.map(([style, name, link]) => `<li><a class="provider-name provider-${style}" href="${link}">${name}</a></li>`).join("")}</ul></div>
+  </div>
+  <button class="icon-button provider-playback" type="button" hidden>Pause scrolling</button>
+</div></section>`;
+}
+
 export function homeTour() {
   return `<section class="feature-section content-width" id="features">
   <div class="section-heading" data-reveal><div><div class="kicker">THE DITTO WORKSPACE</div><h2>Four parts. One desktop.</h2></div><p>Choose your own model, runtime, and tools. Keep the work in a project you control.</p></div>
@@ -182,6 +199,6 @@ export function homeFooter(repo, mark, brand) {
       ],
     ],
   ];
-  return `<section class="final-banner"><div class="content-width final-cta"><div data-reveal><div class="kicker">DITTO FOR MACOS</div><h2>Make it your workspace.</h2></div><div class="actions" data-reveal><a class="button primary" href="docs/quickstart/">Open the quickstart →</a><a class="button secondary" href="docs/installation/">Build the app</a></div><div class="banner-mark" aria-hidden="true">${mark}</div></div></section></main>
+  return `<section class="final-banner" data-reveal><div class="content-width final-cta"><div class="banner-copy"><div class="kicker">DITTO FOR MACOS</div><h2><span>Make it your</span> <span>workspace.</span></h2><p>Windows is under development.</p></div><div class="actions"><a class="button primary" href="docs/quickstart/">Open the quickstart →</a><a class="button secondary" href="docs/installation/">Build the app</a></div><div class="banner-mark" aria-hidden="true">${mark}</div></div></section></main>
   <footer class="home-footer content-width"><div class="footer-main"><div>${brand("./")}<p>Independent desktop software.<br>MIT licensed.</p></div>${groups.map(([label, links]) => `<nav aria-label="${label}"><h2>${label}</h2>${links.map(([text, url]) => `<a href="${url}">${text}</a>`).join("")}</nav>`).join("")}</div><div class="footer-base"><span>${icon(Check, 14)} Built for macOS</span><a href="#top">Back to top ↑</a></div></footer>`;
 }

@@ -1,5 +1,6 @@
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const hero = document.querySelector(".hero");
+const banner = document.querySelector(".final-banner");
 const nav = document.querySelector(".chapter-nav");
 const chapters = [...document.querySelectorAll("[data-chapter]")];
 const chapterLinks = [...nav.querySelectorAll("a")];
@@ -27,10 +28,20 @@ function updatePosition() {
   if (motion.matches) {
     hero.style.removeProperty("--hero-lift");
     rail.style.removeProperty("--progress");
+    banner.style.removeProperty("--banner-scroll");
     return;
   }
 
   const top = hero.getBoundingClientRect().top;
+  const bounds = banner.getBoundingClientRect();
+  const journey = Math.max(
+    0,
+    Math.min(1, (innerHeight - bounds.top) / (innerHeight + bounds.height)),
+  );
+  banner.style.setProperty(
+    "--banner-scroll",
+    `${Math.round((journey - 0.5) * 80)}px`,
+  );
   hero.style.setProperty(
     "--hero-lift",
     `${Math.min(34, Math.max(0, -top * 0.09))}px`,
@@ -97,4 +108,115 @@ for (const button of document.querySelectorAll("[data-copy-text]")) {
       status.textContent = "";
     }, 1400);
   });
+}
+
+const strip = document.querySelector("[data-provider-strip]");
+if (strip) mountProviderStrip(strip);
+
+function mountProviderStrip(strip) {
+  const viewport = strip.querySelector(".provider-viewport");
+  const track = strip.querySelector(".provider-track");
+  const group = strip.querySelector(".provider-group");
+  const button = strip.querySelector(".provider-playback");
+  let repeat;
+  let frame = 0;
+  let previous = 0;
+  let position = 0;
+  let period = 0;
+  let visible = false;
+  let paused = false;
+  let hovering = false;
+
+  function advance(now) {
+    // Keep fractional movement between frames on browsers that round scrollLeft.
+    position = (position + Math.min(now - previous, 50) * 0.032) % period;
+    previous = now;
+    viewport.scrollLeft = position;
+    frame = requestAnimationFrame(advance);
+  }
+
+  function syncPlayback() {
+    cancelAnimationFrame(frame);
+    button.hidden = motion.matches;
+    button.textContent = paused
+      ? "Resume scrolling"
+      : "Pause scrolling";
+    if (
+      !period ||
+      !visible ||
+      paused ||
+      hovering ||
+      motion.matches ||
+      document.hidden ||
+      viewport.contains(document.activeElement)
+    )
+      return;
+    position = viewport.scrollLeft % period;
+    previous = performance.now();
+    frame = requestAnimationFrame(advance);
+  }
+
+  function resize() {
+    viewport.style.setProperty("--provider-width", `${viewport.clientWidth}px`);
+    period = group.getBoundingClientRect().width;
+    syncPlayback();
+  }
+
+  function setMotion() {
+    if (motion.matches) {
+      if (repeat) {
+        const offset = viewport.scrollLeft % period;
+        repeat.remove();
+        repeat = undefined;
+        viewport.scrollLeft = offset;
+      }
+    } else if (!repeat) {
+      repeat = group.cloneNode(true);
+      repeat.setAttribute("aria-hidden", "true");
+      repeat.querySelectorAll("a").forEach((link) => {
+        link.tabIndex = -1;
+        // A visible repeat remains pointer clickable without receiving focus.
+        link.addEventListener("pointerdown", (event) => event.preventDefault());
+      });
+      track.append(repeat);
+    }
+    resize();
+  }
+
+  button.addEventListener("click", () => {
+    paused = !paused;
+    syncPlayback();
+  });
+  viewport.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "mouse") {
+      hovering = true;
+      syncPlayback();
+    }
+  });
+  viewport.addEventListener("pointerleave", () => {
+    hovering = false;
+    syncPlayback();
+  });
+  viewport.addEventListener("focusin", syncPlayback);
+  viewport.addEventListener("focusout", () => queueMicrotask(syncPlayback));
+  viewport.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.pointerType === "touch") {
+        paused = true;
+        syncPlayback();
+      }
+    },
+    { passive: true },
+  );
+  document.addEventListener("visibilitychange", syncPlayback);
+  motion.addEventListener("change", setMotion);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    syncPlayback();
+  }).observe(strip);
+  const observer = new ResizeObserver(resize);
+  observer.observe(viewport);
+  observer.observe(group);
+  setMotion();
 }
