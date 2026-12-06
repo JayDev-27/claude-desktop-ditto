@@ -180,13 +180,16 @@ ol {
   align-items: start;
   min-height: max(610px, calc(100svh - 99px));
   overflow: hidden;
-  padding: clamp(56px, 9.5svh, 120px) 20px 170px;
+  padding: clamp(42px, 7.8svh, 86px) 20px 170px;
 }
 .hero-studio {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 90%, #ae674029, transparent 66%);
+  background:
+    radial-gradient(ellipse at 3% 65%, #b86d382e, transparent 42%),
+    radial-gradient(ellipse at 100% 62%, #6f98772d, transparent 42%),
+    radial-gradient(ellipse at 54% 90%, #a7614142, transparent 65%);
 }
 .hero-scene,
 .studio-poster {
@@ -212,25 +215,57 @@ ol {
 .hero-studio figcaption {
   position: absolute;
   z-index: 1;
-  inset: auto clamp(12px, 3.6vw, 48px) 16px auto;
+  inset: auto clamp(12px, 3.6vw, 48px) 16px;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 7px;
+  justify-content: space-between;
   align-items: center;
-  max-width: calc(100% - 24px);
-  padding: 4px;
-  border: 1px solid #ffffff21;
-  border-radius: 7px;
-  background: #1c1918ee;
   color: var(--muted);
   font: 11px var(--mono);
+}
+.studio-stations,
+.studio-playback {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  min-width: 0;
+  border: 1px solid #ffffff25;
+  border-radius: 9px;
+  background: #20191aee;
+}
+.studio-stations {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.studio-playback {
+  margin-left: auto;
 }
 .hero-studio figcaption button {
   font: inherit;
   padding: 6px 8px;
+  white-space: nowrap;
 }
-.hero-studio figcaption span {
+.studio-playback span {
   padding: 4px 5px;
+  color: var(--text);
+}
+.studio-station {
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+}
+.studio-station:hover {
+  color: var(--text);
+  background: var(--float);
+}
+.studio-station[aria-pressed="true"] {
+  color: var(--text);
+  border-color: #a27b6c;
+  background: #453431;
 }
 .hero-studio:fullscreen {
   background: radial-gradient(ellipse at 50% 48%, #5b3d2d, var(--bg) 76%);
@@ -827,9 +862,14 @@ ol {
     gap: 15px;
   }
   .hero-studio figcaption {
-    left: 12px;
-    right: auto;
-    bottom: 12px;
+    inset: auto 12px 12px;
+    justify-content: center;
+  }
+  .studio-playback {
+    margin: 0;
+  }
+  .studio-station {
+    flex: none;
   }
   .hero h1 {
     font-size: clamp(42px, 9vw, 66px);
@@ -931,5 +971,17 @@ ol {
   *::after {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .studio-stations {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1px;
+  }
+  .hero-studio figcaption .studio-station {
+    padding-inline: 5px;
+    font-size: 10px;
   }
 }

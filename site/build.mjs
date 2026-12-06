@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import { homeTour, homeEcosystem, homeFooter, homeProviders } from "./home.mjs";
+import { stations } from "./workshop-layout.js";
 
 const out = new URL("./dist/", import.meta.url);
 const repo = "https://github.com/JayDev-27/claude-desktop-ditto";
@@ -197,9 +198,12 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
 <p>Chat, code, and work on local projects in one macOS app. Pick the model and coding harness that fit the task.</p>
 <div class="actions"><a class="button primary" href="docs/quickstart/">Get started on Mac <span aria-hidden="true">→</span></a><a class="button secondary" href="${docsLink}">Read the docs ${arrow}</a></div></div>
 <figure class="hero-studio" data-studio>
-<picture><source media="(max-aspect-ratio: 1/1)" srcset="media/cat-workshop-mobile.webp" width="565" height="1080"><img class="studio-poster" src="media/cat-workshop.webp" alt="3D cats roaming an illuminated coding workshop" width="1440" height="801"></picture>
+<picture><source media="(max-aspect-ratio: 1/1)" srcset="media/cat-workshop-mobile.webp" width="565" height="1080"><img class="studio-poster" src="media/cat-workshop.webp" alt="Cats cook dinner, read, write code, nap and water plants in a miniature workshop" width="1920" height="1068"></picture>
 <canvas class="hero-scene" data-scene aria-hidden="true"></canvas>
-<figcaption>Ditto’s cat workshop <button class="icon-button" data-motion-toggle type="button" hidden>Pause animation</button><button class="icon-button" data-fullscreen type="button" hidden>Full screen</button></figcaption>
+<figcaption>
+  <div class="studio-stations" data-stations role="group" aria-label="Explore the workshop" hidden>${stations.map(({ id, label }) => `<button class="studio-station" type="button" data-station="${id}" aria-pressed="${id === "all"}">${label}</button>`).join("")}</div>
+  <div class="studio-playback"><span data-studio-title aria-live="polite">Ditto after hours</span><button class="icon-button" data-motion-toggle type="button" hidden>Pause animation</button><button class="icon-button" data-fullscreen type="button" hidden>Full screen</button></div>
+</figcaption>
 </figure>
 </section>
 ${homeProviders()}
@@ -225,6 +229,7 @@ for (const file of [
   "site.js",
   "scene.js",
   "canvas-scene.js",
+  "workshop-layout.js",
   "home.js",
   "home.css",
 ])

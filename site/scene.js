@@ -1,5 +1,9 @@
 import { createCanvasPainter } from "./canvas-scene.js";
-import { animateActivities, buildWorkshop, stations } from "./workshop-layout.js";
+import {
+  animateActivities,
+  buildWorkshop,
+  stations,
+} from "./workshop-layout.js";
 
 const TAU = Math.PI * 2;
 const corners = [
@@ -78,10 +82,11 @@ function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {}) {
   const [body, chest, stripe] = coat;
   const cos = Math.cos(angle),
     sin = Math.sin(angle);
-  const working = action.pose === "work", asleep = action.pose === "nap";
-  const breathe = Math.sin(time * 2.6) * .021;
-  const bob = working ? breathe + .09 : Math.abs(Math.sin(stride)) * .037;
-  const down = asleep ? -.27 : 0;
+  const working = action.pose === "work",
+    asleep = action.pose === "nap";
+  const breathe = Math.sin(time * 2.6) * 0.021;
+  const bob = working ? breathe + 0.09 : Math.abs(Math.sin(stride)) * 0.037;
+  const down = asleep ? -0.27 : 0;
   const part = (px, py, pz, w, h, d, color) =>
     mesh.box(
       x + (px * cos - pz * sin) * size,
@@ -93,12 +98,20 @@ function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {}) {
       color,
       angle,
     );
-  part(-0.07, 0.42 + bob, 0, asleep ? .82 : .65, 0.37 + breathe, asleep ? .48 : .39, body);
-  if (working) part(-.03,.48,0,.46,.61,.42,body);
+  part(
+    -0.07,
+    0.42 + bob,
+    0,
+    asleep ? 0.82 : 0.65,
+    0.37 + breathe,
+    asleep ? 0.48 : 0.39,
+    body,
+  );
+  if (working) part(-0.03, 0.48, 0, 0.46, 0.61, 0.42, body);
   if (action.hat) {
-    part(.29,.92+bob,0,.44,.12,.48,"f5d7bd");
-    part(.24,1.06+bob,0,.44,.18,.50,"fff0d7");
-    part(.40,1.055+bob,0,.14,.14,.48,"f0d6c0");
+    part(0.29, 0.92 + bob, 0, 0.44, 0.12, 0.48, "f5d7bd");
+    part(0.24, 1.06 + bob, 0, 0.44, 0.18, 0.5, "fff0d7");
+    part(0.4, 1.055 + bob, 0, 0.14, 0.14, 0.48, "f0d6c0");
   }
   part(0.21, 0.39 + bob, 0, 0.19, 0.31, 0.34, chest);
   part(0.31, 0.61 + bob, 0, 0.4, 0.35, 0.46, body);
@@ -119,12 +132,12 @@ function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {}) {
     );
     if (working) {
       const reach = side * (action.paw ?? 0);
-      part(.44+reach, .40+reach, side*.13,.34,.12,.14,chest);
-      part(-.18,.19,side*.145,.27,.19,.16,body);
+      part(0.44 + reach, 0.4 + reach, side * 0.13, 0.34, 0.12, 0.14, chest);
+      part(-0.18, 0.19, side * 0.145, 0.27, 0.19, 0.16, body);
       continue;
     }
     if (asleep) {
-      part(.29,.41,side*.15,.25,.10,.18,chest);
+      part(0.29, 0.41, side * 0.15, 0.25, 0.1, 0.18, chest);
       continue;
     }
     for (const leg of [-1, 1]) {
@@ -205,21 +218,25 @@ function cameraView(width, height, expanded, pointer, focus) {
   const aspect = width / height;
   const narrow = aspect < 1;
   const yaw = 0.17 + pointer[0] * 0.046;
-  const pitch = (narrow ? 0.47 : 0.40) + pointer[1] * 0.04;
+  const pitch = (narrow ? 0.47 : 0.4) + pointer[1] * 0.04;
   const sin = Math.sin(yaw),
     cos = Math.cos(yaw);
   const tilt = Math.sin(pitch),
     lift = Math.cos(pitch);
   const sx = Math.min(
-    narrow ? .135 : expanded ? .067 : .072,
-    .215 / aspect,
+    narrow ? 0.135 : expanded ? 0.067 : 0.072,
+    0.215 / aspect,
   );
   return {
     right: [cos, 0, -sin],
     up: [-sin * tilt, lift, -cos * tilt],
     near: [sin * lift, tilt, cos * lift],
     scale: [sx, sx * aspect],
-    offset: [-focus*sx*cos, (expanded ? -.08 : narrow ? -.54 : -.38) + focus*sx*aspect*sin*tilt],
+    offset: [
+      -focus * sx * cos,
+      (expanded ? -0.08 : narrow ? -0.54 : -0.38) +
+        focus * sx * aspect * sin * tilt,
+    ],
   };
 }
 
@@ -283,17 +300,35 @@ function animateCats(animation, time) {
   animation.count = 0;
   animateActivities(animation, time, cat, coats);
   // Three cats roam the aisle while the others stay in their activity rooms.
-  for (let i=0;i<3;i++) {
-    const phase = time * (.6+i*.06)+i*2.1;
-    const x = (i-1)*8.4 + 1.89*Math.cos(phase);
-    const z = 4.52 + .43*Math.sin(phase);
-    const angle = Math.atan2(.43*Math.cos(phase),-1.89*Math.sin(phase));
-    animation.box(x,.162,z,.71,.004,.38,"624840",angle);
-    cat(animation,x,.17,z,angle,.96+i*.09,coats[7-i],time*8.6+i,time+i);
+  for (let i = 0; i < 3; i++) {
+    const phase = time * (0.6 + i * 0.06) + i * 2.1;
+    const x = (i - 1) * 8.4 + 1.89 * Math.cos(phase);
+    const z = 4.52 + 0.43 * Math.sin(phase);
+    const angle = Math.atan2(0.43 * Math.cos(phase), -1.89 * Math.sin(phase));
+    animation.box(x, 0.162, z, 0.71, 0.004, 0.38, "624840", angle);
+    cat(
+      animation,
+      x,
+      0.17,
+      z,
+      angle,
+      0.96 + i * 0.09,
+      coats[7 - i],
+      time * 8.6 + i,
+      time + i,
+    );
   }
-  for(let i=0;i<28;i++){
-    const lit=(Math.floor(time*6)+i)%11<3;
-    animation.box(i*.98-13.24,-.35,6.34,.17,.044,.025,lit?"ffd3a0":"865d4c");
+  for (let i = 0; i < 28; i++) {
+    const lit = (Math.floor(time * 6) + i) % 11 < 3;
+    animation.box(
+      i * 0.98 - 13.24,
+      -0.35,
+      6.34,
+      0.17,
+      0.044,
+      0.025,
+      lit ? "ffd3a0" : "865d4c",
+    );
   }
 }
 
@@ -302,6 +337,7 @@ export function mountScene(canvas) {
   const toggle = wrapper.querySelector("[data-motion-toggle]");
   const fullscreen = wrapper.querySelector("[data-fullscreen]");
   const chooser = wrapper.querySelector("[data-stations]");
+  const studioTitle = wrapper.querySelector("[data-studio-title]");
   const buttons = [...chooser.querySelectorAll("[data-station]")];
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const building = buildWorkshop(Mesh);
@@ -315,8 +351,11 @@ export function mountScene(canvas) {
   let visible = false,
     paused,
     fullscreenFailed = false;
-  let pointer = [0, 0], camera = [0, 0];
-  let focus = 0, destination = 0;
+  let pointer = [0, 0],
+    camera = [0, 0];
+  let focus = 0;
+  let destination = 0;
+  let station = stations[0];
 
   function activate(nextPainter) {
     painter = nextPainter;
@@ -365,6 +404,9 @@ export function mountScene(canvas) {
   function resize() {
     if (!painter) return;
     const { width, height } = wrapper.getBoundingClientRect();
+    destination = station.x * (width < 800 ? 1 : 0.33);
+    if (painter.mode === "canvas" || (paused ?? motion.matches))
+      focus = destination;
     const accelerated = painter.mode === "webgl";
     const ratio = Math.min(
       devicePixelRatio,
@@ -389,7 +431,7 @@ export function mountScene(canvas) {
       time += elapsed;
       previous = now;
       camera = camera.map((value, i) => value + (pointer[i] - value) * 0.055);
-      focus += (destination - focus) * .075;
+      focus += (destination - focus) * 0.075;
       render();
     }
     frame = requestAnimationFrame(update);
@@ -444,11 +486,16 @@ export function mountScene(canvas) {
   });
   for (const button of buttons) {
     button.addEventListener("click", () => {
-      const station = stations.find(station => station.id === button.dataset.station);
-      if (!station || !painter) return;
-      for (const control of buttons) control.setAttribute("aria-pressed", String(control===button));
+      const next = stations.find(
+        (station) => station.id === button.dataset.station,
+      );
+      if (!next || !painter) return;
+      station = next;
+      studioTitle.textContent = station.caption;
+      for (const control of buttons)
+        control.setAttribute("aria-pressed", String(control === button));
       // Small screens pan across the rooms; wide screens keep the entire set in shot.
-      destination = station.x * (wrapper.clientWidth < 800 ? 1 : .33);
+      destination = station.x * (wrapper.clientWidth < 800 ? 1 : 0.33);
       if (painter.mode === "canvas" || paused || motion.matches) {
         focus = destination;
         painter.resize();
