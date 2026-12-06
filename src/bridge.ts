@@ -1,0 +1,124 @@
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { defaults, type Store, type Provider, type ToolCall } from "./model";
+export const desktop = isTauri();
+export async function native<T>(
+  cmd: string,
+  args: Record<string, unknown> = {},
+): Promise<T> {
+  if (!desktop) throw new Error("Open Ditto Desktop to use this Mac feature.");
+  return invoke<T>(cmd, args);
+}
+export async function loadStore(): Promise<Store> {
+  const data = desktop
+    ? await native<Store | null>("load_state")
+    : JSON.parse(localStorage.getItem("ditto-state") || "null");
+  if (!data) return structuredClone(defaults);
+  if (data.version !== 1)
+    throw new Error("This workspace uses an unsupported storage version.");
+  return {
+    ...structuredClone(defaults),
+    ...data,
+    settings: { ...defaults.settings, ...data.settings },
+  };
+}
+let saveQueue = Promise.resolve();
+export function persist(state: Store) {
+  const write = () =>
+    desktop
+      ? native<void>("save_state", { state })
+      : Promise.resolve(
+          localStorage.setItem("ditto-state", JSON.stringify(state)),
+        );
+  saveQueue = saveQueue.catch(() => {}).then(write);
+  return saveQueue;
+}
+export type Delta = {
+  content?: string;
+  reasoning_content?: string;
+  tool_calls?: {
+    index?: number;
+    id?: string;
+    extra_content?: unknown;
+    function?: { name?: string; arguments?: string };
+  }[];
+};
+type Response = {
+  ditto_complete?: boolean;
+  choices?: { delta?: Delta; message?: Delta }[];
+};
+export async function stream(
+  id: string,
+  provider: Provider,
+  body: Record<string, unknown>,
+  update: (text: string, calls: ToolCall[], reasoning?: string) => void,
+) {
+  const channel = new Channel<Response>();
+  let text = "",
+    reasoning = "";
+  let complete!: () => void;
+  const delivered = new Promise<void>((res) => {
+    complete = res;
+  });
+  const calls: ToolCall[] = [];
+  channel.onmessage = (data) => {
+    if (data.ditto_complete) {
+      complete();
+      return;
+    }
+    const choice = data.choices?.[0];
+    const d = choice?.delta ?? choice?.message;
+    if (!d) return;
+    reasoning += d.reasoning_content ?? "";
+    text += d.content ?? "";
+    d.tool_calls?.forEach((v, i) => {
+      const ix = v.index ?? i;
+      const item = (calls[ix] ??= {
+        id: "",
+        type: "function",
+        function: { name: "", arguments: "" },
+      });
+      if (v.id) item.id = v.id;
+      if (v.extra_content) item.extra_content = v.extra_content;
+      item.function.name += v.function?.name ?? "";
+      item.function.arguments += v.function?.arguments ?? "";
+    });
+    if (d.content) update(text, []);
+  };
+  await native("chat", { id, provider, body, events: channel });
+  await delivered;
+  update(text, calls.filter(Boolean), reasoning || undefined);
+  if (!text && !calls.length)
+    throw new Error("The selected model returned an empty reply.");
+}
+
+export type Approval = { id: string; name: string; input: unknown };
+export type AgentEvent = {
+  text?: string;
+  session?: string;
+  activity?: string;
+  approval?: Approval;
+  complete?: boolean;
+};
+export async function agentTurn(
+  id: string,
+  provider: Provider,
+  turn: {
+    engine: string;
+    root: string;
+    model: string;
+    prompt: string;
+    session?: string;
+  },
+  receive: (v: AgentEvent) => void,
+) {
+  let done!: () => void;
+  const allDelivered = new Promise<void>((resolve) => {
+    done = resolve;
+  });
+  const channel = new Channel<AgentEvent>((v) => {
+    receive(v);
+    if (v.complete) done();
+  });
+  await native("agent_turn", { id, provider, turn, events: channel });
+  await allDelivered;
+}

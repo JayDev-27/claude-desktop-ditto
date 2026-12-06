@@ -1,0 +1,158 @@
+mod gateway;
+mod harness;
+mod mcp;
+mod provider;
+mod terminal;
+mod workspace;
+use tauri::{
+    menu::{Menu, MenuItemBuilder, SubmenuBuilder},
+    Emitter, Manager,
+};
+
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    let u = url::Url::parse(&url).map_err(|e| e.to_string())?;
+    if !matches!(u.scheme(), "https" | "http") || u.host().is_none() {
+        return Err("Only web links can be opened.".into());
+    }
+    std::process::Command::new("/usr/bin/open")
+        .arg(u.as_str())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+#[tauri::command]
+fn pet_request(app: tauri::AppHandle, prompt: String) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or("Open the Ditto workspace to start a chat.")?;
+    win.show().map_err(|e| e.to_string())?;
+    win.set_focus().map_err(|e| e.to_string())?;
+    win.emit("pet-request", prompt).map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn float_pet(app: tauri::AppHandle, kind: String) -> Result<(), String> {
+    if !matches!(kind.as_str(), "miso" | "ember" | "moon" | "none")
+        && !kind
+            .strip_prefix("custom-")
+            .is_some_and(|v| v.len() == 36 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))
+    {
+        return Err("Unknown pet.".into());
+    }
+    if let Some(w) = app.get_webview_window("companion") {
+        if kind == "none" {
+            return w.close().map_err(|e| e.to_string());
+        }
+        w.emit("pet-kind", kind).map_err(|e| e.to_string())?;
+        return w.show().map_err(|e| e.to_string());
+    }
+    if kind == "none" {
+        return Ok(());
+    }
+    tauri::WebviewWindowBuilder::new(
+        &app,
+        "companion",
+        tauri::WebviewUrl::App(format!("index.html?pet={kind}").into()),
+    )
+    .title("Ditto Companion")
+    .inner_size(178.0, 128.0)
+    .decorations(false)
+    .resizable(false)
+    .always_on_top(true)
+    .visible_on_all_workspaces(true)
+    .skip_taskbar(true)
+    .focused(false)
+    .build()
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--check-free-harness") {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        if args.len() != 2 {
+            eprintln!("Supply an engine and a free model ID.");
+            std::process::exit(2)
+        }
+        if let Err(e) =
+            tauri::async_runtime::block_on(harness::check_free(args[0].clone(), args[1].clone()))
+        {
+            eprintln!("{e}");
+            std::process::exit(1)
+        }
+        return;
+    }
+    if std::env::args().nth(1).as_deref() == Some("--codex-mcp") {
+        if let Err(e) = harness::mcp_main() {
+            eprintln!("{e}");
+            std::process::exit(1)
+        }
+        return;
+    }
+    if std::env::args().nth(1).as_deref() == Some("--connect-free") {
+        if let Err(e) = tauri::async_runtime::block_on(provider::connect_free()) {
+            eprintln!("{e}");
+            std::process::exit(1)
+        }
+        return;
+    }
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(provider::Network::default())
+        .manage(terminal::Terminals::default())
+        .manage(harness::Agents::default())
+        .setup(|app| {
+            app.manage(workspace::restore(app.handle()));
+            let menu = Menu::default(app.handle())?;
+            let mut group = SubmenuBuilder::new(app, "Workspace");
+            for (id, label, key) in [
+                ("new", "New Chat", "CmdOrCtrl+N"),
+                ("search", "Search Chats", "CmdOrCtrl+K"),
+                ("project", "Open Project…", "CmdOrCtrl+O"),
+                ("sidebar", "Toggle Sidebar", "CmdOrCtrl+B"),
+                ("settings", "Settings…", "CmdOrCtrl+,"),
+            ] {
+                let item = MenuItemBuilder::with_id(id, label)
+                    .accelerator(key)
+                    .build(app)?;
+                group = group.item(&item);
+            }
+            menu.append(&group.build()?)?;
+            app.set_menu(menu)?;
+            Ok(())
+        })
+        .on_menu_event(|app, event| {
+            let _ = app.emit("menu-action", event.id().as_ref());
+        })
+        .invoke_handler(tauri::generate_handler![
+            harness::agent_turn,
+            harness::stop_agent,
+            harness::agent_decision,
+            harness::harness_status,
+            terminal::start_terminal,
+            terminal::close_terminal,
+            terminal::terminal_input,
+            terminal::terminal_resize,
+            workspace::new_worktree,
+            open_link,
+            pet_request,
+            float_pet,
+            provider::list_models,
+            provider::chat,
+            provider::stop_run,
+            provider::set_key,
+            workspace::load_state,
+            workspace::save_state,
+            workspace::pick_project,
+            workspace::project_files,
+            workspace::read_file,
+            workspace::apply_edit,
+            workspace::git_diff,
+            workspace::attach_text,
+            workspace::export_text,
+            workspace::import_skills,
+            workspace::import_plugin,
+            mcp::mcp
+        ])
+        .run(tauri::generate_context!())
+        .expect("Unable to launch Ditto");
+}

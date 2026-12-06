@@ -1,0 +1,381 @@
+import { useState } from "react";
+import {
+  BookOpen,
+  Cable,
+  ChevronRight,
+  Download,
+  FolderInput,
+  Play,
+  Plug,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import { native } from "./bridge";
+import {
+  uid,
+  type Store,
+  type Skill,
+  type Attachment,
+  type Server,
+} from "./model";
+import { Modal, IconButton } from "./UI";
+type Tool = { name: string; description?: string; inputSchema?: unknown };
+type Props = {
+  s: Store;
+  update: (fn: (s: Store) => Store) => void;
+  useSkill: (x: Skill) => void;
+  attach: (v: Attachment) => void;
+  notify: (v: string) => void;
+};
+export function Extensions({ s, update, useSkill, attach, notify }: Props) {
+  const [bundle, setBundle] = useState<{
+    name: string;
+    skills: Omit<Skill, "id">[];
+    servers: Omit<Server, "id">[];
+    skipped: string[];
+  } | null>(null);
+  const [tab, setTab] = useState<"skills" | "servers">("skills"),
+    [form, setForm] = useState(false),
+    [name, setName] = useState(""),
+    [command, setCommand] = useState(""),
+    [args, setArgs] = useState(""),
+    [active, setActive] = useState<Server | null>(null),
+    [tools, setTools] = useState<Tool[]>([]),
+    [tool, setTool] = useState<Tool | null>(null),
+    [input, setInput] = useState("{}"),
+    [result, setResult] = useState(""),
+    [busy, setBusy] = useState(false),
+    [issue, setIssue] = useState("");
+  const open = (server: Server) => {
+    setActive(server);
+    setTools([]);
+    setTool(null);
+    setIssue("");
+    setResult("");
+    setBusy(true);
+    native<{ tools: Tool[] }>("mcp", { server, tool: null, arguments: {} })
+      .then((v) => setTools(v.tools))
+      .catch((e) => setIssue(String(e)))
+      .finally(() => setBusy(false));
+  };
+  const execute = async () => {
+    setBusy(true);
+    setIssue("");
+    try {
+      const values = JSON.parse(input);
+      if (!values || Array.isArray(values) || typeof values !== "object")
+        throw Error("Arguments must be a JSON object.");
+      const v = await native("mcp", {
+        server: active,
+        tool: tool?.name,
+        arguments: values,
+      });
+      setResult(JSON.stringify(v, null, 2));
+    } catch (e) {
+      setIssue(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const importSkills = async () => {
+    try {
+      const added = await native<Omit<Skill, "id">[]>("import_skills");
+      if (added.length) {
+        update((a) => ({
+          ...a,
+          skills: [
+            ...a.skills.filter((v) => !added.some((n) => v.name === n.name)),
+            ...added.map((v) => ({ ...v, id: uid() })),
+          ],
+        }));
+        notify("Imported " + added.length + " skills");
+      }
+    } catch (e) {
+      notify(String(e));
+    }
+  };
+  return (
+    <div className="library">
+      <div className="page-kicker">
+        <Plug size={17} />
+        Workspace
+      </div>
+      <div className="page-title">
+        <h1>Plugins</h1>
+        <div className="actions">
+          <button
+            onClick={() =>
+              native<NonNullable<typeof bundle> | null>("import_plugin")
+                .then(setBundle)
+                .catch((e) => notify(String(e)))
+            }
+          >
+            <Plug />
+            Import plugin
+          </button>
+          <button
+            onClick={() => (tab === "skills" ? importSkills() : setForm(true))}
+          >
+            {tab === "skills" ? <FolderInput /> : <Plus />}
+            {tab === "skills" ? "Import skills" : "Add server"}
+          </button>
+        </div>
+      </div>
+      <div className="tabs">
+        <button
+          className={tab === "skills" ? "current" : ""}
+          onClick={() => setTab("skills")}
+        >
+          Skills
+        </button>
+        <button
+          className={tab === "servers" ? "current" : ""}
+          onClick={() => setTab("servers")}
+        >
+          MCP servers
+        </button>
+      </div>
+      {tab === "skills" ? (
+        <div className="cards">
+          {s.skills.map((v) => (
+            <article className="card" key={v.id}>
+              <BookOpen />
+              <h3>{v.name}</h3>
+              <p>{v.content.replace(/^---[\s\S]*?---/, "").slice(0, 155)}</p>
+              <div className="card-foot">
+                <button onClick={() => useSkill(v)}>
+                  Use skill <ChevronRight size={14} />
+                </button>
+                <IconButton
+                  label={"Remove " + v.name}
+                  onClick={() =>
+                    update((a) => ({
+                      ...a,
+                      skills: a.skills.filter((k) => k.id !== v.id),
+                    }))
+                  }
+                >
+                  <Trash2 />
+                </IconButton>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <>
+          {s.servers.length === 0 && (
+            <div className="empty">
+              <Cable />
+              <h3>Connect an MCP server</h3>
+              <p>Add a local stdio server to discover and run its tools.</p>
+            </div>
+          )}
+          {s.servers.map((v) => (
+            <div className="listrow" key={v.id}>
+              <Cable />
+              <div>
+                <strong>{v.name}</strong>
+                <small>{v.command}</small>
+              </div>
+              <button onClick={() => open(v)}>Connect</button>
+              <IconButton
+                label={"Remove " + v.name}
+                onClick={() =>
+                  update((a) => ({
+                    ...a,
+                    servers: a.servers.filter((x) => x.id !== v.id),
+                  }))
+                }
+              >
+                <Trash2 />
+              </IconButton>
+            </div>
+          ))}
+        </>
+      )}
+      {bundle && (
+        <Modal title={"Import " + bundle.name} close={() => setBundle(null)}>
+          <div className="form">
+            {bundle.skills.map((v, i) => (
+              <div key={"sk" + i}>
+                <strong>{v.name}</strong>
+                <small>Skill</small>
+              </div>
+            ))}
+            {bundle.servers.map((v, i) => (
+              <div key={"sv" + i}>
+                <strong>{v.name}</strong>
+                <small>{[v.command, ...v.args].join(" ")}</small>
+              </div>
+            ))}
+            {bundle.skipped.map((v) => (
+              <small key={v}>{v}</small>
+            ))}
+            <small>Imported servers start when you connect to them.</small>
+            <button
+              disabled={!bundle.skills.length && !bundle.servers.length}
+              className="primary"
+              onClick={() => {
+                update((a) => ({
+                  ...a,
+                  skills: [
+                    ...a.skills.filter(
+                      (v) => !bundle.skills.some((x) => x.name === v.name),
+                    ),
+                    ...bundle.skills.map((v) => ({ ...v, id: uid() })),
+                  ],
+                  servers: [
+                    ...a.servers.filter(
+                      (v) => !bundle.servers.some((x) => x.name === v.name),
+                    ),
+                    ...bundle.servers.map((v) => ({ ...v, id: uid() })),
+                  ],
+                }));
+                notify("Imported " + bundle.name);
+                setBundle(null);
+              }}
+            >
+              Import components
+            </button>
+          </div>
+        </Modal>
+      )}
+      {form && (
+        <Modal title="Add MCP server" close={() => setForm(false)}>
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!command.startsWith("/"))
+                return setIssue("Use an absolute executable path.");
+              update((a) => ({
+                ...a,
+                servers: [
+                  ...a.servers,
+                  {
+                    id: uid(),
+                    name: name.trim(),
+                    command: command.trim(),
+                    args: args.split("\n").filter(Boolean),
+                  },
+                ],
+              }));
+              setForm(false);
+              setName("");
+              setCommand("");
+              setArgs("");
+              setIssue("");
+            }}
+          >
+            <label>
+              Name
+              <input
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <label>
+              Executable
+              <input
+                required
+                placeholder="/absolute/path/to/server"
+                value={command}
+                onChange={(e) => setCommand(e.target.value)}
+              />
+            </label>
+            <label>
+              Arguments, one per line
+              <textarea
+                value={args}
+                onChange={(e) => setArgs(e.target.value)}
+              />
+            </label>
+            <small>
+              Connecting starts this program on your Mac under your account.
+            </small>
+            {issue && <p className="notice">{issue}</p>}
+            <button className="primary">Save server</button>
+          </form>
+        </Modal>
+      )}
+      {active && (
+        <Modal
+          title={active.name}
+          close={() => {
+            if (!busy) setActive(null);
+          }}
+        >
+          <div className="form">
+            {busy && <p>Waiting for server…</p>}
+            {!tool ? (
+              tools.map((t) => (
+                <button
+                  className="listrow"
+                  key={t.name}
+                  onClick={() => {
+                    setTool(t);
+                    setInput("{}");
+                    setResult("");
+                  }}
+                >
+                  <Play />
+                  <div>
+                    <strong>{t.name}</strong>
+                    <small>{t.description}</small>
+                  </div>
+                  <ChevronRight />
+                </button>
+              ))
+            ) : (
+              <>
+                <h3>{tool.name}</h3>
+                <p>{tool.description}</p>
+                <details>
+                  <summary>Input schema</summary>
+                  <pre>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
+                </details>
+                <label>
+                  Arguments
+                  <textarea
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                  />
+                </label>
+                <button className="primary" disabled={busy} onClick={execute}>
+                  <Play />
+                  Run tool
+                </button>
+                {result && (
+                  <>
+                    <pre>{result}</pre>
+                    <button
+                      onClick={() => {
+                        attach({
+                          name: active.name + " / " + tool.name,
+                          content: result,
+                        });
+                        setActive(null);
+                      }}
+                    >
+                      <Download />
+                      Add result to chat
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+            {issue && (
+              <p role="alert" className="notice">
+                {issue}
+              </p>
+            )}
+            {!busy && !tools.length && !issue && (
+              <small>This server has no tools.</small>
+            )}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

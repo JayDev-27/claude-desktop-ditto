@@ -1,0 +1,510 @@
+import { useEffect, useState } from "react";
+import {
+  Archive,
+  Box,
+  Check,
+  ChevronRight,
+  Database,
+  HardDrive,
+  Keyboard,
+  Palette,
+  PawPrint,
+  Plug,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
+import {
+  activeProvider,
+  providers,
+  type Settings as Prefs,
+  type Store,
+} from "./model";
+import { native } from "./bridge";
+import { Modal, Row, Toggle } from "./UI";
+import { importArt } from "./petArt";
+import { Pet, floatPet } from "./Pet";
+export type SettingTab =
+  | "General"
+  | "Appearance"
+  | "Providers"
+  | "Personalization"
+  | "Mini & Pets"
+  | "Keyboard shortcuts"
+  | "Archived chats"
+  | "Device storage";
+const groups = [
+  ["General", SlidersHorizontal],
+  ["Appearance", Palette],
+  ["Providers", Plug],
+  ["Personalization", Sparkles],
+  ["Mini & Pets", PawPrint],
+  ["Keyboard shortcuts", Keyboard],
+  ["Archived chats", Archive],
+  ["Device storage", Database],
+] as const;
+type Props = {
+  s: Store;
+  patch: (p: Partial<Prefs>) => void;
+  close: () => void;
+  initial: SettingTab;
+  restore: (id: string) => void;
+  notify: (s: string) => void;
+  catalogs: Record<string, { id: string; name: string }[]>;
+  discover: (
+    id: string,
+    base?: string,
+  ) => Promise<{ id: string; name: string }[]>;
+};
+export function Settings({
+  s,
+  patch,
+  close,
+  initial,
+  restore,
+  notify,
+  catalogs,
+  discover,
+}: Props) {
+  const [tab, setTab] = useState<SettingTab>(initial),
+    [query, setQuery] = useState("");
+  const prefs = s.settings,
+    p = activeProvider(s);
+  const [base, setBase] = useState(p.base),
+    [key, setKey] = useState(""),
+    [id, setId] = useState(prefs.models[p.id] || ""),
+    [busy, setBusy] = useState(false),
+    [status, setStatus] = useState("");
+  useEffect(() => {
+    setBase(p.base);
+    setKey("");
+    setId(prefs.models[p.id] || "");
+    setStatus("");
+  }, [p.id, p.base, prefs.models[p.id]]);
+  const run = async (fn: () => Promise<string>) => {
+    setBusy(true);
+    setStatus("");
+    try {
+      setStatus(await fn());
+    } catch (e) {
+      setStatus(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const saveProvider = async () => {
+    const next = base.trim().replace(/\/+$/, "");
+    const u = new URL(next);
+    if (
+      !(
+        u.protocol === "https:" ||
+        (u.protocol === "http:" &&
+          ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname))
+      ) ||
+      u.search ||
+      u.hash ||
+      u.username ||
+      u.password
+    )
+      throw Error("Use an HTTPS endpoint or HTTP on localhost.");
+    if (key.trim())
+      await native("set_key", { provider: { ...p, base: next }, key });
+    patch({
+      bases: { ...prefs.bases, [p.id]: next },
+      models: { ...prefs.models, [p.id]: id.trim() },
+    });
+    setKey("");
+    return "Provider settings saved.";
+  };
+  return (
+    <Modal title="Settings" close={close} wide full={s.mode === "code"}>
+      <div className="settings">
+        <aside className="settings-nav">
+          <label className="searchmini">
+            <Search size={15} />
+            <input
+              aria-label="Search settings"
+              placeholder="Search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <small>App</small>
+          {groups
+            .filter(([t]) => t.toLowerCase().includes(query.toLowerCase()))
+            .map(([t, I]) => (
+              <button
+                key={t}
+                className={tab === t ? "selected" : ""}
+                onClick={() => setTab(t)}
+              >
+                <I />
+                {t}
+              </button>
+            ))}
+        </aside>
+        <section className="settings-body">
+          <h2>{tab}</h2>
+          {tab === "General" && (
+            <>
+              <Row
+                name="Send with Enter"
+                help="Use Shift + Enter for a new line."
+              >
+                <Toggle
+                  label="Send with Enter"
+                  value={prefs.sendEnter}
+                  onChange={(sendEnter) => patch({ sendEnter })}
+                />
+              </Row>
+              <Row
+                name="Recent chats"
+                help="Show recent conversations in the sidebar."
+              >
+                <Toggle
+                  label="Recent chats"
+                  value={prefs.showRecents}
+                  onChange={(showRecents) => patch({ showRecents })}
+                />
+              </Row>
+              <Row
+                name="Project tools"
+                help="Let models request file reads and propose edits in Code."
+              >
+                <Toggle
+                  label="Project tools"
+                  value={prefs.tools}
+                  onChange={(tools) => patch({ tools })}
+                />
+              </Row>
+              <Row name="Desktop version">
+                <span>0.1.0</span>
+              </Row>
+            </>
+          )}
+          {tab === "Appearance" && (
+            <>
+              <div className="themes">
+                {(["light", "dark", "system"] as const).map((t) => (
+                  <button
+                    key={t}
+                    className={prefs.theme === t ? "picked" : ""}
+                    onClick={() => patch({ theme: t })}
+                  >
+                    <div className={"swatch " + t}>
+                      <i />
+                      <span />
+                      <b />
+                    </div>
+                    <span>
+                      {t}
+                      {prefs.theme === t && <Check size={14} />}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <Row name="Code layout">
+                <select
+                  aria-label="Code layout"
+                  value={prefs.codeLayout}
+                  onChange={(e) =>
+                    patch({ codeLayout: e.target.value as "claude" | "codex" })
+                  }
+                >
+                  <option value="claude">Claude Desktop</option>
+                  <option value="codex">Codex Desktop</option>
+                </select>
+              </Row>
+              <Row name="Conversation text size">
+                <select
+                  aria-label="Conversation text size"
+                  value={prefs.size}
+                  onChange={(e) =>
+                    patch({ size: e.target.value as Prefs["size"] })
+                  }
+                >
+                  {["compact", "standard", "large"].map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </Row>
+            </>
+          )}
+          {tab === "Providers" && (
+            <>
+              <div className="provider-heading">
+                <div className="tileicon">
+                  <HardDrive />
+                </div>
+                <div>
+                  <strong>Model connection</strong>
+                  <small>Local runtimes and external APIs</small>
+                </div>
+              </div>
+              <label>
+                Provider
+                <select
+                  value={p.id}
+                  onChange={(e) => patch({ provider: e.target.value })}
+                >
+                  {providers.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Base URL
+                <input
+                  value={base}
+                  onChange={(e) => setBase(e.target.value)}
+                  spellCheck={false}
+                />
+              </label>
+              <label>
+                API key
+                <input
+                  type="password"
+                  value={key}
+                  autoComplete="off"
+                  placeholder={
+                    p.local
+                      ? "Optional for local servers"
+                      : "Enter a new key to save in Keychain"
+                  }
+                  onChange={(e) => setKey(e.target.value)}
+                />
+              </label>
+              <label>
+                Model ID
+                <input
+                  list="model-options"
+                  value={id}
+                  onChange={(e) => setId(e.target.value)}
+                  placeholder="Discover models or enter an ID"
+                  spellCheck={false}
+                />
+                <datalist id="model-options">
+                  {(catalogs[p.id] || []).map((m) => (
+                    <option key={m.id} value={m.id} />
+                  ))}
+                </datalist>
+              </label>
+              <div className="actions">
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => run(saveProvider)}
+                >
+                  Save connection
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      await saveProvider();
+                      const list = await discover(
+                        p.id,
+                        base.trim().replace(/\/+$/, ""),
+                      );
+                      if (!id && list[0]) setId(list[0].id);
+                      return list.length + " compatible models found.";
+                    })
+                  }
+                >
+                  <RefreshCw size={14} />
+                  Discover models
+                </button>
+                <button
+                  className="subtle"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      await native("set_key", { provider: p, key: "" });
+                      setKey("");
+                      return "Saved key removed.";
+                    })
+                  }
+                >
+                  Forget key
+                </button>
+              </div>
+              {p.id === "opencode" && (
+                <small>
+                  Use a Console model enabled for external inference. OpenCode
+                  reserves its free chat models for its own client.
+                </small>
+              )}
+              {p.freeOnly && (
+                <small>
+                  Discovery includes model IDs with zero-priced input and
+                  output. An OpenRouter API key is required for chat.
+                </small>
+              )}
+              {status && (
+                <p className="notice" role="status">
+                  {status}
+                </p>
+              )}
+            </>
+          )}
+          {tab === "Personalization" && (
+            <label>
+              Custom instructions
+              <textarea
+                rows={8}
+                value={prefs.instructions}
+                onChange={(e) => patch({ instructions: e.target.value })}
+                placeholder="What should Ditto know about how you like to work?"
+              />
+              <small>Included with each new model request.</small>
+            </label>
+          )}
+          {tab === "Mini & Pets" && (
+            <>
+              <p className="muted">Choose a companion for your workspace.</p>
+              <div className="pet-options">
+                {[
+                  "none",
+                  "miso",
+                  "ember",
+                  "moon",
+                  ...prefs.customPets.map((v) => v.id),
+                ].map((k) => (
+                  <div key={k} className={prefs.pet === k ? "picked" : ""}>
+                    {k === "none" ? <Box size={36} /> : <Pet kind={k} />}
+                    <button
+                      onClick={() => {
+                        patch({
+                          pet: k,
+                          ...(k === "none" ? { floatingPet: false } : {}),
+                        });
+                      }}
+                    >
+                      {prefs.customPets.find((v) => v.id === k)?.name || k}
+                      {prefs.pet === k && <Check size={13} />}
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <label className="pet-import">
+                Import a custom sprite sheet
+                <input
+                  type="file"
+                  accept="image/png,image/webp"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    try {
+                      const v = await importArt(f);
+                      patch({
+                        customPets: [...prefs.customPets, v],
+                        pet: v.id,
+                      });
+                    } catch (e) {
+                      notify(String(e));
+                      setStatus(String(e));
+                    }
+                  }}
+                />
+                <small>1536 × 1872 PNG or WebP, 8 columns by 9 rows.</small>
+              </label>
+              {status && <small>{status}</small>}
+              <Row name="Workspace pet size">
+                <input
+                  aria-label="Pet size"
+                  type="range"
+                  min="36"
+                  max="110"
+                  value={prefs.petSize}
+                  onChange={(e) => patch({ petSize: Number(e.target.value) })}
+                />
+              </Row>
+              {prefs.pet !== "none" && (
+                <Row
+                  name="Desktop companion"
+                  help="Keep your pet above other windows. Drag its name to move it."
+                >
+                  <button
+                    onClick={async () => {
+                      try {
+                        await floatPet(prefs.floatingPet ? "none" : prefs.pet);
+                        patch({ floatingPet: !prefs.floatingPet });
+                      } catch (e) {
+                        setStatus(String(e));
+                      }
+                    }}
+                  >
+                    {prefs.floatingPet ? "Hide companion" : "Pop out"}{" "}
+                    <ChevronRight size={13} />
+                  </button>
+                </Row>
+              )}
+            </>
+          )}
+          {tab === "Keyboard shortcuts" &&
+            Object.entries({
+              "New chat": "⌘ N",
+              "Search chats": "⌘ K",
+              "Open project": "⌘ O",
+              "Toggle sidebar": "⌘ B",
+              Settings: "⌘ ,",
+              "Send a message": prefs.sendEnter ? "Enter" : "⌘ Enter",
+              "New line": prefs.sendEnter ? "Shift Enter" : "Enter",
+              "Close dialog": "Esc",
+            }).map(([k, v]) => (
+              <Row key={k} name={k}>
+                <kbd>{v}</kbd>
+              </Row>
+            ))}
+          {tab === "Archived chats" &&
+            (s.threads.some((t) => t.archived) ? (
+              s.threads
+                .filter((t) => t.archived)
+                .map((t) => (
+                  <Row key={t.id} name={t.title}>
+                    <button onClick={() => restore(t.id)}>Restore</button>
+                  </Row>
+                ))
+            ) : (
+              <p className="muted">No archived chats.</p>
+            ))}
+          {tab === "Device storage" && (
+            <>
+              <Row name="Conversations">
+                <span>{s.threads.length}</span>
+              </Row>
+              <Row name="Project folders">
+                <span>{s.projects.length}</span>
+              </Row>
+              <Row name="Workspace data">
+                <span>
+                  {(new Blob([JSON.stringify(s)]).size / 1024).toFixed(1)} KiB
+                </span>
+              </Row>
+              <Row
+                name="Export conversations"
+                help="Save your local chat history as JSON."
+              >
+                <button
+                  onClick={() =>
+                    native<boolean>("export_text", {
+                      name: "ditto-chats.json",
+                      content: JSON.stringify(s.threads, null, 2),
+                    })
+                      .then((ok) => ok && notify("Conversations exported"))
+                      .catch((e) => notify(String(e)))
+                  }
+                >
+                  Export
+                </button>
+              </Row>
+            </>
+          )}
+        </section>
+      </div>
+    </Modal>
+  );
+}

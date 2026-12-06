@@ -1,0 +1,489 @@
+use crate::{
+    gateway::Gateway,
+    provider::{Network, Provider},
+    workspace::Workspaces,
+};
+use serde_json::{json, Value};
+use std::{
+    collections::HashMap,
+    io::{BufRead, Write},
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::Mutex,
+};
+use tauri::{ipc::Channel, AppHandle, Manager, State};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    process::{ChildStdin, Command},
+    sync::mpsc,
+};
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+type Result<T> = std::result::Result<T, String>;
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+fn executable(name: &str) -> Result<PathBuf> {
+    let mut dirs =
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect::<Vec<_>>();
+    if let Some(home) = std::env::var_os("HOME") {
+        dirs.push(PathBuf::from(home).join(".local/bin"))
+    }
+    dirs.extend(
+        [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
+        ]
+        .map(PathBuf::from),
+    );
+    dirs.into_iter()
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
+        .ok_or_else(|| format!("Install the {name} CLI to use this harness."))
+}
+pub fn codex_config(base: &str) -> Vec<String> {
+    [
+        "model_provider=\"ditto\"".to_owned(),
+        "model_providers.ditto.name=\"Ditto\"".into(),
+        format!(
+            "model_providers.ditto.base_url={}",
+            json!(format!("{base}/v1"))
+        ),
+        "model_providers.ditto.wire_api=\"responses\"".into(),
+        "model_providers.ditto.env_key=\"DITTO_SESSION_TOKEN\"".into(),
+        "model_providers.ditto.supports_websockets=false".into(),
+        "model_providers.ditto.request_max_retries=0".into(),
+        "model_providers.ditto.stream_max_retries=0".into(),
+        "web_search=\"disabled\"".into(),
+    ]
+    .into_iter()
+    .flat_map(|v| ["-c".to_owned(), v])
+    .collect()
+}
+/// A stdio MCP server run by Claude Code. Each review starts the real Codex CLI.
+pub fn mcp_main() -> Result<()> {
+    let input = std::io::stdin();
+    let mut out = std::io::stdout().lock();
+    for line in input.lock().lines() {
+        let msg: Value = serde_json::from_str(&line.map_err(err)?).map_err(err)?;
+        let Some(id) = msg.get("id") else { continue };
+        let response = match msg["method"].as_str() {
+            Some("initialize") => {
+                json!({"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"ditto-codex","version":env!("CARGO_PKG_VERSION")}})
+            }
+            Some("tools/list") => {
+                json!({"tools":[{"name":"review","description":"Ask the actual Codex CLI to investigate this project in a read-only sandbox. Returns Codex's analysis.","inputSchema":{"type":"object","properties":{"task":{"type":"string"}},"required":["task"]}}]})
+            }
+            Some("tools/call")
+                if msg.pointer("/params/name").and_then(Value::as_str) == Some("review") =>
+            {
+                let task = msg
+                    .pointer("/params/arguments/task")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                match nested_review(task) {
+                    Ok(v) => json!({"content":[{"type":"text","text":v}]}),
+                    Err(e) => json!({"isError":true,"content":[{"type":"text","text":e}]}),
+                }
+            }
+            Some("ping") => json!({}),
+            _ => {
+                writeln!(out,"{}",json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Unknown method"}})).map_err(err)?;
+                out.flush().map_err(err)?;
+                continue;
+            }
+        };
+        writeln!(
+            out,
+            "{}",
+            json!({"jsonrpc":"2.0","id":id,"result":response})
+        )
+        .map_err(err)?;
+        out.flush().map_err(err)?;
+    }
+    Ok(())
+}
+fn nested_review(task: &str) -> Result<String> {
+    if task.trim().is_empty() || task.len() > 160_000 {
+        return Err("Provide a nonempty review task under 160 KB.".into());
+    }
+    let base = std::env::var("DITTO_GATEWAY").map_err(err)?;
+    let model = std::env::var("DITTO_MODEL").map_err(err)?;
+    let file = tempfile::NamedTempFile::new().map_err(err)?;
+    let mut child = std::process::Command::new(executable("codex")?)
+        .args(codex_config(&base))
+        .args([
+            "exec",
+            "--ephemeral",
+            "--ignore-user-config",
+            "--skip-git-repo-check",
+            "--sandbox",
+            "read-only",
+            "--model",
+            &model,
+            "--output-last-message",
+        ])
+        .arg(file.path())
+        .arg("-")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(err)?;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(task.as_bytes())
+        .map_err(err)?;
+    if !child.wait().map_err(err)?.success() {
+        return Err("Codex could not complete the delegated review. Check Responses support and model availability.".into());
+    }
+    std::fs::read_to_string(file.path()).map_err(err)
+}
+struct Control {
+    cancel: CancellationToken,
+    decisions: mpsc::Sender<(String, bool)>,
+}
+#[derive(Default)]
+pub struct Agents(Mutex<HashMap<String, Control>>);
+#[tauri::command]
+pub fn harness_status() -> Value {
+    json!({"claude":executable("claude").ok(),"codex":executable("codex").ok()})
+}
+#[tauri::command]
+pub fn stop_agent(id: String, agents: State<Agents>) {
+    if let Some(a) = agents.0.lock().unwrap().get(&id) {
+        a.cancel.cancel()
+    }
+}
+#[tauri::command]
+pub async fn agent_decision(
+    id: String,
+    request: String,
+    allow: bool,
+    agents: State<'_, Agents>,
+) -> Result<()> {
+    let tx = agents
+        .0
+        .lock()
+        .unwrap()
+        .get(&id)
+        .ok_or("This session has ended.")?
+        .decisions
+        .clone();
+    tx.send((request, allow)).await.map_err(err)
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentTurn {
+    pub engine: String,
+    pub root: String,
+    pub model: String,
+    pub prompt: String,
+    pub session: Option<String>,
+}
+async fn write(w: &mut ChildStdin, v: Value) -> Result<()> {
+    w.write_all(format!("{v}\n").as_bytes())
+        .await
+        .map_err(err)?;
+    w.flush().await.map_err(err)
+}
+fn event(ch: &Channel<Value>, v: Value) -> Result<()> {
+    ch.send(v).map_err(err)
+}
+fn claude_cmd(g: &Gateway, t: &AgentTurn, root: &Path, config: &Path) -> Result<Command> {
+    let mut c = Command::new(executable("claude")?);
+    c.current_dir(root).args(["--print","--verbose","--input-format","stream-json","--output-format","stream-json","--include-partial-messages","--permission-prompts","host","--permission-mode","default","--strict-mcp-config","--setting-sources","","--model",&t.model,"--mcp-config"])
+        .arg(config).args(["--append-system-prompt","You are working in Ditto Desktop. You can ask the Codex review tool for an independent project investigation. Use it when explicitly requested."]);
+    if let Some(s) = &t.session {
+        c.args(["--resume", s]);
+    }
+    c.env("ANTHROPIC_BASE_URL", &g.base)
+        .env("ANTHROPIC_AUTH_TOKEN", &g.token)
+        .env("ANTHROPIC_API_KEY", "")
+        .env_remove("CLAUDECODE")
+        .env_remove("CLAUDE_CODE_OAUTH_TOKEN")
+        .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
+        .env("CLAUDE_CODE_DISABLE_1M_CONTEXT", "1")
+        .env("DISABLE_AUTOUPDATER", "1");
+    for k in [
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+    ] {
+        c.env(k, &t.model);
+    }
+    Ok(c)
+}
+#[tauri::command]
+pub async fn agent_turn(
+    id: String,
+    turn: AgentTurn,
+    provider: Provider,
+    events: Channel<Value>,
+    app: AppHandle,
+    net: State<'_, Network>,
+    ws: State<'_, Workspaces>,
+    agents: State<'_, Agents>,
+) -> Result<()> {
+    let cancel = CancellationToken::new();
+    let (tx, rx) = mpsc::channel(4);
+    agents.0.lock().unwrap().insert(
+        id.clone(),
+        Control {
+            cancel: cancel.clone(),
+            decisions: tx,
+        },
+    );
+    let root = if turn.root.is_empty() {
+        app.path().app_data_dir().map_err(err).and_then(|p| {
+            let d = p.join("scratch");
+            std::fs::create_dir_all(&d).map_err(err)?;
+            Ok(d)
+        })
+    } else {
+        ws.root(&turn.root)
+    };
+    let result=async{
+        let root=root?;
+        let gateway=tokio::select!{_=cancel.cancelled()=>return Err("Stopped".into()),v=Gateway::open(provider,turn.model.clone(),&net)=>v?};
+        run(&turn,&root,&gateway,events,rx,cancel).await
+    }.await;
+    agents.0.lock().unwrap().remove(&id);
+    result
+}
+async fn run(
+    t: &AgentTurn,
+    root: &Path,
+    g: &Gateway,
+    ch: Channel<Value>,
+    mut decisions: mpsc::Receiver<(String, bool)>,
+    cancel: CancellationToken,
+) -> Result<()> {
+    let codex = t.engine == "codex";
+    if !codex && t.engine != "claude-codex" {
+        return Err("Unknown harness.".into());
+    }
+    let mut cfg = tempfile::NamedTempFile::new().map_err(err)?;
+    serde_json::to_writer(&mut cfg,&json!({"mcpServers":{"codex":{"command":std::env::current_exe().map_err(err)?,"args":["--codex-mcp"],"env":{"DITTO_GATEWAY":g.base,"DITTO_MODEL":t.model,"DITTO_SESSION_TOKEN":g.token}}}})).map_err(err)?;
+    let mut cmd = if codex {
+        let mut c = Command::new(executable("codex")?);
+        c.args(codex_config(&g.base))
+            .args(["app-server", "--listen", "stdio://"]);
+        c
+    } else {
+        executable("codex")?;
+        claude_cmd(g, t, root, cfg.path())?
+    };
+    cmd.current_dir(root)
+        .env("DITTO_SESSION_TOKEN", &g.token)
+        .env("DITTO_GATEWAY", &g.base)
+        .env("DITTO_MODEL", &t.model)
+        .env("NO_COLOR", "1");
+    // Separate process group so cancellation also reaches the nested MCP server.
+    cmd.process_group(0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let mut child = cmd.spawn().map_err(err)?;
+    let pid = child.id().ok_or("Missing process id.")?;
+    let mut w = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let stderr = child.stderr.take().unwrap();
+    let diagnostics = tokio::spawn(async move {
+        let mut reader = BufReader::new(stderr).lines();
+        let mut tail = String::new();
+        while let Ok(Some(line)) = reader.next_line().await {
+            tail.push_str(&line);
+            tail.push('\n');
+            if tail.len() > 4000 {
+                tail = tail
+                    .chars()
+                    .rev()
+                    .take(1500)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect()
+            }
+        }
+        tail
+    });
+    let outcome:Result<()>=async{
+        if codex{write(&mut w,json!({"id":0,"method":"initialize","params":{"clientInfo":{"name":"ditto","version":"0.1.0"}}})).await?}else{
+            write(&mut w,json!({"type":"user","message":{"role":"user","content":t.prompt},"parent_tool_use_id":null,"session_id":""})).await?;
+        }
+        let mut approvals=HashMap::<String,Value>::new();let mut text=String::new();let mut current=String::new();
+        loop{
+            tokio::select!{
+                _=cancel.cancelled()=>return Err("Stopped".into()),
+                Some((rid,allow))=decisions.recv()=>{
+                    let Some(req)=approvals.remove(&rid) else{continue};
+                    let reply=if codex{
+                        let result=if req["method"]=="item/permissions/requestApproval"{json!({"permissions":if allow{req["params"]["permissions"].clone()}else{json!({})},"scope":"turn"})}
+                        else{json!({"decision":if allow{"accept"}else{"decline"}})};
+                        json!({"id":req["id"],"result":result})
+                    }else{json!({"type":"control_response","response":{"subtype":"success","request_id":req["request_id"],"response":if allow{json!({"behavior":"allow","updatedInput":req["request"]["input"]})}else{json!({"behavior":"deny","message":"Declined in Ditto."})}}})};
+                    write(&mut w,reply).await?;
+                },
+                line=lines.next_line()=>{
+                    let Some(line)=line.map_err(err)? else {return Err("The harness closed before completing its turn.".into())};
+                    let Ok(v)=serde_json::from_str::<Value>(&line) else {continue};
+                    if codex{
+                        if !v["error"].is_null()&&v.get("id").is_some(){return Err(v["error"]["message"].as_str().unwrap_or("Codex request failed.").into())}
+                        if let Some(i)=v["id"].as_i64().filter(|_|v.get("method").is_none()){
+                            if i==0{
+                                write(&mut w,json!({"method":"initialized","params":{}})).await?;
+                                let mut params=json!({"cwd":root,"model":t.model,"modelProvider":"ditto","sandbox":"workspace-write","approvalPolicy":"on-request"});
+                                if let Some(s)=&t.session{params["threadId"]=json!(s)}
+                                write(&mut w,json!({"id":1,"method":if t.session.is_some(){"thread/resume"}else{"thread/start"},"params":params})).await?;
+                            }else if i==1{
+                                let sid=v.pointer("/result/thread/id").and_then(Value::as_str).ok_or("Codex returned no thread id.")?;
+                                event(&ch,json!({"session":sid}))?;
+                                write(&mut w,json!({"id":2,"method":"turn/start","params":{"threadId":sid,"input":[{"type":"text","text":t.prompt}]}})).await?;
+                            }
+                            continue
+                        }
+                        match v["method"].as_str().unwrap_or(""){
+                            "item/agentMessage/delta"=>{text.push_str(v["params"]["delta"].as_str().unwrap_or(""));event(&ch,json!({"text":text}))?},
+                            "item/started"=>{let kind=v.pointer("/params/item/type").and_then(Value::as_str).unwrap_or("");if !matches!(kind,"agentMessage"|"userMessage"|"reasoning"){event(&ch,json!({"activity":kind}))?}},
+                            "item/commandExecution/requestApproval"|"item/fileChange/requestApproval"|"item/permissions/requestApproval"=>{
+                                let rid=Uuid::new_v4().to_string();approvals.insert(rid.clone(),v.clone());event(&ch,json!({"approval":{"id":rid,"name":v["method"],"input":v["params"]}}))?;
+                            },
+                            "turn/completed"=>{if v.pointer("/params/turn/status").and_then(Value::as_str)!=Some("completed"){return Err(v.pointer("/params/turn/error/message").and_then(Value::as_str).unwrap_or("Codex turn failed.").into())}return Ok(())},
+                            _ if v.get("id").is_some()=>{write(&mut w,json!({"id":v["id"],"error":{"code":-32601,"message":"Client operation unavailable"}})).await?},
+                            _=>{}
+                        }
+                    }else{
+                        match v["type"].as_str().unwrap_or(""){
+                            "system" if v["subtype"]=="init"=>{let connected=v["mcp_servers"].as_array().and_then(|a|a.iter().find(|x|x["name"]=="codex")).and_then(|v|v["status"].as_str()).unwrap_or("unreported");event(&ch,json!({"session":v["session_id"],"activity":format!("Claude Code · Codex MCP {connected}")}))?},
+                            "stream_event"=>{if let Some(delta)=v.pointer("/event/delta/text").and_then(Value::as_str){current.push_str(delta);event(&ch,json!({"text":format!("{text}{current}")}))?}},
+                            "assistant"=>{
+                                if let Some(parts)=v.pointer("/message/content").and_then(Value::as_array){
+                                    let mut block=String::new();
+                                    for part in parts{if let Some(t)=part["text"].as_str(){block.push_str(t)}if part["type"]=="tool_use"{event(&ch,json!({"activity":part["name"]}))?}}
+                                    if !block.is_empty(){text.push_str(&block);text.push_str("\n\n");event(&ch,json!({"text":text.trim_end()}))?}current.clear()
+                                }
+                            },
+                            "control_request"=>{
+                                if v.pointer("/request/subtype").and_then(Value::as_str)==Some("can_use_tool"){
+                                    let rid=v["request_id"].as_str().ok_or("Missing permission request id.")?.to_owned();approvals.insert(rid.clone(),v.clone());
+                                    event(&ch,json!({"approval":{"id":rid,"name":v["request"]["tool_name"],"input":v["request"]["input"]}}))?;
+                                }else{write(&mut w,json!({"type":"control_response","response":{"subtype":"error","request_id":v["request_id"],"error":"Unsupported control request"}})).await?}
+                            },
+                            "result"=>{if v["is_error"]==true{return Err(v["result"].as_str().unwrap_or("Claude Code could not complete this turn.").into())}
+                                if let Some(result)=v["result"].as_str().filter(|s|!s.is_empty()){event(&ch,json!({"text":result}))?}return Ok(())},
+                            _=>{}
+                        }
+                    }
+                }
+            }
+        }
+    }.await;
+    drop(w);
+    unsafe {
+        libc::kill(-(pid as i32), libc::SIGTERM);
+    }
+    if tokio::time::timeout(std::time::Duration::from_secs(2), child.wait())
+        .await
+        .is_err()
+    {
+        unsafe {
+            libc::kill(-(pid as i32), libc::SIGKILL);
+        }
+        let _ = child.wait().await;
+    }
+    // SDK diagnostics may include prompt data. Keep them away from chat history.
+    diagnostics.abort();
+    outcome?;
+    event(&ch, json!({"complete":true}))
+}
+
+/// Exercise the installed CLIs against an explicitly selected free route and an
+/// isolated project. Only the nested, read-only review tool is approved here.
+pub async fn check_free(engine: String, model: String) -> Result<()> {
+    use tauri::ipc::InvokeResponseBody;
+    let project = tempfile::tempdir().map_err(err)?;
+    let marker = format!("DITTO-{}", &Uuid::new_v4().to_string()[..8]);
+    std::fs::write(project.path().join("verification.txt"), &marker).map_err(err)?;
+    let net = Network::default();
+    let p = Provider {
+        id: "free".into(),
+        base: "https://openrouter.ai/api/v1".into(),
+        free_only: true,
+        models_url: None,
+    };
+    let g = Gateway::open(p, model.clone(), &net).await?;
+    let nested = engine == "claude-codex";
+    let task = if nested {
+        "Use mcp__codex__review now. Ask it to read verification.txt and report its exact contents. Your final response must contain that result. Do not use any other tools."
+    } else {
+        "Read verification.txt in this folder. Reply with the exact text in that file."
+    };
+    let (tx, rx) = mpsc::channel(4);
+    let evidence = std::sync::Arc::new(Mutex::new((String::new(), false)));
+    let saved = evidence.clone();
+    let events = Channel::new(move |msg| {
+        if let InvokeResponseBody::Json(s) = msg {
+            let v: Value = serde_json::from_str(&s).unwrap_or_default();
+            if let Some(a) = v["approval"].as_object() {
+                let name = a["name"].as_str().unwrap_or("");
+                eprintln!("Permission requested for {name}.");
+                let approve = name == "mcp__codex__review"
+                    || name == "item/commandExecution/requestApproval"
+                        && a["input"]["command"]
+                            .as_str()
+                            .is_some_and(|c| c.contains("verification.txt"));
+                let _ = tx.try_send((a["id"].as_str().unwrap_or("").into(), approve));
+            }
+            if let Some(t) = v["text"].as_str() {
+                saved.lock().unwrap().0 = t.to_string();
+            }
+            if let Some(a) = v["activity"].as_str() {
+                eprintln!("Activity: {a}");
+            }
+            if v["activity"] == "mcp__codex__review" {
+                saved.lock().unwrap().1 = true;
+            }
+        }
+        Ok(())
+    });
+    let cancel = CancellationToken::new();
+    let stop = cancel.clone();
+    let timeout = tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(150)).await;
+        stop.cancel()
+    });
+    let r = run(
+        &AgentTurn {
+            engine: engine.clone(),
+            root: String::new(),
+            model,
+            prompt: task.into(),
+            session: None,
+        },
+        project.path(),
+        &g,
+        events,
+        rx,
+        cancel,
+    )
+    .await;
+    timeout.abort();
+    r?;
+    let (answer, delegated) = &*evidence.lock().unwrap();
+    if !answer.contains(&marker) || nested && !*delegated {
+        return Err(format!(
+            "Verification incomplete. Delegated tool called: {delegated}. Marker returned: {}.",
+            answer.contains(&marker)
+        ));
+    }
+    println!("Verified {engine} with the isolated file marker.");
+    Ok(())
+}

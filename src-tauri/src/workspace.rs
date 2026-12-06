@@ -1,0 +1,505 @@
+use serde::Serialize;
+use serde_json::Value;
+use std::{
+    collections::HashSet,
+    fs,
+    io::Write,
+    path::{Component, Path, PathBuf},
+    sync::Mutex,
+};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+
+pub type Result<T> = std::result::Result<T, String>;
+pub struct Workspaces(pub Mutex<HashSet<PathBuf>>);
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+fn dir(app: &AppHandle) -> Result<PathBuf> {
+    let dir = app.path().app_data_dir().map_err(err)?;
+    fs::create_dir_all(&dir).map_err(err)?;
+    Ok(dir)
+}
+fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut tmp =
+        tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing parent directory.")?)
+            .map_err(err)?;
+    tmp.write_all(bytes).map_err(err)?;
+    if let Ok(meta) = fs::metadata(path) {
+        tmp.as_file()
+            .set_permissions(meta.permissions())
+            .map_err(err)?
+    }
+    tmp.as_file().sync_all().map_err(err)?;
+    tmp.persist(path).map_err(err)?;
+    Ok(())
+}
+pub fn restore(app: &AppHandle) -> Workspaces {
+    let roots = dir(app)
+        .ok()
+        .and_then(|p| fs::read(p.join("folders.json")).ok())
+        .and_then(|v| serde_json::from_slice(&v).ok())
+        .unwrap_or_default();
+    Workspaces(Mutex::new(roots))
+}
+impl Workspaces {
+    pub fn root(&self, s: &str) -> Result<PathBuf> {
+        let p = PathBuf::from(s);
+        if self.0.lock().unwrap().contains(&p) && p.canonicalize().ok().as_ref() == Some(&p) {
+            Ok(p)
+        } else {
+            Err("Reopen this project using the folder picker.".into())
+        }
+    }
+}
+#[tauri::command]
+pub fn load_state(app: AppHandle) -> Result<Value> {
+    match fs::read(dir(&app)?.join("workspace.json")) {
+        Ok(v) => serde_json::from_slice(&v).map_err(err),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Value::Null),
+        Err(e) => Err(err(e)),
+    }
+}
+#[tauri::command]
+pub fn save_state(app: AppHandle, state: Value) -> Result<()> {
+    atomic(
+        &dir(&app)?.join("workspace.json"),
+        &serde_json::to_vec(&state).map_err(err)?,
+    )
+}
+#[tauri::command]
+pub async fn pick_project(app: AppHandle, ws: State<'_, Workspaces>) -> Result<Option<String>> {
+    let Some(f) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let p = f.into_path().map_err(err)?.canonicalize().map_err(err)?;
+    let mut roots = ws.0.lock().unwrap();
+    roots.insert(p.clone());
+    atomic(
+        &dir(&app)?.join("folders.json"),
+        &serde_json::to_vec(&*roots).map_err(err)?,
+    )?;
+    Ok(Some(p.to_string_lossy().into()))
+}
+fn relative(path: &str) -> Result<&Path> {
+    let p = Path::new(path);
+    if path.is_empty()
+        || !p
+            .components()
+            .all(|v| matches!(v,Component::Normal(x) if !x.to_string_lossy().starts_with('.')))
+    {
+        Err("Choose a visible file inside the project.".into())
+    } else {
+        Ok(p)
+    }
+}
+fn resolve(root: &Path, path: &str) -> Result<PathBuf> {
+    let mut p = root.to_owned();
+    for c in relative(path)?.components() {
+        p.push(c);
+        if fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err("Linked paths are excluded.".into());
+        }
+    }
+    let parent = p
+        .parent()
+        .ok_or("Missing parent.")?
+        .canonicalize()
+        .map_err(err)?;
+    if !parent.starts_with(root) {
+        return Err("File is outside the project.".into());
+    }
+    Ok(p)
+}
+fn read_text(p: &Path) -> Result<String> {
+    let meta = fs::metadata(p).map_err(err)?;
+    if !meta.is_file() || meta.len() > 512 * 1024 {
+        return Err("Select a text file under 512 KiB.".into());
+    }
+    let text = fs::read_to_string(p).map_err(|_| "Choose a UTF-8 text file.")?;
+    if text.contains('\0') {
+        return Err("This file contains binary data.".into());
+    }
+    Ok(text)
+}
+fn files(dir: &Path, root: &Path, out: &mut Vec<String>, depth: usize) -> Result<()> {
+    if depth > 15 || out.len() >= 2000 {
+        return Ok(());
+    }
+    let mut entries = fs::read_dir(dir)
+        .map_err(err)?
+        .filter_map(std::result::Result::ok)
+        .collect::<Vec<_>>();
+    entries.sort_by_key(|a| a.file_name());
+    for item in entries {
+        if out.len() >= 2000 {
+            break;
+        }
+        let name = item.file_name();
+        let s = name.to_string_lossy();
+        if s.starts_with('.')
+            || [
+                "node_modules",
+                "target",
+                "dist",
+                "build",
+                "vendor",
+                "__pycache__",
+            ]
+            .contains(&s.as_ref())
+        {
+            continue;
+        }
+        let ty = item.file_type().map_err(err)?;
+        let p = item.path();
+        if ty.is_dir() {
+            let _ = files(&p, root, out, depth + 1);
+        } else if ty.is_file() {
+            out.push(p.strip_prefix(root).map_err(err)?.to_string_lossy().into());
+        }
+    }
+    Ok(())
+}
+#[tauri::command]
+pub async fn project_files(root: String, ws: State<'_, Workspaces>) -> Result<Vec<String>> {
+    let p = ws.root(&root)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out = Vec::new();
+        files(&p, &p, &mut out, 0)?;
+        Ok(out)
+    })
+    .await
+    .map_err(err)?
+}
+#[tauri::command]
+pub fn read_file(root: String, path: String, ws: State<Workspaces>) -> Result<Option<String>> {
+    let p = resolve(&ws.root(&root)?, &path)?;
+    if !p.try_exists().map_err(err)? {
+        return Ok(None);
+    }
+    read_text(&p).map(Some)
+}
+#[tauri::command]
+pub fn apply_edit(
+    root: String,
+    path: String,
+    before: Option<String>,
+    after: String,
+    ws: State<Workspaces>,
+) -> Result<()> {
+    let p = resolve(&ws.root(&root)?, &path)?;
+    if after.len() > 512 * 1024 {
+        return Err("Proposed edit exceeds 512 KiB.".into());
+    }
+    if before.is_none() {
+        let mut tmp = tempfile::NamedTempFile::new_in(p.parent().unwrap()).map_err(err)?;
+        tmp.write_all(after.as_bytes()).map_err(err)?;
+        tmp.persist_noclobber(&p)
+            .map_err(|_| "A file already exists at this path. Reopen the proposal.")?;
+        return Ok(());
+    }
+    if Some(read_text(&p)?) != before {
+        return Err("This file changed since review. Reopen the proposal.".into());
+    }
+    atomic(&p, after.as_bytes())
+}
+#[derive(Serialize)]
+pub struct Attachment {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mime: Option<String>,
+    name: String,
+    content: String,
+}
+#[tauri::command]
+pub async fn attach_text(app: AppHandle) -> Result<Vec<Attachment>> {
+    let mut out = Vec::new();
+    for f in app
+        .dialog()
+        .file()
+        .blocking_pick_files()
+        .unwrap_or_default()
+    {
+        let p = f.into_path().map_err(err)?;
+        let mime = match p
+            .extension()
+            .and_then(|x| x.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "png" => Some("image/png"),
+            "jpg" | "jpeg" => Some("image/jpeg"),
+            "webp" => Some("image/webp"),
+            _ => None,
+        };
+        let content = if mime.is_some() {
+            use base64::Engine;
+            if fs::metadata(&p).map_err(err)?.len() > 4 * 1024 * 1024 {
+                return Err("Choose an image under 4 MiB.".into());
+            }
+            base64::engine::general_purpose::STANDARD.encode(fs::read(&p).map_err(err)?)
+        } else {
+            read_text(&p)?
+        };
+        out.push(Attachment {
+            mime: mime.map(str::to_owned),
+            name: p.file_name().unwrap_or_default().to_string_lossy().into(),
+            content,
+        });
+    }
+    Ok(out)
+}
+#[tauri::command]
+pub async fn export_text(app: AppHandle, name: String, content: String) -> Result<bool> {
+    let Some(f) = app
+        .dialog()
+        .file()
+        .set_file_name(&name)
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    atomic(&f.into_path().map_err(err)?, content.as_bytes())?;
+    Ok(true)
+}
+#[tauri::command]
+pub async fn git_diff(root: String, ws: State<'_, Workspaces>) -> Result<String> {
+    use tokio::process::Command;
+    let p = ws.root(&root)?;
+    let run = |args: &'static [&'static str]| {
+        let mut cmd = Command::new("/usr/bin/git");
+        cmd.current_dir(&p)
+            .args(["-c", "core.fsmonitor=false", "-c", "core.pager=cat"])
+            .args(args)
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .kill_on_drop(true);
+        async move {
+            let o = tokio::time::timeout(std::time::Duration::from_secs(12), cmd.output())
+                .await
+                .map_err(|_| "Git timed out.")?
+                .map_err(err)?;
+            if !o.status.success() {
+                return Err(String::from_utf8_lossy(&o.stderr).trim().to_string());
+            }
+            Ok(String::from_utf8_lossy(&o.stdout[..o.stdout.len().min(300_000)]).into_owned())
+        }
+    };
+    let status = run(&["status", "--short", "--untracked-files=normal"]).await?;
+    let staged = run(&["diff", "--cached", "--no-ext-diff", "--no-textconv", "--"]).await?;
+    let diff = run(&["diff", "--no-ext-diff", "--no-textconv", "--"]).await?;
+    Ok([status, staged, diff]
+        .into_iter()
+        .filter(|v| !v.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+#[derive(Serialize)]
+pub struct Skill {
+    name: String,
+    content: String,
+}
+#[tauri::command]
+pub async fn import_skills(app: AppHandle) -> Result<Vec<Skill>> {
+    let Some(f) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(vec![]);
+    };
+    let root = f.into_path().map_err(err)?.canonicalize().map_err(err)?;
+    let mut entries = Vec::new();
+    files(&root, &root, &mut entries, 0)?;
+    let mut result = Vec::new();
+    for path in entries
+        .into_iter()
+        .filter(|v| v == "SKILL.md" || v.ends_with("/SKILL.md"))
+        .take(100)
+    {
+        let p = resolve(&root, &path)?;
+        let content = read_text(&p)?;
+        let name = p
+            .parent()
+            .and_then(Path::file_name)
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into();
+        result.push(Skill { name, content });
+    }
+    if result.is_empty() {
+        return Err("This folder contains no SKILL.md files.".into());
+    }
+    Ok(result)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rejects_escaping_and_hidden_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        for path in ["../file", ".git/config", "/tmp/test", "foo/../../bar"] {
+            assert!(resolve(&root, path).is_err())
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/tmp", root.join("link")).unwrap();
+            assert!(resolve(&root, "link/file").is_err());
+        }
+        assert!(resolve(&root, "readme.md").is_ok())
+    }
+}
+
+#[tauri::command]
+pub async fn new_worktree(
+    app: AppHandle,
+    root: String,
+    ws: State<'_, Workspaces>,
+) -> Result<String> {
+    let project = ws.root(&root)?;
+    let base = dir(&app)?.join("worktrees");
+    fs::create_dir_all(&base).map_err(err)?;
+    let name = project.file_name().unwrap_or_default().to_string_lossy();
+    let tmp = tempfile::Builder::new()
+        .prefix(&format!("{name}-"))
+        .tempdir_in(base)
+        .map_err(err)?;
+    let path = tmp.path().canonicalize().map_err(err)?;
+    let output = tokio::process::Command::new("/usr/bin/git")
+        .current_dir(project)
+        .args([
+            "-c",
+            "core.hooksPath=/dev/null",
+            "worktree",
+            "add",
+            "--detach",
+        ])
+        .arg(&path)
+        .arg("HEAD")
+        .output()
+        .await
+        .map_err(err)?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into());
+    }
+    let _retained = tmp.keep();
+    let mut roots = ws.0.lock().unwrap();
+    roots.insert(path.clone());
+    atomic(
+        &dir(&app)?.join("folders.json"),
+        &serde_json::to_vec(&*roots).map_err(err)?,
+    )?;
+    Ok(path.to_string_lossy().into())
+}
+
+#[derive(Serialize)]
+pub struct PluginBundle {
+    name: String,
+    skills: Vec<Skill>,
+    servers: Vec<Value>,
+    skipped: Vec<String>,
+}
+fn package_file(root: &Path, path: &Path) -> Result<PathBuf> {
+    let p = root.join(path).canonicalize().map_err(err)?;
+    if !p.starts_with(root) {
+        return Err("Plugin resource points outside its folder.".into());
+    }
+    Ok(p)
+}
+fn parse_bundle(root: &Path) -> Result<PluginBundle> {
+    let manifest = [
+        "plugin.json",
+        ".codex-plugin/plugin.json",
+        ".claude-plugin/plugin.json",
+    ]
+    .iter()
+    .find_map(|p| package_file(root, Path::new(p)).ok())
+    .ok_or("Choose a folder containing a plugin manifest.")?;
+    let metadata: Value = serde_json::from_str(&read_text(&manifest)?).map_err(err)?;
+    let name = metadata["name"]
+        .as_str()
+        .ok_or("Plugin manifest needs a name.")?
+        .to_owned();
+    let mut bundle = PluginBundle {
+        name,
+        skills: vec![],
+        servers: vec![],
+        skipped: vec![],
+    };
+    let mut paths = Vec::new();
+    files(root, root, &mut paths, 0)?;
+    for p in paths
+        .iter()
+        .filter(|v| v.as_str() == "SKILL.md" || v.ends_with("/SKILL.md"))
+        .take(100)
+    {
+        let file = package_file(root, Path::new(p))?;
+        bundle.skills.push(Skill {
+            name: file
+                .parent()
+                .and_then(Path::file_name)
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into(),
+            content: read_text(&file)?,
+        });
+    }
+    let inline = metadata.get("mcpServers");
+    let config = if let Some(v) = inline.filter(|v| v.is_object()) {
+        Some(v.clone())
+    } else {
+        let hinted = inline.and_then(Value::as_str);
+        [hinted, Some("mcp.json"), Some(".mcp.json")]
+            .into_iter()
+            .flatten()
+            .find_map(|v| package_file(root, Path::new(v)).ok())
+            .map(|p| read_text(&p))
+            .transpose()?
+            .map(|s| serde_json::from_str::<Value>(&s))
+            .transpose()
+            .map_err(err)?
+    };
+    if let Some(config) = config {
+        if let Some(servers) = config.get("mcpServers").unwrap_or(&config).as_object() {
+            for (key, entry) in servers {
+                let Some(cmd) = entry["command"].as_str() else {
+                    bundle
+                        .skipped
+                        .push(format!("{key} requires a different transport"));
+                    continue;
+                };
+                let expand = |s: &str| {
+                    s.replace("${CLAUDE_PLUGIN_ROOT}", &root.to_string_lossy())
+                        .replace("${PLUGIN_ROOT}", &root.to_string_lossy())
+                };
+                let cmd = expand(cmd);
+                if entry
+                    .get("env")
+                    .is_some_and(|v| v.as_object().is_none_or(|m| !m.is_empty()))
+                    || !Path::new(&cmd).is_absolute()
+                {
+                    bundle.skipped.push(format!(
+                        "{key} requires manual executable or environment configuration"
+                    ));
+                    continue;
+                }
+                let args = entry["args"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(Value::as_str)
+                            .map(expand)
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                bundle
+                    .servers
+                    .push(serde_json::json!({"name":key,"command":cmd,"args":args}))
+            }
+        }
+    }
+    Ok(bundle)
+}
+#[tauri::command]
+pub async fn import_plugin(app: AppHandle) -> Result<Option<PluginBundle>> {
+    let Some(f) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    parse_bundle(&f.into_path().map_err(err)?.canonicalize().map_err(err)?).map(Some)
+}
