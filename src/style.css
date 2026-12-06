@@ -3908,3 +3908,63 @@ body.resizing-row * {
 .claude-code .code-composer .queued {
   order: 9;
 }
+.find-bar {
+  position: absolute;
+  top: 56px;
+  right: 20px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--float);
+  box-shadow: 0 8px 24px #0005;
+}
+.find-bar input {
+  width: 190px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: 13px var(--font-sans);
+}
+.find-count {
+  min-width: 62px;
+  color: var(--quiet);
+  font-size: 12px;
+  text-align: right;
+  padding-right: 4px;
+}
+.find-bar button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--quiet);
+  cursor: pointer;
+}
+.find-bar button:hover:not(:disabled) {
+  background: var(--line);
+  color: inherit;
+}
+.find-bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.find-bar svg {
+  width: 15px;
+  height: 15px;
+}
+::highlight(find) {
+  background-color: #e9a48159;
+  color: inherit;
+}
+::highlight(find-current) {
+  background-color: #f2b54a;
+  color: #1c1917;
+}

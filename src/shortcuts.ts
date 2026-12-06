@@ -6,6 +6,7 @@ export const shortcutGroups = (sendEnter: boolean): [string, [string, string][]]
       ["Show keyboard shortcuts", "⌘ /"],
       ["New session", "⌘ N"],
       ["Search", "⌘ K"],
+      ["Find in conversation", "⌘ F"],
       ["Open project", "⌘ O"],
       ["Toggle sidebar", "⌘ B"],
       ["Settings", "⌘ ,"],

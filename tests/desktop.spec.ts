@@ -1380,3 +1380,31 @@ test("stopping a turn puts queued messages back in the composer", async ({ page 
   await expect(box).toHaveValue("Then add a table of contents");
   await expect(page.getByRole("list", { name: "Queued messages" })).toHaveCount(0);
 });
+
+test("Cmd+F finds text in the open conversation and steps through matches", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  await page.waitForTimeout(1200);
+  await page.keyboard.press("Meta+f");
+  const find = page.getByRole("searchbox", { name: "Find in conversation" }).or(page.getByRole("textbox", { name: "Find in conversation" }));
+  await expect(find).toBeFocused();
+  await find.fill("greeting");
+  const count = page.locator(".find-count");
+  // "Show a greeting" (the question) and "Here is the greeting."
+  await expect(count).toHaveText("1 of 2");
+  await find.press("Enter");
+  await expect(count).toHaveText("2 of 2");
+  await find.press("Enter");
+  await expect(count).toHaveText("1 of 2");
+  await find.press("Shift+Enter");
+  await expect(count).toHaveText("2 of 2");
+  await find.fill("platypus");
+  await expect(count).toHaveText("No results");
+  await find.press("Escape");
+  await expect(page.getByRole("search", { name: "Find in conversation" })).toHaveCount(0);
+});
+

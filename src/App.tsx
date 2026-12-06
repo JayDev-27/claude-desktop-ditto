@@ -2,6 +2,7 @@ import { WorkspaceSearch } from "./WorkspaceSearch";
 import { shortcutGroups } from "./shortcuts";
 import { History } from "./History";
 import { SplitPane } from "./SplitPane";
+import { FindBar } from "./FindBar";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
@@ -369,6 +370,11 @@ export function App({
       if (e.key === "=" || e.key === "+") next = steps[Math.min(steps.length - 1, at + 1)];
       else if (e.key === "-" || e.key === "_") next = steps[Math.max(0, at - 1)];
       else if (e.key === "0") next = 1;
+      else if (e.key.toLowerCase() === "f" && !e.shiftKey && document.querySelector(".messages")) {
+        e.preventDefault();
+        setFind((v) => v + 1);
+        return;
+      }
       if (next === undefined) return;
       e.preventDefault();
       if (next !== current) {
@@ -393,6 +399,8 @@ export function App({
     [running, setRunning] = useState<Record<string, string>>({}),
     /** Messages sent while a turn was running; each goes out when the turn ends. */
     [queued, setQueued] = useState<Record<string, Message[]>>({}),
+    /** ⌘F find bar; the number remounts it to refocus. */
+    [find, setFind] = useState(0),
     [catalogs, setCatalogs] = useState<Record<string, Model[]>>({}),
     [loading, setLoading] = useState(false),
     [modelError, setModelError] = useState(""),
@@ -454,12 +462,15 @@ export function App({
       if ((document.activeElement as Element | null)?.closest?.(".menu, [role=dialog]")) return;
       draftInput.current?.focus();
     }, delay);
+  const findRoot = useCallback(() => scrollBox.current, []);
   const notify = useCallback((v: string) => {
     setToast(v);
     clearTimeout(timer.current);
     if (!ref.current.settings.persistentPopups)
       timer.current = window.setTimeout(() => setToast(""), 5500);
   }, []);
+  // A new session closes the find bar, like switching tabs in Claude.
+  useEffect(() => setFind(0), [s.active]);
   const thread = s.threads.find((t) => t.id === s.active),
     root = thread?.root ?? s.root,
     mode = s.mode,
@@ -3552,6 +3563,9 @@ export function App({
                 </div>
               ) : (
                 <>
+                  {find > 0 && (
+                    <FindBar key={find} root={findRoot} close={() => setFind(0)} />
+                  )}
                   <div
                     className="messages"
                     ref={scrollBox}
