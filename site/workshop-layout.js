@@ -131,17 +131,12 @@ function monitor(box, x, z, top, large = false) {
 }
 
 export function buildWorkshop(Mesh) {
-  const grid = new Mesh(),
-    terrace = new Mesh(),
+  const terrace = new Mesh(),
     tiles = new Mesh(),
     props = new Mesh();
   // Furniture gets soft bevelled edges that catch the light.
   props.round = 0.2;
   props.minRound = 0.05;
-  for (let i = -34; i <= 34; i += 2) {
-    grid.box(i, -0.88, 0, 0.017, 0.011, 35, "302b32");
-    grid.box(0, -0.876, i / 2, 68, 0.011, 0.017, "302b32");
-  }
   terrace.box(0, -0.48, 0.3, 29.4, 0.65, 12.1, "32272b");
   terrace.box(0, -0.13, 0.3, 29.15, 0.18, 11.92, "9d6550");
   terrace.box(0, 0.04, 0.3, 28.96, 0.2, 11.74, "58403a");
@@ -337,7 +332,7 @@ export function buildWorkshop(Mesh) {
     for (const z of [5.22, 5.68]) {
       floor(x, 0.152, z, 0.62, 0.033, 0.29, peach);
     }
-  return { floor: [grid, terrace, tiles], props };
+  return { floor: [terrace, tiles], props };
 }
 
 export function animateActivities(mesh, time, cat, coats, activity) {

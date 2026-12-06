@@ -13,23 +13,89 @@ let active = -1;
 const footer = document.querySelector("[data-footer-playground]");
 if (footer) mountFooterCats(footer, motion);
 
-let pointerFrame = 0;
-function hideHeroGlow() {
-  cancelAnimationFrame(pointerFrame);
-  delete hero.dataset.pointer;
-}
-hero.addEventListener("pointermove", (event) => {
-  if (event.pointerType !== "mouse" || motion.matches) return;
-  cancelAnimationFrame(pointerFrame);
-  pointerFrame = requestAnimationFrame(() => {
-    const { left, top } = hero.getBoundingClientRect();
-    hero.style.setProperty("--hero-pointer-x", `${event.clientX - left}px`);
-    hero.style.setProperty("--hero-pointer-y", `${event.clientY - top}px`);
-    hero.dataset.pointer = "";
+mountHeroGlow(hero);
+
+function mountHeroGlow(hero) {
+  let point;
+  let touchId;
+  let frame = 0;
+  let peekTimer;
+
+  function hidePeek() {
+    clearTimeout(peekTimer);
+    delete hero.dataset.peek;
+  }
+
+  function hideGlow() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    point = undefined;
+    delete hero.dataset.pointer;
+    hidePeek();
+  }
+
+  function updateGlow() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const { left, top, width, height } = hero.getBoundingClientRect();
+      const x = point.clientX - left;
+      const y = point.clientY - top;
+      const inside = x >= 0 && x <= width && y >= 0 && y <= height;
+      hero.style.setProperty("--hero-pointer-x", `${x}px`);
+      hero.style.setProperty("--hero-pointer-y", `${y}px`);
+      hero.toggleAttribute("data-pointer", inside);
+    });
+  }
+
+  hero.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" || touchId !== undefined || motion.matches) return;
+    point = event;
+    updateGlow();
+    if (event.target.closest("a, button, .hero-content, .cat-dialog")) {
+      hidePeek();
+      return;
+    }
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(() => {
+      const { left, width } = hero.getBoundingClientRect();
+      const position = (point.clientX - left) / width;
+      hero.dataset.peek = position < 1 / 3 ? "ginger" : position < 2 / 3 ? "moon" : "mint";
+    }, 450);
   });
-});
-hero.addEventListener("pointerleave", hideHeroGlow);
-motion.addEventListener("change", hideHeroGlow);
+  hero.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "mouse" && touchId === undefined) hideGlow();
+  });
+
+  // Passive touch listeners keep native scrolling and tap activation in control.
+  hero.addEventListener("touchstart", (event) => {
+    if (motion.matches || touchId !== undefined) return;
+    point = event.changedTouches[0];
+    touchId = point.identifier;
+    hidePeek();
+    updateGlow();
+  }, { passive: true });
+  hero.addEventListener("touchmove", (event) => {
+    const current = Array.from(event.touches).find((touch) => touch.identifier === touchId);
+    if (!current) return;
+    point = current;
+    updateGlow();
+  }, { passive: true });
+  function endTouch(event) {
+    if (!Array.from(event.changedTouches).some((touch) => touch.identifier === touchId)) return;
+    touchId = undefined;
+    hideGlow();
+  }
+  hero.addEventListener("touchend", endTouch, { passive: true });
+  hero.addEventListener("touchcancel", endTouch, { passive: true });
+  window.addEventListener("scroll", () => {
+    if (touchId !== undefined) updateGlow();
+  }, { passive: true });
+  motion.addEventListener("change", () => {
+    touchId = undefined;
+    hideGlow();
+  });
+}
 
 const stackMap = document.querySelector(".stack-map");
 if (stackMap) mountStackRoutes(stackMap);

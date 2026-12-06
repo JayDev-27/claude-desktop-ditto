@@ -214,6 +214,7 @@ ${siteHeader("./", brand, repo, repoApi)}
 <div class="cat-targets" data-cat-targets role="group" aria-label="Meet the workshop cats"></div>
 </div>
 </figure>
+<span class="hero-peek" aria-hidden="true"></span>
 <div class="cat-dialog" id="studio-cat-dialog" data-cat-dialog hidden>
   <div class="cat-dialog-copy" aria-live="polite"><strong data-cat-name></strong><p data-cat-line></p></div>
   <span class="cat-thought" aria-hidden="true"><i></i><i></i><i></i></span>

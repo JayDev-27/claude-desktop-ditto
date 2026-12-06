@@ -32,9 +32,11 @@
     transparent 69%
   );
 }
-@media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .hero::before,
-  .hero::after {
+.hero-peek {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -42,22 +44,79 @@
     pointer-events: none;
     opacity: 0;
     transition: opacity 240ms ease;
-  }
-  .hero::before {
     background:
-      radial-gradient(ellipse 295px 215px at var(--hero-pointer-x, 50%) var(--hero-pointer-y, 50%),
-        #f8b47834, #b6704926 48%, transparent 100%);
+      radial-gradient(ellipse clamp(155px, 34vw, 295px) clamp(135px, 31vh, 215px)
+        at var(--hero-pointer-x, 50%) var(--hero-pointer-y, 50%),
+        #f8b47842, #b6704926 48%, transparent 100%);
   }
-  .hero::after {
-    background:
-      radial-gradient(circle at 8px 11px, #f7bb8b 0.7px, transparent 1.5px) 0 0 / 43px 37px,
-      radial-gradient(circle at 17px 8px, #aac78e 0.6px, transparent 1.3px) 9px 3px / 67px 59px;
-    mask-image: radial-gradient(ellipse 220px 150px at var(--hero-pointer-x, 50%) var(--hero-pointer-y, 50%),
-      #0007, transparent 100%);
-  }
-  .hero[data-pointer]::before,
-  .hero[data-pointer]::after {
+  .hero[data-pointer]::before {
     opacity: 1;
+  }
+}
+@media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .hero[data-peek] .hero-peek {
+    --peek-fur: #e9a481;
+    --peek-ear: #f7c29c;
+    --peek-muzzle: #ffe0b9;
+    --peek-ink: #36251f;
+    --peek-mark:
+      radial-gradient(ellipse 1.5px 4px at 43% 34%, #ab5c49 87%, transparent 100%),
+      radial-gradient(ellipse 1.5px 4px at 57% 34%, #ab5c49 87%, transparent 100%);
+    display: block;
+    position: absolute;
+    z-index: 2;
+    left: clamp(24px, calc(var(--hero-pointer-x) + 28px), calc(100% - 24px));
+    top: clamp(24px, calc(var(--hero-pointer-y) - 23px), calc(100% - 24px));
+    width: 37px;
+    height: 32px;
+    translate: -50% -50%;
+    pointer-events: none;
+    filter: drop-shadow(0 0 9px color-mix(in srgb, var(--peek-fur) 65%, transparent));
+    animation: hero-cat-peek 260ms cubic-bezier(0.18, 0.8, 0.28, 1.2) both;
+  }
+  .hero[data-peek="moon"] .hero-peek {
+    --peek-fur: #c4b4df;
+    --peek-ear: #ddc5e9;
+    --peek-muzzle: #f4e0f1;
+    --peek-ink: #302540;
+    --peek-mark:
+      radial-gradient(circle 3px at 53% 31%, #d6c1e7 88%, transparent 100%),
+      radial-gradient(circle 4px at 48% 37%, #765e92 90%, transparent 100%);
+  }
+  .hero[data-peek="mint"] .hero-peek {
+    --peek-fur: #a2c28c;
+    --peek-ear: #c6d8a7;
+    --peek-muzzle: #e3ebc7;
+    --peek-ink: #253827;
+    --peek-mark:
+      radial-gradient(ellipse 3px 2px at 44% 35%, #598056 90%, transparent 100%),
+      radial-gradient(ellipse 2px 3px at 54% 32%, #598056 90%, transparent 100%);
+  }
+  .hero-peek::before,
+  .hero-peek::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .hero-peek::before {
+    clip-path: polygon(8% 2%, 33% 27%, 67% 27%, 92% 2%, 94% 49%, 100% 61%, 100% 82%,
+      86% 97%, 14% 97%, 0 82%, 0 61%, 6% 49%);
+    background:
+      var(--peek-mark),
+      radial-gradient(ellipse 12px 7px at 50% 81%, var(--peek-muzzle) 94%, transparent 100%),
+      linear-gradient(165deg, var(--peek-ear), var(--peek-fur) 56%);
+  }
+  .hero-peek::after {
+    background:
+      radial-gradient(circle 2px at 28% 59%, var(--peek-ink) 95%, transparent 100%),
+      radial-gradient(circle 2px at 72% 59%, var(--peek-ink) 95%, transparent 100%),
+      radial-gradient(ellipse 2px 1.5px at 50% 74%, var(--peek-ink) 85%, transparent 100%),
+      radial-gradient(ellipse 3px 1.5px at 18% 75%, #e28c9a 85%, transparent 100%),
+      radial-gradient(ellipse 3px 1.5px at 82% 75%, #e28c9a 85%, transparent 100%);
+  }
+  @keyframes hero-cat-peek {
+    from { opacity: 0; transform: translateY(10px) scale(0.62) rotate(-10deg); }
+    to { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
   }
 }
 .provider-strip {
