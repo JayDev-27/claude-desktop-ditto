@@ -1492,3 +1492,28 @@ test("the Quick entry window sends on Enter", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => (window as any).quickSent)).toBe("What's new in Tauri?");
   await expect(box).toHaveValue("");
 });
+
+test("Web search asks OpenRouter for live results", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => !!localStorage.getItem("workspace"))).toBe(true);
+  await page.addInitScript(() => {
+    const raw = localStorage.getItem("workspace");
+    if (!raw || sessionStorage.getItem("provider-set")) return;
+    const s = JSON.parse(raw);
+    s.settings.provider = "openrouter";
+    s.settings.models.openrouter = "fixture-model";
+    localStorage.setItem("workspace", JSON.stringify(s));
+    sessionStorage.setItem("provider-set", "1");
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Add context" }).click();
+  await page.getByRole("menuitem", { name: /^Web search/ }).click();
+  await expect(page.getByRole("button", { name: "Web search on. Turn off" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  const body = await page.evaluate(() => (window as any).chatBodies.at(-1));
+  expect(body.plugins).toEqual([{ id: "web" }]);
+});
