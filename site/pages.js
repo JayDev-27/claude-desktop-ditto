@@ -5,19 +5,36 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
 // Header: Product drop-down.
 for (const btn of $$("[data-drop]")) {
+  const dropdown = btn.parentElement;
   const panel = document.getElementById(btn.getAttribute("aria-controls"));
+  const hoverMenu = matchMedia("(min-width: 861px) and (hover: hover)");
+  let pinned = false;
   const set = (open) => {
     btn.setAttribute("aria-expanded", String(open));
     panel.hidden = !open;
   };
-  btn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    set(panel.hidden);
+  const close = () => {
+    pinned = false;
+    set(false);
+  };
+  btn.addEventListener("click", () => {
+    pinned = !pinned;
+    set(pinned);
   });
-  btn.parentElement.addEventListener("mouseenter", () => matchMedia("(hover: hover)").matches && set(true));
-  btn.parentElement.addEventListener("mouseleave", () => matchMedia("(hover: hover)").matches && set(false));
-  document.addEventListener("click", () => set(false));
-  document.addEventListener("keydown", (e) => e.key === "Escape" && set(false));
+  dropdown.addEventListener("pointerenter", (event) => {
+    if (hoverMenu.matches && event.pointerType === "mouse") set(true);
+  });
+  dropdown.addEventListener("pointerleave", () => {
+    if (!pinned && !panel.contains(document.activeElement)) set(false);
+  });
+  document.addEventListener("click", (event) => {
+    if (!dropdown.contains(event.target)) close();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || panel.hidden) return;
+    if (panel.contains(document.activeElement)) btn.focus();
+    close();
+  });
 }
 
 // Copy buttons for install commands.

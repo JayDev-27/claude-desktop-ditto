@@ -180,7 +180,6 @@ export function homeProviders() {
   ];
   return `<section class="provider-strip" data-provider-strip aria-labelledby="provider-strip-title"><div class="provider-strip-inner content-width" data-reveal="providers">
   <h2 id="provider-strip-title">Connects with</h2>
-  <span class="provider-swipe-hint" aria-hidden="true">Swipe to browse ↔</span>
   <div class="provider-viewport" tabindex="0" role="region" aria-label="Model providers and coding harnesses">
     <div class="provider-track"><ul class="provider-group">${brands.map(([style, name, link]) => `<li><a class="provider-name provider-${style}" href="${link}">${name}</a></li>`).join("")}</ul></div>
   </div>

@@ -149,7 +149,6 @@ function mountProviderStrip(strip) {
   const viewport = strip.querySelector(".provider-viewport");
   const track = strip.querySelector(".provider-track");
   const group = strip.querySelector(".provider-group");
-  const swipeLayout = matchMedia("(max-width: 760px), (any-pointer: coarse)");
   let repeat;
   let frame = 0;
   let previous = 0;
@@ -157,6 +156,7 @@ function mountProviderStrip(strip) {
   let period = 0;
   let visible = false;
   let hovering = false;
+  let touchPointer;
 
   function advance(now) {
     // Keep fractional movement between frames on browsers that round scrollLeft.
@@ -173,6 +173,7 @@ function mountProviderStrip(strip) {
       !period ||
       !visible ||
       hovering ||
+      touchPointer !== undefined ||
       document.hidden ||
       viewport.contains(document.activeElement)
     )
@@ -189,7 +190,7 @@ function mountProviderStrip(strip) {
   }
 
   function setMotion() {
-    if (motion.matches || swipeLayout.matches) {
+    if (motion.matches) {
       if (repeat) {
         const offset = viewport.scrollLeft % period;
         repeat.remove();
@@ -206,6 +207,7 @@ function mountProviderStrip(strip) {
       });
       track.append(repeat);
     }
+    viewport.toggleAttribute("data-autoscroll", Boolean(repeat));
     resize();
   }
 
@@ -219,11 +221,22 @@ function mountProviderStrip(strip) {
     hovering = false;
     syncPlayback();
   });
+  viewport.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" || !event.isPrimary) return;
+    touchPointer = event.pointerId;
+    syncPlayback();
+  });
+  function endTouch(event) {
+    if (event.pointerId !== touchPointer) return;
+    touchPointer = undefined;
+    syncPlayback();
+  }
+  window.addEventListener("pointerup", endTouch);
+  window.addEventListener("pointercancel", endTouch);
   viewport.addEventListener("focusin", syncPlayback);
   viewport.addEventListener("focusout", () => queueMicrotask(syncPlayback));
   document.addEventListener("visibilitychange", syncPlayback);
   motion.addEventListener("change", setMotion);
-  swipeLayout.addEventListener("change", setMotion);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     syncPlayback();

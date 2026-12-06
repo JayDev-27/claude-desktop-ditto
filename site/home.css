@@ -50,9 +50,6 @@
   letter-spacing: 0.1em;
   white-space: nowrap;
 }
-.provider-swipe-hint {
-  display: none;
-}
 .provider-viewport {
   overflow-x: auto;
   overflow-y: hidden;
@@ -200,27 +197,17 @@
 }
 @media (max-width: 760px), (any-pointer: coarse) {
   .provider-strip-inner {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 3px 9px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
     padding: 9px 0;
   }
-  .provider-swipe-hint {
-    display: block;
-    color: var(--muted);
-    font: 11px var(--mono);
-  }
-  .provider-viewport {
-    grid-column: 1 / -1;
-    overscroll-behavior-inline: contain;
-    scroll-snap-type: x proximity;
-    scroll-padding-inline: 8px;
+  .provider-viewport[data-autoscroll] {
+    overflow-x: hidden;
+    touch-action: pan-y pinch-zoom;
   }
   .provider-group {
     gap: 10px;
     padding: 0 8px;
-  }
-  .provider-group li {
-    scroll-snap-align: start;
   }
   .provider-group a {
     padding-inline: 9px;
