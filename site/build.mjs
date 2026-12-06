@@ -197,9 +197,9 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
 <p>Chat, code, and work on local projects in one macOS app. Pick the model and coding harness that fit the task.</p>
 <div class="actions"><a class="button primary" href="docs/quickstart/">Get started on Mac <span aria-hidden="true">→</span></a><a class="button secondary" href="${docsLink}">Read the docs ${arrow}</a></div></div>
 <figure class="hero-studio" data-studio>
-<img class="studio-poster" src="media/cat-workshop.webp" alt="Original 3D cats exploring a miniature coding workshop" width="776" height="550">
+<picture><source media="(max-aspect-ratio: 1/1)" srcset="media/cat-workshop-mobile.webp" width="565" height="1080"><img class="studio-poster" src="media/cat-workshop.webp" alt="3D cats roaming an illuminated coding workshop" width="1440" height="801"></picture>
 <canvas class="hero-scene" data-scene aria-hidden="true"></canvas>
-<figcaption>Ditto’s cat workshop <button class="icon-button" data-motion-toggle type="button" hidden>Pause animation</button></figcaption>
+<figcaption>Ditto’s cat workshop <button class="icon-button" data-motion-toggle type="button" hidden>Pause animation</button><button class="icon-button" data-fullscreen type="button" hidden>Full screen</button></figcaption>
 </figure>
 </section>
 ${homeProviders()}
@@ -237,10 +237,8 @@ ${Object.entries(theme)
 ${stylesheet}`,
 );
 await mkdir(new URL("media/", out), { recursive: true });
-await cp(
-  new URL("cat-workshop.webp", import.meta.url),
-  new URL("media/cat-workshop.webp", out),
-);
+for (const poster of ["cat-workshop.webp", "cat-workshop-mobile.webp"])
+  await cp(new URL(poster, import.meta.url), new URL("media/" + poster, out));
 await cp(new URL("fonts/", import.meta.url), new URL("fonts/", out), {
   recursive: true,
 });

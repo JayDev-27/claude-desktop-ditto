@@ -58,66 +58,114 @@ class Mesh {
 function studio() {
   const mesh = new Mesh();
   const box = mesh.box.bind(mesh);
-  const base = "38312d",
-    floor = "4c423b",
-    grout = "5b4b40",
-    peach = "e9a481";
-  box(0, -0.36, 0, 12.2, 0.7, 8.5, base);
-  box(0, 0.01, 0, 12, 0.1, 8.3, floor);
-  for (let x = -5; x <= 5; x++) box(x, 0.067, 0, 0.021, 0.008, 8.2, grout);
-  for (let z = -4; z <= 4; z++) box(0, 0.068, z, 11.9, 0.008, 0.021, grout);
-  box(0, -0.19, 4.27, 11.8, 0.07, 0.035, "88614e");
-  box(6.12, -0.19, 0, 0.035, 0.07, 8.3, "88614e");
-  // Two desks with readable silhouettes, a cat tower and warm floor lights.
-  for (const x of [-3.25, 0.85]) {
-    box(x, 0.82, -2.65, 3.45, 0.19, 1.5, "9c7060");
-    for (const offset of [-1.4, 1.4]) {
-      box(x + offset, 0.42, -3.18, 0.16, 0.75, 0.15, "6c5146");
-      box(x + offset, 0.42, -2.12, 0.16, 0.75, 0.15, "6c5146");
+  const floor = "4a3c36";
+  const grout = "57463d";
+  const peach = "e9a481";
+
+  // A dim grid continues beyond the terrace so the scene can fill wide screens.
+  for (let i = -30; i <= 30; i += 2) {
+    box(i, -0.9, 0, 0.025, 0.013, 34, "2e2725");
+    box(0, -0.898, i / 2, 62, 0.014, 0.025, "2e2725");
+  }
+  box(0, -0.41, 0, 26, 0.84, 9.6, "332b29");
+  box(0, 0.012, 0, 25.7, 0.109, 9.33, floor);
+  for (let x = -12; x <= 12; x++) box(x, 0.07, 0, 0.021, 0.008, 9.3, grout);
+  for (let z = -4; z <= 4; z++) box(0, 0.071, z, 25.6, 0.008, 0.021, grout);
+  box(0, -0.16, 4.81, 25.8, 0.065, 0.035, "aa7159");
+  box(13, -0.16, 0, 0.035, 0.065, 9.5, "aa7159");
+
+  // The center of the scene stays low. Taller workstations frame the copy.
+  for (const [x, z, accent] of [
+    [-10.3, -2.45, "b88e7a"],
+    [-6.9, -3, "9c7060"],
+    [6.85, -3, "9c7060"],
+    [10.3, -2.45, "b88e7a"],
+  ]) {
+    box(x, 0.82, z, 3, 0.19, 1.5, accent);
+    for (const offset of [-1.28, 1.28]) {
+      box(x + offset, 0.42, z - 0.52, 0.16, 0.75, 0.15, "71574d");
+      box(x + offset, 0.42, z + 0.52, 0.16, 0.75, 0.15, "71574d");
     }
-    box(x, 1.04, -2.85, 0.34, 0.27, 0.25, "5e4c41");
-    box(x, 1.78, -2.93, 2.65, 1.46, 0.14, "997c67");
-    box(x, 1.78, -2.846, 2.5, 1.32, 0.03, "242221");
+    box(x, 1.04, z - 0.2, 0.34, 0.27, 0.25, "69564b");
+    box(x, 1.82, z - 0.29, 2.43, 1.48, 0.14, "b48d73");
+    box(x, 1.82, z - 0.206, 2.26, 1.31, 0.03, "262322");
     for (let row = 0; row < 4; row++) {
       const code = [1.45, 1, 1.75, 0.69][(row + (x > 0 ? 1 : 0)) % 4];
       box(
-        x - 0.93 + code / 2,
-        2.04 - row * 0.23,
-        -2.824,
+        x - 0.94 + code / 2,
+        2.13 - row * 0.22,
+        z - 0.184,
         code,
-        0.055,
+        0.052,
         0.012,
-        ["e9a481", "a1b696", "cc9e76", "bea19d"][row],
+        [peach, "b9cdab", "d6a777", "c598a5"][row],
       );
     }
-    box(x, 0.94, -2.2, 1.4, 0.055, 0.4, "57504a");
-    for (let key = 0; key < 10; key++)
-      box(x - 0.57 + key * 0.125, 0.973, -2.2, 0.077, 0.018, 0.13, "c6b2a1");
-    box(x + 1.33, 0.98, -2.42, 0.24, 0.18, 0.25, "a5b18d");
+    box(x, 0.94, z + 0.46, 1.4, 0.055, 0.4, "57504a");
+    for (let key = 0; key < 10; key++) {
+      box(
+        x - 0.57 + key * 0.125,
+        0.973,
+        z + 0.46,
+        0.077,
+        0.018,
+        0.13,
+        "c6b2a1",
+      );
+    }
+    box(x + 1.14, 0.98, z + 0.26, 0.27, 0.18, 0.25, "a5b18d");
   }
-  for (const [x, z, y] of [
-    [4.35, -2.15, 0.47],
-    [4.85, -2.8, 1.03],
-    [4.15, -3.16, 1.64],
+  for (const [x, z, height] of [
+    [-3, -3.35, 1.15],
+    [-1.6, -3.76, 1.54],
+    [-0.12, -3.4, 0.92],
+    [1.9, -3.57, 1.43],
+    [3.25, -3.55, 1.02],
   ]) {
-    box(x, y / 2, z, 0.27, y, 0.24, "876654");
-    box(x, y, z, 1.34, 0.17, 0.96, "bb8d71");
+    box(x, height / 2, z, 1.12, height, 0.86, "59483f");
+    box(x, height, z, 1.14, 0.13, 0.9, "977461");
+    for (let i = 0; i < 3; i++) {
+      box(
+        x - 0.25,
+        height * (0.24 + i * 0.23),
+        z + 0.435,
+        0.08,
+        0.08,
+        0.02,
+        i % 2 ? peach : "c2cc96",
+      );
+      box(
+        x + 0.11,
+        height * (0.24 + i * 0.23),
+        z + 0.435,
+        0.34,
+        0.058,
+        0.02,
+        "8d6f5d",
+      );
+    }
   }
-  box(-4.32, 0.085, 0.76, 2.25, 0.03, 1.7, "865a4c");
-  box(-4.32, 0.103, 0.76, 2.04, 0.01, 1.49, "9c6855");
-  box(0.4, 0.085, 1.65, 3.45, 0.03, 2.1, "5e6655");
-  box(0.4, 0.104, 1.65, 3.24, 0.012, 1.89, "6a755f");
-  for (const [x, z] of [
-    [-5.3, 2.9],
-    [5.3, 2.9],
-    [-5.4, -3.35],
-    [5.4, -3.35],
+
+  for (const [x, z, w, d, trim, top] of [
+    [-9.5, 1.85, 4.2, 2.2, "865a4c", "9c6855"],
+    [-3.9, 2.44, 3.6, 2.1, "637056", "728062"],
+    [1.08, 2.5, 3.1, 2.1, "8b5f55", "a97666"],
+    [7.5, 1.96, 5.2, 2.2, "766c4d", "97855f"],
   ]) {
-    box(x, 0.13, z, 0.42, 0.13, 0.42, "8c6653");
-    box(x, 0.34, z, 0.16, 0.33, 0.16, peach);
+    box(x, 0.086, z, w, 0.027, d, trim);
+    box(x, 0.104, z, w - 0.22, 0.012, d - 0.22, top);
   }
-  for (const x of [-0.66, -0.35, -0.04, 0.27])
-    box(x, -0.35, 4.296, 0.18, 0.07, 0.035, peach);
+  for (const x of [-11.95, -7.5, -3.5, 0, 3.5, 7.5, 11.95]) {
+    for (const z of [3.94, -4.25]) {
+      box(x, 0.17, z, 0.4, 0.19, 0.42, "8c6653");
+      box(x, 0.38, z, 0.145, 0.32, 0.15, peach);
+      box(x, 0.56, z, 0.21, 0.055, 0.22, "f1bd95");
+    }
+  }
+  // A large illuminated Ditto tile mosaic along the front edge.
+  for (const x of [-0.49, 0.49]) {
+    for (const z of [3.73, 4.3]) box(x, 0.105, z, 0.78, 0.035, 0.39, peach);
+  }
   return mesh;
 }
 
@@ -212,11 +260,11 @@ function getProgram(gl) {
     `
     attribute vec3 position, color;
     uniform vec3 right, up, near;
-    uniform vec2 scale;
+    uniform vec2 scale, offset;
     varying vec3 shade;
     void main() {
       vec3 p = position - vec3(0.0, 0.65, 0.0);
-      gl_Position = vec4(dot(p, right) * scale.x, dot(p, up) * scale.y, -dot(p, near) / 20.0, 1.0);
+      gl_Position = vec4(dot(p, right) * scale.x + offset.x, dot(p, up) * scale.y + offset.y, -dot(p, near) / 64.0, 1.0);
       shade = color;
     }`,
   );
@@ -245,6 +293,7 @@ export function mountScene(canvas) {
   if (!gl) return;
   const wrapper = canvas.closest("[data-studio]");
   const toggle = wrapper.querySelector("[data-motion-toggle]");
+  const fullscreen = wrapper.querySelector("[data-fullscreen]");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const building = studio(),
     animation = new Mesh();
@@ -263,7 +312,7 @@ export function mountScene(canvas) {
     gl.useProgram(program);
     gl.clearColor(0, 0, 0, 0);
     gl.enable(gl.DEPTH_TEST);
-    const names = ["right", "up", "near", "scale"];
+    const names = ["right", "up", "near", "scale", "offset"];
     const uniforms = Object.fromEntries(
       names.map((name) => [name, gl.getUniformLocation(program, name)]),
     );
@@ -291,67 +340,83 @@ export function mountScene(canvas) {
 
   function render() {
     if (!gpu || !canvas.width || !canvas.height) return;
-    const yaw = 0.57 + camera[0] * 0.13,
-      pitch = 0.56 + camera[1] * 0.06;
+    const aspect = canvas.width / canvas.height;
+    const expanded = document.fullscreenElement === wrapper;
+    const narrow = aspect < 1;
+    const yaw = 0.23 + camera[0] * 0.052;
+    const pitch = (narrow ? 0.47 : 0.36) + camera[1] * 0.044;
     const sin = Math.sin(yaw),
       cos = Math.cos(yaw);
     const tilt = Math.sin(pitch),
       lift = Math.cos(pitch);
-    const sx = Math.min(0.123, (0.167 * canvas.height) / canvas.width);
+    const sx = Math.min(
+      narrow ? 0.143 : expanded ? 0.073 : 0.079,
+      0.215 / aspect,
+    );
     gl.uniform3f(gpu.uniforms.right, cos, 0, -sin);
     gl.uniform3f(gpu.uniforms.up, -sin * tilt, lift, -cos * tilt);
     gl.uniform3f(gpu.uniforms.near, sin * lift, tilt, cos * lift);
-    gl.uniform2f(gpu.uniforms.scale, sx, (sx * canvas.width) / canvas.height);
+    gl.uniform2f(gpu.uniforms.scale, sx, sx * aspect);
+    gl.uniform2f(
+      gpu.uniforms.offset,
+      0,
+      expanded ? -0.09 : narrow ? -0.58 : -0.51,
+    );
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     draw(gpu.staticBuffer, building.count);
 
     animation.count = 0;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 12; i++) {
+      const lane = Math.floor(i / 4);
       const phase =
-        time * 0.26 +
-        (i * TAU) / 6 +
-        (i % 2 === 0 ? 0 : Math.sin(time * 0.8) * 0.072);
-      const x = 4.55 * Math.cos(phase),
-        z = 0.63 + 2.47 * Math.sin(phase);
-      const angle = Math.atan2(2.47 * Math.cos(phase), -4.55 * Math.sin(phase));
-      animation.box(x, 0.113, z, 0.6, 0.006, 0.39, "403732", angle);
+        time * (0.25 + lane * 0.026) + ((i % 4) * TAU) / 4 + lane * 0.8;
+      const x = (lane - 1) * 7.8 + 3.25 * Math.cos(phase);
+      const z = (lane === 1 ? 1.6 : 0.85) + 1.9 * Math.sin(phase);
+      const angle = Math.atan2(1.9 * Math.cos(phase), -3.25 * Math.sin(phase));
+      const size = 1.08 + (i % 3) * 0.14;
+      animation.box(x, 0.116, z, 0.75, 0.004, 0.44, "40342f", angle);
       cat(
         animation,
         x,
-        0.109,
+        0.115,
         z,
         angle,
-        i % 2 === 0 ? 1.02 : 0.84,
-        coats[i],
-        time * 9 + i,
+        size,
+        coats[i % coats.length],
+        time * 8.6 + i,
         time + i * 0.77,
       );
     }
-    // Two more cats patrol the desks, above the roaming group.
-    const perch = Math.sin(time * 1.36);
-    cat(
-      animation,
-      0.84 + perch * 0.84,
-      0.925,
-      -2.05,
-      Math.cos(time * 1.36) > 0 ? 0.26 : Math.PI - 0.24,
-      0.7,
-      coats[6],
-      time * 8.8,
-      time + 2,
-    );
-    const step = Math.sin(time * 1.05 + 1.2);
-    cat(
-      animation,
-      -3.43 + step * 0.78,
-      0.925,
-      -2.02,
-      Math.cos(time * 1.05 + 1.2) > 0 ? 0.24 : Math.PI - 0.22,
-      0.66,
-      coats[7],
-      time * 7.5,
-      time + 0.8,
-    );
+    for (const [i, x] of [
+      [0, -10.3],
+      [1, 10.3],
+    ]) {
+      const phase = time * 1.1 + i * 0.9;
+      cat(
+        animation,
+        x + Math.sin(phase) * 0.78,
+        0.922,
+        -1.94,
+        Math.cos(phase) > 0 ? 0.22 : Math.PI - 0.2,
+        0.81,
+        coats[6 + i],
+        time * 7.3,
+        time + i,
+      );
+    }
+    // Lights pop in a sequence along the terrace's edge.
+    for (let i = 0; i < 27; i++) {
+      const on = (Math.floor(time * 5) + i) % 9 < 3;
+      animation.box(
+        i * 0.9 - 11.7,
+        -0.16,
+        4.832,
+        0.13,
+        0.041,
+        0.025,
+        on ? "ffd2a0" : "865d4c",
+      );
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, gpu.catBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, animation.data(), gl.DYNAMIC_DRAW);
     draw(gpu.catBuffer, animation.count);
@@ -363,7 +428,12 @@ export function mountScene(canvas) {
 
   function resize() {
     const { width, height } = canvas.getBoundingClientRect();
-    const ratio = Math.min(devicePixelRatio, 1.7, 1360 / Math.max(1, width));
+    const ratio = Math.min(
+      devicePixelRatio,
+      1.65,
+      1920 / Math.max(1, width),
+      1080 / Math.max(1, height),
+    );
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -383,6 +453,8 @@ export function mountScene(canvas) {
     previous = 0;
     const still = paused ?? motion.matches;
     toggle.hidden = !gpu;
+    fullscreen.hidden =
+      !gpu || !document.fullscreenEnabled || !wrapper.requestFullscreen;
     toggle.textContent = still ? "Play animation" : "Pause animation";
     if (gpu && !still && visible && !document.hidden)
       frame = requestAnimationFrame(update);
@@ -414,6 +486,22 @@ export function mountScene(canvas) {
   toggle.addEventListener("click", () => {
     paused = !(paused ?? motion.matches);
     setPlayback();
+  });
+  fullscreen.addEventListener("click", async () => {
+    try {
+      if (document.fullscreenElement === wrapper)
+        await document.exitFullscreen();
+      else await wrapper.requestFullscreen();
+    } catch {
+      fullscreen.hidden = true;
+    }
+  });
+  document.addEventListener("fullscreenchange", () => {
+    fullscreen.textContent =
+      document.fullscreenElement === wrapper
+        ? "Exit full screen"
+        : "Full screen";
+    resize();
   });
   motion.addEventListener("change", () => {
     paused = undefined;
