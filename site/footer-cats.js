@@ -3,6 +3,8 @@ export function mountFooterCats(scene, motion) {
     button: pair.querySelector("[data-footer-cat]"),
     pet: pair.querySelector(".footer-pet"),
     letter: pair.querySelector(".footer-letter"),
+    impact: pair.querySelector(".footer-impact"),
+    sparks: [...pair.querySelectorAll(".footer-spark")],
   }));
   const dialog = scene.querySelector("#footer-cat-dialog");
   const name = dialog.querySelector("[data-footer-cat-name]");
@@ -40,8 +42,16 @@ export function mountFooterCats(scene, motion) {
     const letterFrames = [
       { transform: movement(0), filter: "brightness(1)", offset: 0 },
       { transform: movement(0), filter: "brightness(1)", offset: 0.51 },
-      { transform: movement(dip), filter: "brightness(1.22)", offset: 0.63 },
-      { transform: movement(-rebound), filter: "brightness(1.1)", offset: 0.79 },
+      {
+        transform: movement(dip),
+        filter: "brightness(1.24) drop-shadow(0 0 8px #f5b3889c)",
+        offset: 0.63,
+      },
+      {
+        transform: movement(-rebound),
+        filter: "brightness(1.1) drop-shadow(0 0 4px #f5b38845)",
+        offset: 0.79,
+      },
       { transform: movement(0), filter: "brightness(1)", offset: 1 },
     ];
     animations = [
@@ -49,6 +59,36 @@ export function mountFooterCats(scene, motion) {
       cat.button.animate(catFrames, 920),
       cat.letter.animate(letterFrames, 920),
     ];
+    const spread = Math.max(15, scene.clientWidth * 0.038);
+    const landing = { duration: 445, delay: 462, easing: "ease-out" };
+    animations.push(
+      cat.impact.animate(
+        [
+          { opacity: 0, transform: "scale(0.26)" },
+          { opacity: 0.86, transform: "scale(0.65)", offset: 0.16 },
+          { opacity: 0, transform: "scale(1.4)" },
+        ],
+        landing,
+      ),
+    );
+    cat.sparks.forEach((spark, i) => {
+      const x = (i % 2 === 0 ? -1 : 1) * spread * (i < 2 ? 1 : 0.58);
+      const y = -spread * (i < 2 ? 0.38 : 0.76);
+      animations.push(
+        spark.animate(
+          [
+            { opacity: 0, transform: "translate(0, 0) scale(0.25)" },
+            {
+              opacity: 1,
+              transform: `translate(${x * 0.34}px, ${y * 0.5}px) scale(1)`,
+              offset: 0.24,
+            },
+            { opacity: 0, transform: `translate(${x}px, ${y}px) scale(0.5)` },
+          ],
+          landing,
+        ),
+      );
+    });
     if (active === cat) animations.push(dialog.animate(catFrames, 920));
   }
 

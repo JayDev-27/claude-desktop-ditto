@@ -47,10 +47,15 @@ function footerPlayground() {
     ${footerSprite("platform", "footer-platform")}
     ${footerCats.map(([id, name, letter, message]) => {
       const [x, y, w, h] = footerArt.sprites[id + "-cat"];
-      const position = `left:${percent(x + w / 2, width)};top:${percent(y + h / 2, height)}`;
+      const center = percent(x + w / 2, width);
+      const position = `left:${center};top:${percent(y + h / 2, height)}`;
+      const perch = percent(y + h - 9, height);
       return `<div data-footer-pair>
         ${footerSprite(id + "-letter", "footer-letter")}
         ${footerSprite(id + "-cat", "footer-pet")}
+        <span class="footer-effects" style="left:${center};top:${perch}" aria-hidden="true">
+          <i class="footer-impact"></i><i class="footer-spark"></i><i class="footer-spark"></i><i class="footer-spark"></i><i class="footer-spark"></i>
+        </span>
         <button type="button" class="footer-cat-target" data-footer-cat data-name="${name}" data-message="${message}" aria-label="${name}: hop on ${letter}" aria-controls="footer-cat-dialog" aria-expanded="false" style="${position}" hidden></button>
       </div>`;
     }).join("")}

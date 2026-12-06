@@ -761,6 +761,34 @@
 .footer-pet {
   z-index: 2;
 }
+.footer-effects {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+}
+.footer-impact,
+.footer-spark {
+  position: absolute;
+  opacity: 0;
+  translate: -50% -50%;
+}
+.footer-impact {
+  width: clamp(28px, 8vw, 106px);
+  height: clamp(9px, 2vw, 23px);
+  border: 1px solid #ffce9b;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #ffc89859, transparent 66%);
+  box-shadow: 0 0 10px #f2a67686;
+}
+.footer-spark {
+  width: clamp(5px, 0.7vw, 9px);
+  height: clamp(5px, 0.7vw, 9px);
+  background: #ffdbad;
+  clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%);
+}
+.footer-spark:nth-child(odd) {
+  background: #faae8c;
+}
 .footer-cat-target {
   position: absolute;
   z-index: 3;
