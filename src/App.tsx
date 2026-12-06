@@ -391,6 +391,8 @@ export function App({
     [skill, setSkill] = useState<Skill | null>(null),
     [toast, setToast] = useState(""),
     [running, setRunning] = useState<Record<string, string>>({}),
+    /** Messages sent while a turn was running; each goes out when the turn ends. */
+    [queued, setQueued] = useState<Record<string, Message[]>>({}),
     [catalogs, setCatalogs] = useState<Record<string, Model[]>>({}),
     [loading, setLoading] = useState(false),
     [modelError, setModelError] = useState(""),
@@ -1527,6 +1529,12 @@ export function App({
     focusDraft(0);
   };
   const send = async () => {
+    if (busy && thread && (draft.trim() || files.length) && !runLocal(draft.trim())) {
+      const later: Message = { id: uid(), role: "user", content: draft.trim(), files, skill: skill?.content };
+      setQueued((q) => ({ ...q, [thread.id]: [...(q[thread.id] ?? []), later] }));
+      clearComposer();
+      return;
+    }
     if ((!draft.trim() && !files.length) || busy || starting || requests.length)
       return;
     if (!model && !harnessAccount) {
@@ -1584,6 +1592,26 @@ export function App({
     setFinished(false);
     void generate(t);
   };
+  // Send the next queued message once its session's turn has ended.
+  const dispatched = useRef<Record<string, number>>({});
+  useEffect(() => {
+    for (const [id, list] of Object.entries(queued)) {
+      if (!list.length) continue;
+      if (running[id]) {
+        delete dispatched.current[id];
+        continue;
+      }
+      if (Date.now() - (dispatched.current[id] ?? 0) < 1500) continue;
+      const t = ref.current.threads.find((x) => x.id === id);
+      const [next, ...rest] = list;
+      setQueued((q) => ({ ...q, [id]: rest }));
+      if (!t) continue;
+      dispatched.current[id] = Date.now();
+      const updated = { ...t, messages: [...t.messages, next], at: Date.now() };
+      modifyThread(id, () => updated);
+      void generate(updated);
+    }
+  }, [queued, running]);
   /** A reply cut off partway (stopped, interrupted or failed mid-stream). */
   const cutOff = (m?: Message) =>
     !!m && m.role === "assistant" && !!m.error && !!m.content.trim() && !m.calls?.length;
@@ -1662,6 +1690,13 @@ export function App({
     }
   };
   const stop = () => {
+    // Like Claude Code, interrupting puts queued messages back in the composer.
+    const waiting = thread ? queued[thread.id] : undefined;
+    if (thread && waiting?.length) {
+      setQueued((q) => ({ ...q, [thread.id]: [] }));
+      setDraft((d) => [...waiting.map((m) => m.content), d].filter(Boolean).join("\n\n"));
+      setFiles((f) => [...waiting.flatMap((m) => m.files ?? []), ...f]);
+    }
     if (thread && running[thread.id])
       Promise.all([
         native("stop_run", { id: running[thread.id] }),
@@ -2597,6 +2632,37 @@ export function App({
           )}
         </div>
       )}
+      {thread && !!queued[thread.id]?.length && (
+        <ul className="queued" aria-label="Queued messages">
+          {queued[thread.id].map((m) => (
+            <li key={m.id}>
+              <span className="queued-tag">Queued</span>
+              <span className="queued-text">{m.content || m.files?.map((f) => f.name).join(", ")}</span>
+              <button
+                type="button"
+                aria-label={"Edit queued message: " + m.content}
+                title="Edit"
+                onClick={() => {
+                  setQueued((q) => ({ ...q, [thread.id]: q[thread.id].filter((x) => x.id !== m.id) }));
+                  setDraft(m.content);
+                  setFiles(m.files ?? []);
+                  focusDraft();
+                }}
+              >
+                <Pencil />
+              </button>
+              <button
+                type="button"
+                aria-label={"Remove queued message: " + m.content}
+                title="Remove"
+                onClick={() => setQueued((q) => ({ ...q, [thread.id]: q[thread.id].filter((x) => x.id !== m.id) }))}
+              >
+                <X />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div
         className={"composer" + (dragging ? " dragging" : "")}
         onDragOver={(e) => {
@@ -2895,14 +2961,15 @@ export function App({
             </>
           )}
           <button
-            className={"send " + (busy ? "stop" : "")}
-            aria-label={busy ? "Stop generating" : "Send message"}
-            onClick={busy ? stop : send}
+            className={"send " + (busy && !draft.trim() && !files.length ? "stop" : "")}
+            aria-label={busy ? (draft.trim() || files.length ? "Queue message" : "Stop generating") : "Send message"}
+            title={busy && (draft.trim() || files.length) ? "Send when the current turn finishes" : undefined}
+            onClick={busy && !draft.trim() && !files.length ? stop : send}
             disabled={
               !busy && ((!draft.trim() && !files.length) || requests.length > 0)
             }
           >
-            {busy ? (
+            {busy && !draft.trim() && !files.length ? (
               <Square size={13} fill="currentColor" />
             ) : (
               <ArrowUp size={19} />

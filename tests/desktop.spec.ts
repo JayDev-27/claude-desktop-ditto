@@ -1332,3 +1332,51 @@ test("Chat styles, copyable code blocks and interface zoom work like Claude Desk
   await page.keyboard.press("Meta+0");
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("zoom"))).toBe("");
 });
+
+test("messages sent while Claude Code works are queued and go out when the turn ends", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Summarize the notes");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Which format?")).toBeVisible();
+  // While the turn runs, an empty composer stops it and a typed one queues.
+  await expect(page.getByRole("button", { name: "Stop generating" })).toBeVisible();
+  await box.fill("Then add a table of contents");
+  await page.getByRole("button", { name: "Queue message" }).click();
+  await box.fill("And a title");
+  await box.press("Meta+Enter");
+  const queue = page.getByRole("list", { name: "Queued messages" });
+  await expect(queue.getByRole("listitem")).toHaveCount(2);
+  await expect(box).toHaveValue("");
+  // A queued message can be taken back into the composer to edit.
+  await queue.getByRole("button", { name: "Edit queued message: And a title" }).click();
+  await expect(box).toHaveValue("And a title");
+  await expect(queue.getByRole("listitem")).toHaveCount(1);
+  await box.fill("");
+  await page.getByRole("button", { name: /Markdown/ }).click();
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(page.getByText("Summary written.").first()).toBeVisible();
+  // The turn ended, so the queued message is sent as the next turn.
+  await expect.poll(() => page.evaluate(() => (window as any).agentTurn.prompt)).toBe("Then add a table of contents");
+  await expect(page.getByRole("list", { name: "Queued messages" })).toHaveCount(0);
+  await expect(page.locator(".message.user", { hasText: "Then add a table of contents" })).toBeVisible();
+});
+
+test("stopping a turn puts queued messages back in the composer", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Summarize the notes");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Which format?")).toBeVisible();
+  await box.fill("Then add a table of contents");
+  await page.getByRole("button", { name: "Queue message" }).click();
+  await page.getByRole("button", { name: "Stop generating" }).click();
+  await expect(box).toHaveValue("Then add a table of contents");
+  await expect(page.getByRole("list", { name: "Queued messages" })).toHaveCount(0);
+});
