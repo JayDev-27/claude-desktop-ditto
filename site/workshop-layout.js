@@ -386,18 +386,31 @@ export function animateActivities(mesh, time, cat, coats, activity) {
     activity?.id === id ? Math.sin(Math.PI * activity.progress) : 0;
   const clock = (id, speed) =>
     time + (activity?.id === id ? activity.progress * speed : 0);
+  const happyFor = (id) => activity?.id === id;
   const box = mesh.box.bind(mesh);
+
+  // Cloud (snow-white, top-left loft): peers down at the workshop, bats playfully, occasionally grooms.
+  const cloudGroom = !happyFor("cloud") && time % 14 > 11.2;
   cat(mesh, -12.35, 5.43, -4.08, 0.44, 1.09, coats[6], time, time, {
     id: "cloud",
-    pose: "work",
-    paw: 0.03 + kick("cloud") * 0.25,
+    pose: cloudGroom ? "groom" : "work",
+    gaze: happyFor("cloud") ? 0.35 : 0.2 + Math.sin(time * 0.9) * 0.18,
+    headPitch: cloudGroom ? -0.22 : -0.14 + Math.sin(time * 1.4) * 0.07,
+    headRoll: Math.sin(time * 1.1) * 0.18,
+    paw: 0.04 + Math.sin(time * 2.6) * 0.06 + kick("cloud") * 0.24,
+    eyes: happyFor("cloud") ? "happy" : undefined,
+    tailMood: happyFor("cloud") ? "happy" : "normal",
+    earPerk: happyFor("cloud") ? 0.8 : 0.35,
   });
+
+  // Comet (starry midnight tuxedo, top-right observatory): peers through telescope, then gazes up at sky.
+  const cometStargaze = !happyFor("comet") && time % 11 > 7.5;
   cat(
     mesh,
     11.17,
     5.6,
     -4.14,
-    -0.16 + kick("comet") * 0.37,
+    -0.16 + kick("comet") * 0.35,
     1.06,
     coats[7],
     time,
@@ -405,7 +418,13 @@ export function animateActivities(mesh, time, cat, coats, activity) {
     {
       id: "comet",
       pose: "work",
-      paw: kick("comet") * 0.14,
+      gaze: cometStargaze ? -0.35 : 0.12,
+      headPitch: cometStargaze ? 0.24 : -0.05,
+      headRoll: cometStargaze ? 0.18 : 0.06,
+      bodyPitch: cometStargaze ? 0.06 : -0.08,
+      paw: kick("comet") * 0.15,
+      eyes: happyFor("comet") ? "happy" : cometStargaze ? "normal" : "wink",
+      tailMood: happyFor("comet") ? "happy" : "normal",
     },
   );
   for (let i = 0; i < 12; i++) {
@@ -417,15 +436,22 @@ export function animateActivities(mesh, time, cat, coats, activity) {
     const size = 0.029 + 0.052 * flicker;
     box(x, y, z, size, size, size, i % 3 ? "ae8f7f" : "d79672");
   }
+
+  // Miso (sunny ginger tabby, kitchen): cheerful swaying chef stirring the pot.
   const cooking = clock("miso", 3.5);
-  const stir = Math.sin(cooking * 6) * (0.065 + kick("miso") * 0.21);
-  cat(mesh, -10.84, 0.2, 1.42, -0.43, 1.92, coats[0], cooking * 5, time, {
+  const stir = Math.sin(cooking * 6) * (0.075 + kick("miso") * 0.2);
+  cat(mesh, -10.84, 0.2, 1.42, -0.43, 1.88, coats[0], cooking * 5, time, {
     id: "miso",
     accessory: "apron",
     pose: "work",
     hat: true,
-    gaze: 1.0 + kick("miso") * 0.56,
+    gaze: 0.72 + kick("miso") * 0.45,
+    headPitch: -0.08 + Math.sin(cooking * 3.5) * 0.05,
+    headRoll: Math.sin(cooking * 2.2) * 0.14,
+    bodyRoll: Math.sin(cooking * 2.6) * 0.05,
     paw: stir,
+    eyes: happyFor("miso") ? "happy" : undefined,
+    tailMood: happyFor("miso") ? "happy" : "normal",
   });
   // Copper ladle and curling steam above the pot.
   box(-10.0 + stir, 1.27, 1.1, 0.12, 0.43, 0.11, "d2a167");
@@ -444,11 +470,17 @@ export function animateActivities(mesh, time, cat, coats, activity) {
     );
   }
 
-  cat(mesh, -5.02, 0.65, 2.43, 0.3, 1.68, coats[2], time, time + 1, {
+  // Tofu (creamy milk-tea Siamese with glasses, library): reads & tilts head while turning pages.
+  cat(mesh, -5.02, 0.65, 2.43, 0.3, 1.66, coats[2], time, time + 1, {
     id: "tofu",
     accessory: "glasses",
     pose: "work",
-    paw: Math.sin(time * 1.4) * 0.026 + kick("tofu") * 0.22,
+    gaze: 0.35 + Math.sin(time * 1.1) * 0.16,
+    headPitch: -0.15 + Math.sin(time * 0.8) * 0.05,
+    headRoll: Math.sin(time * 0.55) * 0.12,
+    paw: Math.sin(time * 1.4) * 0.035 + kick("tofu") * 0.22,
+    eyes: happyFor("tofu") ? "happy" : undefined,
+    tailMood: happyFor("tofu") ? "happy" : "normal",
   });
   const page =
     activity?.id === "tofu"
@@ -464,73 +496,95 @@ export function animateActivities(mesh, time, cat, coats, activity) {
     "fbebcc",
   );
 
+  // Ember (charcoal-plum tortie with ember patches, nap nook): cozy curled nap + periodic big cat stretch!
+  const emberCycle = time % 15;
+  const emberStretching = !happyFor("ember") && emberCycle > 12.2 && emberCycle < 14.4;
+  const emberPose = happyFor("ember")
+    ? (kick("ember") > 0.25 ? "stretch" : "sit")
+    : emberStretching
+      ? "stretch"
+      : "nap";
   cat(
     mesh,
     -0.15,
-    0.72 + kick("ember") * 0.18,
+    0.72 + kick("ember") * 0.14,
     3.23,
-    kick("ember") * 0.2,
-    1.78,
+    kick("ember") * 0.22,
+    1.76,
     coats[4],
     time,
     time,
     {
       id: "ember",
       accessory: "scarf",
-      pose: kick("ember") > 0.4 ? "work" : "nap",
+      scarfColor: "8dc49e",
+      pose: emberPose,
+      eyes: happyFor("ember") || emberStretching ? "happy" : "sleep",
+      tailMood: happyFor("ember") || emberStretching ? "happy" : "curl",
     },
   );
-  for (let i = 0; i < 2; i++) {
-    const rise = (time * 0.45 + i * 0.49) % 1;
-    const y = 1.25 + rise * 0.96,
-      z = 3.15 - rise * 0.22,
-      x = 0.61 + rise * 0.3;
-    const scale = 0.72 + rise * 0.27;
-    box(x, y + 0.135 * scale, z, 0.23 * scale, 0.037, 0.026, "eab1bd");
-    box(
-      x + 0.03 * scale,
-      y + 0.088 * scale,
-      z,
-      0.056 * scale,
-      0.055 * scale,
-      0.025,
-      "eab1bd",
-    );
-    box(x, y + 0.043 * scale, z, 0.05 * scale, 0.055 * scale, 0.025, "eab1bd");
-    box(
-      x - 0.04 * scale,
-      y - 0.01 * scale,
-      z,
-      0.052 * scale,
-      0.055 * scale,
-      0.025,
-      "eab1bd",
-    );
-    box(x, y - 0.05 * scale, z, 0.23 * scale, 0.037, 0.026, "eab1bd");
+  if (emberPose === "nap") {
+    for (let i = 0; i < 2; i++) {
+      const rise = (time * 0.45 + i * 0.49) % 1;
+      const y = 1.25 + rise * 0.96,
+        z = 3.15 - rise * 0.22,
+        x = 0.61 + rise * 0.3;
+      const scale = 0.72 + rise * 0.27;
+      box(x, y + 0.135 * scale, z, 0.23 * scale, 0.037, 0.026, "eab1bd");
+      box(
+        x + 0.03 * scale,
+        y + 0.088 * scale,
+        z,
+        0.056 * scale,
+        0.055 * scale,
+        0.025,
+        "eab1bd",
+      );
+      box(x, y + 0.043 * scale, z, 0.05 * scale, 0.055 * scale, 0.025, "eab1bd");
+      box(
+        x - 0.04 * scale,
+        y - 0.01 * scale,
+        z,
+        0.052 * scale,
+        0.055 * scale,
+        0.025,
+        "eab1bd",
+      );
+      box(x, y - 0.05 * scale, z, 0.23 * scale, 0.037, 0.026, "eab1bd");
+    }
   }
 
+  // Pebble (periwinkle-blue tuxedo, desk 1) and Fern (pastel lavender tabby, desk 2).
   for (const [x, z, i] of [
     [4.4, 0.18, 0],
     [6.54, -0.52, 1],
   ]) {
     const id = i === 0 ? "pebble" : "fern";
     const typing = clock(id, 3);
+    const coat = i === 0 ? coats[3] : coats[8];
     cat(
       mesh,
       x - 0.38,
       0.64,
       z + 1.16,
       -0.91,
-      1.54,
-      coats[3 + i],
+      1.52,
+      coat,
       typing * 8,
       time + i,
       {
         id,
         pose: "work",
         accessory: "headset",
-        gaze: 1.06 + kick(id) * 0.95,
-        paw: Math.sin(typing * 11 + i) * (0.05 + kick(id) * 0.12),
+        headsetColor: i === 0 ? "567780" : "9c667c",
+        headsetBandColor: i === 0 ? "86a1a6" : "cfa1b4",
+        gaze: 0.75 + kick(id) * 0.7,
+        headPitch: 0.06 + Math.sin(typing * 2.2) * 0.06,
+        headRoll: Math.sin(typing * 1.3 + i) * 0.12,
+        bodyRoll: Math.sin(typing * 2.4 + i) * 0.04,
+        paw: Math.sin(typing * 11 + i) * (0.06 + kick(id) * 0.12),
+        eyes: happyFor(id) ? "happy" : undefined,
+        tailMood: happyFor(id) ? "happy" : "normal",
       },
     );
     for (let row = 0; row < 4; row++) {
@@ -549,12 +603,19 @@ export function animateActivities(mesh, time, cat, coats, activity) {
     }
   }
 
-  cat(mesh, 9.77, 0.2, 2.03, -0.47, 1.77, coats[5], time * 4, time, {
+  // Moss (matcha sage-mint tabby with berry-coral scarf, garden): sways gently watering plants.
+  cat(mesh, 9.77, 0.2, 2.03, -0.47, 1.74, coats[5], time * 4, time, {
     id: "moss",
     accessory: "scarf",
+    scarfColor: "d66b78",
     pose: "work",
-    gaze: 1.03 + kick("moss") * 0.48,
+    gaze: 0.72 + kick("moss") * 0.48,
+    headPitch: -0.06 + Math.sin(time * 1.2) * 0.05,
+    headRoll: Math.sin(time * 0.9) * 0.15,
+    bodyRoll: Math.sin(time * 1.8) * 0.045,
     paw: Math.sin(time * 3) * 0.065 + kick("moss") * 0.18,
+    eyes: happyFor("moss") ? "happy" : undefined,
+    tailMood: happyFor("moss") ? "happy" : "normal",
   });
   const waterAngle = Math.sin(time * 2) * 0.06 + kick("moss") * 0.19;
   box(10.38, 1.05 + waterAngle, 1.54, 0.38, 0.32, 0.28, "679cab");

@@ -1,11 +1,11 @@
 import { playCatMeow } from "./cat-meows.js";
-import { Mesh, cat, coats } from "./cat-model.js";
+import { Mesh, cat, catCoats, coats } from "./cat-model.js";
 
-// The footer cats are live voxel cats drawn over the DITTO letters. They
-// wander the letter tops, hop across the gaps, jump down to the platform,
-// climb the letters' edges and leap back up. Click one to hear it meow.
+// The footer cats are live plush chibi cats drawn over the DITTO letters.
+// They sit and tilt their heads, groom their faces, curl up for naps, wake
+// with big stretches, crouch and wiggle before leaping, hop over friends,
+// climb letter edges, and meow happily when clicked.
 
-// Coordinates are footer-scene pixels (the sprite scene is 1280 × 468).
 const W = 1280;
 const H = 468;
 const TOP = -110; // the canvas reaches above the scene so leaps aren't clipped
@@ -27,15 +27,14 @@ const WALLS = [
   { x: 1079, facing: -1, top: 4, stop: 214, land: 1032 },
 ];
 const LOOKS = {
-  miso: { coat: coats[0], hat: true },
-  tofu: { coat: coats[2], accessory: "glasses" },
-  ember: { coat: coats[4], accessory: "scarf" },
-  pebble: { coat: coats[3] },
-  moss: { coat: coats[5], accessory: "scarf" },
+  miso: { coat: catCoats.miso, hat: true },
+  tofu: { coat: catCoats.tofu, accessory: "glasses" },
+  ember: { coat: catCoats.ember, accessory: "scarf", scarfColor: "8dc49e" },
+  pebble: { coat: catCoats.pebble },
+  moss: { coat: catCoats.moss, accessory: "scarf", scarfColor: "d66b78" },
 };
 
 const rand = (a, b) => a + Math.random() * (b - a);
-// Every footer cat, so a walking cat can see who is in its way.
 let world = [];
 /** The live cats, for tests. */
 export const footerWorld = () => world;
@@ -98,7 +97,7 @@ function program(gl) {
   return p;
 }
 
-// ---- Tasks: small state machines that move a cat until they report done ----
+// ---- Tasks: expressive cat state machines ----
 
 function sit(duration) {
   let t = 0;
@@ -107,13 +106,141 @@ function sit(duration) {
     update(c, dt) {
       t += dt;
       c.pose = "sit";
-      c.yawTarget = c.facing > 0 ? 1.05 : Math.PI - 1.05;
+      c.yawTarget = c.facing > 0 ? 1.02 : Math.PI - 1.02;
       c.roll = turn(c.roll, 0, dt * 10);
-      // Look around, and now and then lick a paw.
-      c.gaze = Math.sin(c.clock * 0.55 + c.seed) * 0.5;
-      const groom = (c.clock + c.seed * 3) % 9;
-      c.paw = groom < 1.4 ? Math.sin((groom / 1.4) * Math.PI) * 0.22 : 0;
+      c.wiggle = 0;
+      c.tailMood = c.attention ? "happy" : "normal";
+
+      // Notice leaping cats or close neighbors, or tilt head curiously!
+      const flyer = world.find((o) => o !== c && o.air);
+      const neighbor = world.find((o) => o !== c && !o.air && Math.abs(o.x - c.x) < SIZE * 1.7 && Math.abs(o.y - c.y) < 30);
+      if (c.hovered) {
+        c.gazeTarget = c.facing > 0 ? 0.55 : -0.55;
+        c.headRollTarget = Math.sin(c.clock * 1.4 + c.seed) * 0.22;
+        c.headPitchTarget = 0.08;
+        c.earPerkTarget = 0.75;
+      } else if (flyer) {
+        const dx = flyer.x - c.x;
+        const dy = c.y - flyer.y;
+        c.gazeTarget = Math.max(-0.65, Math.min(0.65, dx / 180));
+        c.headPitchTarget = Math.max(-0.15, Math.min(0.32, dy / 160));
+        c.headRollTarget = Math.sin(c.clock * 1.2 + c.seed) * 0.16;
+        c.earPerkTarget = 0.65;
+      } else if (neighbor) {
+        c.gazeTarget = Math.sign(neighbor.x - c.x) * c.facing * 0.45;
+        c.headRollTarget = 0.18 * Math.sin(c.clock * 0.9 + c.seed);
+        c.headPitchTarget = 0;
+        c.earPerkTarget = 0.35;
+      } else {
+        c.gazeTarget = Math.sin(c.clock * 0.55 + c.seed) * 0.42;
+        const tiltWave = Math.sin(c.clock * 0.8 + c.seed * 1.7);
+        c.headRollTarget = Math.abs(tiltWave) > 0.65 ? Math.sign(tiltWave) * 0.2 : tiltWave * 0.06;
+        c.headPitchTarget = Math.sin(c.clock * 0.45 + c.seed) * 0.06;
+        c.earPerkTarget = 0.1;
+      }
+      const pat = (c.clock + c.seed * 3) % 8.5;
+      c.pawTarget = pat < 1.1 ? Math.sin((pat / 1.1) * Math.PI) * 0.2 : 0;
       return c.attention ? false : t >= duration;
+    },
+  };
+}
+
+function groom(duration) {
+  let t = 0;
+  const side = Math.random() < 0.5 ? 1 : -1;
+  return {
+    still: true,
+    update(c, dt) {
+      t += dt;
+      c.pose = "groom";
+      c.groomSide = side;
+      c.yawTarget = c.facing > 0 ? 0.92 : Math.PI - 0.92;
+      c.roll = turn(c.roll, 0, dt * 10);
+      c.gazeTarget = side * 0.22;
+      c.headPitchTarget = -0.24 - Math.sin(t * 7.5) * 0.06;
+      c.headRollTarget = side * 0.22;
+      c.pawTarget = 0.52 + Math.sin(t * 7.5) * 0.34;
+      c.eyesOverride = "happy";
+      c.earPerkTarget = -0.1;
+      c.tailMood = "normal";
+      if (t < duration && !c.attention) return false;
+      c.eyesOverride = undefined;
+      c.pawTarget = 0;
+      return true;
+    },
+  };
+}
+
+function nap(duration) {
+  let t = 0;
+  return {
+    still: true,
+    update(c, dt) {
+      t += dt;
+      c.pose = "nap";
+      c.yawTarget = c.facing > 0 ? 0.52 : Math.PI - 0.52;
+      c.roll = turn(c.roll, 0, dt * 8);
+      c.gazeTarget = 0.32;
+      c.headPitchTarget = -0.18;
+      c.headRollTarget = 0.14;
+      c.pawTarget = 0;
+      c.wiggle = 0;
+      c.earPerkTarget = -0.15;
+      c.tailMood = "curl";
+      return c.attention ? true : t >= duration;
+    },
+  };
+}
+
+function stretch(duration = 1.65) {
+  let t = 0;
+  return {
+    still: true,
+    update(c, dt) {
+      t += dt;
+      const p = Math.min(1, t / duration);
+      const curve = Math.sin(p * Math.PI);
+      c.pose = "stretch";
+      c.yawTarget = c.facing > 0 ? 0.36 : Math.PI - 0.36;
+      c.roll = turn(c.roll, 0, dt * 10);
+      c.gazeTarget = 0.15;
+      c.headPitchTarget = 0.24 * curve;
+      c.headRollTarget = 0;
+      c.bodyPitchTarget = -0.34 * curve;
+      c.squashTarget = -0.06 * curve;
+      c.eyesOverride = curve > 0.25 ? "happy" : undefined;
+      c.tailMood = "happy";
+      if (p < 1 && !c.attention) return false;
+      c.eyesOverride = undefined;
+      c.bodyPitchTarget = 0;
+      c.squashTarget = 0;
+      return true;
+    },
+  };
+}
+
+function crouch(targetX, duration = 0.62) {
+  let t = 0;
+  return {
+    still: true,
+    update(c, dt) {
+      t += dt;
+      if (Math.abs(targetX - c.x) > 2) c.facing = Math.sign(targetX - c.x);
+      c.yawTarget = c.facing > 0 ? 0.42 : Math.PI - 0.42;
+      c.pose = "crouch";
+      const k = Math.min(1, t / duration);
+      // Real cat pre-pounce hip wiggle ramping up right before takeoff!
+      c.wiggle = Math.sin(t * 28) * Math.sin(k * Math.PI);
+      c.gazeTarget = 0;
+      c.headPitchTarget = 0.15;
+      c.headRollTarget = c.wiggle * 0.08;
+      c.earPerkTarget = -0.22;
+      c.eyesOverride = "wide";
+      c.tailMood = "twitch";
+      if (k < 1 && !c.attention) return false;
+      c.wiggle = 0;
+      c.eyesOverride = undefined;
+      return true;
     },
   };
 }
@@ -124,39 +251,48 @@ function walk(x) {
     update(c, dt) {
       const dx = x - c.x;
       c.pose = undefined;
-      c.gaze = 0;
-      c.paw = 0;
+      c.gazeTarget = 0;
+      c.headPitchTarget = 0;
+      c.headRollTarget = 0;
+      c.pawTarget = 0;
+      c.wiggle = 0;
+      c.earPerkTarget = 0.2;
+      c.tailMood = "normal";
       if (Math.abs(dx) < 1) {
         c.x = x;
         return true;
       }
       c.facing = Math.sign(dx);
-      c.yawTarget = c.facing > 0 ? 0.32 : Math.PI - 0.32;
-      // Someone in the way: hop clean over them, or give up if there's no room.
-      const o = blocker(c, SIZE * 0.85);
+      c.yawTarget = c.facing > 0 ? 0.34 : Math.PI - 0.34;
+      // Someone in the way: quick crouch & hop clean over them, or stop to say hi!
+      const o = blocker(c, SIZE * 0.9);
       if (o) {
         const [lo, hi] = bounds(c);
-        const past = o.x + c.facing * SIZE * 0.9;
-        const clear = !world.some((w) => w !== c && w !== o && !w.air && sameGround(c, w) && Math.abs(w.x - past) < SIZE * 0.7);
-        if (past > lo + 4 && past < hi - 4 && clear) {
-          const y = c.y, surface = c.surface;
+        const past = o.x + c.facing * SIZE * 0.98;
+        const clear = !world.some(
+          (w) => w !== c && w !== o && !w.air && sameGround(c, w) && Math.abs(w.x - past) < SIZE * 0.78,
+        );
+        if (past > lo + 6 && past < hi - 6 && clear) {
+          const y = c.y,
+            surface = c.surface;
           c.queue.unshift(
-            arc(past, y, surface, { height: 46, duration: 0.6, nose: [0.4, -0.4] }),
+            crouch(past, 0.3),
+            arc(past, y, surface, { height: 48, duration: 0.56, nose: [0.4, -0.4] }),
             walk((x - past) * c.facing > 0 ? x : past),
           );
           return true;
         }
         return true;
       }
-      const step = Math.min(Math.abs(dx), 58 * dt);
+      const step = Math.min(Math.abs(dx), 60 * dt);
       c.x += c.facing * step;
-      c.stride += step / (SIZE * 0.085);
+      c.stride += step / (SIZE * 0.082);
       return false;
     },
   };
 }
 
-/** A jump along a parabola to (x, y) on `surface`, tipping the nose as it goes. */
+/** A jump along a parabola to (x, y) on `surface`, with takeoff stretch & landing squash. */
 function arc(x, y, surface, { height = 40, duration = 0.7, nose = [0.45, -0.5], landing } = {}) {
   let t = 0,
     from;
@@ -165,13 +301,21 @@ function arc(x, y, surface, { height = 40, duration = 0.7, nose = [0.45, -0.5], 
       c.air = true;
       if (!from) {
         from = { x: c.x, y: c.y, z: c.z, roll: c.roll };
-        if (Math.abs(x - c.x) > 2) c.facing = Math.sign(x - c.x);
-        c.yawTarget = c.facing > 0 ? 0.45 : Math.PI - 0.45;
+        if (Math.abs(x - c.x) > 2) {
+          c.facing = Math.sign(x - c.x);
+          c.yawTarget = c.facing > 0 ? 0.45 : Math.PI - 0.45;
+        } else {
+          c.yawTarget = c.facing > 0 ? 1.05 : Math.PI - 1.05;
+        }
       }
       t = Math.min(1, t + dt / duration);
       const k = ease(t);
       c.pose = t < 0.1 || t > 0.92 ? "sit" : "leap";
-      c.gaze = 0;
+      c.gazeTarget = 0;
+      c.headPitchTarget = t < 0.4 ? 0.18 : -0.15;
+      c.headRollTarget = 0;
+      c.eyesOverride = "wide";
+      c.squashTarget = t < 0.2 ? -0.12 : t > 0.88 ? 0.16 : -0.04;
       c.x = lerp(from.x, x, k);
       c.y = lerp(from.y, y, t) - height * 4 * t * (1 - t);
       c.z = lerp(from.z, surface.z, k);
@@ -181,6 +325,9 @@ function arc(x, y, surface, { height = 40, duration = 0.7, nose = [0.45, -0.5], 
       c.air = false;
       c.roll = 0;
       c.surface = surface;
+      c.eyesOverride = undefined;
+      c.squash = 0.22; // springy cushion landing!
+      c.squashTarget = 0;
       landing?.(c);
       return true;
     },
@@ -197,9 +344,11 @@ function climb(wall, land) {
       c.facing = f;
       c.air = true;
       c.yawTarget = f > 0 ? 0 : Math.PI;
-      c.gaze = 0;
+      c.gazeTarget = 0;
+      c.headPitchTarget = 0.18;
+      c.headRollTarget = 0;
+      c.eyesOverride = "wide";
       if (phase === 0) {
-        // Rear up against the edge.
         start ??= { x: c.x, y: c.y };
         t = Math.min(1, t + dt / 0.4);
         const k = ease(t);
@@ -212,9 +361,8 @@ function climb(wall, land) {
         return false;
       }
       if (phase === 1) {
-        // Scramble up, a little faster at the start, slower near the top.
         const left = c.y - wall.stop;
-        const step = Math.min(left, (34 + Math.min(left, 120) * 0.25) * dt);
+        const step = Math.min(left, (36 + Math.min(left, 120) * 0.25) * dt);
         c.y -= step;
         c.stride += step / (SIZE * 0.05);
         c.pose = "climb";
@@ -224,11 +372,11 @@ function climb(wall, land) {
         }
         return false;
       }
-      // Pull up over the top edge.
+      c.eyesOverride = undefined;
       c.queue.unshift(
         arc(wall.land, TOPS[wall.top].y, { kind: "top", i: wall.top, z: 0 }, {
-          height: 22,
-          duration: 0.5,
+          height: 24,
+          duration: 0.48,
           nose: [0.2, -0.25],
           landing: land,
         }),
@@ -262,32 +410,59 @@ export function mountFooterCats(scene, motion) {
   const cats = pairs.map((pair, i) => {
     const button = pair.querySelector("[data-footer-cat]");
     const id = button.dataset.footerCat;
+    const look = LOOKS[id] ?? { coat: coats[i] };
     const top = TOPS[i];
+    const glow = pair.querySelector(".footer-glow");
+    const effects = pair.querySelector(".footer-effects");
+    if (look.coat?.glow) {
+      glow.style.setProperty("--cat-glow", look.coat.glow);
+      effects.style.setProperty("--cat-glow", look.coat.glow);
+    }
+    if (look.coat?.spark) effects.style.setProperty("--cat-spark", look.coat.spark);
+
     return {
       id,
       index: i,
       button,
       letter: pair.querySelector(".footer-letter"),
-      glow: pair.querySelector(".footer-glow"),
-      effects: pair.querySelector(".footer-effects"),
+      glow,
+      effects,
       impact: pair.querySelector(".footer-impact"),
       sparks: [...pair.querySelectorAll(".footer-spark")],
-      look: LOOKS[id] ?? { coat: coats[i] },
+      look,
       x: (top.x0 + top.x1) / 2,
       y: top.y,
       z: 0,
       facing: i < 2 ? 1 : -1,
-      yaw: i < 2 ? 1.05 : Math.PI - 1.05,
-      yawTarget: 0,
+      yaw: i < 2 ? 1.02 : Math.PI - 1.02,
+      yawTarget: i < 2 ? 1.02 : Math.PI - 1.02,
       roll: 0,
       stride: 0,
       clock: i * 1.7,
       seed: i * 2.3 + 0.7,
       pose: "sit",
       gaze: 0,
+      gazeTarget: 0,
+      headPitch: 0,
+      headPitchTarget: 0,
+      headRoll: 0,
+      headRollTarget: 0,
+      bodyPitch: 0,
+      bodyPitchTarget: 0,
+      squash: 0,
+      squashTarget: 0,
+      wiggle: 0,
+      earPerk: 0,
+      earPerkTarget: 0,
       paw: 0,
+      pawTarget: 0,
+      groomSide: 1,
+      tailMood: "normal",
+      eyesOverride: undefined,
+      happyUntil: 0,
+      hovered: false,
       surface: { kind: "top", i, z: 0 },
-      queue: [sit(rand(1.2, 4.5))],
+      queue: [sit(rand(1.0, 3.6))],
       task: undefined,
       attention: false,
       air: false,
@@ -308,12 +483,12 @@ export function mountFooterCats(scene, motion) {
     if (motion.matches) return;
     c.effects.style.left = `${(c.x / W) * 100}%`;
     c.effects.style.top = `${(c.y / H) * 100}%`;
-    const spread = Math.max(15, scene.clientWidth * (strong ? 0.042 : 0.03));
-    const timing = { duration: strong ? 620 : 445, easing: "ease-out" };
+    const spread = Math.max(15, scene.clientWidth * (strong ? 0.044 : 0.032));
+    const timing = { duration: strong ? 640 : 450, easing: "ease-out" };
     c.impact.animate(
       [
         { opacity: 0, transform: "scale(0.26)" },
-        { opacity: 0.86, transform: "scale(0.65)", offset: 0.16 },
+        { opacity: 0.88, transform: "scale(0.65)", offset: 0.16 },
         { opacity: 0, transform: "scale(1.4)" },
       ],
       timing,
@@ -335,10 +510,11 @@ export function mountFooterCats(scene, motion) {
   function landed(c) {
     if (c.surface.kind !== "top") return sparkle(c);
     const letter = cats[c.surface.i]?.letter;
+    const tint = c.look.coat?.glow ?? "#f5b388";
     letter?.animate(
       [
         { filter: "brightness(1)" },
-        { filter: "brightness(1.22) drop-shadow(0 0 9px #f5b3889c)", offset: 0.3 },
+        { filter: `brightness(1.22) drop-shadow(0 0 9px ${tint}99)`, offset: 0.3 },
         { filter: "brightness(1)" },
       ],
       { duration: 620, easing: "ease-out" },
@@ -348,13 +524,12 @@ export function mountFooterCats(scene, motion) {
 
   // ---- Planning ----
 
-  // Where every other cat is, or is headed, on top `i`.
   const others = (i, self) =>
     cats
       .filter((c) => c !== self && (c.dest ? c.dest.i === i : c.surface.kind === "top" && c.surface.i === i))
       .map((c) => (c.dest ? c.dest.x : c.x));
   /** A free spot on top `i` near `want`, at least a body length from other cats. */
-  function spot(i, want, self, gap = 50) {
+  function spot(i, want, self, gap = 52) {
     const { x0, x1 } = TOPS[i];
     const taken = others(i, self);
     let best, score = -Infinity;
@@ -377,12 +552,17 @@ export function mountFooterCats(scene, motion) {
     const r = Math.random();
     if (c.surface.kind === "top") {
       const here = TOPS[c.surface.i];
-      if (r < 0.3) return [sit(rand(2, 5))];
-      if (r < 0.5) {
-        const x = spot(c.surface.i, rand(here.x0, here.x1), c);
-        return x === undefined ? [sit(rand(1, 3))] : [walk(x), sit(rand(1, 2.5))];
+      // Ember especially loves a cozy nap on a warm letter; any cat grooms or stretches too.
+      if (r < (c.id === "ember" ? 0.24 : 0.12)) {
+        return [nap(rand(3.2, 5.8)), stretch(1.6), sit(rand(0.8, 2))];
       }
-      if (r < 0.74) {
+      if (r < 0.28) return [groom(rand(2.0, 3.2)), sit(rand(1.0, 2.2))];
+      if (r < 0.42) return [stretch(1.65), sit(rand(1.2, 2.6))];
+      if (r < 0.56) {
+        const x = spot(c.surface.i, rand(here.x0, here.x1), c);
+        return x === undefined ? [sit(rand(1.2, 3))] : [walk(x), sit(rand(1, 2.5))];
+      }
+      if (r < 0.78) {
         const dir = c.surface.i === 0 ? 1 : c.surface.i === TOPS.length - 1 ? -1 : Math.random() < 0.5 ? -1 : 1;
         const j = c.surface.i + dir;
         const there = TOPS[j];
@@ -391,8 +571,9 @@ export function mountFooterCats(scene, motion) {
           headTo(c, j, x);
           return [
             walk(dir > 0 ? here.x1 : here.x0),
+            crouch(x, 0.42),
             arc(x, there.y, { kind: "top", i: j, z: 0 }, {
-              height: 34,
+              height: 36,
               duration: 0.55,
               landing: arrive,
             }),
@@ -405,36 +586,42 @@ export function mountFooterCats(scene, motion) {
       let x;
       for (let k = 0; k < 8 && x === undefined; k++) {
         const want = Math.min(FLOOR.x1, Math.max(FLOOR.x0, c.x + rand(-90, 90)));
-        if (floorCats.every((o) => Math.abs(o - want) > SIZE * 0.9)) x = want;
+        if (floorCats.every((o) => Math.abs(o - want) > SIZE * 0.95)) x = want;
       }
       if (x === undefined) return [sit(rand(1, 3))];
       return [
-        arc(x, FLOOR.y, { kind: "floor", z: FLOOR.z }, { height: 26, duration: 0.8, nose: [0.25, -0.8], landing: landed }),
+        crouch(x, 0.36),
+        arc(x, FLOOR.y, { kind: "floor", z: FLOOR.z }, { height: 28, duration: 0.78, nose: [0.25, -0.8], landing: landed }),
         sit(rand(0.6, 1.4)),
       ];
     }
-    if (r < 0.28) return [walk(rand(FLOOR.x0, FLOOR.x1)), sit(rand(1, 2.5))];
-    if (r < 0.72) {
-      const free = WALLS.filter((w) => !w.busy && spot(w.top, w.land, c) !== undefined && Math.abs(spot(w.top, w.land, c) - w.land) < 30);
+
+    // On the platform floor: trot/walk, groom, stretch, climb, or crouch-wiggle-leap back up!
+    if (r < 0.22) return [walk(rand(FLOOR.x0, FLOOR.x1)), Math.random() < 0.5 ? groom(2.2) : stretch(1.6)];
+    if (r < 0.66) {
+      const free = WALLS.filter(
+        (w) => !w.busy && spot(w.top, w.land, c) !== undefined && Math.abs(spot(w.top, w.land, c) - w.land) < 30,
+      );
       if (free.length) {
-        const wall = free.sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[Math.random() < 0.7 ? 0 : free.length - 1];
+        const wall = free.sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[
+          Math.random() < 0.7 ? 0 : free.length - 1
+        ];
         wall.busy = true;
         wall.owner = c;
         headTo(c, wall.top, wall.land);
         return [walk(wall.x - wall.facing * SIZE * 0.55), climb(wall, arrive), sit(rand(1.5, 3.5))];
       }
     }
-    // Leap straight up, preferring home.
     const order = [c.index, ...[0, 1, 2, 3, 4].sort(() => Math.random() - 0.5)];
-    const i = order.find((i) => spot(i, (TOPS[i].x0 + TOPS[i].x1) / 2, c) !== undefined);
+    const i = order.find((idx) => spot(idx, (TOPS[idx].x0 + TOPS[idx].x1) / 2, c) !== undefined);
     if (i === undefined) return [walk(rand(FLOOR.x0, FLOOR.x1)), sit(rand(1, 2.5))];
     const there = TOPS[i];
     const x = headTo(c, i, spot(i, rand(there.x0, there.x1), c));
     return [
-      walk(Math.min(FLOOR.x1, Math.max(FLOOR.x0, x - (x > c.x ? 46 : -46)))),
-      sit(0.45),
-      arc(x, there.y, { kind: "top", i, z: 0 }, { height: 70, duration: 0.85, nose: [0.9, -0.2], landing: arrive }),
-      sit(rand(1.5, 3)),
+      walk(Math.min(FLOOR.x1, Math.max(FLOOR.x0, x - (x > c.x ? 48 : -48)))),
+      crouch(x, 0.68),
+      arc(x, there.y, { kind: "top", i, z: 0 }, { height: 72, duration: 0.85, nose: [0.9, -0.2], landing: arrive }),
+      sit(rand(1.4, 3)),
     ];
   }
 
@@ -442,7 +629,15 @@ export function mountFooterCats(scene, motion) {
     c.clock += dt;
     if (!c.task) c.task = c.queue.shift() ?? (c.queue = plan(c)).shift();
     if (c.task.update(c, dt)) c.task = undefined;
-    c.yaw = turn(c.yaw, c.yawTarget, dt * (c.pose === "climb" ? 14 : 6));
+    c.yaw = turn(c.yaw, c.yawTarget, dt * (c.pose === "climb" ? 14 : 7));
+    const smooth = Math.min(1, dt * 10);
+    c.gaze = lerp(c.gaze, c.gazeTarget, smooth);
+    c.headPitch = lerp(c.headPitch, c.headPitchTarget, smooth);
+    c.headRoll = lerp(c.headRoll, c.headRollTarget, smooth);
+    c.bodyPitch = lerp(c.bodyPitch, c.bodyPitchTarget, smooth);
+    c.squash = lerp(c.squash, c.squashTarget, Math.min(1, dt * 12));
+    c.earPerk = lerp(c.earPerk, c.earPerkTarget, smooth);
+    c.paw = lerp(c.paw, c.pawTarget, Math.min(1, dt * 14));
   }
 
   // ---- Drawing ----
@@ -458,12 +653,23 @@ export function mountFooterCats(scene, motion) {
     mesh.count = 0;
     for (const c of cats) {
       const start = mesh.count;
+      const happy = c.clock < c.happyUntil;
       cat(mesh, 0, 0, 0, c.yaw, SIZE, c.look.coat, c.stride, c.clock, {
         pose: c.pose,
         gaze: c.gaze,
+        headPitch: c.headPitch,
+        headRoll: c.headRoll,
+        bodyPitch: happy ? -0.05 : c.bodyPitch,
+        squash: c.squash,
+        wiggle: c.wiggle,
+        earPerk: happy ? 0.85 : c.earPerk,
+        eyes: happy ? "happy" : c.eyesOverride,
+        tailMood: happy ? "happy" : c.tailMood,
         paw: c.paw,
+        groomSide: c.groomSide,
         hat: c.look.hat,
         accessory: c.look.accessory,
+        scarfColor: c.look.scarfColor,
       });
       const v = mesh.vertices;
       const cr = Math.cos(c.roll),
@@ -498,7 +704,8 @@ export function mountFooterCats(scene, motion) {
 
   /** Moves the glow and the click target to the middle of the cat's body. */
   function place(c) {
-    const reach = SIZE * 0.45;
+    const reach =
+      c.pose === "nap" ? SIZE * 0.28 : c.pose === "crouch" || c.pose === "stretch" ? SIZE * 0.34 : SIZE * 0.48;
     const x = c.x - Math.sin(c.roll) * reach;
     const y = c.y - Math.cos(c.roll) * reach;
     c.center = { x, y };
@@ -538,7 +745,7 @@ export function mountFooterCats(scene, motion) {
     const width = dialog.offsetWidth;
     const left = Math.max(8, Math.min(scene.clientWidth - width - 8, center - width / 2));
     dialog.style.left = `${left}px`;
-    dialog.style.top = `${((active.center?.y ?? active.y) - SIZE * 0.75) * k}px`;
+    dialog.style.top = `${((active.center?.y ?? active.y) - SIZE * 0.8) * k}px`;
     dialog.style.setProperty("--bubble-tail", `${Math.max(12, Math.min(width - 12, center - left))}px`);
   }
 
@@ -555,6 +762,8 @@ export function mountFooterCats(scene, motion) {
 
   for (const c of cats) {
     c.button.hidden = false;
+    c.button.addEventListener("pointerenter", () => (c.hovered = true));
+    c.button.addEventListener("pointerleave", () => (c.hovered = false));
     c.button.addEventListener("click", () => {
       playCatMeow(c.id);
       scene.dataset.interacted = "";
@@ -565,14 +774,14 @@ export function mountFooterCats(scene, motion) {
       }
       active = c;
       c.attention = true;
-      // Stop wandering after whatever jump or climb is under way, then sit and listen.
+      c.happyUntil = c.clock + 2.0;
       if (!c.task || c.task.still) {
         for (const wall of WALLS) if (wall.owner === c) wall.busy = false;
         if (c.task?.still || !c.task) c.dest = undefined;
         c.task = undefined;
         c.queue = [];
         if (!motion.matches && c.surface)
-          c.queue.push(arc(c.x, c.y, c.surface, { height: 24, duration: 0.42, nose: [0.3, -0.3] }));
+          c.queue.push(arc(c.x, c.y, c.surface, { height: 28, duration: 0.44, nose: [0.3, -0.3] }));
       } else c.queue = [];
       c.glow.classList.remove("is-happy");
       void c.glow.offsetWidth;
@@ -609,7 +818,6 @@ export function mountFooterCats(scene, motion) {
     scene.dataset.live = "";
     draw();
   } else {
-    // Without WebGL the sprite cats stay put; the click targets sit on them.
     for (const c of cats) {
       const [x, y] = [c.x, c.y - SIZE * 0.45];
       c.center = { x, y };

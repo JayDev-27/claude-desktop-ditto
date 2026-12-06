@@ -170,7 +170,7 @@ function createWebGLPainter(canvas, gl, building) {
   };
 }
 
-function animateCats(animation, time, activity, picks) {
+function animateCats(animation, time, dt, activity, picks, roamers) {
   animation.count = 0;
   const actor = (
     mesh,
@@ -188,8 +188,8 @@ function animateCats(animation, time, activity, picks) {
       const pulse = Math.sin(activity.progress * Math.PI);
       const loft = y > 4;
       const bounce = Math.abs(Math.sin(activity.progress * 2.5 * Math.PI));
-      y += pulse * (loft ? 0.19 : 0.62) * (0.45 + 0.55 * bounce);
-      size *= 1 + pulse * (loft ? 0.1 : 0.19);
+      y += pulse * (loft ? 0.19 : 0.58) * (0.45 + 0.55 * bounce);
+      size *= 1 + pulse * (loft ? 0.08 : 0.14);
       // Scatter bright voxels beside the silhouette so the reaction reads at phone size.
       for (let i = 0; i < 5; i++) {
         const direction = i % 2 === 0 ? -1 : 1;
@@ -204,8 +204,16 @@ function animateCats(animation, time, activity, picks) {
       }
     }
     if (action.id) {
-      const center = action.pose === "nap" ? 0.32 : 0.58;
-      const top = action.pose === "nap" ? 0.72 : action.hat ? 1.22 : 1.07;
+      const p = action.pose;
+      const center = p === "nap" ? 0.28 : p === "crouch" || p === "stretch" ? 0.36 : 0.56;
+      const top =
+        p === "nap"
+          ? 0.68
+          : p === "crouch" || p === "stretch"
+            ? 0.88
+            : action.hat
+              ? 1.24
+              : 1.12;
       picks.set(action.id, {
         point: [x, y + center * size - 0.65, z],
         size,
@@ -215,25 +223,48 @@ function animateCats(animation, time, activity, picks) {
     cat(mesh, x, y, z, angle, size, coat, stride, clock, action);
   };
   animateActivities(animation, time, actor, coats, activity);
-  // Three cats roam the aisle while the others stay in their activity rooms.
-  for (let i = 0; i < 3; i++) {
-    const phase = time * (0.6 + i * 0.06) + i * 2.1;
-    const x = (i - 1) * 8.4 + 1.89 * Math.cos(phase);
-    const z = 4.52 + 0.43 * Math.sin(phase);
-    const angle = Math.atan2(0.43 * Math.cos(phase), -1.89 * Math.sin(phase));
-    const id = ["button", "biscuit", "ash"][i];
-    animation.box(x, 0.162, z, 0.71, 0.004, 0.38, "624840", angle);
+
+  // Three aisle cats with real autonomous behaviors: trotting, sitting with head tilts,
+  // grooming, stretching, crouching with butt-wiggle, and doing playful pounce hops.
+  for (const r of roamers) {
+    stepRoamer(r, dt, time);
+    const happy = activity?.id === r.id;
+    const shadowScale = Math.max(0.55, 1 - r.yOff * 0.6);
+    animation.box(
+      r.x,
+      0.162,
+      r.z,
+      0.72 * shadowScale,
+      0.004,
+      0.42 * shadowScale,
+      "624840",
+      r.angle,
+    );
     actor(
       animation,
-      x,
-      0.17,
-      z,
-      angle,
-      1.18 + i * 0.09,
-      coats[7 - i],
-      time * 8.6 + i,
-      time + i,
-      { id },
+      r.x,
+      0.17 + r.yOff,
+      r.z,
+      r.angle,
+      r.size,
+      r.coat,
+      r.stride,
+      time + r.seed,
+      {
+        id: r.id,
+        pose: r.pose,
+        gaze: r.gaze,
+        headPitch: r.headPitch,
+        headRoll: r.headRoll,
+        bodyPitch: r.bodyPitch,
+        squash: r.squash,
+        wiggle: r.wiggle,
+        earPerk: happy ? 0.85 : r.earPerk,
+        eyes: happy ? "happy" : r.eyes,
+        tailMood: happy ? "happy" : r.tailMood,
+        paw: r.paw,
+        groomSide: r.groomSide,
+      },
     );
   }
   for (let i = 0; i < 28; i++) {
@@ -250,12 +281,254 @@ function animateCats(animation, time, activity, picks) {
   }
 }
 
+const lerp = (a, b, t) => a + (b - a) * t;
+const turnAngle = (from, to, rate) => {
+  let d = ((to - from + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return from + d * Math.min(1, rate);
+};
+const randRange = (a, b) => a + Math.random() * (b - a);
+
+function createRoamers() {
+  return [
+    {
+      id: "button",
+      coat: coats[9],
+      size: 1.32,
+      bounds: [-11.3, -5.4, 4.05, 4.62],
+      x: -8.5,
+      z: 4.38,
+      yOff: 0,
+      angle: 0.78,
+      angleTarget: 0.78,
+      stride: 0,
+      seed: 0.4,
+      pose: "sit",
+      gaze: 0.25,
+      headPitch: 0,
+      headRoll: 0.14,
+      bodyPitch: 0,
+      squash: 0,
+      wiggle: 0,
+      earPerk: 0.3,
+      eyes: undefined,
+      tailMood: "normal",
+      paw: 0,
+      groomSide: 1,
+      mode: "sit",
+      timer: 1.4,
+      dur: 1.4,
+    },
+    {
+      id: "biscuit",
+      coat: coats[10],
+      size: 1.34,
+      bounds: [-2.8, 2.8, 4.15, 4.65],
+      x: 0.2,
+      z: 4.42,
+      yOff: 0,
+      angle: 2.35,
+      angleTarget: 2.35,
+      stride: 1.1,
+      seed: 1.9,
+      pose: undefined,
+      gaze: 0,
+      headPitch: 0,
+      headRoll: 0,
+      bodyPitch: 0,
+      squash: 0,
+      wiggle: 0,
+      earPerk: 0.2,
+      eyes: undefined,
+      tailMood: "normal",
+      paw: 0,
+      groomSide: -1,
+      mode: "walk",
+      tx: -1.4,
+      tz: 4.35,
+      timer: 0,
+      dur: 2.5,
+    },
+    {
+      id: "ash",
+      coat: coats[1],
+      size: 1.30,
+      bounds: [4.9, 10.2, 4.05, 4.62],
+      x: 7.4,
+      z: 4.38,
+      yOff: 0,
+      angle: 2.2,
+      angleTarget: 2.2,
+      stride: 2.4,
+      seed: 3.1,
+      pose: "sit",
+      gaze: -0.25,
+      headPitch: 0.05,
+      headRoll: -0.15,
+      bodyPitch: 0,
+      squash: 0,
+      wiggle: 0,
+      earPerk: 0.2,
+      eyes: undefined,
+      tailMood: "normal",
+      paw: 0,
+      groomSide: 1,
+      mode: "sit",
+      timer: 1.9,
+      dur: 1.9,
+    },
+  ];
+}
+
+function nextRoamerAction(r) {
+  const [x0, x1, z0, z1] = r.bounds;
+  const pick = Math.random();
+  r.wiggle = 0;
+  r.eyes = undefined;
+  r.bodyPitch = 0;
+  r.squashTarget = 0;
+  if (pick < 0.34) {
+    r.mode = "walk";
+    r.tx = randRange(x0, x1);
+    r.tz = randRange(z0, z1);
+    r.dur = 5;
+    r.timer = 0;
+  } else if (pick < 0.56) {
+    r.mode = "sit";
+    r.pose = "sit";
+    r.angleTarget = randRange(0.55, 2.55);
+    r.dur = randRange(1.8, 3.6);
+    r.timer = 0;
+  } else if (pick < 0.72) {
+    r.mode = "groom";
+    r.pose = "groom";
+    r.groomSide = Math.random() < 0.5 ? 1 : -1;
+    r.angleTarget = randRange(0.7, 2.4);
+    r.dur = randRange(2.0, 3.0);
+    r.timer = 0;
+  } else if (pick < 0.86) {
+    r.mode = "stretch";
+    r.pose = "stretch";
+    r.angleTarget = Math.random() < 0.5 ? 0.5 : 2.6;
+    r.dur = 1.65;
+    r.timer = 0;
+  } else {
+    // Crouch & butt-wiggle before a playful pounce hop!
+    r.mode = "crouch";
+    r.pose = "crouch";
+    r.tx = Math.max(x0, Math.min(x1, r.x + (Math.random() < 0.5 ? -1 : 1) * randRange(1.1, 2.0)));
+    r.tz = randRange(z0, z1);
+    r.angleTarget = Math.atan2(r.tz - r.z, r.tx - r.x);
+    r.dur = 0.65;
+    r.timer = 0;
+  }
+}
+
+function stepRoamer(r, dt, time) {
+  if (dt <= 0) return;
+  r.timer += dt;
+  let gazeT = 0,
+    pitchT = 0,
+    rollT = 0,
+    bodyPitchT = 0,
+    squashT = 0,
+    earT = 0.15,
+    pawT = 0;
+  r.tailMood = "normal";
+
+  if (r.mode === "walk") {
+    r.pose = undefined;
+    const dx = r.tx - r.x;
+    const dz = r.tz - r.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.08 || r.timer > r.dur) {
+      r.x = dist < 0.08 ? r.tx : r.x;
+      r.z = dist < 0.08 ? r.tz : r.z;
+      nextRoamerAction(r);
+    } else {
+      r.angleTarget = Math.atan2(dz, dx);
+      const step = Math.min(dist, 1.55 * dt);
+      r.x += (dx / dist) * step;
+      r.z += (dz / dist) * step;
+      r.stride += step * 5.2;
+      earT = 0.25;
+    }
+  } else if (r.mode === "sit") {
+    r.pose = "sit";
+    gazeT = Math.sin((time + r.seed) * 0.7) * 0.42;
+    rollT = Math.sin((time + r.seed) * 0.95) * 0.19;
+    pitchT = 0.05 + Math.sin((time + r.seed) * 0.55) * 0.07;
+    if (r.timer >= r.dur) nextRoamerAction(r);
+  } else if (r.mode === "groom") {
+    r.pose = "groom";
+    r.eyes = "happy";
+    gazeT = r.groomSide * 0.22;
+    pitchT = -0.22 - Math.sin(r.timer * 7.5) * 0.06;
+    rollT = r.groomSide * 0.22;
+    pawT = 0.52 + Math.sin(r.timer * 7.5) * 0.34;
+    earT = -0.1;
+    if (r.timer >= r.dur) nextRoamerAction(r);
+  } else if (r.mode === "stretch") {
+    r.pose = "stretch";
+    const k = Math.min(1, r.timer / r.dur);
+    const curve = Math.sin(k * Math.PI);
+    r.eyes = curve > 0.25 ? "happy" : undefined;
+    r.tailMood = "happy";
+    pitchT = 0.24 * curve;
+    bodyPitchT = -0.32 * curve;
+    squashT = -0.05 * curve;
+    if (k >= 1) nextRoamerAction(r);
+  } else if (r.mode === "crouch") {
+    r.pose = "crouch";
+    const k = Math.min(1, r.timer / r.dur);
+    r.wiggle = Math.sin(r.timer * 28) * Math.sin(k * Math.PI);
+    r.eyes = "wide";
+    r.tailMood = "twitch";
+    pitchT = 0.14;
+    rollT = r.wiggle * 0.08;
+    earT = -0.2;
+    if (k >= 1) {
+      r.mode = "hop";
+      r.wiggle = 0;
+      r.sx = r.x;
+      r.sz = r.z;
+      r.dur = 0.52;
+      r.timer = 0;
+    }
+  } else if (r.mode === "hop") {
+    const k = Math.min(1, r.timer / r.dur);
+    r.pose = k < 0.12 || k > 0.9 ? "sit" : "leap";
+    r.eyes = "wide";
+    r.x = lerp(r.sx, r.tx, k);
+    r.z = lerp(r.sz, r.tz, k);
+    r.yOff = 0.52 * 4 * k * (1 - k);
+    bodyPitchT = (0.5 - k) * 0.45;
+    squashT = k < 0.2 ? -0.12 : k > 0.88 ? 0.16 : -0.04;
+    if (k >= 1) {
+      r.yOff = 0;
+      r.squash = 0.2;
+      nextRoamerAction(r);
+    }
+  }
+
+  r.angle = turnAngle(r.angle, r.angleTarget, dt * 7);
+  const s = Math.min(1, dt * 10);
+  r.gaze = lerp(r.gaze, gazeT, s);
+  r.headPitch = lerp(r.headPitch, pitchT, s);
+  r.headRoll = lerp(r.headRoll, rollT, s);
+  r.bodyPitch = lerp(r.bodyPitch, bodyPitchT, s);
+  r.squash = lerp(r.squash, squashT, Math.min(1, dt * 12));
+  r.earPerk = lerp(r.earPerk, earT, s);
+  r.paw = lerp(r.paw, pawT, Math.min(1, dt * 14));
+}
+
 export function mountScene(canvas) {
   const wrapper = canvas.closest("[data-studio]");
   const stage = wrapper.querySelector("[data-workshop-stage]");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const building = buildWorkshop(Mesh);
   const animation = new Mesh();
+  const roamers = createRoamers();
   let painter,
     view,
     gl,
@@ -271,7 +544,7 @@ export function mountScene(canvas) {
       duration,
       started: performance.now(),
     };
-    render();
+    render(0);
   });
 
   function activate(nextPainter) {
@@ -279,6 +552,7 @@ export function mountScene(canvas) {
     const fallback = painter?.mode === "canvas";
     canvas.hidden = fallback;
     if (backup) backup.canvas.hidden = !fallback;
+    animation.lowDetail = fallback;
     if (!painter) interaction.layout(new Map());
     if (painter) {
       wrapper.dataset.renderer = painter.mode;
@@ -301,7 +575,7 @@ export function mountScene(canvas) {
     activate(backup);
   }
 
-  function render() {
+  function render(dt = 0) {
     if (!painter || !view) return;
     const progress = action
       ? motion.matches
@@ -310,7 +584,7 @@ export function mountScene(canvas) {
       : 0;
     if (progress >= 1) action = null;
     const picks = new Map();
-    animateCats(animation, time, action && { id: action.id, progress }, picks);
+    animateCats(animation, time, dt, action && { id: action.id, progress }, picks, roamers);
     painter.paint(view, animation);
     interaction.layout(
       catAreas(picks, view, stage.clientWidth, stage.clientHeight),
@@ -338,7 +612,7 @@ export function mountScene(canvas) {
     }
     view = cameraView(w, h);
     painter.resize();
-    render();
+    render(0);
   }
 
   function needsFrame() {
@@ -350,7 +624,7 @@ export function mountScene(canvas) {
       const elapsed = previous ? Math.min((now - previous) / 1000, 0.05) : 0;
       previous = now;
       time += elapsed;
-      render();
+      render(elapsed);
     }
     frame = needsFrame() ? requestAnimationFrame(update) : 0;
   }
