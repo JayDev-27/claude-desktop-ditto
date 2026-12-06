@@ -1163,7 +1163,8 @@ export function App({
               : selected;
         const ownModels = account || codexAccount || opencodeAccount;
         // Claude Code and OpenCode keep their own transcript between turns.
-        const keepsTranscript = native_ || selectedEngine === "opencode";
+        const keepsTranscript =
+          native_ || ["opencode", "deepseek", "ditto"].includes(selectedEngine);
         const tag = [
           selectedEngine,
           ownModels ? "account" : provider.id,
@@ -1221,7 +1222,7 @@ export function App({
           {
             // Claude Code's permission mode applies to Claude only; Codex and
             // OpenCode follow their own Plan / Build choice.
-            planOnly: native_ || selectedEngine === "claude-codex"
+            planOnly: native_ || selectedEngine === "claude-codex" || selectedEngine === "ditto"
               ? a.settings.planOnly || a.settings.permissionMode === "plan"
               : !!a.settings.planOnly,
             engine: selectedEngine,
@@ -1909,7 +1910,7 @@ export function App({
         v === "permission-menu" ? "[data-menu=permissions]" : "[data-menu=model]",
       );
       if (v === "permission-menu") {
-        if (claudeEngine && el) permissionMenu(anchorAbove(el));
+        if ((claudeEngine || engine === "ditto") && el) permissionMenu(anchorAbove(el));
         else setDialog("permissions");
       } else if (engine !== "direct" && el)
         (v === "model-menu" ? modelMenu : effortMenu)(anchorAbove(el));
@@ -2344,6 +2345,23 @@ export function App({
    */
   const modelMenu = (anchor: MenuAnchor) => {
     if (engine === "opencode") return opencodeMenu(anchor);
+    // DeepSeek Harness and Ditto Code run on the selected provider's models.
+    if (engine === "deepseek" || engine === "ditto")
+      return setMenu({
+        label: "Model",
+        anchor,
+        header: p.name,
+        items: [
+          ...(catalogs[p.id] ?? []).slice(0, 8).map((v) => ({
+            label: modelLabel(v.id),
+            checked: v.id === model,
+            onSelect: () => patch({ models: { ...s.settings.models, [p.id]: v.id } }),
+          })),
+          ...((catalogs[p.id] ?? []).length ? (["separator"] as MenuItem[]) : []),
+          { label: "More models…", onSelect: () => chooseModel() },
+          { label: "Effort", items: effortItems() },
+        ],
+      });
     const codexEngine = engine === "codex";
     const signedIn = codexEngine ? codexAuthState?.loggedIn === true : auth?.loggedIn === true;
     const usingAccount = codexEngine ? codexAccountMode : accountInference;
@@ -2490,17 +2508,22 @@ export function App({
           onClick={(e) =>
             engine === "direct"
               ? settings("General")
-              : claudeEngine
+              : claudeEngine || engine === "ditto"
                 ? permissionMenu(anchorAbove(e.currentTarget))
                 : setMenu({
-                    label: engine === "opencode" ? "OpenCode mode" : "Codex mode",
+                    label:
+                      engine === "opencode"
+                        ? "OpenCode mode"
+                        : engine === "deepseek"
+                          ? "DeepSeek mode"
+                          : "Codex mode",
                     anchor: anchorAbove(e.currentTarget),
                     items: [
                       {
-                        label: engine === "opencode" ? "Build" : "Workspace edits",
+                        label: engine === "opencode" || engine === "deepseek" ? "Build" : "Workspace edits",
                         description:
-                          engine === "opencode"
-                            ? "OpenCode's default agent: edits files and runs commands"
+                          engine === "opencode" || engine === "deepseek"
+                            ? "The harness's default agent: edits files and runs commands"
                             : "Edit the project; asks before anything outside it",
                         checked: !s.settings.planOnly,
                         onSelect: () => patch({ planOnly: false }),
@@ -2520,11 +2543,11 @@ export function App({
             ? s.settings.tools
               ? "Review edits"
               : "Chat only"
-            : claudeEngine
+            : claudeEngine || engine === "ditto"
               ? modeName(s.settings.permissionMode)
               : s.settings.planOnly
                 ? "Plan"
-                : engine === "opencode"
+                : engine === "opencode" || engine === "deepseek"
                   ? "Build"
                   : "Workspace edits"}
         </button>

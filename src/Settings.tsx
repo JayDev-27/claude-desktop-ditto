@@ -168,14 +168,14 @@ export function Settings({
                 <div className="form" role="radiogroup" aria-label="Coding harness">
                   {(
                     [
+                      ["opencode", "OpenCode", "OpenCode with its free models, no account needed"],
                       ["claude", "Claude Code", "Your skills, plugins, hooks, slash commands and MCP servers"],
                       ["codex", "Codex", "OpenAI's Codex App Server, with your ChatGPT login"],
-                      ["opencode", "OpenCode", "OpenCode with its free models, no account needed"],
-                      ["claude-codex", "Claude Code + Codex", "Claude Code with a read-only Codex review tool"],
-                      ["direct", "Direct model", "Any provider's model, with reviewed file reads and edits"],
+                      ["deepseek", "DeepSeek Harness", "DeepSeek AI's plugin-based agent, on your selected provider"],
+                      ["ditto", "Ditto Code", "Ditto's own agent on Pi: permission cards, read-only plan mode, trimmed tool output to save tokens"],
                     ] as const
                   ).map(([id, label, help]) => (
-                    <Choice key={id} radio checked={(prefs.engine ?? "claude") === id} onClick={() => patch({ engine: id })}>
+                    <Choice key={id} radio checked={(prefs.engine ?? "opencode") === id} onClick={() => patch({ engine: id })}>
                       <span>
                         {label}
                         <small>{help}</small>
@@ -183,6 +183,24 @@ export function Settings({
                     </Choice>
                   ))}
                 </div>
+                <details className="harness-more" open={prefs.engine === "claude-codex" || prefs.engine === "direct"}>
+                  <summary>More harnesses</summary>
+                  <div className="form" role="radiogroup" aria-label="More harnesses">
+                  {(
+                    [
+                      ["claude-codex", "Claude Code + Codex", "Claude Code with a read-only Codex review tool"],
+                      ["direct", "Direct model", "Any provider's model, with reviewed file reads and edits"],
+                    ] as const
+                  ).map(([id, label, help]) => (
+                    <Choice key={id} radio checked={prefs.engine === id} onClick={() => patch({ engine: id })}>
+                      <span>
+                        {label}
+                        <small>{help}</small>
+                      </span>
+                    </Choice>
+                  ))}
+                  </div>
+                </details>
               </div>
               <Row
                 name="Allow bypass permissions mode"
@@ -872,11 +890,11 @@ function shrinkImage(file: File) {
 type HarnessState = { version: string | null; loggedIn: boolean };
 /** Install and sign in to Claude Code and Codex from inside Ditto. */
 function HarnessSetup() {
-  const [state, setState] = useState<{ claude: HarnessState; codex: HarnessState; opencode?: HarnessState } | null>(null);
+  const [state, setState] = useState<{ claude: HarnessState; codex: HarnessState; opencode?: HarnessState; deepseek?: HarnessState; ditto?: HarnessState } | null>(null);
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
   const load = () =>
-    native<{ claude: HarnessState; codex: HarnessState; opencode?: HarnessState }>("harness_setup").then(setState).catch(() => {});
+    native<{ claude: HarnessState; codex: HarnessState; opencode?: HarnessState; deepseek?: HarnessState; ditto?: HarnessState }>("harness_setup").then(setState).catch(() => {});
   useEffect(() => {
     void load();
   }, []);
@@ -899,6 +917,8 @@ function HarnessSetup() {
           ["claude", "Claude Code", "Anthropic's official installer. Needs a Claude Pro, Max, Team or Console account, or a custom model below."],
           ["codex", "Codex", "OpenAI's official installer (Apache-2.0). Sign in with ChatGPT, or use a custom model."],
           ["opencode", "OpenCode", "OpenCode's official installer (MIT). Free models work without an account."],
+          ["deepseek", "DeepSeek Harness", "DeepSeek AI's npm package (MIT, needs Node 24.9+). Runs on your selected provider."],
+          ["ditto", "Ditto Code", "Ditto's harness on Pi (MIT, official installer). Runs on your selected provider."],
         ] as const
       ).map(([id, label, help]) => {
         const h = state?.[id];
@@ -910,7 +930,7 @@ function HarnessSetup() {
               !state
                 ? "Checking…"
                 : h?.version
-                  ? h.version + (id === "opencode" ? " · free models ready" : h.loggedIn ? " · signed in" : " · not signed in")
+                  ? h.version + (id === "opencode" ? " · free models ready" : id === "deepseek" || id === "ditto" ? " · uses your provider" : h.loggedIn ? " · signed in" : " · not signed in")
                   : help
             }
           >

@@ -4,6 +4,7 @@ mod mcp;
 mod opencode;
 mod pets;
 mod claude;
+mod ditto_code;
 mod provider;
 mod terminal;
 mod voice;

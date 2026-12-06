@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { setEngine, workspace } from "./mock";
+import { onEngine, setEngine, workspace } from "./mock";
 
 // Exercise the renderer through its normal controls. Native provider, filesystem,
 // MCP, and terminal checks run separately on macOS.
@@ -382,6 +382,7 @@ test("hold to record inserts local transcription into the draft before sending",
 test("Claude Code harness offers slash commands, skills and plugins and answers questions", async ({
   page,
 }) => {
+  await onEngine(page, "claude");
   await workspace(page);
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "Open folder" }).click();
@@ -469,6 +470,7 @@ test("Claude Code harness offers slash commands, skills and plugins and answers 
 });
 
 test("Claude Code works without signing in by using the selected provider", async ({ page }) => {
+  await onEngine(page, "claude");
   await page.addInitScript(() => {
     (window as any).claudeAuth = { loggedIn: false, authMethod: "none" };
   });
@@ -593,6 +595,7 @@ test("sidebar and side panel columns resize in every mode", async ({ page }) => 
 });
 
 test("built-in pets type on a laptop in Code and cook in Chat", async ({ page }) => {
+  await onEngine(page, "claude");
   await workspace(page);
   await page.getByRole("button", { name: "Open settings" }).click();
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
@@ -705,6 +708,7 @@ test("session menu renames, marks unread, forks and deletes like Claude", async 
 });
 
 test("permission and model pickers are menus with keyboard shortcuts", async ({ page }) => {
+  await onEngine(page, "claude");
   await workspace(page);
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "Open folder" }).click();
@@ -1187,16 +1191,25 @@ test("Settings → Code installs and signs in to the harnesses", async ({ page }
   await page.getByRole("button", { name: "Open settings" }).click();
   await page.getByRole("button", { name: "Code", exact: true }).last().click();
   await expect(page.getByText("2.1.337 (Claude Code) · signed in")).toBeVisible();
-  await page.getByRole("button", { name: "Install", exact: true }).click();
+  // The five harnesses, OpenCode first and the default.
+  await expect(page.getByRole("radiogroup", { name: "Coding harness" }).getByRole("radio")).toHaveText([
+    /^OpenCode/,
+    /^Claude Code/,
+    /^Codex/,
+    /^DeepSeek Harness/,
+    /^Ditto Code/,
+  ]);
+  await expect(page.getByRole("radio", { name: /^OpenCode/ })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Install", exact: true }).first().click();
   await expect(page.getByText("codex-cli 0.174.0 · not signed in")).toBeVisible();
   expect(await page.evaluate(() => (window as any).installed)).toBe("codex");
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await expect(page.getByText("2.3.0 · free models ready")).toBeVisible();
-  await page.getByRole("radio", { name: /^OpenCode/ }).click();
-  await expect(page.getByRole("radio", { name: /^OpenCode/ })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("radio", { name: /^Ditto Code/ }).click();
+  await expect(page.getByRole("radio", { name: /^Ditto Code/ })).toHaveAttribute("aria-checked", "true");
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "null")?.settings?.engine))
-    .toBe("opencode");
+    .toBe("ditto");
 });
 
 test("Claude Code runs on a custom model and reports its context window", async ({ page }) => {
@@ -1334,6 +1347,7 @@ test("Chat styles, copyable code blocks and interface zoom work like Claude Desk
 });
 
 test("messages sent while Claude Code works are queued and go out when the turn ends", async ({ page }) => {
+  await onEngine(page, "claude");
   await workspace(page);
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "Open folder" }).click();
@@ -1366,6 +1380,7 @@ test("messages sent while Claude Code works are queued and go out when the turn 
 });
 
 test("stopping a turn puts queued messages back in the composer", async ({ page }) => {
+  await onEngine(page, "claude");
   await workspace(page);
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "Open folder" }).click();
@@ -1581,4 +1596,36 @@ test("Take a screenshot attaches the captured image", async ({ page }) => {
   await expect(page.getByText("Here is the greeting.")).toBeVisible();
   const body = await page.evaluate(() => (window as any).chatBodies.at(-1));
   expect(JSON.stringify(body.messages.at(-1))).toContain("data:image/png;base64,");
+});
+
+test("Ditto Code runs on the selected provider with Claude-style permission cards", async ({ page }) => {
+  await onEngine(page, "ditto");
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  // Ditto Code takes the same permission modes as Claude Code.
+  await page.keyboard.press("Meta+Shift+M");
+  await expect(page.getByRole("menu", { name: "Permission mode" }).getByRole("menuitem")).toHaveText([
+    /^Manual/,
+    /^Accept edits/,
+    /^Plan/,
+    /^Auto/,
+  ]);
+  await page.keyboard.press("1");
+  // Its model menu lists the provider's models.
+  await page.locator(".modelbtn").first().click();
+  await expect(page.getByRole("menuitem", { name: "More models…" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Run the tests");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  // Manual mode: Pi's tool call becomes an approval card in Ditto.
+  await expect(page.getByText("Ran npm test")).toBeVisible();
+  await page.getByRole("button", { name: "Allow once" }).click();
+  await expect(page.getByText("Ditto Code finished.")).toBeVisible();
+  const turn = await page.evaluate(() => (window as any).agentTurn);
+  expect(turn.engine).toBe("ditto");
+  expect(turn.inference).toBe("provider");
+  expect(turn.permissionMode).toBe("manual");
+  expect(await page.evaluate(() => (window as any).dittoDecision?.allow)).toBe(true);
 });

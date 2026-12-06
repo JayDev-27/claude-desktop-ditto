@@ -18,6 +18,7 @@ The December 6 macOS pass compared the installed Claude and Codex interfaces aga
 | Quick entry and Web search | ⌥Space from any app opens a floating prompt (global shortcut); Enter starts a new chat in the main window, Esc or clicking away hides it. Chat's + menu has Web search (OpenRouter web plugin), disabled with a note on other providers, plus an on-chip | Renderer tests drive the quick-entry event and the floating window; Rust compiles with the global-shortcut plugin. The real ⌥Space press has not been tried in a built app yet. |
 | Response versions | Retrying a reply keeps the earlier answers, and editing an earlier message keeps the old wording with its replies as a branch; ‹ n / N › arrows beside Retry switch between them, each version keeping its own feedback, and versions survive a reload. Only the shown version is sent back to the model | Renderer test retries twice, steps through versions, checks per-version thumbs and reload. |
 | Take a screenshot | macOS + menu item hides Ditto, opens the system area picker (screencapture -i) and attaches the capture as an image; Esc cancels. Large captures are scaled down | Renderer test checks the attachment reaches the request as an image; Rust compiles. The live picker has not been tried. |
+| Five harnesses | Settings → Code lists OpenCode (default), Claude Code, Codex, DeepSeek Harness and Ditto Code; Claude Code + Codex and Direct model sit under More harnesses. DeepSeek Harness runs `dsh acp` with a per-turn profile patch pointing at Ditto's gateway. Ditto Code runs Pi (`pi --mode rpc`) with a bundled extension for permission cards, read-only plan mode and tool-output trimming | Live end-to-end checks (`--check-free-harness ditto|deepseek|opencode` against a local OpenAI-compatible stand-in model, because the free OpenRouter quota was spent) read an isolated file marker through each harness. Renderer tests cover the list, defaults and Ditto Code's approval card. |
 | Session menu | Right-click or … on a session, and the title menu: Pin, Rename (inline), Mark as unread, Transcript view (Normal, Thinking, Verbose), Fork session, Copy (session ID, transcript, project path), Export transcript, Open in Finder or Terminal, Archive, Delete with confirmation. | Renderer test covers rename, unread, fork, delete, next/previous session, Split view and New window (the new window test loads `?session=`). |
 | Chat history | View all page with search, Select, bulk Archive/Unarchive/Delete and Archived tab. Settings → Archived chats can unarchive or delete. | Renderer test. |
 | Slash commands | Claude Code's built-ins grouped as Built-in commands, Custom commands and Skills. Prompt commands go to Claude Code; menu and pane commands run in the app. `/btw` asks a side question in a forked session (`--resume … --fork-session`, plan mode) and shows the answer in a dismissible card. | Renderer test covers the groups, every app-run command name and `/btw` (forked session, plan mode, transcript unchanged). Claude Code's own live `/btw` has not been compared. |
@@ -60,3 +61,15 @@ The macOS comparison on December 6 opened Claude and Ditto side by side. The Cod
 | Desktop app | Native window, app menu shortcuts, file pickers and companion windows. | Login launch, menu bar configuration, keep-awake and download/browser preferences. |
 
 The free OpenRouter run used `nvidia/nemotron-3-ultra-550b-a55b:free`. Direct Codex returned the marker from a temporary project. In the 0.1.2 Claude Code run, the nested Codex MCP review tool was called, but the free model did not echo the marker on two retries, so that check is inconclusive (the same nested check passed on 0.1.1). A separate read-only Codex turn used the same Project brief starter as the desktop UI, read a unique project name from a file and included a second tag supplied by AGENTS.md inside the generated Markdown artifact. The homepage, search, preferences, permission flow and pet-switching controls have separate renderer checks.
+
+## Harness request size (December 6)
+
+Same task (read `verification.txt` and repeat it) through Ditto's gateway to a local stand-in model, measuring the bytes each harness sends. Roughly four bytes make a token.
+
+| Harness | Largest single request | Whole task |
+| --- | --- | --- |
+| Ditto Code (Pi) | 10.9 KB | 21.6 KB in 2 requests |
+| DeepSeek Harness | 26.8 KB | 53.1 KB in 2 requests |
+| OpenCode | 42.7 KB | 87.3 KB in 3 requests |
+| Claude Code | 51.0 KB | did not finish on the stand-in model |
+| Codex | 226.0 KB | did not finish (Responses API, which the stand-in does not serve) |

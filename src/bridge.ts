@@ -43,7 +43,15 @@ export async function loadStore(): Promise<Store> {
       // Replies use the serif, like Claude. An older build saved "sans" here.
       ...(data.settings?.fontRev !== 1 ? { responseFont: "default", fontRev: 1 } : {}),
       ...(data.settings?.engineRev !== 1
-        ? { engine: data.settings?.engine === "codex" ? "codex" : "claude", engineRev: 1 }
+        ? {
+            // Keep a valid saved harness; anything else starts on OpenCode, the default.
+            engine: ["opencode", "claude", "codex", "deepseek", "ditto", "claude-codex", "direct"].includes(
+              data.settings?.engine,
+            )
+              ? data.settings.engine
+              : "opencode",
+            engineRev: 1,
+          }
         : {}),
     },
   };

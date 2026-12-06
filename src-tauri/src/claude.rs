@@ -349,7 +349,13 @@ pub async fn harness_setup() -> Value {
         let out = tokio::time::timeout(std::time::Duration::from_secs(10), c.output()).await.ok()?.ok()?;
         Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
     }
-    let (cv, xv, ov) = tokio::join!(version("claude"), version("codex"), version("opencode"));
+    let (cv, xv, ov, dv, pv) = tokio::join!(
+        version("claude"),
+        version("codex"),
+        version("opencode"),
+        version("dsh"),
+        version("pi")
+    );
     let (ca, xa) = tokio::join!(
         async { if cv.is_some() { claude_auth().await.ok() } else { None } },
         async { if xv.is_some() { codex_auth().await.ok() } else { None } }
@@ -359,6 +365,9 @@ pub async fn harness_setup() -> Value {
         "codex": {"version": xv, "loggedIn": xa.as_ref().map(|v| v["loggedIn"] == true).unwrap_or(false)},
         // OpenCode's free models need no account.
         "opencode": {"version": ov, "loggedIn": ov.is_some()},
+        // DeepSeek Harness and Ditto Code run on Ditto's selected provider.
+        "deepseek": {"version": dv, "loggedIn": dv.is_some()},
+        "ditto": {"loggedIn": pv.is_some(), "version": pv.map(|v| format!("Pi {v}"))},
     })
 }
 
@@ -371,6 +380,10 @@ pub async fn install_harness(name: String) -> Result<String> {
         "claude" => "curl -fsSL https://claude.ai/install.sh | bash",
         "codex" => "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
         "opencode" => "curl -fsSL https://opencode.ai/install | bash",
+        // DeepSeek Harness is published on npm by DeepSeek AI (MIT, Node 24.9+).
+        "deepseek" => "npm install -g --ignore-scripts @deepseek-ai/dsh",
+        // Ditto Code runs on Pi; its official installer pins dependencies.
+        "ditto" => "curl -fsSL https://pi.dev/install.sh | sh",
         _ => return Err("Unknown harness.".into()),
     };
     let mut c = Command::new("/bin/bash");

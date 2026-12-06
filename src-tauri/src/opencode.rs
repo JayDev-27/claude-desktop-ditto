@@ -84,7 +84,7 @@ pub async fn run(
     root: &Path,
     g: Option<&Gateway>,
     ch: Channel<Value>,
-    mut decisions: mpsc::Receiver<Decision>,
+    decisions: mpsc::Receiver<Decision>,
     cancel: CancellationToken,
 ) -> Result<()> {
     let mut cmd = Command::new(executable("opencode")?);
@@ -109,6 +109,56 @@ pub async fn run(
     } else {
         t.model.clone()
     };
+    run_acp("OpenCode", cmd, model, t, root, ch, decisions, cancel).await
+}
+
+/// DeepSeek Harness (`dsh acp`) on Ditto's selected provider: a profile patch
+/// points its pi-ai adapter at the per-session gateway.
+pub async fn run_deepseek(
+    t: &AgentTurn,
+    root: &Path,
+    g: Option<&Gateway>,
+    ch: Channel<Value>,
+    decisions: mpsc::Receiver<Decision>,
+    cancel: CancellationToken,
+) -> Result<()> {
+    let g = g.ok_or("DeepSeek Harness needs a model provider. Choose one in Settings → Providers.")?;
+    let home = dirs_home().join(".ditto").join("dsh");
+    std::fs::create_dir_all(&home).map_err(err)?;
+    // Each turn gets its own patch: two sessions may use different gateways.
+    let patch = tempfile::Builder::new().suffix(".yml").tempfile().map_err(err)?;
+    let model = t.model.replace('"', "");
+    std::fs::write(
+        patch.path(),
+        format!(
+            "- id: llm-pi-ai\n  config:\n    providers:\n      ditto:\n        apiKeyEnv: DITTO_GATEWAY_KEY\n        api: openai-completions\n        baseURL: {}/v1\n        models:\n          - id: \"{}\"\n",
+            g.base, model
+        ),
+    )
+    .map_err(err)?;
+    let mut cmd = Command::new(executable("dsh")?);
+    cmd.arg("acp").arg("--patch").arg(patch.path()).current_dir(root).env("NO_COLOR", "1");
+    crate::claude::clean_env(&mut cmd);
+    cmd.env("DSH_HOME", &home).env("DITTO_GATEWAY_KEY", &g.token);
+    let value = serde_json::to_string(&json!(["ditto", model])).map_err(err)?;
+    run_acp("DeepSeek Harness", cmd, value, t, root, ch, decisions, cancel).await
+}
+fn dirs_home() -> std::path::PathBuf {
+    std::env::var_os("HOME").map(Into::into).unwrap_or_else(std::env::temp_dir)
+}
+
+/// One turn with any Agent Client Protocol agent (OpenCode, DeepSeek Harness).
+#[allow(clippy::too_many_arguments)]
+async fn run_acp(
+    name: &str,
+    mut cmd: Command,
+    model: String,
+    t: &AgentTurn,
+    root: &Path,
+    ch: Channel<Value>,
+    mut decisions: mpsc::Receiver<Decision>,
+    cancel: CancellationToken,
+) -> Result<()> {
     cmd.process_group(0)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -163,20 +213,20 @@ pub async fn run(
                     send(&mut w, json!({"jsonrpc":"2.0","id":req["id"],"result":result})).await?;
                 },
                 line = lines.next_line() => {
-                    let Some(line) = line.map_err(err)? else { return Err("OpenCode closed before completing its turn.".into()) };
+                    let Some(line) = line.map_err(err)? else { return Err(format!("{name} closed before completing its turn.")) };
                     let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
                     let method = v["method"].as_str().unwrap_or("");
                     // Responses to our requests.
                     if method.is_empty() {
                         if let Some(e) = v.get("error").filter(|e| !e.is_null()) {
-                            let msg = e["message"].as_str().unwrap_or("OpenCode request failed.");
+                            let msg = e["message"].as_str().unwrap_or("The harness request failed.");
                             let detail = e["data"]["message"].as_str().or(e["data"].as_str()).unwrap_or("");
                             return Err(if detail.is_empty() { msg.to_string() } else { format!("{msg}: {detail}") });
                         }
                         match v["id"].as_i64() {
                             Some(1) => {
                                 let version = v.pointer("/result/agentInfo/version").and_then(Value::as_str).unwrap_or("");
-                                event(&ch, json!({"activity": format!("OpenCode {version}")}))?;
+                                event(&ch, json!({"activity": format!("{name} {version}")}))?;
                                 let params = json!({"cwd":root,"mcpServers":[]});
                                 match &t.session {
                                     Some(s) => { let mut p = params; p["sessionId"] = json!(s); send(&mut w, json!({"jsonrpc":"2.0","id":2,"method":"session/resume","params":p})).await? }
@@ -186,7 +236,7 @@ pub async fn run(
                             Some(2) => {
                                 if let Some(s) = v.pointer("/result/sessionId").and_then(Value::as_str) { sid = s.to_string() }
                                 if sid.is_empty() { sid = t.session.clone().unwrap_or_default() }
-                                if sid.is_empty() { return Err("OpenCode returned no session id.".into()) }
+                                if sid.is_empty() { return Err(format!("{name} returned no session id.")) }
                                 let options = v.pointer("/result/configOptions").and_then(Value::as_array).cloned().unwrap_or_default();
                                 let current = options.iter().find(|o| o["id"] == "model").and_then(|o| o["currentValue"].as_str()).unwrap_or("").to_string();
                                 let has = |id: &str, val: &str| options.iter().any(|o| o["id"] == id && o["options"].as_array().is_some_and(|a| a.iter().any(|x| x["value"] == val)));
@@ -200,6 +250,7 @@ pub async fn run(
                                 if let Some(e) = t.effort.as_deref().filter(|e| !e.is_empty()) {
                                     let e = if e == "xhigh" || e == "medium" { if e == "xhigh" { "max" } else { "default" } } else { e };
                                     if has("effort", e) { setup.push(json!({"configId":"effort","value":e})) }
+                                    else if has("reasoning_effort", e) { setup.push(json!({"configId":"reasoning_effort","value":e})) }
                                 }
                                 let shown = if model.is_empty() || model == "default" { current.clone() } else { model.clone() };
                                 event(&ch, json!({"session": sid, "init": {"model": shown}}))?;
@@ -231,13 +282,13 @@ pub async fn run(
                                     "contextWindow": if usage.1 > 0 { json!(usage.1) } else { Value::Null },
                                 }}))?;
                                 if text.trim().is_empty() && thinking.is_empty() && tools.is_empty() && stop == "end_turn" {
-                                    return Err("OpenCode finished without a reply. Check that the model is available (run opencode models).".into());
+                                    return Err(format!("{name} finished without a reply. Check that the model is available."));
                                 }
                                 return match stop {
                                     "end_turn" | "max_tokens" | "max_turn_requests" => Ok(()),
                                     "refusal" => Err("The model declined this request.".into()),
                                     "cancelled" => Err("Stopped".into()),
-                                    other => Err(format!("OpenCode stopped: {other}")),
+                                    other => Err(format!("{name} stopped: {other}")),
                                 };
                             }
                             _ => {}
@@ -311,7 +362,7 @@ pub async fn run(
     }
     let tail = diagnostics.await.unwrap_or_default();
     match outcome {
-        Err(e) if e == "OpenCode closed before completing its turn." => {
+        Err(e) if e.ends_with("closed before completing its turn.") => {
             let last = tail.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(300).collect::<String>();
             Err(if last.is_empty() { e } else { format!("{e} {last}") })
         }

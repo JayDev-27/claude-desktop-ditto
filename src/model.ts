@@ -1,5 +1,5 @@
 export type Mode = "chat" | "code" | "cowork";
-export type Engine = "direct" | "codex" | "claude-codex" | "claude" | "opencode";
+export type Engine = "direct" | "codex" | "claude-codex" | "claude" | "opencode" | "deepseek" | "ditto";
 export type Page =
   "home" | "projects" | "artifacts" | "scheduled" | "plugins" | "archive";
 export type Provider = {
@@ -232,7 +232,7 @@ export const defaults: Store = {
     layoutRev: 1,
     inferenceRev: 2,
     engineRev: 1,
-    engine: "claude",
+    engine: "opencode",
     planOnly: false,
     permissionMode: "manual",
     allowBypass: false,

@@ -13,6 +13,10 @@ export async function setEngine(page: Page, engine: string) {
   }, engine);
   await page.reload();
 }
+/** Start a test on a given harness instead of the default (OpenCode). */
+export async function onEngine(page: Page, engine: string) {
+  await page.addInitScript((e) => ((window as any).seedEngine = e), engine);
+}
 export async function workspace(page: Page) {
   await page.addInitScript(() => {
     const w = window as any;
@@ -44,7 +48,11 @@ export async function workspace(page: Page) {
           return;
         }
         if (cmd === "load_state")
-          return JSON.parse(localStorage.getItem("workspace") || "null");
+          return (
+            JSON.parse(localStorage.getItem("workspace") || "null") ??
+            // Tests written for one harness start on it (OpenCode is the app default).
+            (w.seedEngine ? { version: 1, settings: { engine: w.seedEngine } } : null)
+          );
         if (cmd === "save_state") {
           localStorage.setItem("workspace", JSON.stringify(a.state));
           return;
@@ -122,6 +130,30 @@ export async function workspace(page: Page) {
             { id: "opencode/big-pickle", name: "big-pickle", provider: "opencode", free: true },
             { id: "opencode/deepseek-v4.1-flash-free", name: "deepseek-v4.1-flash-free", provider: "opencode", free: true },
           ];
+        if (cmd === "agent_turn" && a.turn.engine === "ditto") {
+          // Ditto Code: a permission card, a step, then the reply.
+          w.agentTurn = a.turn;
+          const cb = callbacks.get(a.events.id)!;
+          let index = 0;
+          const push = (message: unknown) => cb({ index: index++, message });
+          push({ activity: "Ditto Code on Pi", session: "pi_1", init: { model: a.turn.model } });
+          push({ activity: "Read hello.txt" });
+          if (a.turn.permissionMode === "manual") {
+            w.dittoAsk = new Promise((done) => (w.dittoDecide = done));
+            push({ approval: { id: "ask1", name: "Ran npm test", input: { command: "npm test" } } });
+            await w.dittoAsk;
+          }
+          push({ text: "Ditto Code finished." });
+          push({ cost: { usd: 0, turns: 1, input: 2700, output: 40, context: 2740, durationMs: 900 } });
+          push({ complete: true });
+          return;
+        }
+        if (cmd === "agent_decision" && w.dittoDecide) {
+          w.dittoDecision = a;
+          w.dittoDecide();
+          w.dittoDecide = undefined;
+          return;
+        }
         if (cmd === "agent_turn" && a.turn.engine === "opencode") {
           w.agentTurn = a.turn;
           const cb = callbacks.get(a.events.id)!;

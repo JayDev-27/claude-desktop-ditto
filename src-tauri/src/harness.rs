@@ -156,7 +156,7 @@ struct Control {
 pub struct Agents(Mutex<HashMap<String, Control>>);
 #[tauri::command]
 pub fn harness_status() -> Value {
-    json!({"claude":executable("claude").ok(),"codex":executable("codex").ok(),"opencode":executable("opencode").ok()})
+    json!({"claude":executable("claude").ok(),"codex":executable("codex").ok(),"opencode":executable("opencode").ok(),"deepseek":executable("dsh").ok(),"ditto":executable("pi").ok()})
 }
 #[tauri::command]
 pub fn stop_agent(id: String, agents: State<Agents>) {
@@ -383,6 +383,12 @@ async fn run(
     if t.engine == "opencode" {
         return crate::opencode::run(t, root, g, ch, decisions, cancel).await;
     }
+    if t.engine == "deepseek" {
+        return crate::opencode::run_deepseek(t, root, g, ch, decisions, cancel).await;
+    }
+    if t.engine == "ditto" {
+        return crate::ditto_code::run(t, root, g, ch, decisions, cancel).await;
+    }
     let codex = t.engine == "codex";
     if !matches!(t.engine.as_str(), "codex" | "claude-codex" | "claude") {
         return Err("Unknown harness.".into());
@@ -570,11 +576,21 @@ pub async fn check_free(engine: String, model: String, brief: bool) -> Result<()
     let marker = format!("DITTO-{}", &Uuid::new_v4().to_string()[..8]);
     std::fs::write(project.path().join("verification.txt"), &marker).map_err(err)?;
     let net = Network::default();
-    let p = Provider {
-        id: "free".into(),
-        base: "https://openrouter.ai/api/v1".into(),
-        free_only: true,
-        models_url: None,
+    // DITTO_CHECK_BASE points the check at a local OpenAI-compatible server,
+    // for runs without a free quota left.
+    let p = match std::env::var("DITTO_CHECK_BASE") {
+        Ok(base) if base.starts_with("http://127.0.0.1:") => Provider {
+            id: "ollama".into(),
+            base,
+            free_only: false,
+            models_url: None,
+        },
+        _ => Provider {
+            id: "free".into(),
+            base: "https://openrouter.ai/api/v1".into(),
+            free_only: true,
+            models_url: None,
+        },
     };
     let g = Gateway::open(p, model.clone(), &net).await?;
     let nested = engine == "claude-codex";
