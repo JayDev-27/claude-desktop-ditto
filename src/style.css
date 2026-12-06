@@ -2908,3 +2908,168 @@ html.companion #root {
   width: 16px;
   height: 16px;
 }
+
+/* Session details cards in the side panel. */
+.session-cards {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.session-card {
+  display: grid;
+  justify-items: start;
+  justify-content: stretch;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  border: 0.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 13px;
+}
+button.session-card:hover {
+  background: var(--hover);
+}
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.card-title svg,
+.card-link svg {
+  width: 14px;
+  height: 14px;
+}
+.card-body {
+  justify-content: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--text);
+}
+.card-body small {
+  color: var(--quiet);
+  font-size: 11px;
+}
+.card-body.quiet {
+  color: var(--quiet);
+}
+.diff-add {
+  color: #7cc68a;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.diff-del {
+  color: #f08b7d;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.meter {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.card-link {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.card-link:hover {
+  color: var(--text);
+}
+.card-link small {
+  color: var(--quiet);
+}
+
+/* Chat home starters and the model picker inside the composer. */
+.chat-starters {
+  width: min(100%, 680px);
+  margin-top: 14px;
+}
+.starter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.starter-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 0.5px solid var(--border);
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 13px;
+  background: transparent;
+}
+.starter-chips button:hover,
+.starter-chips button.current {
+  color: var(--text);
+  background: var(--hover);
+}
+.starter-chips svg {
+  width: 15px;
+  height: 15px;
+}
+.starter-list {
+  margin-top: 10px;
+  border: 0.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+  animation: menu-in 0.12s ease-out;
+}
+.starter-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 11px 14px;
+  font-size: 14px;
+  color: var(--text);
+  border-bottom: 0.5px solid var(--line);
+}
+.starter-list button:last-child {
+  border-bottom: 0;
+}
+.starter-list button:hover {
+  background: var(--hover);
+}
+.inline-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inline-model:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.inline-model svg {
+  width: 14px;
+  height: 14px;
+}

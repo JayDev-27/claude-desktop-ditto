@@ -14,6 +14,9 @@ import {
   RefreshCw,
   Search,
   X,
+  Gauge,
+  FolderOpen,
+  BookOpen,
 } from "lucide-react";
 import { native } from "./bridge";
 import { IconButton, Modal } from "./UI";
@@ -26,12 +29,16 @@ export function Inspector({
   openTerminal,
   chooseProject,
   initialTab,
+  context,
+  instructions,
 }: {
+  context?: { used: number; total: number } | null;
+  instructions?: { file: string; edit: () => void };
   root: string;
   claudeLayout: boolean;
   openTerminal: () => void;
   chooseProject: () => void;
-  initialTab: "home" | "files" | "browser";
+  initialTab: "home" | "files" | "browser" | "diff";
   close: () => void;
   attach: (v: Attachment) => void;
 }) {
@@ -44,7 +51,27 @@ export function Inspector({
     [content, setContent] = useState(""),
     [error, setError] = useState(""),
     [refresh, setRefresh] = useState(0),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [stats, setStats] = useState<{ files: number; add: number; del: number } | null>(null);
+  // Session details: line counts for the Changes card, like Claude's session rail.
+  useEffect(() => {
+    if (tab !== "home" || !root) return setStats(null);
+    let live = true;
+    native<string>("git_diff", { root })
+      .then((v) => {
+        if (!live) return;
+        const lines = v.split("\n");
+        setStats({
+          files: lines.filter((l) => /^[ MADRCU?!]{2} \S/.test(l)).length,
+          add: lines.filter((l) => l.startsWith("+") && !l.startsWith("+++")).length,
+          del: lines.filter((l) => l.startsWith("-") && !l.startsWith("---")).length,
+        });
+      })
+      .catch(() => live && setStats(null));
+    return () => {
+      live = false;
+    };
+  }, [root, tab, refresh]);
   useEffect(() => {
     let live = true;
     setPath("");
@@ -121,6 +148,68 @@ export function Inspector({
           <X />
         </IconButton>
       </div>
+      {tab === "home" && (
+        <div className="session-cards">
+          {root && (
+            <button className="session-card" onClick={() => setTab("diff")}>
+              <span className="card-title">
+                <GitPullRequest />
+                Changes
+              </span>
+              {stats && (stats.files || stats.add || stats.del) ? (
+                <span className="card-body">
+                  {stats.files} {stats.files === 1 ? "file" : "files"}
+                  <span className="diff-add">+{stats.add}</span>
+                  <span className="diff-del">-{stats.del}</span>
+                </span>
+              ) : (
+                <span className="card-body quiet">{stats ? "No changes" : "Checking…"}</span>
+              )}
+            </button>
+          )}
+          {context && context.total > 0 && (
+            <div className="session-card">
+              <span className="card-title">
+                <Gauge />
+                Context
+              </span>
+              <span className="card-body">
+                {Math.min(100, Math.round((context.used / context.total) * 100))}% used
+                <small>
+                  {context.used.toLocaleString()} / {context.total.toLocaleString()} tokens
+                </small>
+              </span>
+              <span
+                className="meter"
+                role="meter"
+                aria-label="Context used"
+                aria-valuemin={0}
+                aria-valuemax={context.total}
+                aria-valuenow={context.used}
+              >
+                <i style={{ width: Math.min(100, (context.used / context.total) * 100) + "%" }} />
+              </span>
+            </div>
+          )}
+          {root && (
+            <div className="session-card">
+              <span className="card-title">
+                <FolderOpen />
+                Environment
+              </span>
+              <span className="card-body" title={root}>
+                This computer · {root.split("/").filter(Boolean).at(-1)}
+              </span>
+              {instructions && (
+                <button className="card-link" onClick={instructions.edit}>
+                  <BookOpen />
+                  Instructions <small>{instructions.file}</small>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {tab === "home" && (
         <div className="panel-launcher">
           <button onClick={() => setTab("diff")}>

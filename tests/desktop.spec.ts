@@ -89,7 +89,8 @@ async function workspace(page: Page) {
         if (cmd === "harness_status")
           return { codex: "/fixture/codex", claude: "/fixture/claude" };
         if (cmd === "pick_project") return "/sample/workspace";
-        if (cmd === "git_diff") return "diff --git a/welcome.txt b/welcome.txt";
+        if (cmd === "git_diff")
+          return " M welcome.txt\ndiff --git a/welcome.txt b/welcome.txt\n--- a/welcome.txt\n+++ b/welcome.txt\n-Hi\n+Hello, Ditto!\n+Welcome";
         if (cmd === "project_files") return ["welcome.txt"];
         if (cmd === "read_file") return "Original\n";
         if (cmd === "apply_edit") {
@@ -1022,4 +1023,33 @@ test("collapsed sidebar becomes an icon rail and long prompts get short titles",
   await rail.getByRole("button", { name: "Show sidebar" }).click();
   await expect(rail).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
+});
+
+test("side panel shows Changes and Environment cards and Cmd+Shift+D opens the diff", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.getByRole("button", { name: "Open side panel" }).click();
+  const changes = page.locator(".session-card", { hasText: "Changes" });
+  await expect(changes).toContainText("1 file");
+  await expect(changes).toContainText("+2");
+  await expect(changes).toContainText("-1");
+  await expect(page.locator(".session-card", { hasText: "Environment" })).toContainText("workspace");
+  await page.getByRole("button", { name: "Close project panel" }).click();
+  await page.keyboard.press("Meta+Shift+D");
+  await expect(page.getByText("+Hello, Ditto!")).toBeVisible();
+});
+
+test("chat home offers Claude-style starter chips and an in-composer model picker", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const chips = page.getByRole("group", { name: "Prompt starters" });
+  await expect(chips.getByRole("button")).toHaveText(["Write", "Learn", "Code", "Life stuff", "Claude's choice"]);
+  await chips.getByRole("button", { name: "Learn prompts" }).click();
+  await page.getByRole("listitem").filter({ hasText: "budgeting" }).click();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
+    "Teach me the basics of personal budgeting",
+  );
+  await expect(page.locator(".composer .inline-model")).toHaveText(/fixture-model/);
 });

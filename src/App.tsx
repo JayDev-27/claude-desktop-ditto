@@ -71,6 +71,10 @@ import {
   RotateCcw,
   Eye,
   ArrowDown,
+  PenLine,
+  GraduationCap,
+  Coffee,
+  Sparkles,
 } from "lucide-react";
 import {
   activeProvider,
@@ -122,6 +126,54 @@ import {
   type SlashItem,
 } from "./ClaudeCode";
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+/** Claude's new-chat starter chips and the prompts each one suggests. */
+const starters: Record<string, [typeof PenLine, string[]]> = {
+  Write: [
+    PenLine,
+    [
+      "Help me write a clear, friendly email to reschedule a meeting",
+      "Edit this paragraph so it reads more naturally",
+      "Write a short bio for my portfolio site",
+      "Draft a toast for a friend's wedding",
+    ],
+  ],
+  Learn: [
+    GraduationCap,
+    [
+      "Explain how vaccines train the immune system",
+      "Teach me the basics of personal budgeting",
+      "What caused the fall of the Roman Republic?",
+      "Quiz me on Spanish verbs in the past tense",
+    ],
+  ],
+  Code: [
+    Code2,
+    [
+      "Review this function for bugs and edge cases",
+      "Explain what this regular expression matches",
+      "Write a Python script that renames files by date",
+      "Help me design a database schema for a small shop",
+    ],
+  ],
+  "Life stuff": [
+    Coffee,
+    [
+      "Plan a relaxed weekend itinerary for a new city",
+      "Suggest a weekly meal plan on a budget",
+      "Help me prepare for a difficult conversation",
+      "Build a simple morning routine I can stick to",
+    ],
+  ],
+  "Claude's choice": [
+    Sparkles,
+    [
+      "Tell me something surprising about octopuses",
+      "Give me a creative writing prompt and a first line",
+      "Recommend a thought experiment to think about today",
+      "Suggest a small skill I could learn in an hour",
+    ],
+  ],
+};
 const TerminalPanel = lazy(() => import("./TerminalPanel"));
 type Model = { id: string; name: string };
 type Dialog =
@@ -238,7 +290,7 @@ export function App({ initial }: { initial: Store }) {
     [dialog, setDialog] = useState<Dialog>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
     [sidebar, setSidebar] = useState(true),
-    [inspector, setInspector] = useState<"files" | "home" | "browser" | null>(
+    [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | null>(
       null,
     ),
     [draft, setDraft] = useState(""),
@@ -259,6 +311,7 @@ export function App({ initial }: { initial: Store }) {
     [editing, setEditing] = useState<{ id: string; text: string } | null>(null),
     [historyTab, setHistoryTab] = useState<"recent" | "archived">("recent"),
     [atBottom, setAtBottom] = useState(true),
+    [starter, setStarter] = useState<string | null>(null),
     [pluginTab, setPluginTab] = useState<"all" | "skills" | "servers" | "claude">("all"),
     [art, setArt] = useState<ReturnType<typeof artifacts>[number] | null>(null),
     [collapsed, setCollapsed] = useState<string[]>([]),
@@ -1228,7 +1281,7 @@ export function App({ initial }: { initial: Store }) {
       else if (v === "model-menu") chooseModel();
     } else if (v === "terminal") {
       if (root) setTerminalOpen((b) => !b);
-    } else if (v === "changes") setInspector((x) => (x === "home" ? null : "home"));
+    } else if (v === "changes") setInspector((x) => (x === "diff" ? null : "diff"));
     else if (v === "browser") setInspector((x) => (x === "browser" ? null : "browser"));
     else if (v === "close-pane") {
       if (inspector) setInspector(null);
@@ -1877,7 +1930,7 @@ export function App({ initial }: { initial: Store }) {
           >
             <Plus />
           </button>
-          {claudeCode && (
+          {(claudeCode || mode !== "code") && (
             <button
               type="button"
               className={"voice-toggle " + (recording ? "recording" : "")}
@@ -1935,6 +1988,15 @@ export function App({ initial }: { initial: Store }) {
             </button>
           )}
           {!claudeCode && footerControls}
+          {mode === "chat" && (
+            <>
+              <span className="spacer" />
+              <button className="inline-model" aria-haspopup="dialog" onClick={chooseModel}>
+                {model || "Select model"}
+                <ChevronDown />
+              </button>
+            </>
+          )}
           <button
             className={"send " + (busy ? "stop" : "")}
             aria-label={busy ? "Stop generating" : "Send message"}
@@ -1955,11 +2017,6 @@ export function App({ initial }: { initial: Store }) {
         <div className="composer-meta">
           <button onClick={() => setDialog("project")}>
             {root ? leaf(root) : "Project or folder"}
-            <ChevronDown />
-          </button>
-          <span className="spacer" />
-          <button onClick={chooseModel}>
-            {model || "Select model"}
             <ChevronDown />
           </button>
         </div>
@@ -2418,6 +2475,41 @@ export function App({ initial }: { initial: Store }) {
                     </div>
                   )}
                   {composer}
+                  {mode === "chat" && (
+                    <div className="chat-starters">
+                      <div className="starter-chips" role="group" aria-label="Prompt starters">
+                        {Object.entries(starters).map(([name, [Icon]]) => (
+                          <button
+                            key={name}
+                            aria-label={name + " prompts"}
+                            aria-pressed={starter === name}
+                            className={starter === name ? "current" : ""}
+                            onClick={() => setStarter((v) => (v === name ? null : name))}
+                          >
+                            <Icon />
+                            {name}
+                          </button>
+                        ))}
+                      </div>
+                      {starter && (
+                        <div className="starter-list" role="list">
+                          {starters[starter][1].map((text) => (
+                            <button
+                              key={text}
+                              role="listitem"
+                              onClick={() => {
+                                setDraft(text);
+                                setStarter(null);
+                                setTimeout(() => draftInput.current?.focus(), 30);
+                              }}
+                            >
+                              {text}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {mode === "cowork" && (
                     <div className="cowork-starters">
                       {[
@@ -3006,7 +3098,13 @@ export function App({ initial }: { initial: Store }) {
             <Inspector
               root={root}
               key={inspector + String(claudeCode)}
-              initialTab={claudeCode ? inspector : "files"}
+              initialTab={claudeCode || inspector === "diff" ? inspector : "files"}
+              context={
+                usage?.modelContextWindow
+                  ? { used: usage.last.totalTokens, total: usage.modelContextWindow }
+                  : null
+              }
+              instructions={root ? { file: instructionsFile, edit: editInstructions } : undefined}
               claudeLayout={claudeCode}
               chooseProject={addProject}
               openTerminal={async () => {
