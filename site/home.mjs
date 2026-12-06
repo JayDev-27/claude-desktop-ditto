@@ -43,20 +43,20 @@ function footerSprite(key, className) {
 
 function footerPlayground() {
   const [width, height] = footerArt.scene;
-  return `<div class="footer-art"><div class="footer-scene" data-footer-playground role="group" aria-label="Play with the Ditto cats" style="aspect-ratio:${width}/${height}">
+  return `<div class="footer-art"><div class="footer-scene" data-footer-playground data-reveal="footer" role="group" aria-label="Play with the Ditto cats" style="aspect-ratio:${width}/${height}">
     ${footerSprite("platform", "footer-platform")}
-    ${footerCats.map(([id, name, letter, message]) => {
+    ${footerCats.map(([id, name, letter, message], index) => {
       const [x, y, w, h] = footerArt.sprites[id + "-cat"];
       const center = percent(x + w / 2, width);
       const position = `left:${center};top:${percent(y + h / 2, height)}`;
       const perch = percent(y + h - 9, height);
-      return `<div data-footer-pair>
+      return `<div data-footer-pair style="--reveal-order:${index}">
         ${footerSprite(id + "-letter", "footer-letter")}
         ${footerSprite(id + "-cat", "footer-pet")}
         <span class="footer-effects" style="left:${center};top:${perch}" aria-hidden="true">
           <i class="footer-impact"></i><i class="footer-spark"></i><i class="footer-spark"></i><i class="footer-spark"></i><i class="footer-spark"></i>
         </span>
-        <button type="button" class="footer-cat-target" data-footer-cat data-name="${name}" data-message="${message}" aria-label="${name}: hop on ${letter}" aria-controls="footer-cat-dialog" aria-expanded="false" style="${position}" hidden></button>
+        <button type="button" class="footer-cat-target" data-footer-cat="${id}" data-name="${name}" data-message="${message}" aria-label="${name}: hop on ${letter}" aria-controls="footer-cat-dialog" aria-expanded="false" style="${position}" hidden></button>
       </div>`;
     }).join("")}
     <div id="footer-cat-dialog" class="cat-dialog footer-cat-dialog" hidden>
@@ -172,7 +172,7 @@ export function homeProviders() {
     ["codex", "Codex", "docs/harness/"],
     ["claude-code", "Claude", "docs/harness/"],
   ];
-  return `<section class="provider-strip" data-provider-strip aria-labelledby="provider-strip-title"><div class="provider-strip-inner content-width">
+  return `<section class="provider-strip" data-provider-strip aria-labelledby="provider-strip-title"><div class="provider-strip-inner content-width" data-reveal="providers">
   <h2 id="provider-strip-title">Connects with</h2>
   <div class="provider-viewport" tabindex="0" role="region" aria-label="Model providers and coding harnesses">
     <div class="provider-track"><ul class="provider-group">${brands.map(([style, name, link]) => `<li><a class="provider-name provider-${style}" href="${link}">${name}</a></li>`).join("")}</ul></div>
@@ -189,7 +189,7 @@ export function homeTour() {
 <section class="content-width walkthrough" id="walkthrough" aria-labelledby="walkthrough-title">
  <div class="section-heading" data-reveal><div><div class="kicker">A WALKTHROUGH</div><h2 id="walkthrough-title">From first prompt to first change.</h2></div><p>Try the model picker, copy a starter prompt, and open a sample review.</p></div>
  <nav class="chapter-nav" aria-label="Walkthrough sections">${chapters.map((c, i) => `<a class="tone-${c.tone}" href="#${c.id}"${i === 0 ? ' aria-current="location"' : ""}><span>0${i + 1}</span> ${c.short}</a>`).join("")}<span class="chapter-progress" aria-hidden="true"></span></nav>
- <div class="chapter-list">${chapters.map((c, i) => `<article class="chapter tone-${c.tone}" id="${c.id}" data-chapter><div class="chapter-copy" data-reveal><div class="chapter-label"><span>0${i + 1}</span> ${c.short}</div><h3>${c.title}</h3><p>${c.description}</p><a class="button secondary" href="${c.link}">${c.action} <span aria-hidden="true">→</span></a></div><div class="chapter-demo" data-reveal>${c.display}</div></article>`).join("")}</div>
+ <div class="chapter-list">${chapters.map((c, i) => `<article class="chapter tone-${c.tone}" id="${c.id}" data-chapter><div class="chapter-copy" data-reveal><div class="chapter-label"><span>0${i + 1}</span> ${c.short}</div><h3>${c.title}</h3><p>${c.description}</p><a class="button secondary" href="${c.link}">${c.action} <span aria-hidden="true">→</span></a></div><div class="chapter-demo" data-reveal="panel">${c.display}</div></article>`).join("")}</div>
 </section>`;
 }
 
@@ -204,10 +204,10 @@ export function homeEcosystem(repo, mark) {
        ${node("Coding harnesses", "docs/harness/", icon(Workflow))}
        ${node("Skills & MCP", "docs/extensions/", icon(Plug))}
      </div><div class="stack-hub">${mark}<span>Ditto Desktop</span></div></div>
-     <div class="setup-actions"><details><summary>Build Ditto from source</summary><pre><code id="source-setup">git clone ${repo}.git
+     <div class="setup-actions"><details data-reveal><summary>Build Ditto from source</summary><pre><code id="source-setup">git clone ${repo}.git
 cd claude-desktop-ditto
 npm ci
-npm run desktop</code></pre>${copyButton("source-setup", "Copy setup commands")}</details><details><summary>See where your data goes</summary><p>Workspaces and conversation history live on your Mac. Hosted inference sends the prompt and selected context to the configured endpoint.</p><a href="docs/providers/#credentials-and-data">Read about providers and data →</a></details></div>
+npm run desktop</code></pre>${copyButton("source-setup", "Copy setup commands")}</details><details data-reveal><summary>See where your data goes</summary><p>Workspaces and conversation history live on your Mac. Hosted inference sends the prompt and selected context to the configured endpoint.</p><a href="docs/providers/#credentials-and-data">Read about providers and data →</a></details></div>
     </div>
   </section>
   <section class="community content-width" aria-labelledby="community-title"><div data-reveal><div class="kicker">OPEN SOURCE</div><h2 id="community-title">Build with us.</h2><p>Explore the MIT-licensed source, report an issue, or propose a change.</p></div>

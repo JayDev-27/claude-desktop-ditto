@@ -1,6 +1,7 @@
 export const characters = {
   miso: {
     name: "Miso",
+    sound: "quick",
     action: "Stir the pot",
     duration: 1.55,
     lines: [
@@ -10,6 +11,7 @@ export const characters = {
   },
   tofu: {
     name: "Tofu",
+    sound: "soft",
     action: "Turn the page",
     duration: 1.0,
     lines: [
@@ -19,6 +21,7 @@ export const characters = {
   },
   ember: {
     name: "Ember",
+    sound: "long",
     action: "Stretch and settle",
     duration: 1.65,
     lines: [
@@ -28,6 +31,7 @@ export const characters = {
   },
   pebble: {
     name: "Pebble",
+    sound: "quick",
     action: "Type a command",
     duration: 1.25,
     lines: [
@@ -37,6 +41,7 @@ export const characters = {
   },
   fern: {
     name: "Fern",
+    sound: "soft",
     action: "Run a quick check",
     duration: 1.25,
     lines: [
@@ -46,6 +51,7 @@ export const characters = {
   },
   moss: {
     name: "Moss",
+    sound: "soft",
     action: "Water the plants",
     duration: 1.55,
     lines: [
@@ -55,24 +61,28 @@ export const characters = {
   },
   cloud: {
     name: "Cloud",
+    sound: "quick",
     action: "Wave hello",
     duration: 1.15,
     lines: ["Hi down there! Hold the microphone in Code to dictate into your draft."],
   },
   comet: {
     name: "Comet",
+    sound: "long",
     action: "Look through the telescope",
     duration: 1.25,
     lines: ["I spy a Mac! Ditto for Windows is still under development."],
   },
   button: {
     name: "Button",
+    sound: "quick",
     action: "Hop hello",
     duration: 0.95,
     lines: ["Boing! Chat can stream replies from a local or hosted model."],
   },
   biscuit: {
     name: "Biscuit",
+    sound: "long",
     action: "Hop hello",
     duration: 0.95,
     lines: [
@@ -81,6 +91,7 @@ export const characters = {
   },
   ash: {
     name: "Ash",
+    sound: "soft",
     action: "Hop hello",
     duration: 0.95,
     lines: ["I left the source on GitHub under the MIT license. Go have a sniff!"],

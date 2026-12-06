@@ -88,7 +88,7 @@ window.addEventListener("resize", schedule);
 motion.addEventListener("change", schedule);
 schedule();
 
-if ("IntersectionObserver" in window) {
+function observeReveals() {
   const reveals = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
@@ -102,6 +102,11 @@ if ("IntersectionObserver" in window) {
   );
   for (const item of document.querySelectorAll("[data-reveal]"))
     reveals.observe(item);
+}
+
+if ("IntersectionObserver" in window) {
+  if (window.scrollY > 0) observeReveals();
+  else window.addEventListener("scroll", observeReveals, { once: true, passive: true });
 }
 
 const status = document.createElement("span");

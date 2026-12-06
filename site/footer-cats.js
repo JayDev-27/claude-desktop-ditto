@@ -1,3 +1,5 @@
+import { playCatMeow } from "./cat-meows.js";
+
 export function mountFooterCats(scene, motion) {
   const cats = [...scene.querySelectorAll("[data-footer-pair]")].map((pair) => ({
     button: pair.querySelector("[data-footer-cat]"),
@@ -127,6 +129,8 @@ export function mountFooterCats(scene, motion) {
   for (const cat of cats) {
     cat.button.hidden = false;
     cat.button.addEventListener("click", () => {
+      playCatMeow(cat.button.dataset.footerCat);
+      scene.dataset.interacted = "";
       stopAnimation();
       active?.button.setAttribute("aria-expanded", "false");
       active = cat;

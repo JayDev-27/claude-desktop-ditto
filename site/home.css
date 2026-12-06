@@ -832,6 +832,56 @@
       opacity: 1;
     }
   }
+  @keyframes section-rise {
+    from {
+      opacity: 0.35;
+      translate: 0 24px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+  @keyframes preview-arrive {
+    from {
+      opacity: 0.4;
+      translate: 0 22px;
+      scale: 0.97;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+      scale: 1;
+    }
+  }
+  @keyframes footer-letter-arrive {
+    from {
+      opacity: 0.3;
+      translate: 0 23px;
+    }
+    74% {
+      opacity: 1;
+      translate: 0 -3px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+  @keyframes footer-cat-arrive {
+    from {
+      opacity: 0.2;
+      translate: 0 -18px;
+    }
+    70% {
+      opacity: 1;
+      translate: 0 2px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
   @keyframes tile-pop {
     0%,
     100% {
@@ -893,7 +943,28 @@
     }
   }
   [data-revealed] {
-    animation: ease-in 580ms cubic-bezier(0.18, 0.76, 0.24, 1) both;
+    animation: section-rise 620ms cubic-bezier(0.18, 0.76, 0.24, 1) backwards;
+  }
+  .section-heading[data-revealed],
+  [data-reveal="providers"][data-revealed],
+  [data-reveal="footer"][data-revealed] {
+    animation: none;
+  }
+  .section-heading[data-revealed] :is(.kicker, h2, p),
+  [data-reveal="providers"][data-revealed] > :is(h2, .provider-viewport, .provider-playback) {
+    animation: section-rise 620ms cubic-bezier(0.18, 0.76, 0.24, 1) backwards;
+  }
+  .section-heading[data-revealed] h2,
+  [data-reveal="providers"][data-revealed] > .provider-viewport {
+    animation-delay: 70ms;
+  }
+  .section-heading[data-revealed] p,
+  [data-reveal="providers"][data-revealed] > .provider-playback {
+    animation-delay: 140ms;
+  }
+  [data-reveal="panel"][data-revealed],
+  .layer-card[data-revealed] {
+    animation-name: preview-arrive;
   }
   .chapter-demo[data-revealed] {
     animation-delay: 80ms;
@@ -906,6 +977,21 @@
   }
   .layer-card[data-revealed]:nth-child(4) {
     animation-delay: 195ms;
+  }
+  .setup-actions > [data-revealed]:nth-child(2),
+  .faq details[data-revealed]:nth-child(even) {
+    animation-delay: 75ms;
+  }
+  .footer-scene[data-revealed]:not([data-interacted]) .footer-platform {
+    animation: section-rise 560ms ease-out backwards;
+  }
+  .footer-scene[data-revealed]:not([data-interacted]) .footer-letter {
+    animation: footer-letter-arrive 650ms ease-out backwards;
+    animation-delay: calc(var(--reveal-order) * 84ms);
+  }
+  .footer-scene[data-revealed]:not([data-interacted]) .footer-pet {
+    animation: footer-cat-arrive 570ms ease-out backwards;
+    animation-delay: calc(150ms + var(--reveal-order) * 84ms);
   }
 }
 @media (max-width: 760px) {

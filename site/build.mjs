@@ -213,15 +213,15 @@ ${homeProviders()}
 ${homeTour()}
 <section class="content-width showcase" id="workspace">
 <div class="section-heading" data-reveal><div><div class="kicker">THE DESKTOP</div><h2>A place to get to work.</h2></div><p>Start in Chat, open a project in Code, or run tasks in Cowork.</p></div>
-<div class="product" data-reveal><div class="product-top">
+<div class="product" data-reveal="panel"><div class="product-top">
 <div role="tablist" aria-label="Workspace previews">${previews.map(([id, label], i) => `<button type="button" id="tab-${id}" role="tab" aria-controls="preview-${id}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${label}</button>`).join("")}</div><span class="product-caption">DITTO ON MACOS</span></div>
 ${previews.map(([id, label, file, alt, caption], i) => `<figure id="preview-${id}" role="tabpanel" aria-labelledby="tab-${id}"${i ? " hidden" : ""}><img src="media/${file}" alt="${alt}" loading="lazy" decoding="async"><figcaption>${caption}</figcaption></figure>`).join("")}</div></section>
 ${homeEcosystem(repo, mark)}
 <section class="content-width faq"><div data-reveal><div class="kicker">GOOD TO KNOW</div><h2>Before you start.</h2></div><div>
-<details><summary>Can I run Ditto with a local model?</summary><p>Yes. Start an Ollama or LM Studio server on your Mac and connect to it in Settings → Providers.</p></details>
-<details><summary>Does Ditto include Codex or Claude Code?</summary><p>Install the CLI for the harness you want to use. Ditto connects to the executable and uses your selected connection for model inference when configured.</p></details>
-<details><summary>How do I install Ditto?</summary><p>Follow the source build instructions for macOS. The <a href="docs/installation/">installation guide</a> covers the app bundle and optional local dictation resources.</p></details>
-<details><summary>Is Ditto available on Windows?</summary><p>Windows support is <a href="docs/installation/#windows">under development</a>. Ditto is currently available on macOS.</p></details></div></section>
+<details data-reveal><summary>Can I run Ditto with a local model?</summary><p>Yes. Start an Ollama or LM Studio server on your Mac and connect to it in Settings → Providers.</p></details>
+<details data-reveal><summary>Does Ditto include Codex or Claude Code?</summary><p>Install the CLI for the harness you want to use. Ditto connects to the executable and uses your selected connection for model inference when configured.</p></details>
+<details data-reveal><summary>How do I install Ditto?</summary><p>Follow the source build instructions for macOS. The <a href="docs/installation/">installation guide</a> covers the app bundle and optional local dictation resources.</p></details>
+<details data-reveal><summary>Is Ditto available on Windows?</summary><p>Windows support is <a href="docs/installation/#windows">under development</a>. Ditto is currently available on macOS.</p></details></div></section>
 ${homeFooter(repo, mark, brand)}
 </body></html>`;
 
@@ -234,6 +234,7 @@ for (const file of [
   "canvas-scene.js",
   "workshop-layout.js",
   "workshop-cats.js",
+  "cat-meows.js",
   "workshop-interactions.js",
   "footer-cats.js",
   "home.js",
@@ -258,6 +259,8 @@ for (const asset of [
   "cat-workshop.webp",
   "ditto-footer-atlas.webp",
   "workshop-meow.mp3",
+  "workshop-meow-soft.mp3",
+  "workshop-meow-long.mp3",
   "github-mark.png",
 ])
   await cp(new URL(asset, import.meta.url), new URL("media/" + asset, out));

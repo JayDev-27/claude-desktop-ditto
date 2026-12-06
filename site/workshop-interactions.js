@@ -1,4 +1,5 @@
 import { characters } from "./workshop-cats.js";
+import { playCatMeow } from "./cat-meows.js";
 
 export function mountCatInteractions(stage, onAction) {
   const hotzones = stage.querySelector("[data-cat-targets]");
@@ -8,9 +9,6 @@ export function mountCatInteractions(stage, onAction) {
   const name = dialog.querySelector("[data-cat-name]");
   const line = dialog.querySelector("[data-cat-line]");
   const close = dialog.querySelector("[data-cat-close]");
-  const meow = new Audio(new URL("./media/workshop-meow.mp3", import.meta.url));
-  meow.preload = "none";
-  meow.volume = 0.45;
   const targets = new Map();
   const linesSeen = new Map();
   let current;
@@ -45,8 +43,7 @@ export function mountCatInteractions(stage, onAction) {
 
   function show(id) {
     const character = characters[id];
-    meow.currentTime = 0;
-    void meow.play().catch(() => {});
+    playCatMeow(id);
     const count = linesSeen.get(id) ?? 0;
     linesSeen.set(id, count + 1);
     targets.get(current)?.button.setAttribute("aria-expanded", "false");
