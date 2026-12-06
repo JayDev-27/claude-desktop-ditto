@@ -658,7 +658,7 @@
   }
 }
 @media (max-width: 860px) {
-  .main-nav > a:not([aria-current]) {
+  .main-nav > a:not(.docs-nav-link, [aria-current]) {
     display: none;
   }
   .stat-row {
@@ -718,6 +718,19 @@
     right: 12px;
     top: 60px;
     width: auto;
+  }
+}
+
+@media (max-width: 405px) {
+  .header-inner,
+  .header-inner .main-nav {
+    gap: 8px;
+  }
+  .main-nav > a:not(.docs-nav-link) {
+    display: none;
+  }
+  .header-actions .button {
+    padding-inline: 10px;
   }
 }
 

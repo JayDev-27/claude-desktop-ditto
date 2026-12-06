@@ -151,7 +151,6 @@ const theme = Object.fromEntries(
 );
 const mark = `<svg class="mark" aria-hidden="true" width="28" height="28" viewBox="${logo.viewBox}" fill="currentColor">${logo.columns.flatMap((x) => logo.rows.map((y) => `<rect x="${x}" y="${y}" width="${logo.tile.width}" height="${logo.tile.height}" rx="${logo.tile.rx}" />`)).join("")}</svg>`;
 const arrow = '<span aria-hidden="true">↗</span>';
-const docsLink = "docs/";
 const brand = (root, docs = false) =>
   `<a class="brand" href="${root}">${mark}<strong>Ditto</strong>${docs ? "<span>Docs</span>" : ""}</a>`;
 const head = (
@@ -207,7 +206,7 @@ ${siteHeader("./", brand, repo, repoApi)}
 <div class="hero-content"><span class="eyebrow"><span class="status-dot"></span> INDEPENDENT AI WORKSPACE</span>
 <h1 id="hero-title"><span class="headline-line"><span>Your models.</span></span> <span class="headline-line"><em>Your workspace.</em></span></h1>
 <p>Chat, code, and work on local projects in one macOS app. Pick the model and coding harness that fit the task.</p>
-<div class="actions"><a class="button primary" href="docs/quickstart/">Get started on Mac <span aria-hidden="true">→</span></a><a class="button secondary" href="${docsLink}">Read the docs ${arrow}</a></div></div>
+<div class="actions"><a class="button primary" href="docs/quickstart/">Get started on Mac <span aria-hidden="true">→</span></a><a class="button secondary" href="docs/" target="_self">Read the docs <span aria-hidden="true">→</span></a></div></div>
 <figure class="hero-studio" data-studio>
 <div class="studio-stage" data-workshop-stage>
 <img class="studio-poster" src="media/cat-workshop.webp" alt="Cats cook dinner, read, write code, nap and water plants in a miniature workshop" width="1920" height="768">
