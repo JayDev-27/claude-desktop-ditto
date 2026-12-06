@@ -906,8 +906,8 @@
   margin: 0 auto;
   padding-top: clamp(77px, 7vw, 94px);
   background:
-    radial-gradient(ellipse 68% 48% at 50% 62%, #b670492e, transparent 66%),
-    radial-gradient(ellipse 40% 25% at 50% 82%, #e9a48118, transparent 70%);
+    radial-gradient(ellipse 64% 53% at 50% 63%, #be80512e, transparent 75%),
+    radial-gradient(ellipse 47% 18% at 50% 82%, #e9a48120, transparent 76%);
 }
 .footer-scene {
   width: 100%;

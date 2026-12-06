@@ -259,7 +259,7 @@ ${stylesheet}`,
 await mkdir(new URL("media/", out), { recursive: true });
 for (const asset of [
   "cat-workshop.webp",
-  "ditto-footer-atlas.webp",
+  "ditto-footer-wordmark.webp",
   "workshop-meow.mp3",
   "workshop-meow-soft.mp3",
   "workshop-meow-long.mp3",

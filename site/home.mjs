@@ -38,7 +38,7 @@ function footerSprite(key, className) {
   const [atlasWidth, atlasHeight] = footerArt.atlas;
   const frame = `left:${percent(x, sceneWidth)};top:${percent(y, sceneHeight)};width:${percent(width, sceneWidth)};height:${percent(height, sceneHeight)}`;
   const crop = `left:${percent(-spriteX, width)};top:${percent(-spriteY, height)};width:${percent(atlasWidth, width)};height:${percent(atlasHeight, height)}`;
-  return `<span class="footer-sprite ${className}" style="${frame}" aria-hidden="true"><img src="media/ditto-footer-atlas.webp" style="${crop}" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
+  return `<span class="footer-sprite ${className}" style="${frame}" aria-hidden="true"><img src="media/ditto-footer-wordmark.webp" style="${crop}" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
 }
 
 function footerPlayground() {
