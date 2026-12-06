@@ -8,7 +8,7 @@ export function mountCatInteractions(stage, onAction) {
   const name = dialog.querySelector("[data-cat-name]");
   const line = dialog.querySelector("[data-cat-line]");
   const close = dialog.querySelector("[data-cat-close]");
-  const meow = new Audio(new URL("./media/ditto-meow.mp3", import.meta.url));
+  const meow = new Audio(new URL("./media/workshop-meow.mp3", import.meta.url));
   meow.preload = "none";
   meow.volume = 0.45;
   const targets = new Map();

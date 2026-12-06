@@ -257,7 +257,7 @@ await mkdir(new URL("media/", out), { recursive: true });
 for (const asset of [
   "cat-workshop.webp",
   "ditto-footer-atlas.webp",
-  "ditto-meow.mp3",
+  "workshop-meow.mp3",
   "github-mark.png",
 ])
   await cp(new URL(asset, import.meta.url), new URL("media/" + asset, out));
