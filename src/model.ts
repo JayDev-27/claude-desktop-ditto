@@ -104,6 +104,8 @@ export type Thread = {
   messages: Message[];
   pinned?: boolean;
   archived?: boolean;
+  /** Incognito chat: never saved to disk or shown in history. */
+  incognito?: boolean;
   /** Finished while you were looking at another session. */
   unread?: boolean;
 };

@@ -330,6 +330,7 @@ fn main() {
             workspace::load_state,
             workspace::save_state,
             workspace::pick_project,
+            workspace::new_project,
             workspace::project_files,
             workspace::read_file,
             workspace::apply_edit,

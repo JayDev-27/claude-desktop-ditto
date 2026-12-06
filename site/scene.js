@@ -1,4 +1,5 @@
 import { createCanvasPainter } from "./canvas-scene.js";
+import { animateActivities, buildWorkshop, stations } from "./workshop-layout.js";
 
 const TAU = Math.PI * 2;
 const corners = [
@@ -27,6 +28,11 @@ class Mesh {
   count = 0;
 
   box(x, y, z, width, height, depth, hex, yaw = 0) {
+    if (this.count + 216 > this.vertices.length) {
+      const expanded = new Float32Array(this.vertices.length * 2);
+      expanded.set(this.vertices);
+      this.vertices = expanded;
+    }
     if (!colorCache.has(hex)) {
       colorCache.set(
         hex,
@@ -57,129 +63,6 @@ class Mesh {
   }
 }
 
-function studio() {
-  const grid = new Mesh(),
-    terrace = new Mesh(),
-    surfaces = new Mesh(),
-    props = new Mesh();
-  let box = grid.box.bind(grid);
-  const floor = "4a3c36";
-  const grout = "57463d";
-  const peach = "e9a481";
-
-  // A dim grid continues beyond the terrace so the scene can fill wide screens.
-  for (let i = -30; i <= 30; i += 2) {
-    box(i, -0.9, 0, 0.025, 0.013, 34, "2e2725");
-    box(0, -0.898, i / 2, 62, 0.014, 0.025, "2e2725");
-  }
-  box = terrace.box.bind(terrace);
-  box(0, -0.41, 0, 26, 0.84, 9.6, "332b29");
-  box(0, 0.012, 0, 25.7, 0.109, 9.33, floor);
-  box = surfaces.box.bind(surfaces);
-  for (let x = -12; x <= 12; x++) box(x, 0.07, 0, 0.021, 0.008, 9.3, grout);
-  for (let z = -4; z <= 4; z++) box(0, 0.071, z, 25.6, 0.008, 0.021, grout);
-  box(0, -0.16, 4.81, 25.8, 0.065, 0.035, "aa7159");
-  box(13, -0.16, 0, 0.035, 0.065, 9.5, "aa7159");
-
-  box = props.box.bind(props);
-  // The center of the scene stays low. Taller workstations frame the copy.
-  for (const [x, z, accent] of [
-    [-10.3, -2.45, "b88e7a"],
-    [-6.9, -3, "9c7060"],
-    [6.85, -3, "9c7060"],
-    [10.3, -2.45, "b88e7a"],
-  ]) {
-    box(x, 0.82, z, 3, 0.19, 1.5, accent);
-    for (const offset of [-1.28, 1.28]) {
-      box(x + offset, 0.42, z - 0.52, 0.16, 0.75, 0.15, "71574d");
-      box(x + offset, 0.42, z + 0.52, 0.16, 0.75, 0.15, "71574d");
-    }
-    box(x, 1.04, z - 0.2, 0.34, 0.27, 0.25, "69564b");
-    box(x, 1.82, z - 0.29, 2.43, 1.48, 0.14, "b48d73");
-    box(x, 1.82, z - 0.206, 2.26, 1.31, 0.03, "262322");
-    for (let row = 0; row < 4; row++) {
-      const code = [1.45, 1, 1.75, 0.69][(row + (x > 0 ? 1 : 0)) % 4];
-      box(
-        x - 0.94 + code / 2,
-        2.13 - row * 0.22,
-        z - 0.184,
-        code,
-        0.052,
-        0.012,
-        [peach, "b9cdab", "d6a777", "c598a5"][row],
-      );
-    }
-    box(x, 0.94, z + 0.46, 1.4, 0.055, 0.4, "57504a");
-    for (let key = 0; key < 10; key++) {
-      box(
-        x - 0.57 + key * 0.125,
-        0.973,
-        z + 0.46,
-        0.077,
-        0.018,
-        0.13,
-        "c6b2a1",
-      );
-    }
-    box(x + 1.14, 0.98, z + 0.26, 0.27, 0.18, 0.25, "a5b18d");
-  }
-  for (const [x, z, height] of [
-    [-3, -3.35, 1.15],
-    [-1.6, -3.76, 1.54],
-    [-0.12, -3.4, 0.92],
-    [1.9, -3.57, 1.43],
-    [3.25, -3.55, 1.02],
-  ]) {
-    box(x, height / 2, z, 1.12, height, 0.86, "59483f");
-    box(x, height, z, 1.14, 0.13, 0.9, "977461");
-    for (let i = 0; i < 3; i++) {
-      box(
-        x - 0.25,
-        height * (0.24 + i * 0.23),
-        z + 0.435,
-        0.08,
-        0.08,
-        0.02,
-        i % 2 ? peach : "c2cc96",
-      );
-      box(
-        x + 0.11,
-        height * (0.24 + i * 0.23),
-        z + 0.435,
-        0.34,
-        0.058,
-        0.02,
-        "8d6f5d",
-      );
-    }
-  }
-
-  box = surfaces.box.bind(surfaces);
-  for (const [x, z, w, d, trim, top] of [
-    [-9.5, 1.85, 4.2, 2.2, "865a4c", "9c6855"],
-    [-3.9, 2.44, 3.6, 2.1, "637056", "728062"],
-    [1.08, 2.5, 3.1, 2.1, "8b5f55", "a97666"],
-    [7.5, 1.96, 5.2, 2.2, "766c4d", "97855f"],
-  ]) {
-    box(x, 0.086, z, w, 0.027, d, trim);
-    box(x, 0.104, z, w - 0.22, 0.012, d - 0.22, top);
-  }
-  box = props.box.bind(props);
-  for (const x of [-11.95, -7.5, -3.5, 0, 3.5, 7.5, 11.95]) {
-    for (const z of [3.94, -4.25]) {
-      box(x, 0.17, z, 0.4, 0.19, 0.42, "8c6653");
-      box(x, 0.38, z, 0.145, 0.32, 0.15, peach);
-      box(x, 0.56, z, 0.21, 0.055, 0.22, "f1bd95");
-    }
-  }
-  box = surfaces.box.bind(surfaces);
-  // A large illuminated Ditto tile mosaic along the front edge.
-  for (const x of [-0.49, 0.49]) {
-    for (const z of [3.73, 4.3]) box(x, 0.105, z, 0.78, 0.035, 0.39, peach);
-  }
-  return { floor: [grid, terrace, surfaces], props };
-}
-
 const coats = [
   ["e09a65", "ffdbad", "ad6244"],
   ["575459", "d6c7b9", "807477"],
@@ -191,15 +74,18 @@ const coats = [
   ["946957", "d2a694", "634840"],
 ];
 
-function cat(mesh, x, y, z, angle, size, coat, stride, time) {
+function cat(mesh, x, y, z, angle, size, coat, stride, time, action = {}) {
   const [body, chest, stripe] = coat;
   const cos = Math.cos(angle),
     sin = Math.sin(angle);
-  const bob = Math.abs(Math.sin(stride)) * 0.037;
+  const working = action.pose === "work", asleep = action.pose === "nap";
+  const breathe = Math.sin(time * 2.6) * .021;
+  const bob = working ? breathe + .09 : Math.abs(Math.sin(stride)) * .037;
+  const down = asleep ? -.27 : 0;
   const part = (px, py, pz, w, h, d, color) =>
     mesh.box(
       x + (px * cos - pz * sin) * size,
-      y + py * size,
+      y + (py + down) * size,
       z + (px * sin + pz * cos) * size,
       w * size,
       h * size,
@@ -207,12 +93,18 @@ function cat(mesh, x, y, z, angle, size, coat, stride, time) {
       color,
       angle,
     );
-  part(-0.07, 0.42 + bob, 0, 0.65, 0.37, 0.39, body);
+  part(-0.07, 0.42 + bob, 0, asleep ? .82 : .65, 0.37 + breathe, asleep ? .48 : .39, body);
+  if (working) part(-.03,.48,0,.46,.61,.42,body);
+  if (action.hat) {
+    part(.29,.92+bob,0,.44,.12,.48,"f5d7bd");
+    part(.24,1.06+bob,0,.44,.18,.50,"fff0d7");
+    part(.40,1.055+bob,0,.14,.14,.48,"f0d6c0");
+  }
   part(0.21, 0.39 + bob, 0, 0.19, 0.31, 0.34, chest);
   part(0.31, 0.61 + bob, 0, 0.4, 0.35, 0.46, body);
   part(0.459, 0.545 + bob, 0, 0.13, 0.17, 0.31, chest);
   part(0.532, 0.6 + bob, 0, 0.024, 0.05, 0.067, "76544e");
-  const blink = time % 4.7 < 0.115;
+  const blink = asleep || time % 4.7 < 0.115;
   for (const side of [-1, 1]) {
     part(0.3, 0.831 + bob, side * 0.15, 0.149, 0.18, 0.14, stripe);
     part(0.367, 0.844 + bob, side * 0.15, 0.028, 0.11, 0.091, "d69882");
@@ -225,6 +117,16 @@ function cat(mesh, x, y, z, angle, size, coat, stride, time) {
       0.061,
       "27221e",
     );
+    if (working) {
+      const reach = side * (action.paw ?? 0);
+      part(.44+reach, .40+reach, side*.13,.34,.12,.14,chest);
+      part(-.18,.19,side*.145,.27,.19,.16,body);
+      continue;
+    }
+    if (asleep) {
+      part(.29,.41,side*.15,.25,.10,.18,chest);
+      continue;
+    }
     for (const leg of [-1, 1]) {
       const swing = Math.sin(stride) * side * leg * 0.126;
       const lift = Math.max(0, Math.cos(stride) * side * leg) * 0.06;
@@ -249,7 +151,7 @@ function cat(mesh, x, y, z, angle, size, coat, stride, time) {
     }
     part(-0.16, 0.55 + bob, side * 0.199, 0.073, 0.14, 0.02, stripe);
   }
-  const sway = Math.sin(time * 4.4) * 0.1;
+  const sway = Math.sin(time * (asleep ? 1.1 : 4.4)) * 0.1;
   part(-0.43, 0.45 + bob, 0, 0.21, 0.12, 0.115, body);
   part(-0.536, 0.54 + bob, sway * 0.4, 0.12, 0.22, 0.12, body);
   part(-0.55, 0.69 + bob, sway, 0.115, 0.165, 0.117, stripe);
@@ -299,25 +201,25 @@ function getProgram(gl) {
   return program;
 }
 
-function cameraView(width, height, expanded, pointer) {
+function cameraView(width, height, expanded, pointer, focus) {
   const aspect = width / height;
   const narrow = aspect < 1;
-  const yaw = 0.23 + pointer[0] * 0.052;
-  const pitch = (narrow ? 0.47 : 0.36) + pointer[1] * 0.044;
+  const yaw = 0.17 + pointer[0] * 0.046;
+  const pitch = (narrow ? 0.47 : 0.40) + pointer[1] * 0.04;
   const sin = Math.sin(yaw),
     cos = Math.cos(yaw);
   const tilt = Math.sin(pitch),
     lift = Math.cos(pitch);
   const sx = Math.min(
-    narrow ? 0.143 : expanded ? 0.073 : 0.079,
-    0.215 / aspect,
+    narrow ? .135 : expanded ? .067 : .072,
+    .215 / aspect,
   );
   return {
     right: [cos, 0, -sin],
     up: [-sin * tilt, lift, -cos * tilt],
     near: [sin * lift, tilt, cos * lift],
     scale: [sx, sx * aspect],
-    offset: [0, expanded ? -0.09 : narrow ? -0.58 : -0.51],
+    offset: [-focus*sx*cos, (expanded ? -.08 : narrow ? -.54 : -.38) + focus*sx*aspect*sin*tilt],
   };
 }
 
@@ -379,56 +281,19 @@ function createWebGLPainter(canvas, gl, building) {
 
 function animateCats(animation, time) {
   animation.count = 0;
-  for (let i = 0; i < 12; i++) {
-    const lane = Math.floor(i / 4);
-    const phase =
-      time * (0.25 + lane * 0.026) + ((i % 4) * TAU) / 4 + lane * 0.8;
-    const x = (lane - 1) * 7.8 + 3.25 * Math.cos(phase);
-    const z = (lane === 1 ? 1.6 : 0.85) + 1.9 * Math.sin(phase);
-    const angle = Math.atan2(1.9 * Math.cos(phase), -3.25 * Math.sin(phase));
-    const size = 1.08 + (i % 3) * 0.14;
-    animation.box(x, 0.116, z, 0.75, 0.004, 0.44, "40342f", angle);
-    cat(
-      animation,
-      x,
-      0.115,
-      z,
-      angle,
-      size,
-      coats[i % coats.length],
-      time * 8.6 + i,
-      time + i * 0.77,
-    );
+  animateActivities(animation, time, cat, coats);
+  // Three cats roam the aisle while the others stay in their activity rooms.
+  for (let i=0;i<3;i++) {
+    const phase = time * (.6+i*.06)+i*2.1;
+    const x = (i-1)*8.4 + 1.89*Math.cos(phase);
+    const z = 4.52 + .43*Math.sin(phase);
+    const angle = Math.atan2(.43*Math.cos(phase),-1.89*Math.sin(phase));
+    animation.box(x,.162,z,.71,.004,.38,"624840",angle);
+    cat(animation,x,.17,z,angle,.96+i*.09,coats[7-i],time*8.6+i,time+i);
   }
-  for (const [i, x] of [
-    [0, -10.3],
-    [1, 10.3],
-  ]) {
-    const phase = time * 1.1 + i * 0.9;
-    cat(
-      animation,
-      x + Math.sin(phase) * 0.78,
-      0.922,
-      -1.94,
-      Math.cos(phase) > 0 ? 0.22 : Math.PI - 0.2,
-      0.81,
-      coats[6 + i],
-      time * 7.3,
-      time + i,
-    );
-  }
-  // Lights pop in a sequence along the terrace's edge.
-  for (let i = 0; i < 27; i++) {
-    const on = (Math.floor(time * 5) + i) % 9 < 3;
-    animation.box(
-      i * 0.9 - 11.7,
-      -0.16,
-      4.832,
-      0.13,
-      0.041,
-      0.025,
-      on ? "ffd2a0" : "865d4c",
-    );
+  for(let i=0;i<28;i++){
+    const lit=(Math.floor(time*6)+i)%11<3;
+    animation.box(i*.98-13.24,-.35,6.34,.17,.044,.025,lit?"ffd3a0":"865d4c");
   }
 }
 
@@ -436,8 +301,10 @@ export function mountScene(canvas) {
   const wrapper = canvas.closest("[data-studio]");
   const toggle = wrapper.querySelector("[data-motion-toggle]");
   const fullscreen = wrapper.querySelector("[data-fullscreen]");
+  const chooser = wrapper.querySelector("[data-stations]");
+  const buttons = [...chooser.querySelectorAll("[data-station]")];
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  const building = studio();
+  const building = buildWorkshop(Mesh);
   const animation = new Mesh();
   let painter,
     gl,
@@ -448,8 +315,8 @@ export function mountScene(canvas) {
   let visible = false,
     paused,
     fullscreenFailed = false;
-  let pointer = [0, 0],
-    camera = [0, 0];
+  let pointer = [0, 0], camera = [0, 0];
+  let focus = 0, destination = 0;
 
   function activate(nextPainter) {
     painter = nextPainter;
@@ -488,6 +355,7 @@ export function mountScene(canvas) {
       height,
       expanded,
       painter.mode === "webgl" ? camera : [0, 0],
+      focus,
     );
     animateCats(animation, time);
     painter.paint(view, animation);
@@ -521,6 +389,7 @@ export function mountScene(canvas) {
       time += elapsed;
       previous = now;
       camera = camera.map((value, i) => value + (pointer[i] - value) * 0.055);
+      focus += (destination - focus) * .075;
       render();
     }
     frame = requestAnimationFrame(update);
@@ -531,6 +400,7 @@ export function mountScene(canvas) {
     previous = 0;
     const still = paused ?? motion.matches;
     toggle.hidden = !painter;
+    chooser.hidden = !painter;
     fullscreen.hidden =
       !painter ||
       fullscreenFailed ||
@@ -572,6 +442,20 @@ export function mountScene(canvas) {
     paused = !(paused ?? motion.matches);
     setPlayback();
   });
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const station = stations.find(station => station.id === button.dataset.station);
+      if (!station || !painter) return;
+      for (const control of buttons) control.setAttribute("aria-pressed", String(control===button));
+      // Small screens pan across the rooms; wide screens keep the entire set in shot.
+      destination = station.x * (wrapper.clientWidth < 800 ? 1 : .33);
+      if (painter.mode === "canvas" || paused || motion.matches) {
+        focus = destination;
+        painter.resize();
+        render();
+      }
+    });
+  }
   fullscreen.addEventListener("click", async () => {
     try {
       if (document.fullscreenElement === wrapper)

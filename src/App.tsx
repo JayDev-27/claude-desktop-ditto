@@ -2,6 +2,7 @@ import { WorkspaceSearch } from "./WorkspaceSearch";
 import { shortcutGroups } from "./shortcuts";
 import { History } from "./History";
 import { SplitPane } from "./SplitPane";
+import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
 import {
@@ -36,6 +37,7 @@ import {
   FileCode2,
   FileText,
   Folder,
+  Ghost,
   FolderOpen,
   FolderPlus,
   GitBranch,
@@ -352,6 +354,9 @@ export function App({
       null,
     );
   const [terminalOpen, setTerminalOpen] = useState(false);
+  /** The next new chat is incognito (Chat mode only). */
+  const [incognito, setIncognito] = useState(false);
+  const [projectPicker, setProjectPicker] = useState<DOMRect | null>(null);
   const [removingProject, setRemovingProject] = useState("");
   const [schedName, setSchedName] = useState(""),
     [schedPrompt, setSchedPrompt] = useState(""),
@@ -414,8 +419,8 @@ export function App({
         : null,
     }));
   };
-  const library = artifacts(s.threads),
-    recent = s.threads.filter((t) => !t.archived).sort((a, b) => b.at - a.at);
+  const library = artifacts(s.threads.filter((t) => !t.incognito)),
+    recent = s.threads.filter((t) => !t.archived && !t.incognito).sort((a, b) => b.at - a.at);
   const pending = (t?: Thread) =>
     t?.messages
       .flatMap((m) => m.calls || [])
@@ -787,11 +792,17 @@ export function App({
     setDialog(null);
     setPage("home");
     setReview(null);
+    setIncognito(false);
     update((a) => ({
       ...a,
+      threads: a.threads.filter((t) => !t.incognito),
       mode: m ?? a.mode,
       active: null,
-      root: folder ?? a.root,
+      // A new chat starts with no project, like Claude; Code and Cowork keep
+      // the last folder.
+      root:
+        folder ??
+        ((m ?? a.mode) === "chat" ? "" : a.root || a.projects[a.projects.length - 1] || ""),
       projects:
         folder && a.projects.includes(folder)
           ? [...a.projects.filter((path) => path !== folder), folder]
@@ -809,7 +820,9 @@ export function App({
       active: t.id,
       root: t.root,
       mode: t.mode,
-      threads: a.threads.map((v) => (v.id === t.id && v.unread ? { ...v, unread: false } : v)),
+      threads: a.threads
+        .filter((v) => !v.incognito || v.id === t.id)
+        .map((v) => (v.id === t.id && v.unread ? { ...v, unread: false } : v)),
     }));
   };
   const addProject = async () => {
@@ -1390,6 +1403,7 @@ export function App({
           engine,
           at: Date.now(),
           messages: [msg],
+          ...(incognito && mode === "chat" ? { incognito: true } : {}),
         };
     update((a) => ({
       ...a,
@@ -2535,8 +2549,23 @@ export function App({
       </div>
       {mode === "chat" && (
         <div className="composer-meta">
-          <button onClick={() => setDialog("project")}>
-            {root ? leaf(root) : "Project or folder"}
+          <button
+            className={"project-button" + (root ? " has-project" : "")}
+            aria-haspopup="dialog"
+            aria-expanded={!!projectPicker}
+            onClick={(e) => {
+              const box = e.currentTarget.getBoundingClientRect();
+              setProjectPicker((v) => (v ? null : box));
+            }}
+          >
+            {root ? (
+              <>
+                <Folder />
+                {leaf(root)}
+              </>
+            ) : (
+              "Project or folder"
+            )}
             <ChevronDown />
           </button>
         </div>
@@ -2866,7 +2895,23 @@ export function App({
             )
           )}
           <span className="spacer" data-tauri-drag-region />
-          {page === "home" && root && !claudeCode && (
+          {page === "home" && mode === "chat" && (
+            <IconButton
+              label={incognito || thread?.incognito ? "Leave incognito" : "Incognito chat"}
+              active={incognito || !!thread?.incognito}
+              onClick={() => {
+                // Claude's ghost: start a chat that is not saved to history.
+                if (thread?.incognito || incognito) newChat("chat");
+                else {
+                  if (thread) newChat("chat");
+                  setIncognito(true);
+                }
+              }}
+            >
+              <Ghost />
+            </IconButton>
+          )}
+          {page === "home" && root && !claudeCode && mode !== "chat" && (
             <IconButton
               label="Open terminal"
               active={terminalOpen}
@@ -2875,7 +2920,7 @@ export function App({
               <Terminal />
             </IconButton>
           )}
-          {page === "home" && (claudeCode || root) && (
+          {page === "home" && (claudeCode || root) && mode !== "chat" && (
             <IconButton
               label={claudeCode ? "Open side panel" : "Inspect project"}
               active={!!inspector}
@@ -2982,10 +3027,17 @@ export function App({
                             )}
                             ?
                           </>
+                        ) : incognito && mode === "chat" ? (
+                          <span key="incognito">You're incognito</span>
                         ) : (
                           <span key={hello}>{hello}</span>
                         )}
                       </h1>
+                      {incognito && mode === "chat" && (
+                        <p className="incognito-note">
+                          Incognito chats aren't saved to your history or kept after you leave them.
+                        </p>
+                      )}
                     </div>
                   )}
                   {composer}
@@ -3432,7 +3484,7 @@ export function App({
               <History
                 key={historyTab}
                 initialTab={historyTab}
-                threads={s.threads}
+                threads={s.threads.filter((t) => !t.incognito)}
                 running={running}
                 open={go}
                 setArchived={(ids, archived) =>
@@ -4342,6 +4394,34 @@ export function App({
             ))}
           </div>
         </Modal>
+      )}
+      {projectPicker && (
+        <ProjectPicker
+          anchor={projectPicker}
+          projects={s.projects}
+          current={root}
+          order={s.settings.projectOrder === "name" ? "name" : "recent"}
+          setOrder={(v) => patch({ projectOrder: v })}
+          choose={(p) => {
+            setProjectPicker(null);
+            if (thread && thread.root !== p) newChat(mode, p);
+            else update((a) => ({ ...a, root: p }));
+          }}
+          create={async (name) => {
+            const folder = await native<string>("new_project", { name });
+            setProjectPicker(null);
+            update((a) => ({
+              ...a,
+              projects: a.projects.includes(folder) ? a.projects : [...a.projects, folder],
+            }));
+            newChat(mode, folder);
+          }}
+          addFolder={() => {
+            setProjectPicker(null);
+            void addProject();
+          }}
+          close={() => setProjectPicker(null)}
+        />
       )}
       {menu && (
         <Menu

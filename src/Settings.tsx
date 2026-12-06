@@ -327,8 +327,8 @@ export function Settings({
                     })
                   }
                 >
-                  <option value="system">System</option>
-                  <option value="sans">Sans serif</option>
+                  <option value="system">Default</option>
+                  <option value="sans">System (SF Pro)</option>
                   <option value="serif">Serif</option>
                 </select>
               </Row>

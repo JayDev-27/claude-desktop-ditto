@@ -17,7 +17,10 @@
   --field: #211f1e;
   --shadow: 0 16px 65px #0005;
   --message-size: 15px;
-  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  /* Claude uses Anthropic Sans and Anthropic Serif, which are not licensed
+     for other apps; Figtree and Source Serif 4 are the closest free faces. */
+  --font-sans: "Figtree Variable", Figtree, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-system: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
   /* Claude answers in Anthropic Serif, which is proprietary; Source Serif 4 is
      the closest open match (bundled, optical sizes). */
   --font-serif: "Source Serif 4 Variable", "Source Serif 4", "Iowan Old Style", Georgia, serif;
@@ -445,6 +448,16 @@ header .spacer {
   justify-content: center;
   gap: 10px;
   flex: none;
+}
+.welcome-intro:has(.incognito-note) {
+  flex-wrap: wrap;
+}
+.incognito-note {
+  flex-basis: 100%;
+  text-align: center;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 14px;
 }
 .welcome h1 {
   font-family: var(--font-serif);
@@ -1737,7 +1750,8 @@ body.resizing * {
   font-family: var(--font-serif);
 }
 :root[data-interface-font="sans"] {
-  font-family: "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-system);
+  font-family: var(--font-system);
 }
 :root[data-response-font="sans"] .assistant .message-text {
   font-family: var(--font-sans);
@@ -3602,4 +3616,114 @@ body.resizing-row * {
   background: var(--surface);
   cursor: pointer;
   font-size: 13px;
+}
+
+/* Claude's "Project or folder" button and picker under the chat composer. */
+.composer-meta .project-button {
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+.composer-meta .project-button:hover,
+.composer-meta .project-button[aria-expanded="true"] {
+  background: var(--hover);
+}
+.composer-meta .project-button svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.project-picker {
+  position: fixed;
+  z-index: 1000;
+  width: 250px;
+  padding: 6px;
+  background: var(--float);
+  border: 0.5px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 34px #0000004a, 0 1px 3px #00000026;
+  font: 13px/1.3 var(--font-sans);
+  animation: menu-in 0.1s ease-out;
+}
+.picker-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 7px 9px;
+  margin-bottom: 4px;
+  border-bottom: 0.5px solid var(--border);
+  color: var(--muted);
+}
+.picker-search > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.picker-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  font: inherit;
+  color: var(--text);
+  outline: none;
+  box-shadow: none;
+}
+.picker-search .iconbutton {
+  width: 24px;
+  height: 24px;
+}
+.picker-list {
+  max-height: 240px;
+  overflow: auto;
+}
+.picker-list button,
+.picker-actions button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 7px;
+  text-align: left;
+  justify-content: flex-start;
+  font-size: 13px;
+  color: var(--text);
+}
+.picker-list button span,
+.picker-actions button span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-list button svg,
+.picker-actions button svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.picker-list button:hover,
+.picker-actions button:hover {
+  background: var(--hover);
+}
+.picker-list .picked {
+  color: var(--accent, currentColor);
+}
+.picker-empty {
+  margin: 0;
+  padding: 7px 9px;
+  color: var(--muted);
+}
+.picker-new {
+  display: grid;
+  gap: 6px;
+  padding: 6px 4px 2px;
+}
+.picker-new small {
+  color: var(--muted);
 }

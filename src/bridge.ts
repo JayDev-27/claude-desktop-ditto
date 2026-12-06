@@ -47,7 +47,15 @@ export async function loadStore(): Promise<Store> {
   };
 }
 let saveQueue = Promise.resolve();
-export function persist(state: Store) {
+export function persist(full: Store) {
+  // Incognito chats live only in memory.
+  const state = full.threads.some((t) => t.incognito)
+    ? {
+        ...full,
+        threads: full.threads.filter((t) => !t.incognito),
+        active: full.threads.some((t) => t.id === full.active && t.incognito) ? null : full.active,
+      }
+    : full;
   const write = () =>
     desktop
       ? native<void>("save_state", { state })

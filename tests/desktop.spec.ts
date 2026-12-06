@@ -106,6 +106,7 @@ async function workspace(page: Page) {
         if (cmd === "harness_status")
           return { codex: "/fixture/codex", claude: "/fixture/claude" };
         if (cmd === "pick_project") return "/sample/workspace";
+        if (cmd === "new_project") return "/Documents/Ditto/" + a.name;
         if (cmd === "start_terminal") {
           const id = Number(String(a.events).split(":")[1]);
           const prompt = Array.from(new TextEncoder().encode("ada@mac % "));
@@ -1308,4 +1309,63 @@ test("a project folder can be removed from the sidebar, archiving its sessions",
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace")!).projects))
     .not.toContain("/sample/workspace");
+});
+
+test("Chat mode has Claude's incognito ghost, not the terminal, and incognito chats are never saved", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Open terminal" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Incognito chat" }).click();
+  await expect(page.getByRole("heading", { name: "You're incognito" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("A secret question");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator(".message.user")).toContainText("A secret question");
+  await expect(page.getByRole("button", { name: "Leave incognito" })).toBeVisible();
+  await page.waitForTimeout(800);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}"));
+  expect(JSON.stringify(saved.threads ?? [])).not.toContain("A secret question");
+  await expect(page.locator(".sidebar")).not.toContainText("A secret question");
+  // Leaving drops it from memory too.
+  await page.getByRole("button", { name: "Leave incognito" }).click();
+  await expect(page.getByRole("heading", { name: "You're incognito" })).toHaveCount(0);
+  await expect(page.getByText("A secret question")).toHaveCount(0);
+});
+
+test("the interface uses the Claude-like sans and replies the serif", async ({ page }) => {
+  await workspace(page);
+  const ui = await page.evaluate(() => getComputedStyle(document.documentElement).fontFamily);
+  expect(ui).toContain("Figtree");
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.fonts.check('16px "Figtree Variable"'))).toBe(true);
+});
+
+test("a new chat starts with no project, and the picker searches, picks and adds folders", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const button = page.getByRole("button", { name: "Project or folder" });
+  await expect(button).toBeVisible();
+  await button.click();
+  const picker = page.getByRole("dialog", { name: "Project or folder" });
+  await expect(picker.getByText("No projects yet.")).toBeVisible();
+  await expect(picker.getByRole("button", { name: "New project" })).toBeVisible();
+  await picker.getByRole("button", { name: "Add folder" }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(page.locator(".composer-meta .project-button")).toContainText("workspace");
+  // A new chat goes back to no project.
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Project or folder" })).toBeVisible();
+  await page.getByRole("button", { name: "Project or folder" }).click();
+  await picker.getByRole("textbox", { name: "Search projects" }).fill("work");
+  await picker.getByRole("button", { name: "workspace" }).click();
+  await expect(page.locator(".composer-meta .project-button")).toContainText("workspace");
+  await page.locator(".composer-meta .project-button").click();
+  await picker.getByRole("textbox", { name: "Search projects" }).fill("zzz");
+  await expect(picker.getByText("No matching projects.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await page.locator(".composer-meta .project-button").click();
+  await picker.getByRole("button", { name: "New project" }).click();
+  await picker.getByRole("textbox", { name: "Project name" }).fill("Garden plan");
+  await picker.getByRole("button", { name: "Create" }).click();
+  await expect(page.locator(".composer-meta .project-button")).toContainText("Garden plan");
 });

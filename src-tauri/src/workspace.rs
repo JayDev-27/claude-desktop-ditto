@@ -102,6 +102,36 @@ pub async fn pick_project(app: AppHandle, ws: State<'_, Workspaces>) -> Result<O
     )?;
     Ok(Some(p.to_string_lossy().into()))
 }
+/// Make a new, empty project folder in ~/Documents/Ditto and open it.
+#[tauri::command]
+pub fn new_project(name: String, app: AppHandle, ws: State<'_, Workspaces>) -> Result<String> {
+    let clean: String = name
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, '/' | '\\' | ':' | '\0'))
+        .collect();
+    let clean = clean.trim_start_matches('.').trim().to_string();
+    if clean.is_empty() {
+        return Err("Give the project a name.".into());
+    }
+    let base = app.path().document_dir().map_err(err)?.join("Ditto");
+    fs::create_dir_all(&base).map_err(err)?;
+    let mut p = base.join(&clean);
+    let mut n = 2;
+    while p.exists() {
+        p = base.join(format!("{clean} {n}"));
+        n += 1;
+    }
+    fs::create_dir(&p).map_err(err)?;
+    let p = p.canonicalize().map_err(err)?;
+    let mut roots = ws.0.lock().unwrap();
+    roots.insert(p.clone());
+    atomic(
+        &dir(&app)?.join("folders.json"),
+        &serde_json::to_vec(&*roots).map_err(err)?,
+    )?;
+    Ok(p.to_string_lossy().into())
+}
 fn relative(path: &str) -> Result<&Path> {
     let p = Path::new(path);
     if path.is_empty()
