@@ -3,7 +3,7 @@ import { mountCatInteractions } from "./workshop-interactions.js";
 import {
   animateActivities,
   buildWorkshop,
-  stations,
+  workshopBounds,
 } from "./workshop-layout.js";
 
 const TAU = Math.PI * 2;
@@ -272,31 +272,20 @@ function dot(a, b) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-function cameraView(width, height, bounds, overview) {
+function cameraView(width, height) {
   const aspect = width / height;
-  const pitch = overview ? 0.31 : 0.43;
+  const pitch = 0.28;
   const tilt = Math.sin(pitch),
     lift = Math.cos(pitch);
   const right = [1, 0, 0],
     up = [0, lift, -tilt],
     near = [0, tilt, lift];
-  const [x0, x1, y0, y1, z0, z1] = bounds;
-  const xs = [],
-    ys = [];
-  for (const x of [x0, x1])
-    for (const y of [y0, y1])
-      for (const z of [z0, z1]) {
-        const p = [x, y - 0.65, z];
-        xs.push(dot(p, right));
-        ys.push(dot(p, up));
-      }
-  const left = Math.min(...xs),
-    rightEdge = Math.max(...xs),
-    bottom = Math.min(...ys),
-    top = Math.max(...ys);
+  const [left, rightEdge, minY, maxY, minZ, maxZ] = workshopBounds;
+  const bottom = (minY - 0.65) * lift - maxZ * tilt;
+  const top = (maxY - 0.65) * lift - minZ * tilt;
   const scaleX = Math.min(
     1.86 / (rightEdge - left),
-    (overview ? 1.9 : 1.78) / ((top - bottom) * aspect),
+    1.9 / ((top - bottom) * aspect),
   );
   const scaleY = scaleX * aspect;
   return {
@@ -322,7 +311,6 @@ function catAreas(cats, view, width, height) {
       (1 - dot(view.up, point) * view.scale[1] - view.offset[1]) * height * 0.5;
     const w = Math.max(44, size * view.scale[0] * width * 0.61);
     const h = Math.max(44, size * view.scale[1] * height * 0.64);
-    // Partly visible scenery can frame a room; hit areas stay entirely inside the stage.
     if (
       x - w / 2 < 0 ||
       y - h / 2 < 0 ||
@@ -458,37 +446,26 @@ function animateCats(animation, time, activity, picks) {
 
 export function mountScene(canvas) {
   const wrapper = canvas.closest("[data-studio]");
-  const toggle = wrapper.querySelector("[data-motion-toggle]");
-  const fullscreen = wrapper.querySelector("[data-fullscreen]");
   const stage = wrapper.querySelector("[data-workshop-stage]");
-  const chooser = wrapper.querySelector("[data-stations]");
-  const studioTitle = wrapper.querySelector("[data-studio-title]");
-  const buttons = [...chooser.querySelectorAll("[data-station]")];
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const building = buildWorkshop(Mesh);
   const animation = new Mesh();
   let painter,
+    view,
     gl,
     backup,
     frame = 0,
     previous = 0,
     time = 1.57;
-  let visible = false,
-    paused,
-    fullscreenFailed = false;
-  let station = stations[0];
-  let visitorSelectedRoom = false;
-  let framing = station.bounds.slice();
+  let visible = false;
   let action = null;
   const interaction = mountCatInteractions(stage, (id, duration) => {
     action = {
       id,
       duration,
       started: performance.now(),
-      still: motion.matches,
     };
     render();
-    setPlayback();
   });
 
   function activate(nextPainter) {
@@ -519,12 +496,9 @@ export function mountScene(canvas) {
   }
 
   function render() {
-    if (!painter) return;
-    const { width, height } = painter.canvas;
-    if (!width || !height) return;
-    const view = cameraView(width, height, framing, station.id === "all");
+    if (!painter || !view) return;
     const progress = action
-      ? action.still
+      ? motion.matches
         ? 0.55
         : (performance.now() - action.started) / (action.duration * 1000)
       : 0;
@@ -541,8 +515,7 @@ export function mountScene(canvas) {
   function resize() {
     if (!painter) return;
     const { width, height } = stage.getBoundingClientRect();
-    if (!visitorSelectedRoom)
-      selectStation(width < 600 ? stations[1] : stations[0], true);
+    if (!width || !height) return;
     const accelerated = painter.mode === "webgl";
     const ratio = Math.min(
       devicePixelRatio,
@@ -557,41 +530,20 @@ export function mountScene(canvas) {
       surface.width = w;
       surface.height = h;
     }
+    view = cameraView(w, h);
     painter.resize();
     render();
   }
 
-  function selectStation(next, immediate) {
-    station = next;
-    studioTitle.textContent = next.caption;
-    for (const button of buttons)
-      button.setAttribute(
-        "aria-pressed",
-        String(button.dataset.station === next.id),
-      );
-    if (immediate || painter.mode === "canvas" || (paused ?? motion.matches))
-      framing = next.bounds.slice();
-  }
-
   function needsFrame() {
-    return (
-      painter &&
-      visible &&
-      !document.hidden &&
-      (!(paused ?? motion.matches) || (action && !action.still))
-    );
+    return painter && visible && !document.hidden && !motion.matches;
   }
 
   function update(now) {
     if (!previous || painter.mode === "webgl" || now - previous >= 30) {
       const elapsed = previous ? Math.min((now - previous) / 1000, 0.05) : 0;
       previous = now;
-      if (!(paused ?? motion.matches)) {
-        time += elapsed;
-        framing = framing.map(
-          (value, i) => value + (station.bounds[i] - value) * 0.12,
-        );
-      }
+      time += elapsed;
       render();
     }
     frame = needsFrame() ? requestAnimationFrame(update) : 0;
@@ -600,15 +552,6 @@ export function mountScene(canvas) {
   function setPlayback() {
     cancelAnimationFrame(frame);
     previous = 0;
-    const still = paused ?? motion.matches;
-    toggle.hidden = !painter;
-    chooser.hidden = !painter;
-    fullscreen.hidden =
-      !painter ||
-      fullscreenFailed ||
-      !document.fullscreenEnabled ||
-      !wrapper.requestFullscreen;
-    toggle.textContent = still ? "Play animation" : "Pause animation";
     if (needsFrame()) frame = requestAnimationFrame(update);
   }
 
@@ -628,50 +571,8 @@ export function mountScene(canvas) {
     visible = entry.isIntersecting;
     setPlayback();
   }).observe(wrapper);
-  toggle.addEventListener("click", () => {
-    paused = !(paused ?? motion.matches);
-    if (paused) {
-      framing = station.bounds.slice();
-      render();
-    }
-    setPlayback();
-  });
-  for (const button of buttons) {
-    button.addEventListener("click", () => {
-      const next = stations.find(
-        (station) => station.id === button.dataset.station,
-      );
-      if (!next || !painter) return;
-      visitorSelectedRoom = true;
-      interaction.hide();
-      action = null;
-      selectStation(next, false);
-      painter.resize();
-      render();
-      setPlayback();
-    });
-  }
-  fullscreen.addEventListener("click", async () => {
-    try {
-      if (document.fullscreenElement === wrapper)
-        await document.exitFullscreen();
-      else await wrapper.requestFullscreen();
-    } catch {
-      fullscreenFailed = true;
-      setPlayback();
-    }
-  });
-  document.addEventListener("fullscreenchange", () => {
-    fullscreen.textContent =
-      document.fullscreenElement === wrapper
-        ? "Exit full screen"
-        : "Full screen";
-    resize();
-  });
   motion.addEventListener("change", () => {
-    paused = undefined;
     action = null;
-    framing = station.bounds.slice();
     render();
     setPlayback();
   });

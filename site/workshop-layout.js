@@ -1,41 +1,4 @@
-export const stations = [
-  {
-    id: "all",
-    label: "All",
-    caption: "Ditto after hours",
-    bounds: [-14.9, 14.9, -0.85, 6.95, -5.6, 6.37],
-  },
-  {
-    id: "cook",
-    label: "Kitchen",
-    caption: "Miso is making dinner",
-    bounds: [-14.0, -7.35, 0.12, 3.92, -4.08, 3.24],
-  },
-  {
-    id: "read",
-    label: "Library",
-    caption: "Tofu is reading",
-    bounds: [-7.18, -2.74, 0.12, 2.65, -0.8, 4.0],
-  },
-  {
-    id: "nap",
-    label: "Nap nook",
-    caption: "Ember is asleep",
-    bounds: [-2.45, 2.43, 0.12, 2.34, 1.52, 4.82],
-  },
-  {
-    id: "code",
-    label: "Code lab",
-    caption: "Pebble and Fern are coding",
-    bounds: [2.65, 7.66, 0.12, 2.64, -1.65, 3.39],
-  },
-  {
-    id: "garden",
-    label: "Garden",
-    caption: "Moss is watering the plants",
-    bounds: [8.0, 13.27, 0.12, 3.55, -0.63, 4.55],
-  },
-];
+export const workshopBounds = [-14.9, 14.9, -0.85, 6.95, -5.6, 6.37];
 
 const t = Math.PI * 2;
 const peach = "f0a47f";

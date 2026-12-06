@@ -9,10 +9,8 @@ export function mountCatInteractions(stage, onAction) {
   const close = dialog.querySelector("[data-cat-close]");
   const targets = new Map();
   const linesSeen = new Map();
-  let pinned = false;
   let current;
   let utterance;
-  let restoringFocus = false;
 
   listen.hidden = !(
     "speechSynthesis" in window && "SpeechSynthesisUtterance" in window
@@ -22,14 +20,10 @@ export function mountCatInteractions(stage, onAction) {
     const prior = current;
     dialog.hidden = true;
     current = undefined;
-    pinned = false;
     if (utterance) speechSynthesis.cancel();
     utterance = undefined;
-    if (returnFocus) {
-      restoringFocus = true;
+    if (returnFocus)
       targets.get(prior)?.button.focus({ preventScroll: true });
-      restoringFocus = false;
-    }
   }
 
   function positionDialog() {
@@ -46,21 +40,38 @@ export function mountCatInteractions(stage, onAction) {
     dialog.style.top = `${Math.max(margin, Math.min(height - h - margin, y))}px`;
   }
 
-  function show(id, pin) {
-    if (pinned && !pin) return;
+  function show(id) {
     const character = characters[id];
     if (utterance) speechSynthesis.cancel();
     utterance = undefined;
     const count = linesSeen.get(id) ?? 0;
-    if (pin) linesSeen.set(id, count + 1);
-    pinned = pin;
+    linesSeen.set(id, count + 1);
     current = id;
     name.textContent = character.name;
     line.textContent = character.lines[count % character.lines.length];
     dialog.hidden = false;
-    dialog.toggleAttribute("data-pinned", pin);
     positionDialog();
-    if (pin) onAction(id, character.duration);
+    onAction(id, character.duration);
+  }
+
+  function nearestCat(event, id) {
+    if (event.detail === 0) return id;
+    const { left, top } = stage.getBoundingClientRect();
+    const x = event.clientX - left;
+    const y = event.clientY - top;
+    let nearest = id;
+    let distance = Infinity;
+    for (const [candidate, { area }] of targets) {
+      if (!area) continue;
+      const dx = Math.abs(area.x - x);
+      const dy = Math.abs(area.y - y);
+      if (dx > area.width / 2 || dy > area.height / 2) continue;
+      const square = dx * dx + dy * dy;
+      if (square >= distance) continue;
+      nearest = candidate;
+      distance = square;
+    }
+    return nearest;
   }
 
   for (const [id, character] of Object.entries(characters)) {
@@ -71,26 +82,14 @@ export function mountCatInteractions(stage, onAction) {
     button.hidden = true;
     button.setAttribute("aria-label", `${character.name}: ${character.action}`);
     button.setAttribute("aria-controls", "studio-cat-dialog");
-    button.addEventListener("pointerenter", (event) => {
-      if (event.pointerType === "mouse") show(id, false);
-    });
-    button.addEventListener("pointerleave", () => {
-      if (!pinned && button !== document.activeElement) hide();
-    });
-    button.addEventListener("focus", () => {
-      if (!restoringFocus) show(id, false);
-    });
-    button.addEventListener("blur", () => {
-      if (!pinned) hide();
-    });
-    button.addEventListener("click", () => show(id, true));
+    button.addEventListener("click", (event) => show(nearestCat(event, id)));
     hotzones.append(button);
     targets.set(id, { button, area: null });
   }
 
   close.addEventListener("click", () => hide(true));
   stage.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !dialog.hidden) hide(pinned);
+    if (event.key === "Escape" && !dialog.hidden) hide(true);
   });
   listen.addEventListener("click", () => {
     if (utterance) speechSynthesis.cancel();
@@ -101,7 +100,6 @@ export function mountCatInteractions(stage, onAction) {
   });
 
   return {
-    hide,
     layout(areas) {
       for (const [id, target] of targets) {
         const area = areas.get(id);

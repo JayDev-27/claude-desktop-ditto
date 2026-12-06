@@ -84,24 +84,6 @@ ol {
   color: var(--muted);
   padding-left: 4px;
 }
-.topline {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 33px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--rail);
-  font-size: 12px;
-  color: var(--muted);
-}
-.topline a {
-  color: var(--text);
-}
-.topline-sep {
-  color: var(--quiet);
-}
 .status-dot {
   display: inline-block;
   width: 7px;
@@ -178,7 +160,6 @@ ol {
   display: grid;
   grid-template-rows: auto auto;
   align-items: start;
-  min-height: calc(100svh - 99px);
   padding: clamp(24px, 3.8svh, 44px) 0 4px;
   background:
     radial-gradient(ellipse at 4% 67%, #b86d382e, transparent 43%),
@@ -187,8 +168,6 @@ ol {
 }
 .hero-studio {
   position: relative;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
   width: 100%;
   max-width: 1720px;
   min-width: 0;
@@ -222,65 +201,6 @@ ol {
 .hero-studio[data-rendered] .studio-poster {
   opacity: 0;
 }
-.hero-studio figcaption {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--muted);
-  font: 11px var(--mono);
-  padding: 2px clamp(12px, 3.6vw, 48px) 12px;
-}
-.studio-stations,
-.studio-playback {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  min-width: 0;
-  border: 1px solid #ffffff25;
-  border-radius: 9px;
-  background: #20191aee;
-}
-.studio-stations {
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.studio-playback {
-  margin-left: auto;
-}
-.hero-studio figcaption button {
-  font: inherit;
-  padding: 6px 8px;
-  white-space: nowrap;
-}
-.studio-playback span {
-  padding: 4px 5px;
-  color: var(--text);
-}
-.studio-station {
-  color: var(--muted);
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-}
-.studio-station:hover {
-  color: var(--text);
-  background: var(--float);
-}
-.studio-station[aria-pressed="true"] {
-  color: var(--text);
-  border-color: #a27b6c;
-  background: #453431;
-}
-.hero-studio:fullscreen {
-  max-width: none;
-  height: 100%;
-  background: radial-gradient(ellipse at 50% 48%, #5b3d2d, var(--bg) 76%);
-}
 .hero-content {
   position: relative;
   z-index: 1;
@@ -288,6 +208,9 @@ ol {
   justify-items: center;
   gap: 13px;
   min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
   text-align: center;
   padding-inline: 18px;
 }
@@ -873,16 +796,7 @@ ol {
     gap: 12px;
   }
   .studio-stage {
-    min-height: clamp(250px, 77vw, 460px);
-  }
-  .hero-studio figcaption {
-    justify-content: center;
-  }
-  .studio-playback {
-    margin: 0;
-  }
-  .studio-station {
-    flex: none;
+    min-height: clamp(176px, 39vw, 320px);
   }
   .hero h1 {
     font-size: clamp(42px, 9vw, 66px);
@@ -987,18 +901,6 @@ ol {
   }
 }
 
-@media (max-width: 480px) {
-  .studio-stations {
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 1px;
-  }
-  .hero-studio figcaption .studio-station {
-    padding-inline: 5px;
-    font-size: 10px;
-  }
-}
-
 .cat-targets {
   position: absolute;
   inset: 0;
@@ -1019,7 +921,7 @@ ol {
 .cat-target::after {
   content: "";
   position: absolute;
-  top: -4px;
+  top: 0;
   left: calc(50% - 3px);
   width: 6px;
   height: 6px;
@@ -1028,7 +930,6 @@ ol {
   border-radius: 50%;
   box-shadow: 0 0 6px #281b17;
 }
-.cat-target:hover,
 .cat-target:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -1038,12 +939,11 @@ ol {
   z-index: 2;
   width: min(267px, calc(100% - 18px));
   border: 1px solid #c08b6c;
-  border-radius: 10px;
+  border-radius: 14px;
   padding: 10px 12px;
   color: #fdf2e7;
   background: #231c19f5;
   box-shadow: 0 9px 23px #0a060579;
-  pointer-events: none;
 }
 .cat-dialog strong {
   color: var(--accent);
@@ -1055,17 +955,16 @@ ol {
   margin-top: 4px;
 }
 .cat-dialog-actions {
-  display: none;
+  display: flex;
   margin-top: 8px;
   gap: 5px;
 }
-.cat-dialog[data-pinned] {
-  pointer-events: auto;
-}
-.cat-dialog[data-pinned] .cat-dialog-actions {
-  display: flex;
-}
 @media (max-width: 480px) {
+  .cat-target::after {
+    top: 6px;
+    width: 5px;
+    height: 5px;
+  }
   .cat-dialog {
     width: min(224px, calc(100% - 18px));
   }
@@ -1075,7 +974,21 @@ ol {
 }
 
 @media (min-width: 1000px) {
-  .hero-studio:not(:fullscreen) {
-    margin-top: -35px;
+  .hero {
+    height: calc(100svh - 67px);
+    min-height: 500px;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: stretch;
+    padding-top: clamp(18px, 3.1svh, 36px);
+  }
+  .hero h1 {
+    font-size: clamp(48px, min(5.8vw, 9.4svh), 84px);
+  }
+  .hero-studio {
+    margin-top: calc(-1 * clamp(70px, 16svh, 145px));
+  }
+  .studio-stage {
+    height: 100%;
+    min-height: 0;
   }
 }

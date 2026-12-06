@@ -4,8 +4,8 @@ export const characters = {
     action: "Stir the pot",
     duration: 1.55,
     lines: [
-      "Ollama and LM Studio can run your models right on your Mac.",
-      "You can switch model providers in Ditto without changing your project.",
+      "Soup’s on! Ollama and LM Studio can run models right on your Mac.",
+      "A pinch of variety! Switch models in Ditto and keep working in the same project.",
     ],
   },
   tofu: {
@@ -13,8 +13,8 @@ export const characters = {
     action: "Turn the page",
     duration: 1.0,
     lines: [
-      "Give your coding session a head start with project instructions.",
-      "Add files, images, or a project folder to your prompt.",
+      "One more page! Project instructions give your coding session a head start.",
+      "Pop a file, picture, or folder into your prompt. I’ll save your page.",
     ],
   },
   ember: {
@@ -22,8 +22,8 @@ export const characters = {
     action: "Stretch and settle",
     duration: 1.65,
     lines: [
-      "Ditto’s floating pets can keep you company while you work.",
-      "The Mini & Pets settings let you bring your own compatible pet art.",
+      "Mrrp… Ditto’s floating pets will keep you company while I nap.",
+      "Psst… you can bring your own compatible pet art to Mini & Pets.",
     ],
   },
   pebble: {
@@ -31,8 +31,8 @@ export const characters = {
     action: "Type a command",
     duration: 1.25,
     lines: [
-      "Choose the installed Codex or Claude Code harness when you start a Code session.",
-      "Open Changes beside the conversation to review a diff.",
+      "Tap tap tap! Start a Code session with Codex or Claude Code.",
+      "My paws made a few edits. Open Changes to see the diff!",
     ],
   },
   fern: {
@@ -40,8 +40,8 @@ export const characters = {
     action: "Run a quick check",
     duration: 1.25,
     lines: [
-      "Open the terminal or browser beside your Code session.",
-      "A separate Git worktree can keep a coding session’s changes out of your main checkout.",
+      "Room for one more tab? Open the terminal or browser beside your Code session.",
+      "A worktree gives those edits their own little corner of your Git repo.",
     ],
   },
   moss: {
@@ -49,40 +49,40 @@ export const characters = {
     action: "Water the plants",
     duration: 1.55,
     lines: [
-      "Extend Ditto with reusable skills and local MCP tools.",
-      "Choose a folder in Cowork to keep the task tied to a workspace.",
+      "Careful, tiny sprouts! Grow your workspace with reusable skills and local MCP tools.",
+      "Give your Cowork task a little patch of its own by choosing a folder.",
     ],
   },
   cloud: {
     name: "Cloud",
     action: "Wave hello",
     duration: 1.15,
-    lines: ["Hold the microphone in Code to dictate into your draft."],
+    lines: ["Hi down there! Hold the microphone in Code to dictate into your draft."],
   },
   comet: {
     name: "Comet",
     action: "Look through the telescope",
     duration: 1.25,
-    lines: ["Ditto is available on macOS. Windows is under development."],
+    lines: ["I spy a Mac! Ditto for Windows is still under development."],
   },
   button: {
     name: "Button",
     action: "Hop hello",
     duration: 0.95,
-    lines: ["Chat can stream replies from a local or hosted model."],
+    lines: ["Boing! Chat can stream replies from a local or hosted model."],
   },
   biscuit: {
     name: "Biscuit",
     action: "Hop hello",
     duration: 0.95,
     lines: [
-      "The quickstart walks you through building Ditto and connecting a model.",
+      "Follow my pawprints to the quickstart. It’ll help you build Ditto and connect a model.",
     ],
   },
   ash: {
     name: "Ash",
     action: "Hop hello",
     duration: 0.95,
-    lines: ["The source is on GitHub under the MIT license."],
+    lines: ["I left the source on GitHub under the MIT license. Go have a sniff!"],
   },
 };

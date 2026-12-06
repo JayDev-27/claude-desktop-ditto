@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import { homeTour, homeEcosystem, homeFooter, homeProviders } from "./home.mjs";
-import { stations } from "./workshop-layout.js";
 
 const out = new URL("./dist/", import.meta.url);
 const repo = "https://github.com/JayDev-27/claude-desktop-ditto";
@@ -187,7 +186,6 @@ const previews = [
 const landing = `${head("Ditto — Your models. Your workspace.", "An open source macOS workspace for chat, coding, and project work with the models you choose.", "./")}
 <body class="landing" id="top">
 <a href="#main" class="skip">Skip to content</a>
-<div class="topline"><span class="status-dot"></span> <span>Available on macOS</span><span class="topline-sep" aria-hidden="true">/</span><a href="docs/installation/#windows">Windows under development</a></div>
 <header class="site-header"><div class="header-inner">${brand("./")}
 <nav aria-label="Main navigation"><a href="#features">Explore</a><a href="#walkthrough">Walkthrough</a><a href="${docsLink}">Docs</a></nav>
 <div class="header-actions"><a class="github-link" href="${repo}">GitHub ${arrow}</a><a class="button primary small" href="docs/quickstart/">Get started →</a></div></div></header>
@@ -199,7 +197,7 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
 <div class="actions"><a class="button primary" href="docs/quickstart/">Get started on Mac <span aria-hidden="true">→</span></a><a class="button secondary" href="${docsLink}">Read the docs ${arrow}</a></div></div>
 <figure class="hero-studio" data-studio>
 <div class="studio-stage" data-workshop-stage>
-<picture><source media="(width < 600px)" srcset="media/cat-workshop-mobile.webp" width="585" height="450"><img class="studio-poster" src="media/cat-workshop.webp" alt="Cats cook dinner, read, write code, nap and water plants in a miniature workshop" width="1920" height="614"></picture>
+<img class="studio-poster" src="media/cat-workshop.webp" alt="Cats cook dinner, read, write code, nap and water plants in a miniature workshop" width="1920" height="614">
 <canvas class="hero-scene" data-scene aria-hidden="true"></canvas>
 <div class="cat-targets" data-cat-targets role="group" aria-label="Meet the workshop cats"></div>
 <div class="cat-dialog" id="studio-cat-dialog" data-cat-dialog hidden>
@@ -207,10 +205,6 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
   <div class="cat-dialog-actions"><button type="button" class="icon-button" data-cat-listen>Hear</button><button type="button" class="icon-button" data-cat-close aria-label="Dismiss cat message">Close</button></div>
 </div>
 </div>
-<figcaption>
-  <div class="studio-stations" data-stations role="group" aria-label="Explore the workshop" hidden>${stations.map(({ id, label }) => `<button class="studio-station" type="button" data-station="${id}" aria-pressed="${id === "all"}">${label}</button>`).join("")}</div>
-  <div class="studio-playback"><span data-studio-title aria-live="polite">Ditto after hours</span><button class="icon-button" data-motion-toggle type="button" hidden>Pause animation</button><button class="icon-button" data-fullscreen type="button" hidden>Full screen</button></div>
-</figcaption>
 </figure>
 </section>
 ${homeProviders()}
@@ -257,8 +251,10 @@ ${Object.entries(theme)
 ${stylesheet}`,
 );
 await mkdir(new URL("media/", out), { recursive: true });
-for (const poster of ["cat-workshop.webp", "cat-workshop-mobile.webp"])
-  await cp(new URL(poster, import.meta.url), new URL("media/" + poster, out));
+await cp(
+  new URL("cat-workshop.webp", import.meta.url),
+  new URL("media/cat-workshop.webp", out),
+);
 await cp(new URL("fonts/", import.meta.url), new URL("fonts/", out), {
   recursive: true,
 });

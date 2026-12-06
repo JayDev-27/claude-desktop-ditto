@@ -762,15 +762,6 @@
       transform: translateY(1px) rotate(6deg) scale(0.88, 1.1);
     }
   }
-  @keyframes light-pulse {
-    0%,
-    100% {
-      box-shadow: 0 0 7px #b1ce9b5a;
-    }
-    52% {
-      box-shadow: 0 0 13px #b1ce9bd9;
-    }
-  }
   .headline-line {
     overflow: clip;
   }
@@ -792,9 +783,6 @@
   }
   .hero-studio {
     animation-delay: 125ms;
-  }
-  .topline .status-dot {
-    animation: light-pulse 1.8s ease-in-out 2;
   }
   .landing .site-header .mark rect,
   .landing .brand:is(:hover, :focus-visible) .mark rect,
