@@ -104,10 +104,18 @@ export function useSmoothText(target: string, live: boolean) {
       setN(target.length);
       return;
     }
-    let raf = 0,
+    // Timers, not animation frames: frames stop while the window is hidden or
+    // on another Space, which left replies cut off mid-word.
+    let timer = 0,
       last = performance.now();
-    const tick = (now: number) => {
+    const tick = () => {
+      const now = performance.now();
       const t = latest.current;
+      if (document.hidden) {
+        shown.current = t.length;
+        setN(t.length);
+        return;
+      }
       const dt = Math.min(64, now - last);
       last = now;
       const backlog = t.length - shown.current;
@@ -119,10 +127,15 @@ export function useSmoothText(target: string, live: boolean) {
       const speed = Math.max(90, backlog * 4);
       shown.current = Math.min(t.length, shown.current + Math.max(1, Math.round((speed * dt) / 1000)));
       setN(shown.current);
-      raf = requestAnimationFrame(tick);
+      timer = window.setTimeout(tick, 16);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    timer = window.setTimeout(tick, 16);
+    const show = () => document.hidden && tick();
+    document.addEventListener("visibilitychange", show);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", show);
+    };
   }, [target, live]);
   return target.slice(0, n);
 }

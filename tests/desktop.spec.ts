@@ -1208,3 +1208,18 @@ test("streamed replies reveal smoothly instead of jumping a chunk at a time", as
   for (let i = 1; i < lengths.length; i++) expect(lengths[i]).toBeGreaterThanOrEqual(lengths[i - 1]);
   await expect(reply).toContainText("Omega ".repeat(40).trim());
 });
+
+test("a reply streamed while the window is hidden is shown in full", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Stream slowly");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const reply = page.locator(".message.assistant .message-text");
+  await expect(reply).toContainText("Alpha");
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(reply).toContainText("Alpha ".repeat(40).trim(), { timeout: 300 });
+  await expect(reply).toContainText("Omega ".repeat(40).trim());
+});
