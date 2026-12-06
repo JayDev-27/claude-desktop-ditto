@@ -271,7 +271,7 @@ pub async fn run(
                             event(&ch, json!({"activity": step(v["toolName"].as_str().unwrap_or(""), &v["args"])}))?;
                         }
                         "compaction_start" => event(&ch, json!({"activity": "Compacting the conversation to save tokens"}))?,
-                        "auto_retry_start" => event(&ch, json!({"activity": format!("Retrying: {}", v["errorMessage"].as_str().unwrap_or("provider error"))}))?,
+                        "auto_retry_start" => event(&ch, json!({"activity": format!("Retrying: {}", crate::gateway::readable_error(v["errorMessage"].as_str().unwrap_or("provider error")))}))?,
                         "extension_ui_request" => {
                             let id = v["id"].as_str().unwrap_or("").to_string();
                             if v["method"] == "confirm" && v["title"] == "ditto-approval" {
@@ -292,7 +292,7 @@ pub async fn run(
                                 "context": if context > 0 { json!(context) } else { Value::Null },
                             }}))?;
                             if v["aborted"] == true { return Err("Stopped".into()) }
-                            if let Some(f) = failure.filter(|_| text.trim().is_empty()) { return Err(f) }
+                            if let Some(f) = failure.filter(|_| text.trim().is_empty()) { return Err(crate::gateway::readable_error(&f)) }
                             if text.trim().is_empty() && thinking.is_empty() && steps == 0 {
                                 return Err("Ditto Code finished without a reply. Check that the model is available.".into());
                             }

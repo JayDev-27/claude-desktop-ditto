@@ -265,3 +265,51 @@ mod e2e {
         assert!(failures.is_empty(), "{}", failures.join("\n---\n"));
     }
 }
+
+/// Turns a provider error such as `429: {"message":"Rate limit exceeded: …", …}`
+/// into one short sentence for the activity line or error card.
+pub(crate) fn readable_error(raw: &str) -> String {
+    let lower = raw.to_lowercase();
+    if lower.contains("free-models-per-day") || lower.contains("openrouter_free_tier_daily") {
+        return "The free model limit for today is used up. It resets at midnight UTC, or switch to a local model or another provider.".into();
+    }
+    let status = raw
+        .split(|c: char| !c.is_ascii_digit())
+        .find(|s| s.len() == 3 && s.starts_with(['4', '5']))
+        .unwrap_or("");
+    let msg = raw
+        .find('{')
+        .and_then(|i| serde_json::from_str::<serde_json::Value>(&raw[i..]).ok())
+        .and_then(|v| {
+            v.pointer("/error/message")
+                .or(v.get("message"))
+                .and_then(|m| m.as_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| raw.to_string());
+    let mut out = match status {
+        "429" if !msg.to_lowercase().contains("rate") => format!("Rate limited by the provider: {msg}"),
+        "" => msg,
+        s if raw.find('{').is_some() => format!("{s}: {msg}"),
+        _ => msg,
+    };
+    if out.chars().count() > 220 {
+        out = out.chars().take(217).collect::<String>() + "…";
+    }
+    out
+}
+
+#[cfg(test)]
+mod readable_error_tests {
+    use super::readable_error;
+    #[test]
+    fn free_limit() {
+        let r = readable_error(r#"429: {"message":"Rate limit exceeded: free-models-per-day. Add 10 credits","code":429}"#);
+        assert!(r.starts_with("The free model limit for today is used up"));
+    }
+    #[test]
+    fn json_message() {
+        assert_eq!(readable_error(r#"500: {"error":{"message":"Upstream down"}}"#), "500: Upstream down");
+        assert_eq!(readable_error("plain words"), "plain words");
+    }
+}

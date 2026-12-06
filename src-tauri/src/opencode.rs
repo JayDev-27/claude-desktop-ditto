@@ -221,7 +221,7 @@ async fn run_acp(
                         if let Some(e) = v.get("error").filter(|e| !e.is_null()) {
                             let msg = e["message"].as_str().unwrap_or("The harness request failed.");
                             let detail = e["data"]["message"].as_str().or(e["data"].as_str()).unwrap_or("");
-                            return Err(if detail.is_empty() { msg.to_string() } else { format!("{msg}: {detail}") });
+                            return Err(crate::gateway::readable_error(&if detail.is_empty() { msg.to_string() } else { format!("{msg}: {detail}") }));
                         }
                         match v["id"].as_i64() {
                             Some(1) => {
