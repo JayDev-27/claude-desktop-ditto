@@ -1810,21 +1810,24 @@ body.resizing * {
 .traffic-space.title-row {
   height: 44px;
   justify-content: flex-start;
-  gap: 2px;
-  padding: 0 0 0 80px;
+  gap: 1px;
+  padding: 0 6px 0 76px;
+  min-width: 0;
 }
+/* Everything fits in the narrowest sidebar (256px): 76 + 3×25 + 5 + 84. */
 .title-row > .iconbutton {
   flex: none;
-  width: 26px;
+  width: 25px;
   height: 26px;
   padding: 4px;
 }
 .title-row .title-modes {
-  margin-left: 6px;
+  flex: none;
+  margin-left: 5px;
   gap: 1px;
 }
 .title-row .title-modes .iconbutton {
-  width: 28px;
+  width: 26px;
   height: 24px;
   border-radius: 6px;
 }
@@ -2497,10 +2500,12 @@ html.companion #root {
 }
 
 /* Session rows: unread dot, inline rename, menu-open state. */
-.thread-row.menu-open {
+.thread-row.menu-open,
+.projectrow.menu-open {
   background: var(--hover);
 }
-.thread-row.menu-open .iconbutton {
+.thread-row.menu-open .iconbutton,
+.projectrow.menu-open .iconbutton {
   opacity: 1;
 }
 .thread-row .live,

@@ -106,6 +106,17 @@ async function workspace(page: Page) {
         if (cmd === "harness_status")
           return { codex: "/fixture/codex", claude: "/fixture/claude" };
         if (cmd === "pick_project") return "/sample/workspace";
+        if (cmd === "start_terminal") {
+          const id = Number(String(a.events).split(":")[1]);
+          const prompt = Array.from(new TextEncoder().encode("ada@mac % "));
+          setTimeout(() => callbacks.get(id)?.({ message: { bytes: prompt }, index: 0 }), 20);
+          return;
+        }
+        if (cmd === "terminal_input") {
+          (w.terminalInput ||= []).push(a.data);
+          return;
+        }
+        if (cmd === "terminal_resize" || cmd === "close_terminal") return;
         if (cmd === "git_diff")
           return " M welcome.txt\ndiff --git a/welcome.txt b/welcome.txt\n--- a/welcome.txt\n+++ b/welcome.txt\n-Hi\n+Hello, Ditto!\n+Welcome";
         if (cmd === "project_files") return ["welcome.txt"];
@@ -1235,6 +1246,10 @@ test("account menu opens from the sidebar and Account settings keep the profile"
   const menu = page.getByRole("menu", { name: "Account" });
   await expect(menu.getByRole("menuitem", { name: /^Settings/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /^Usage/ })).toBeVisible();
+  // A second click on the button closes it, and a third opens it again.
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(menu).toBeHidden();
+  await page.getByRole("button", { name: "Account menu" }).click();
   await menu.getByRole("menuitem", { name: /^Account/ }).click();
   await page.getByRole("textbox", { name: "Full name" }).fill("Ada Lovelace");
   await page.getByRole("textbox", { name: "What should Ditto call you?" }).fill("Ada");
@@ -1247,4 +1262,50 @@ test("account menu opens from the sidebar and Account settings keep the profile"
   // The composer has no harness button; Code uses Claude Code by default.
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await expect(page.locator(".engine-picker")).toHaveCount(0);
+});
+
+test("terminal keys reach the shell: typing, Enter and the arrow keys", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Control+Backquote");
+  const box = page.locator(".terminal-output textarea");
+  await expect(box).toBeFocused();
+  await page.keyboard.type("ls");
+  for (const k of ["Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "Escape", "Control+c"])
+    await page.keyboard.press(k);
+  await expect
+    .poll(() => page.evaluate(() => (window as any).terminalInput?.join("")))
+    .toBe("ls\r\x1b[A\x1b[B\x1b[D\x1b\x03");
+  // Esc went to the shell, so the terminal is still open.
+  await expect(page.locator(".terminal-pane")).toBeVisible();
+});
+
+test("the title row fits in the narrowest sidebar", async ({ page }) => {
+  await workspace(page);
+  const modes = page.getByRole("group", { name: "Mode" });
+  await expect(modes).toBeVisible();
+  const side = await page.locator(".sidebar").boundingBox();
+  const code = await modes.getByRole("button", { name: "Code" }).boundingBox();
+  expect(code!.x + code!.width).toBeLessThanOrEqual(side!.x + side!.width);
+});
+
+test("a project folder can be removed from the sidebar, archiving its sessions", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+  const row = page.locator(".projectrow", { hasText: "workspace" });
+  await expect(row).toBeVisible();
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Remove from sidebar" }).click();
+  await expect(page.getByRole("dialog", { name: "Remove workspace?" })).toBeVisible();
+  await page.getByRole("button", { name: /^(Archive and remove|Remove)$/ }).click();
+  await expect(row).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace")!).projects))
+    .not.toContain("/sample/workspace");
 });

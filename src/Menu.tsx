@@ -79,7 +79,9 @@ export function Menu({
   useEffect(() => {
     if (nested) return;
     const down = (e: PointerEvent) => {
-      if (!(e.target as Element).closest?.(".menu")) close();
+      const t = e.target as Element;
+      // The button that opened this menu toggles it on click instead.
+      if (!t.closest?.(".menu, [aria-haspopup=menu][aria-expanded=true]")) close();
     };
     const blur = () => close();
     window.addEventListener("pointerdown", down, true);

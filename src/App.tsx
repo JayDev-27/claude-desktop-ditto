@@ -201,6 +201,7 @@ type Dialog =
   | "engine"
   | "claude-model"
   | "commands"
+  | "remove-project"
   | null;
 const navItems = [
   ["search", "Search", Search],
@@ -351,6 +352,7 @@ export function App({
       null,
     );
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [removingProject, setRemovingProject] = useState("");
   const [schedName, setSchedName] = useState(""),
     [schedPrompt, setSchedPrompt] = useState(""),
     [interval, setIntervalM] = useState("1440");
@@ -1686,6 +1688,63 @@ export function App({
     if (s.active === t.id) newChat();
     notify("Session archived");
   };
+  /** Right-click or "…" on a project folder in the sidebar. */
+  const openProjectMenu = (path: string, anchor: MenuAnchor) =>
+    setMenu({
+      anchor,
+      label: "Project options for " + leaf(path),
+      items: [
+        { label: "New session", icon: <Plus />, onSelect: () => newChat("code", path) },
+        ...(desktop
+          ? ([
+              {
+                label: "Show in Finder",
+                icon: <Folder />,
+                onSelect: () =>
+                  native("reveal_path", { path, app: "finder" }).catch((e) => notify(String(e))),
+              },
+              {
+                label: "Open in Terminal",
+                icon: <Terminal />,
+                onSelect: () =>
+                  native("reveal_path", { path, app: "terminal" }).catch((e) => notify(String(e))),
+              },
+            ] as MenuItem[])
+          : []),
+        "separator",
+        {
+          label: "Remove from sidebar",
+          icon: <Trash2 />,
+          danger: true,
+          disabled: s.threads.some((t) => t.root === path && running[t.id]),
+          onSelect: () => {
+            setRemovingProject(path);
+            setDialog("remove-project");
+          },
+        },
+      ],
+    });
+  /** Take a project off the sidebar; its sessions are archived or deleted. */
+  const removeProject = (path: string, sessions: "archive" | "delete") => {
+    update((a) => {
+      const gone = (t: Thread) => t.root === path;
+      const activeGone = a.threads.some((t) => t.id === a.active && gone(t));
+      return {
+        ...a,
+        active: activeGone ? null : a.active,
+        projects: a.projects.filter((p) => p !== path),
+        root: a.root === path ? a.projects.find((p) => p !== path) ?? "" : a.root,
+        threads:
+          sessions === "delete"
+            ? a.threads.filter((t) => !gone(t))
+            : a.threads.map((t) => (gone(t) ? { ...t, archived: true, pinned: false } : t)),
+      };
+    });
+    setDialog(null);
+    notify(
+      leaf(path) + " removed" + (sessions === "archive" ? "; its sessions are in Archived" : ""),
+    );
+  };
   const transcriptNames = { normal: "Normal", thinking: "Thinking", verbose: "Verbose" };
   const sessionItems = (t: Thread): MenuItem[] => [
     {
@@ -2674,7 +2733,16 @@ export function App({
                   : s.projects
                 ).map((path) => (
                   <div key={path}>
-                    <div className="projectrow">
+                    <div
+                      className={
+                        "projectrow" +
+                        (menu?.label === "Project options for " + leaf(path) ? " menu-open" : "")
+                      }
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        openProjectMenu(path, { x: e.clientX, y: e.clientY });
+                      }}
+                    >
                       <button
                         onClick={() =>
                           setCollapsed((a) =>
@@ -2691,6 +2759,21 @@ export function App({
                         )}
                         <Folder />
                         {leaf(path)}
+                      </button>
+                      <button
+                        type="button"
+                        className="iconbutton"
+                        title={"Options for " + leaf(path)}
+                        aria-label={"Options for " + leaf(path)}
+                        aria-haspopup="menu"
+                        aria-expanded={menu?.label === "Project options for " + leaf(path)}
+                        onClick={(e) =>
+                          menu?.label === "Project options for " + leaf(path)
+                            ? setMenu(null)
+                            : openProjectMenu(path, anchorBelow(e.currentTarget, "end"))
+                        }
+                      >
+                        <Ellipsis />
                       </button>
                       <IconButton
                         label={"New chat in " + leaf(path)}
@@ -2742,7 +2825,11 @@ export function App({
             className="profile"
             aria-label="Account menu"
             aria-haspopup="menu"
-            onClick={(e) => openAccountMenu(e.currentTarget)}
+            aria-expanded={menu?.label === "Account"}
+            // A second click closes the menu, as in Claude.
+            onClick={(e) =>
+              menu?.label === "Account" ? setMenu(null) : openAccountMenu(e.currentTarget)
+            }
           >
             <Avatar name={profileName} src={s.settings.avatar} size={28} />
             <span>
@@ -4211,6 +4298,34 @@ export function App({
           </div>
         </Modal>
       )}
+      {dialog === "remove-project" && removingProject && (() => {
+        const count = s.threads.filter((t) => t.root === removingProject).length;
+        return (
+          <Modal title={"Remove " + leaf(removingProject) + "?"} close={() => setDialog(null)}>
+            <div className="form">
+              <p className="confirm-text">
+                <strong>{leaf(removingProject)}</strong> will no longer show in the sidebar.
+                The folder and its files on your computer stay as they are
+                {count
+                  ? ". Its " + (count === 1 ? "session" : count + " sessions") +
+                    " can go to Archived, where you can restore them, or be deleted for good."
+                  : "."}
+              </p>
+              <div className="actions end">
+                <button onClick={() => setDialog(null)}>Cancel</button>
+                {count > 0 && (
+                  <button className="danger" onClick={() => removeProject(removingProject, "delete")}>
+                    Delete sessions
+                  </button>
+                )}
+                <button className="primary" autoFocus onClick={() => removeProject(removingProject, "archive")}>
+                  {count ? "Archive and remove" : "Remove"}
+                </button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
       {dialog === "shortcuts" && (
         <Modal title="Keyboard shortcuts" close={() => setDialog(null)} wide>
           <div className="shortcut-grid">
