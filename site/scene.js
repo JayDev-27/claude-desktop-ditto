@@ -195,8 +195,10 @@ function animateCats(animation, time, dt, activity, hovered, picks, roamers) {
       const pulse = Math.sin(activity.progress * Math.PI);
       const loft = y > 4;
       const bounce = Math.abs(Math.sin(activity.progress * 2.5 * Math.PI));
-      y += pulse * (loft ? 0.19 : 0.58) * (0.45 + 0.55 * bounce);
-      size *= 1 + pulse * (loft ? 0.08 : 0.14);
+      if (action.id !== "moss") {
+        y += pulse * (loft ? 0.19 : 0.58) * (0.45 + 0.55 * bounce);
+        size *= 1 + pulse * (loft ? 0.08 : 0.14);
+      }
       // Scatter bright voxels beside the silhouette so the reaction reads at phone size.
       for (let i = 0; i < 5; i++) {
         const direction = i % 2 === 0 ? -1 : 1;

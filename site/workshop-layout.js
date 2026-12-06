@@ -5,6 +5,7 @@ const peach = "f0a47f";
 const mint = "a8e0bc";
 const amber = "ffd89c";
 const oak = "906348";
+const mossPlanter = [11.42, 0.205, 3.49, 0.79, "a3c38a", 11.42];
 
 const PLANT_SPOTS = [
   [-12.8 - 0.97, 5.45 - 0.015, -4.35, 0.79, "a9b985", -1],
@@ -21,7 +22,7 @@ const PLANT_SPOTS = [
   ]),
   [12.27, 0.205, 2.55, 1.39, "a3c38a", 12.27],
   [8.97, 0.205, 2.69, 0.9, "a3c38a", 8.97],
-  [11.42, 0.205, 3.49, 0.79, "a3c38a", 11.42],
+  mossPlanter,
   [12.48, 0.205, 4.3, 1.11, "a3c38a", 12.48],
 ];
 
@@ -382,11 +383,10 @@ export function animateActivities(mesh, time, cat, coats, activity) {
     box(x, 0.49, 5.21, 0.15, 0.25, 0.15, pulse > 0.55 ? "ffe0ab" : "ffb97d");
   }
 
-  // Swaying leaves across all 14 workshop planters (garden plants bounce when watered).
+  // Moss's planter bobs as droplets reach it.
   const waterPulse = (Math.sin(clock("moss", 3) * 4) + 1) * 0.5 * (0.4 + kick("moss"));
-  for (const [px, py, pz, ps, pcol, pseed] of PLANT_SPOTS) {
-    const inGarden = px > 8 && py < 1.5;
-    planterLeaves(box, px, py, pz, ps, pcol, pseed, time, inGarden ? waterPulse : 0);
+  for (const plant of PLANT_SPOTS) {
+    planterLeaves(box, ...plant, time, plant === mossPlanter ? waterPulse : 0);
   }
 
   // Cloud (snow-white, top-left loft): peers down at the workshop, bats playfully, occasionally grooms.
@@ -637,20 +637,40 @@ export function animateActivities(mesh, time, cat, coats, activity) {
     eyes: happyFor("moss") ? "happy" : undefined,
     tailMood: happyFor("moss") ? "happy" : "normal",
   });
-  const waterAngle = Math.sin(time * 2) * 0.06 + kick("moss") * 0.19;
-  box(10.38, 1.05 + waterAngle, 1.54, 0.38, 0.32, 0.28, "679cab");
-  box(10.62, 1.06, 1.52, 0.29, 0.07, 0.07, "8bbaca");
-  box(10.26, 1.25, 1.55, 0.21, 0.047, 0.13, "8bbaca");
-  for (let i = 0; i < 5; i++) {
-    const fall = (clock("moss", 3) * 0.79 + i * 0.2) % 1;
+  // The watering can sits in front of the paw, low and clear of the face.
+  const canX = 10.54;
+  const canY = 0.73 + Math.sin(time * 2) * 0.025 + kick("moss") * 0.08;
+  const canZ = 2.43;
+  const nozzleX = 11.04;
+  const nozzleY = canY + 0.14 - kick("moss") * 0.04;
+  const nozzleZ = 2.74;
+  box(canX, canY, canZ, 0.49, 0.36, 0.37, "518da8");
+  box(canX, canY + 0.19, canZ, 0.36, 0.045, 0.28, "93c5d3");
+  box(canX, canY + 0.217, canZ, 0.17, 0.027, 0.14, "36647a");
+  box(canX - 0.32, canY, canZ, 0.06, 0.27, 0.10, "80b3c6");
+  for (const height of [-0.12, 0.12])
+    box(canX - 0.23, canY + height, canZ, 0.22, 0.06, 0.10, "80b3c6");
+
+  // The tube and its brass rose meet the first drop at the same outlet.
+  const neckX = canX + 0.18;
+  const neckZ = canZ + 0.13;
+  const spoutYaw = Math.atan2(nozzleZ - neckZ, nozzleX - neckX);
+  box(
+    (neckX + nozzleX) / 2,
+    nozzleY,
+    (neckZ + nozzleZ) / 2,
+    Math.hypot(nozzleX - neckX, nozzleZ - neckZ),
+    0.09, 0.1, "78adbf", spoutYaw,
+  );
+  box(nozzleX, nozzleY, nozzleZ, 0.13, 0.16, 0.17, "ffd298", spoutYaw);
+  const [plantX, soilY, plantZ, size] = mossPlanter;
+  for (let i = 0; i < 6; i++) {
+    const fall = (clock("moss", 3) * 0.79 + i / 6) % 1;
     box(
-      10.73 + fall * 0.26,
-      1.01 - fall * 0.73,
-      1.51 + fall * 0.08,
-      0.055,
-      0.092,
-      0.055,
-      "b5d5d3",
+      nozzleX + 0.05 + (plantX - nozzleX - 0.05) * fall,
+      nozzleY - 0.04 + (soilY + size * 0.39 - nozzleY) * fall ** 2,
+      nozzleZ + (plantZ - nozzleZ) * fall,
+      0.074, 0.086, 0.074, "b9e9f6",
     );
   }
 }

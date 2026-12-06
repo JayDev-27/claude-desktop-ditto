@@ -51,7 +51,7 @@
 }
 .provider-strip-inner {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
   min-height: 83px;
@@ -156,10 +156,16 @@
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 600;
 }
-.provider-playback {
-  white-space: nowrap;
-  font-size: 11px;
-  justify-self: end;
+.provider-deepseek,
+.provider-nvidia {
+  font-family: Geist, Arial, sans-serif;
+}
+.provider-group .provider-nvidia {
+  font-weight: 800;
+}
+.provider-group .provider-gemini {
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  font-weight: 600;
 }
 .tone-peach {
   --tone: var(--accent);
@@ -1196,15 +1202,14 @@
     animation: none;
   }
   .section-heading[data-revealed] :is(.kicker, h2, p),
-  [data-reveal="providers"][data-revealed] > :is(h2, .provider-viewport, .provider-playback) {
+  [data-reveal="providers"][data-revealed] > :is(h2, .provider-viewport) {
     animation: section-rise 620ms cubic-bezier(0.18, 0.76, 0.24, 1) backwards;
   }
   .section-heading[data-revealed] h2,
   [data-reveal="providers"][data-revealed] > .provider-viewport {
     animation-delay: 70ms;
   }
-  .section-heading[data-revealed] p,
-  [data-reveal="providers"][data-revealed] > .provider-playback {
+  .section-heading[data-revealed] p {
     animation-delay: 140ms;
   }
   [data-reveal="panel"][data-revealed],
@@ -1252,17 +1257,9 @@
     display: none;
   }
   .provider-strip-inner {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 3px 9px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
     padding: 9px 0;
-  }
-  .provider-viewport {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
-  .provider-playback {
-    grid-row: 1;
-    grid-column: 2;
   }
   .provider-group {
     padding-block: 0;

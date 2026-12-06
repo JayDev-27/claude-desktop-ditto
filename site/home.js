@@ -170,15 +170,15 @@ function mountProviderStrip(strip) {
   const viewport = strip.querySelector(".provider-viewport");
   const track = strip.querySelector(".provider-track");
   const group = strip.querySelector(".provider-group");
-  const button = strip.querySelector(".provider-playback");
   let repeat;
   let frame = 0;
   let previous = 0;
   let position = 0;
   let period = 0;
   let visible = false;
-  let paused = false;
   let hovering = false;
+  let touching = false;
+  let resumeTimer;
 
   function advance(now) {
     // Keep fractional movement between frames on browsers that round scrollLeft.
@@ -190,14 +190,10 @@ function mountProviderStrip(strip) {
 
   function syncPlayback() {
     cancelAnimationFrame(frame);
-    button.hidden = motion.matches;
-    button.textContent = paused
-      ? "Resume scrolling"
-      : "Pause scrolling";
     if (
       !period ||
       !visible ||
-      paused ||
+      touching ||
       hovering ||
       motion.matches ||
       document.hidden ||
@@ -236,10 +232,6 @@ function mountProviderStrip(strip) {
     resize();
   }
 
-  button.addEventListener("click", () => {
-    paused = !paused;
-    syncPlayback();
-  });
   viewport.addEventListener("pointerenter", (event) => {
     if (event.pointerType === "mouse") {
       hovering = true;
@@ -256,12 +248,23 @@ function mountProviderStrip(strip) {
     "pointerdown",
     (event) => {
       if (event.pointerType === "touch") {
-        paused = true;
+        clearTimeout(resumeTimer);
+        touching = true;
         syncPlayback();
       }
     },
     { passive: true },
   );
+  function resumeAfterTouch(event) {
+    if (!touching || event.pointerType !== "touch") return;
+    clearTimeout(resumeTimer);
+    resumeTimer = setTimeout(() => {
+      touching = false;
+      syncPlayback();
+    }, 900);
+  }
+  window.addEventListener("pointerup", resumeAfterTouch);
+  window.addEventListener("pointercancel", resumeAfterTouch);
   document.addEventListener("visibilitychange", syncPlayback);
   motion.addEventListener("change", setMotion);
   new IntersectionObserver(([entry]) => {
