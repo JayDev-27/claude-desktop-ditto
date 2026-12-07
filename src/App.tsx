@@ -109,7 +109,7 @@ import {
   type ToolCall,
 } from "./model";
 import { desktop, native, persist, stream, agentTurn, type Approval } from "./bridge";
-import { Avatar, Settings, type SettingTab } from "./Settings";
+import { Avatar, Settings, safeImage, type SettingTab } from "./Settings";
 import { Extensions } from "./Extensions";
 import { Inspector, Review } from "./Inspector";
 import { Pet, floatPet, stateFor } from "./Pet";
@@ -3202,7 +3202,7 @@ export function App({
               f.mime ? (
                 <span key={i} className="image-chip">
                   <button aria-label={"Mark up " + f.name} title="Mark up" onClick={() => setMarkup(i)}>
-                    <img alt="" src={"data:" + f.mime + ";base64," + f.content} />
+                    <img alt="" src={safeImage("data:" + f.mime + ";base64," + f.content)} />
                     {f.name}
                   </button>
                   <button
@@ -4261,7 +4261,7 @@ export function App({
                             {m.files?.map((f, n) => (
                               <span className="filetag" key={n}>
                                 {f.mime ? (
-                                  <img alt={f.name} src={"data:" + f.mime + ";base64," + f.content} />
+                                  <img alt={f.name} src={safeImage("data:" + f.mime + ";base64," + f.content)} />
                                 ) : (
                                   <Paperclip />
                                 )}

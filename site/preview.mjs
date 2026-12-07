@@ -24,6 +24,7 @@ const server = createServer(async (req, res) => {
     let pathname = decodeURIComponent(
       new URL(req.url, "http://localhost").pathname,
     );
+    const decodedPath = pathname;
     if (pathname === "/claude-desktop-ditto") {
       res.writeHead(302, { Location: prefix }).end();
       return;
@@ -34,7 +35,8 @@ const server = createServer(async (req, res) => {
     if (file !== root && !file.startsWith(root + sep)) throw Error();
     if ((await stat(file)).isDirectory()) {
       if (!pathname.endsWith("/")) {
-        res.writeHead(302, { Location: req.url + "/" }).end();
+        const clean = "/" + decodedPath.replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
+        res.writeHead(302, { Location: clean + "/" }).end();
         return;
       }
       file = resolve(file, "index.html");

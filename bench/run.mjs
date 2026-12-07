@@ -284,7 +284,14 @@ function runOpencode(prompt, dir) {
 }
 
 const out = join(here, "results.json");
-const results = existsSync(out) && (only || onlyTask) ? JSON.parse(readFileSync(out, "utf8")) : [];
+const previous = () => {
+  try {
+    return JSON.parse(readFileSync(out, "utf8"));
+  } catch {
+    return [];
+  }
+};
+const results = only || onlyTask ? previous() : [];
 const harnesses = [["claude", runClaude], ["codex", runCodex], ["opencode", runOpencode]].filter(([n]) => !only || n === only);
 for (let trial = 1; trial <= trials; trial++)
   for (const task of tasks)

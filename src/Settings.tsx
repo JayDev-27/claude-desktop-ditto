@@ -951,8 +951,13 @@ function StoragePanel({ notify }: { notify: (s: string) => void }) {
   );
 }
 
+/** Image sources Ditto will render: inline images and https links only. */
+export const safeImage = (src?: string) =>
+  src && (/^data:image\/[\w.+-]+;base64,[\w+/=]+$/.test(src) || /^https:\/\//.test(src)) ? src : undefined;
+
 /** Initials in a circle, or the profile photo when there is one. */
-export function Avatar({ name, src, size = 26 }: { name: string; src?: string; size?: number }) {
+export function Avatar({ name, src: raw, size = 26 }: { name: string; src?: string; size?: number }) {
+  const src = safeImage(raw);
   const initials =
     name
       .trim()

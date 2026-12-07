@@ -7,7 +7,6 @@ import {
   workshopBounds,
 } from "./workshop-layout.js";
 
-const TAU = Math.PI * 2;
 function getProgram(gl) {
   const compile = (type, source) => {
     const shader = gl.createShader(type);

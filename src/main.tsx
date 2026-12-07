@@ -11,27 +11,22 @@ const root = createRoot(document.getElementById("root")!);
 const params = new URLSearchParams(location.search);
 const pet = params.get("pet");
 const session = params.get("session");
+// The URL only picks a session; everything after uses the stored thread itself.
+const sessionThread = <T extends { id: string }>(threads: T[]) =>
+  session ? threads.find((t) => t.id === session) : undefined;
 if (pet) root.render(<PetWindow kind={pet} />);
 else if (params.get("quick")) root.render(<QuickEntry />);
 else
   loadStore()
-    .then((initial) =>
+    .then((initial) => {
+      const thread = sessionThread(initial.threads);
       root.render(
         <App
-          initial={
-            session && initial.threads.some((t) => t.id === session)
-              ? {
-                  ...initial,
-                  active: session,
-                  mode: initial.threads.find((t) => t.id === session)!.mode,
-                  root: initial.threads.find((t) => t.id === session)!.root,
-                }
-              : initial
-          }
-          windowSession={session}
+          initial={thread ? { ...initial, active: thread.id, mode: thread.mode, root: thread.root } : initial}
+          windowSession={thread ? thread.id : session === null ? null : "missing"}
         />,
-      ),
-    )
+      );
+    })
     .catch((e) =>
       root.render(
         <section className="form">
