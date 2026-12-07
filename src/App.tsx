@@ -1301,6 +1301,24 @@ export function App({
       notify(String(e));
     }
   };
+  /** The page open in Chrome (or Safari) as an attachment, like Claude in Chrome's page context. */
+  const browserTab = async () => {
+    try {
+      const tab = await native<{ browser: string; title: string; url: string; text: string; source: string }>(
+        "browser_tab",
+      );
+      const name = (tab.title || new URL(tab.url).hostname).replace(/[\\/:*?"<>|]/g, " ").slice(0, 80) + ".md";
+      setFiles((a) => [...a, { name, content: `# ${tab.title}\n${tab.url}\n\n${tab.text}` }]);
+      notify(
+        tab.source === "browser"
+          ? `Added "${tab.title}" from ${tab.browser}`
+          : `Added "${tab.title}" by loading it again. To add pages as you see them, turn on View → Developer → Allow JavaScript from Apple Events in ${tab.browser}.`,
+      );
+      focusDraft(60);
+    } catch (e) {
+      notify(String(e));
+    }
+  };
   /** Files dropped or pasted into the composer, read in the page like Claude does. */
   const addLocalFiles = async (list: File[]) => {
     const images = ["image/png", "image/jpeg", "image/webp", "image/gif"];
@@ -3587,6 +3605,7 @@ export function App({
                   ...(isMac && desktop
                     ? ([
                         { label: "Take a screenshot", icon: <Camera />, onSelect: () => void screenshot() },
+                        { label: "Current browser tab", icon: <Globe />, onSelect: () => void browserTab() },
                       ] as MenuItem[])
                     : []),
                   ...(mode !== "chat"

@@ -2615,6 +2615,28 @@ test("email notifications go through Mail once you've been away", async ({ page 
   expect(await emails()).toHaveLength(2);
 });
 
+test("Add context brings in the current browser tab", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Add context" }).click();
+  await page.getByRole("menuitem", { name: "Current browser tab" }).click();
+  await expect(page.getByText('Added "Release notes" from Google Chrome')).toBeVisible();
+  await expect(page.getByText("Release notes.md")).toBeVisible();
+  // A page Ditto had to load itself says how to read it as you see it.
+  await page.evaluate(() => {
+    (window as any).browserTab = {
+      browser: "Safari",
+      title: "Docs",
+      url: "https://example.com/docs",
+      text: "Hello",
+      source: "fetched",
+    };
+  });
+  await page.getByRole("button", { name: "Add context" }).click();
+  await page.getByRole("menuitem", { name: "Current browser tab" }).click();
+  await expect(page.getByText("Allow JavaScript from Apple Events in Safari", { exact: false })).toBeVisible();
+  await expect(page.getByText("Docs.md")).toBeVisible();
+});
+
 test("Keep awake holds off sleep only while a session runs, and only when turned on", async ({ page }) => {
   await onEngine(page, "claude");
   await workspace(page);

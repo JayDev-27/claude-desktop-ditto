@@ -1,3 +1,4 @@
+mod browser_tab;
 mod claude;
 mod ditto_code;
 mod gateway;
@@ -679,6 +680,7 @@ fn main() {
             open_link,
             preview::preview_html,
             send_email_notice,
+            browser_tab::browser_tab,
             tts::tts_model_ready,
             tts::download_tts_model,
             tts::tts_speak,

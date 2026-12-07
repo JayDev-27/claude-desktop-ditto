@@ -61,6 +61,16 @@ export async function workspace(page: Page) {
           (w.saveDialogs ||= []).push(a.name);
           return true;
         }
+        if (cmd === "browser_tab")
+          return (
+            w.browserTab ?? {
+              browser: "Google Chrome",
+              title: "Release notes",
+              url: "https://example.com/notes",
+              text: "Version 2 ships today.",
+              source: "browser",
+            }
+          );
         if (cmd === "send_email_notice") {
           (w.emails ||= []).push(a);
           return null;
