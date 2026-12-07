@@ -1,6 +1,6 @@
 import { WorkspaceSearch } from "./WorkspaceSearch";
 import { shortcutGroups } from "./shortcuts";
-import { History } from "./History";
+import { History, ago } from "./History";
 import { SplitPane } from "./SplitPane";
 import { FindBar } from "./FindBar";
 import { ImageMarkup } from "./ImageMarkup";
@@ -2768,6 +2768,29 @@ export function App({
       notify(String(e));
     }
   };
+  // A project's own page, like Claude: its chats, instructions and files.
+  const openProject = (folder: string) => {
+    setDialog(null);
+    update((a) => ({ ...a, root: folder }));
+    setPage("project");
+  };
+  const [projectInfo, setProjectInfo] = useState<{ instructions: string; files: string[] | null }>({
+    instructions: "",
+    files: null,
+  });
+  useEffect(() => {
+    if (page !== "project" || !s.root || instructions !== null) return;
+    let live = true;
+    const folder = s.root;
+    setProjectInfo((v) => ({ ...v, files: null }));
+    Promise.all([
+      native<string | null>("read_file", { root: folder, path: instructionsFile }).catch(() => null),
+      native<string[]>("project_files", { root: folder }).catch(() => []),
+    ]).then(([text, files]) => live && setProjectInfo({ instructions: (text ?? "").trim(), files }));
+    return () => {
+      live = false;
+    };
+  }, [page, s.root, instructions, instructionsFile]);
   const claudeCode = code && s.settings.codeLayout === "claude";
   const latestUsage = thread?.messages
     .slice()
@@ -4746,7 +4769,7 @@ export function App({
                 ) : (
                   <div className="cards">
                     {s.projects.map((v) => (
-                      <button className="card project-card" key={v} onClick={() => newChat("code", v)}>
+                      <button className="card project-card" key={v} onClick={() => openProject(v)}>
                         <Folder />
                         <h3>{leaf(v)}</h3>
                         <p>{v}</p>
@@ -4755,6 +4778,97 @@ export function App({
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+            {page === "project" && s.root && (
+              <div className="library project-page">
+                <button className="back-link" onClick={() => nav("projects")}>
+                  <ArrowLeft />
+                  All projects
+                </button>
+                <div className="page-title">
+                  <div>
+                    <h1>{leaf(s.root)}</h1>
+                    <p className="muted project-path">{s.root}</p>
+                  </div>
+                  <div className="project-actions">
+                    <button onClick={() => newChat("chat", s.root)}>
+                      <MessageCircle />
+                      New chat
+                    </button>
+                    <button className="primary" onClick={() => newChat("code", s.root)}>
+                      <Code2 />
+                      New code session
+                    </button>
+                  </div>
+                </div>
+                <div className="project-columns">
+                  <section aria-label="Project chats">
+                    <h2>Chats</h2>
+                    {(() => {
+                      const chats = s.threads
+                        .filter((t) => t.root === s.root && !t.archived && !t.incognito)
+                        .sort((a, b) => b.at - a.at);
+                      return chats.length ? (
+                        <ul className="project-chats">
+                          {chats.map((t) => (
+                            <li key={t.id}>
+                              <button onClick={() => go(t)}>
+                                {t.mode === "code" ? <Code2 /> : <MessageCircle />}
+                                <span>{t.title}</span>
+                                <small>{ago(t.at)}</small>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="muted">No chats in this project yet. Start one above.</p>
+                      );
+                    })()}
+                  </section>
+                  <aside>
+                    <section className="project-panel" aria-label="Instructions">
+                      <div className="project-panel-head">
+                        <h2>Instructions</h2>
+                        <button onClick={editInstructions}>
+                          <Pencil />
+                          Edit
+                        </button>
+                      </div>
+                      {projectInfo.instructions ? (
+                        <p className="project-instructions">{projectInfo.instructions}</p>
+                      ) : (
+                        <p className="muted">
+                          Add instructions to tailor answers in this project. They are saved in {instructionsFile}.
+                        </p>
+                      )}
+                    </section>
+                    <section className="project-panel" aria-label="Files">
+                      <div className="project-panel-head">
+                        <h2>Files</h2>
+                        <small>{projectInfo.files ? projectInfo.files.length + " files" : ""}</small>
+                      </div>
+                      {projectInfo.files === null ? (
+                        <p className="muted">Reading files…</p>
+                      ) : projectInfo.files.length ? (
+                        <ul className="project-files">
+                          {projectInfo.files.slice(0, 40).map((f) => (
+                            <li key={f}>
+                              <FileText />
+                              {f}
+                            </li>
+                          ))}
+                          {projectInfo.files.length > 40 && (
+                            <li className="muted">and {projectInfo.files.length - 40} more</li>
+                          )}
+                        </ul>
+                      ) : (
+                        <p className="muted">This folder has no files yet.</p>
+                      )}
+                      <p className="muted small">Chats in this project use these files as knowledge.</p>
+                    </section>
+                  </aside>
+                </div>
               </div>
             )}
             {page === "artifacts" && (

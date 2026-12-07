@@ -1,6 +1,6 @@
 export type Mode = "chat" | "code" | "cowork";
 export type Engine = "direct" | "codex" | "claude-codex" | "claude" | "opencode" | "deepseek" | "ditto";
-export type Page = "home" | "projects" | "artifacts" | "scheduled" | "plugins" | "archive";
+export type Page = "home" | "projects" | "project" | "artifacts" | "scheduled" | "plugins" | "archive";
 export type Provider = {
   id: string;
   name: string;

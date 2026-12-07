@@ -215,6 +215,70 @@ test("artifacts keep their versions and preview HTML and SVG live", async ({ pag
   await expect(dialog.locator("pre")).toHaveText("print(1)\n");
 });
 
+test("a project opens its own page with chats, instructions and files", async ({ page }) => {
+  await page.addInitScript(() => {
+    const threads = [
+      {
+        id: "p1",
+        title: "Plan the launch",
+        mode: "chat",
+        root: "/Users/ada/site",
+        at: Date.now() - 3_600_000,
+        messages: [],
+      },
+      {
+        id: "p2",
+        title: "Fix the header",
+        mode: "code",
+        root: "/Users/ada/site",
+        at: Date.now() - 60_000,
+        messages: [],
+      },
+      { id: "o", title: "Elsewhere", mode: "chat", root: "", at: 1000, messages: [] },
+    ];
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, mode: "chat", threads, projects: ["/Users/ada/site"], settings: {} }),
+    );
+  });
+  await workspace(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (cmd: string, a: any) => {
+      if (cmd === "project_files") return ["index.html", "src/app.ts", "README.md"];
+      if (cmd === "read_file") return w.applied?.after ?? "Answer in British English.\n";
+      return invoke(cmd, a);
+    };
+  });
+  await page.getByRole("button", { name: "Projects" }).first().click();
+  await page.locator(".project-card", { hasText: "site" }).click();
+  await expect(page.getByRole("heading", { name: "site", level: 1 })).toBeVisible();
+  // Newest chat first, and only this project's chats.
+  const chats = page.getByRole("region", { name: "Project chats" }).getByRole("button");
+  await expect(chats).toHaveText([/Fix the header/, /Plan the launch/]);
+  await expect(page.getByRole("region", { name: "Instructions" })).toContainText("Answer in British English.");
+  await expect(page.getByRole("region", { name: "Files" })).toContainText("3 files");
+  await expect(page.getByRole("region", { name: "Files" })).toContainText("src/app.ts");
+
+  // Edit the instructions from the page.
+  await page.getByRole("region", { name: "Instructions" }).getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("textbox", { name: "Project instructions" }).fill("Answer briefly.");
+  await page.getByRole("button", { name: "Save instructions" }).click();
+  await expect(page.getByRole("region", { name: "Instructions" })).toContainText("Answer briefly.");
+
+  // Open a chat, come back, start a new one in the project.
+  await chats.filter({ hasText: "Plan the launch" }).click();
+  await expect(page.getByRole("heading", { name: "site", level: 1 })).toHaveCount(0);
+  await page.getByRole("button", { name: "Projects" }).first().click();
+  await page.locator(".project-card", { hasText: "site" }).click();
+  await page.getByRole("button", { name: "New chat", exact: true }).last().click();
+  await expect(page.getByRole("heading", { name: "site", level: 1 })).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").root))
+    .toBe("/Users/ada/site");
+});
+
 test("an artifact template opens in the Code composer for editing before sending", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();

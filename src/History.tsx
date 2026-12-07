@@ -3,7 +3,7 @@ import { Archive, ArchiveRestore, Search, Trash2, X } from "lucide-react";
 import type { Thread } from "./model";
 import { Modal } from "./UI";
 
-const ago = (at: number) => {
+export const ago = (at: number) => {
   const m = Math.round((Date.now() - at) / 60000);
   if (m < 1) return "just now";
   if (m < 60) return m + (m === 1 ? " minute ago" : " minutes ago");

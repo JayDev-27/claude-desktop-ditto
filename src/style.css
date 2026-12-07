@@ -5119,3 +5119,121 @@ button.sectionlabel.section-toggle:hover {
   max-height: 62vh;
   overflow: auto;
 }
+/* A project's page: chats on the left, instructions and files on the right. */
+.project-page .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.project-page .back-link svg,
+.project-chats svg,
+.project-files svg,
+.project-panel-head svg {
+  width: 15px;
+  height: 15px;
+}
+.project-path {
+  margin: 2px 0 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.project-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.project-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  gap: 24px;
+  margin-top: 18px;
+}
+.project-columns h2 {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+.project-chats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.project-chats button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 6px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+}
+.project-chats button:hover {
+  background: var(--hover, var(--field));
+}
+.project-chats span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-chats small {
+  color: var(--muted);
+}
+.project-panel {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.project-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.project-panel-head h2 {
+  margin: 0;
+}
+.project-panel-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.project-instructions {
+  white-space: pre-wrap;
+  max-height: 9em;
+  overflow: hidden;
+  margin: 0;
+  font-size: 13px;
+}
+.project-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 12px;
+}
+.project-files li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.project-panel .small {
+  font-size: 11px;
+  margin: 8px 0 0;
+}
+@media (max-width: 760px) {
+  .project-columns {
+    grid-template-columns: 1fr;
+  }
+}
