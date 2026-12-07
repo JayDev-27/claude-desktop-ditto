@@ -1,7 +1,8 @@
 name: Label pull requests
 
 on:
-  pull_request_target:
+  pull_request:
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -9,9 +10,12 @@ permissions:
 
 jobs:
   label:
+    # GitHub blocks pull_request_target on public repos by default, and pull_request
+    # runs from forks and Dependabot get a read-only token, so label same-repo PRs only.
+    # Dependabot labels its own PRs (see dependabot.yml).
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-      # Reads only .github/labeler.yml from the base branch; never checks out PR code.
       - uses: actions/labeler@v7.0.0
         with:
           sync-labels: true

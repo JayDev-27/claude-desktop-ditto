@@ -3,15 +3,14 @@ name: Greetings
 on:
   issues:
     types: [opened]
-  pull_request_target:
-    types: [opened]
 
 permissions:
   issues: write
-  pull-requests: write
 
 jobs:
   greet:
+    # Only issues: GitHub blocks pull_request_target on public repos by default, and
+    # first pull requests usually come from forks, whose runs can't post comments.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/first-interaction@v3.1.0
@@ -19,5 +18,3 @@ jobs:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           issue_message: |
             Thanks for opening your first issue in Ditto! 🐾 We'll take a look soon. If it's a bug, steps to reproduce and your macOS version help a lot.
-          pr_message: |
-            Thanks for your first pull request to Ditto! 🐾 CI runs formatting, lint, types, the Playwright suite and the Rust checks. `npm run check` runs most of it locally.

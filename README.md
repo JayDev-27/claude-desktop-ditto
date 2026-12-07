@@ -325,10 +325,10 @@ Every push and pull request runs the same checks in [CI](.github/workflows/ci.ym
 | --- | --- |
 | [Dependabot](.github/dependabot.yml) | Weekly grouped updates for npm, Cargo and GitHub Actions |
 | [CodeQL](.github/workflows/codeql.yml) | Security and quality scanning |
-| [Labeler](.github/labeler.yml) | Labels pull requests by the area they touch (frontend, rust, harness, website…) |
+| [Labeler](.github/labeler.yml) | Labels pull requests from branches in this repo by the area they touch (frontend, rust, harness, website…) |
 | [Release Drafter](.github/release-drafter.yml) | Keeps a draft of the next release's notes from merged pull requests |
 | [Stale](.github/workflows/stale.yml) | Nudges, then closes, issues and pull requests idle for 60 days (milestoned ones are exempt) |
-| [Greetings](.github/workflows/greetings.yml) | Welcomes first-time contributors |
+| [Greetings](.github/workflows/greetings.yml) | Welcomes people opening their first issue |
 
 Recorded live checks cover Ollama and OpenRouter chat, Codex App Server, and OpenCode's free Big Pickle route. On December 7, the harness self-check (`Ditto --check-free-harness`) had Ditto Code, DeepSeek Harness and OpenCode each read a file marker through OpenRouter's free `nvidia/nemotron-3.5-super-vl` model; Ditto Code and DeepSeek Harness also passed on a local Ollama `qwen3.5:4b`. The website captures show the deployed homepage. The desktop gallery uses sample data.
 

@@ -22,6 +22,8 @@ export async function workspace(page: Page) {
     const w = window as any;
     const callbacks = new Map<number, Function>();
     let serial = 0;
+    // Ditto ships for macOS; report a Mac so Mac-only UI also shows on Linux CI.
+    Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
     w.isTauri = true;
     w.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: "main" } },
