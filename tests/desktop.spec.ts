@@ -1848,3 +1848,58 @@ test("a project with many sessions shows more on request", async ({ page }) => {
   await expect(rows).toHaveCount(15);
   await expect(page.getByRole("button", { name: /Show more/ })).toHaveCount(0);
 });
+
+test("a staged image can be marked up before sending", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).focus();
+  await page.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = 200;
+    c.height = 120;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#222";
+    g.fillRect(0, 0, 200, 120);
+    const blob: Blob = await new Promise((r) => c.toBlob((b) => r(b!), "image/jpeg"));
+    const data = new DataTransfer();
+    data.items.add(new File([blob], "screen.jpg", { type: "image/jpeg" }));
+    document
+      .querySelector("textarea[aria-label=Message]")!
+      .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  const before = await page.locator(".image-chip img").getAttribute("src");
+  await page.getByRole("button", { name: "Mark up screen.jpg" }).click();
+  const dialog = page.getByRole("dialog", { name: "Mark up image" });
+  const done = dialog.getByRole("button", { name: "Done" });
+  await expect(done).toBeDisabled();
+  const canvas = dialog.getByLabel("Drawing on screen.jpg");
+  await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) => c.width)).toBe(200);
+  const box = (await canvas.boundingBox())!;
+  const drag = async (x0: number, y0: number, x1: number, y1: number) => {
+    await page.mouse.move(box.x + box.width * x0, box.y + box.height * y0);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * x1, box.y + box.height * y1, { steps: 6 });
+    await page.mouse.up();
+  };
+  await drag(0.1, 0.1, 0.5, 0.5);
+  await dialog.getByRole("button", { name: "Undo mark" }).click();
+  await expect(done).toBeDisabled();
+  await dialog.getByRole("button", { name: "Box" }).click();
+  await dialog.getByRole("button", { name: "Yellow" }).click();
+  await drag(0.2, 0.2, 0.8, 0.8);
+  // The box outline is yellow on the dark picture.
+  const pixel = await canvas.evaluate((c: HTMLCanvasElement) => {
+    const d = c.getContext("2d")!.getImageData(Math.round(c.width * 0.2), Math.round(c.height * 0.5), 1, 1).data;
+    return [d[0], d[1], d[2]];
+  });
+  expect(pixel[0]).toBeGreaterThan(200);
+  expect(pixel[2]).toBeLessThan(120);
+  await done.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mark up screen.png" })).toBeVisible();
+  const after = await page.locator(".image-chip img").getAttribute("src");
+  expect(after).toMatch(/^data:image\/png;base64,/);
+  expect(after).not.toBe(before);
+  await page.getByRole("button", { name: "Remove screen.png" }).click();
+  await expect(page.locator(".image-chip")).toHaveCount(0);
+});

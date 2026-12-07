@@ -3,6 +3,7 @@ import { shortcutGroups } from "./shortcuts";
 import { History } from "./History";
 import { SplitPane } from "./SplitPane";
 import { FindBar } from "./FindBar";
+import { ImageMarkup } from "./ImageMarkup";
 import { Secret, hasSecret, maskSecrets, rehypeSecrets, useMermaid } from "./richText";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
@@ -468,6 +469,7 @@ export function App({
     [contextHidden, setContextHidden] = useState<Record<string, boolean>>({}),
     [dragProject, setDragProject] = useState<string | null>(null),
     [projectShown, setProjectShown] = useState<Record<string, number>>({}),
+    [markup, setMarkup] = useState<number | null>(null),
     [dropProject, setDropProject] = useState<string | null>(null),
     /** The thumbs-down note being written. */
     [feedback, setFeedback] = useState<{ thread: string; message: string; note: string } | null>(null),
@@ -2965,23 +2967,40 @@ export function App({
                 <X />
               </button>
             )}
-            {files.map((f, i) => (
-              <button
-                key={i}
-                className={f.mime ? "image-chip" : undefined}
-                aria-label={"Remove " + f.name}
-                title={f.name}
-                onClick={() => setFiles((a) => a.filter((_, n) => n !== i))}
-              >
-                {f.mime ? (
-                  <img alt="" src={"data:" + f.mime + ";base64," + f.content} />
-                ) : (
+            {files.map((f, i) =>
+              f.mime ? (
+                <span key={i} className="image-chip">
+                  <button aria-label={"Mark up " + f.name} title="Mark up" onClick={() => setMarkup(i)}>
+                    <img alt="" src={"data:" + f.mime + ";base64," + f.content} />
+                    {f.name}
+                  </button>
+                  <button aria-label={"Remove " + f.name} title="Remove" onClick={() => setFiles((a) => a.filter((_, n) => n !== i))}>
+                    <X />
+                  </button>
+                </span>
+              ) : (
+                <button
+                  key={i}
+                  aria-label={"Remove " + f.name}
+                  title={f.name}
+                  onClick={() => setFiles((a) => a.filter((_, n) => n !== i))}
+                >
                   <FileText />
-                )}
-                {f.name}
-                <X />
-              </button>
-            ))}
+                  {f.name}
+                  <X />
+                </button>
+              ),
+            )}
+            {markup !== null && files[markup]?.mime && (
+              <ImageMarkup
+                image={files[markup]}
+                close={() => setMarkup(null)}
+                save={(next) => {
+                  setFiles((a) => a.map((f, n) => (n === markup ? next : f)));
+                  setMarkup(null);
+                }}
+              />
+            )}
           </div>
         )}
         {slash && (
