@@ -4281,6 +4281,16 @@ export function App({
                       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
                       if (follow.current !== atBottom) setAtBottom(follow.current);
                       if (el.scrollTop < 80 && firstShown > 0 && keepPlace.current === null) showEarlier();
+                      // Back at the latest message: unload the earlier ones again, keeping the place.
+                      else if (
+                        earlier > 0 &&
+                        find === 0 &&
+                        keepPlace.current === null &&
+                        el.scrollHeight - el.scrollTop - el.clientHeight < 24
+                      ) {
+                        keepPlace.current = el.scrollHeight - el.scrollTop;
+                        setEarlier(0);
+                      }
                     }}
                   >
                     <div className="message-inner">

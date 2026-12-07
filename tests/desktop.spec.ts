@@ -2529,6 +2529,12 @@ test("long chats render the latest messages first and load earlier ones", async 
   await page.locator(".messages").evaluate((el) => (el.scrollTop = 0));
   await expect(shown).toHaveCount(150);
   await expect(page.getByRole("button", { name: /Show earlier messages/ })).toHaveCount(0);
+
+  // Back at the latest message, the earlier ones are unloaded and the view stays at the bottom.
+  await page.locator(".messages").evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(shown).toHaveCount(60);
+  await expect(page.getByText("Message number 149", { exact: true })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Show earlier messages (90)" })).toBeAttached();
 });
 
 test("Downloads: ask each time, or save straight to a chosen folder", async ({ page }) => {
