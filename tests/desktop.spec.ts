@@ -2112,3 +2112,47 @@ test("sessions can be dragged onto a section, and back onto Recents", async ({ p
   await expect(section.locator(".thread-row")).toHaveCount(2);
   await expect(page.locator(".day-group .thread-row")).toHaveText(["Plan"]);
 });
+
+test("sidebar sessions work from the keyboard: arrows, F2 and Delete", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const threads = ["First", "Second", "Third", "Fourth"].map((title, i) => ({
+      id: "k" + i,
+      title,
+      mode: "chat",
+      root: "",
+      at: Date.now() - i * 1000,
+      messages: [{ id: "km" + i, role: "user", content: "hi" }],
+    }));
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  const main = (name: string) => page.locator(".thread-row", { hasText: new RegExp("^" + name + "$") }).getByRole("button").first();
+  await main("First").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(main("Second")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
+  await expect(main("Second")).toBeFocused();
+
+  await page.keyboard.press("F2");
+  const rename = page.locator(".rename-input");
+  await rename.fill("Second, renamed");
+  await rename.press("Enter");
+  await expect(main("Second, renamed")).toBeVisible();
+
+  await main("Third").focus();
+  await page.keyboard.press("Delete");
+  const one = page.getByRole("dialog", { name: "Delete session?" });
+  await expect(one).toContainText("Third");
+  await one.getByRole("button", { name: "Delete" }).click();
+  await expect(page.locator(".thread-row")).toHaveCount(3);
+
+  await main("First").click();
+  await main("Fourth").click({ modifiers: ["Shift"] });
+  await main("Fourth").focus();
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  const many = page.getByRole("dialog", { name: "Delete 2 sessions?" });
+  await many.getByRole("button", { name: "Delete" }).click();
+  await expect(page.locator(".thread-row")).toHaveText(["Second, renamed"]);
+});

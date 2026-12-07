@@ -2517,6 +2517,25 @@ export function App({
             else go(t);
           }}
           onDoubleClick={() => startRename(t.id, "row")}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              // Up and down walk the sidebar's sessions in the order shown.
+              e.preventDefault();
+              const rows = [...document.querySelectorAll<HTMLButtonElement>(".sidebar .thread-row > button:first-child")];
+              rows[rows.indexOf(e.currentTarget) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
+            } else if (e.key === "Delete" || (e.key === "Backspace" && (e.metaKey || e.ctrlKey))) {
+              e.preventDefault();
+              if (chosen.length > 1 && chosen.includes(t.id)) {
+                if (!chosen.some((id) => running[id])) setDialog("delete-threads");
+              } else if (!running[t.id]) {
+                setSelectedThread(t.id);
+                setDialog("delete-thread");
+              }
+            } else if (e.key === "F2") {
+              e.preventDefault();
+              startRename(t.id, "row");
+            }
+          }}
         >
           {running[t.id] ? (
             <i className="live" />
