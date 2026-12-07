@@ -8,6 +8,7 @@ mod opencode;
 mod pets;
 mod provider;
 mod terminal;
+mod tts;
 mod voice;
 mod workspace;
 use tauri::{
@@ -522,6 +523,7 @@ fn main() {
         .manage(provider::Network::default())
         .manage(terminal::Terminals::default())
         .manage(voice::VoiceState::default())
+        .manage(tts::TtsState::default())
         .manage(harness::Agents::default())
         .manage(KeepAwake::default())
         .setup(|app| {
@@ -596,6 +598,10 @@ fn main() {
             terminal::terminal_resize,
             workspace::new_worktree,
             open_link,
+            tts::tts_model_ready,
+            tts::download_tts_model,
+            tts::tts_speak,
+            tts::delete_tts_model,
             browsers,
             reveal_path,
             notify_done,

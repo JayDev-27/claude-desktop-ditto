@@ -61,6 +61,17 @@ export async function workspace(page: Page) {
           (w.saveDialogs ||= []).push(a.name);
           return true;
         }
+        if (cmd === "tts_model_ready") return !!w.ttsReady;
+        if (cmd === "download_tts_model") {
+          w.fire("tts-download", { received: 46_000_000, total: 92_361_116 });
+          await new Promise((r) => (w.finishTtsDownload = r));
+          w.ttsReady = true;
+          return null;
+        }
+        if (cmd === "delete_tts_model") {
+          w.ttsReady = false;
+          return null;
+        }
         if (cmd === "open_voice_settings") {
           w.voiceSettingsOpened = true;
           return null;

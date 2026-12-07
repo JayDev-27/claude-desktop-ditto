@@ -2919,7 +2919,7 @@ test("Read aloud speaks replies in the chosen female or male voice", async ({ pa
   await page.getByRole("button", { name: "Read aloud" }).click();
   await expect(page.getByRole("button", { name: "Stop reading" })).toBeVisible();
   // Markdown and code are left out, and the Premium female voice is used.
-  expect(await spoken()).toEqual([
+  await expect.poll(spoken).toEqual([
     { text: "Hello there.", voice: "Ava (Premium)", rate: 1 },
     { text: "See the docs.", voice: "Ava (Premium)", rate: 1 },
     { text: "Bye!", voice: "Ava (Premium)", rate: 1 },
@@ -2930,10 +2930,10 @@ test("Read aloud speaks replies in the chosen female or male voice", async ({ pa
   // Male voice, faster.
   await page.getByRole("button", { name: "Open settings" }).click();
   await page.getByRole("button", { name: "General", exact: true }).click();
-  await expect(page.getByText("Ava (Premium).")).toBeVisible();
+  await expect(page.getByText("Ava (Premium), a Mac system voice.")).toBeVisible();
   await page.getByRole("combobox", { name: "Read-aloud voice" }).selectOption("male");
   await expect(
-    page.getByText("Evan (Enhanced). Download a Premium voice in Manage voices for the most natural sound."),
+    page.getByText("Evan (Enhanced), a Mac system voice. Download the natural voices for far more realistic speech."),
   ).toBeVisible();
   await page.getByRole("button", { name: "Manage voices…" }).click();
   expect(await page.evaluate(() => (window as any).voiceSettingsOpened)).toBe(true);
@@ -2942,10 +2942,74 @@ test("Read aloud speaks replies in the chosen female or male voice", async ({ pa
   await page.evaluate(() => ((window as any).spoken = []));
   await page.locator("article.message.assistant").hover();
   await page.getByRole("button", { name: "Read aloud" }).click();
-  expect((await spoken())[0]).toEqual({ text: "Hello there.", voice: "Evan (Enhanced)", rate: 1.15 });
+  await expect
+    .poll(async () => (await spoken())[0])
+    .toEqual({ text: "Hello there.", voice: "Evan (Enhanced)", rate: 1.15 });
   // Stop reading cancels it.
   await page.getByRole("button", { name: "Stop reading" }).click();
   await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible();
+});
+
+test("Natural voices download once and then read replies on this Mac", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.spoken = [];
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        getVoices: () => [{ name: "Samantha", voiceURI: "com.apple.voice.compact.en-US.Samantha", lang: "en-US" }],
+        speak: (u: any) => w.spoken.push(u.text),
+        cancel: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+    const messages = [
+      { id: "u", role: "user", content: "Hi" },
+      { id: "a", role: "assistant", content: "Hello there. This one is read by the **natural** voice." },
+    ];
+    const threads = [{ id: "n", title: "Natural", mode: "chat", root: "", at: 1000, messages }];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.said = [];
+    w.__TAURI_INTERNALS__.invoke = async (cmd: string, a: any) => {
+      if (cmd !== "tts_speak") return invoke(cmd, a);
+      w.said.push({ tokens: a.tokens.length, style: a.style.length, speed: a.speed });
+      return new Float32Array(2400).buffer;
+    };
+  });
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await expect(page.getByText("A one-time 92 MB download", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.getByText("Downloading… 50%")).toBeVisible();
+  await page.evaluate(() => (window as any).finishTtsDownload());
+  await expect(page.getByText("Downloaded. Replies are read by a neural voice", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Manage voices…" })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Read-aloud voice" }).selectOption("male");
+  await expect(page.getByText("Michael, a natural voice that runs on this Mac.")).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  await page.locator(".thread-row", { hasText: "Natural" }).getByRole("button").first().click();
+  await page.locator("article.message.assistant").hover();
+  await page.getByRole("button", { name: "Read aloud" }).click();
+  // Phonemes go to the native model with the male voice's style; the system voice stays quiet.
+  await expect.poll(() => page.evaluate(() => (window as any).said.length), { timeout: 15_000 }).toBeGreaterThan(0);
+  const said = await page.evaluate(() => (window as any).said);
+  expect(said[0].style).toBe(256);
+  expect(said[0].tokens).toBeGreaterThan(5);
+  expect(said[0].speed).toBe(1);
+  await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible({ timeout: 10_000 });
+  expect(await page.evaluate(() => (window as any).spoken)).toEqual([]);
+
+  // Removing the model falls back to the Mac's voice.
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("button", { name: "Download" })).toBeVisible();
 });
 
 test("Voice conversation sends dictation on release and reads the reply aloud", async ({ page }) => {

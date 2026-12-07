@@ -22,7 +22,8 @@ import {
 } from "lucide-react";
 import { activeProvider, providers, type Settings as Prefs, type Store } from "./model";
 import { desktop, native } from "./bridge";
-import { pickVoice, speak, voiceQuality, voices } from "./speech";
+import { listen } from "@tauri-apps/api/event";
+import { naturalVoices, pickVoice, speak, unloadNaturalVoice, voiceQuality, voices } from "./speech";
 import { Choice, Modal, Row, Toggle } from "./UI";
 import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
@@ -1038,24 +1039,77 @@ function ReadAloud({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) 
     speechSynthesis.addEventListener("voiceschanged", changed);
     return () => speechSynthesis.removeEventListener("voiceschanged", changed);
   }, []);
+  // The natural voice model: null while checking, then whether it's on this Mac.
+  const [natural, setNatural] = useState<boolean | null>(desktop ? null : false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    if (!desktop) return;
+    native<boolean>("tts_model_ready")
+      .then(setNatural)
+      .catch(() => setNatural(false));
+    const off = listen<{ received: number; total: number }>("tts-download", (e) =>
+      setProgress(Math.round((100 * e.payload.received) / e.payload.total)),
+    );
+    return () => void off.then((f) => f());
+  }, []);
+  const download = async () => {
+    setProblem("");
+    setProgress(0);
+    try {
+      await native("download_tts_model");
+      setNatural(true);
+    } catch (e) {
+      setProblem(String(e));
+    }
+    setProgress(null);
+  };
+  const remove = async () => {
+    await native("delete_tts_model").catch(() => {});
+    unloadNaturalVoice();
+    setNatural(false);
+  };
   const kind = prefs.voice ?? "female";
   const voice = pickVoice(kind, voices());
-  const help = voice
-    ? `${voice.name.replace(/\s*\(.*\)$/, "")} (${voiceQuality(voice)}).` +
-      (voiceQuality(voice) === "Premium"
-        ? ""
-        : " Download a Premium voice in Manage voices for the most natural sound.")
-    : "No matching voice is installed. Add one in Manage voices.";
+  const help = natural
+    ? `${naturalVoices[kind].name}, a natural voice that runs on this Mac.`
+    : voice
+      ? `${voice.name.replace(/\s*\(.*\)$/, "")} (${voiceQuality(voice)}), a Mac system voice.` +
+        (desktop ? " Download the natural voices for far more realistic speech." : "")
+      : "No matching voice is installed.";
   return (
     <>
+      {desktop && (
+        <Row
+          name="Natural voices"
+          help={
+            problem ||
+            (natural
+              ? "Downloaded. Replies are read by a neural voice that runs on this Mac, with nothing sent anywhere."
+              : progress !== null
+                ? `Downloading… ${progress}%`
+                : "Realistic neural voices (Kokoro, Apache-2.0). A one-time 92 MB download; speech is generated on this Mac.")
+          }
+        >
+          {natural ? (
+            <button type="button" onClick={remove}>
+              Remove
+            </button>
+          ) : (
+            <button type="button" disabled={progress !== null || natural === null} onClick={download}>
+              {progress !== null ? `${progress}%` : "Download"}
+            </button>
+          )}
+        </Row>
+      )}
       <Row name="Read-aloud voice" help={help}>
         <select
           aria-label="Read-aloud voice"
           value={kind}
           onChange={(e) => patch({ voice: e.target.value as Prefs["voice"] })}
         >
-          <option value="female">Female</option>
-          <option value="male">Male</option>
+          <option value="female">{natural ? `Female (${naturalVoices.female.name})` : "Female"}</option>
+          <option value="male">{natural ? `Male (${naturalVoices.male.name})` : "Male"}</option>
         </select>
         <button
           type="button"
@@ -1065,7 +1119,7 @@ function ReadAloud({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) 
         >
           Preview
         </button>
-        {desktop && (
+        {desktop && !natural && (
           <button
             type="button"
             title="Opens System Settings → Accessibility → Spoken Content"

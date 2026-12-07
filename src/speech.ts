@@ -1,6 +1,7 @@
-/** Read aloud: the Mac's own voices through the web view's speech synthesis.
- * Premium and Enhanced voices (System Settings → Accessibility → Spoken Content)
- * sound the most natural, so they are picked first. */
+/** Read aloud. With the natural voice model downloaded (Settings → General),
+ * replies are spoken by Kokoro, a neural voice that runs on this Mac. Until then,
+ * or if it fails, the Mac's own voices read them through speech synthesis. */
+import { desktop, native } from "./bridge";
 
 export type VoiceKind = "female" | "male";
 
@@ -64,8 +65,158 @@ export function sentences(text: string): string[] {
   return out;
 }
 
-/** Speaks text; resolves when it finishes or is stopped. */
+/** The natural voices: Heart (female) and Michael (male). */
+export const naturalVoices: Record<VoiceKind, { id: string; name: string }> = {
+  female: { id: "af_heart", name: "Heart" },
+  male: { id: "am_michael", name: "Michael" },
+};
+
+let engine: Promise<typeof import("./kokoro/engine") | null> | undefined;
+
+/** Loads the natural voice engine; resolves false when the model isn't downloaded. */
+export function loadNaturalVoice(): Promise<boolean> {
+  if (!desktop) return Promise.resolve(false);
+  engine ??= (async () => {
+    if (!(await native<boolean>("tts_model_ready").catch(() => false))) return null;
+    return import("./kokoro/engine");
+  })().catch(() => null);
+  return engine.then((e) => {
+    if (!e) engine = undefined;
+    return !!e;
+  });
+}
+
+/** Forgets the engine, after the model is deleted. */
+export function unloadNaturalVoice() {
+  engine = undefined;
+}
+
+async function synthesize(text: string, voice: string, speed: number): Promise<Reply> {
+  try {
+    const e = await engine;
+    if (!e) throw new Error("not loaded");
+    const r = await e.synthesize(text, voice, speed);
+    return { type: "audio", ...r };
+  } catch (err) {
+    return { type: "error", message: String(err) };
+  }
+}
+
+type Reply = { type: "audio"; audio: Float32Array; rate: number } | { type: "error"; message: string };
+
+/** Sentences joined into chunks: a short first one so speech starts fast, then
+ * longer ones so the voice keeps a natural flow. */
+export function chunksForVoice(text: string): string[] {
+  const out: string[] = [];
+  for (const s of sentences(text)) {
+    const last = out.at(-1);
+    const limit = out.length < 2 ? 120 : 300;
+    if (last && last.length + s.length < limit && !/\n$/.test(last)) out[out.length - 1] = `${last} ${s}`;
+    else out.push(s);
+  }
+  return out;
+}
+
+/** Plays text in the natural voice; generation runs a chunk ahead of playback. */
+let audio: AudioContext | undefined;
+/** One audio context for the app, unlocked by the first click or key press so
+ * replies read automatically (with no click of their own) can still play. */
+function audioContext() {
+  if (!audio) {
+    audio = new AudioContext();
+    const unlock = () => void audio?.resume();
+    window.addEventListener("pointerdown", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+  }
+  void audio.resume();
+  return audio;
+}
+if (typeof window !== "undefined" && desktop) {
+  const early = () => audioContext();
+  window.addEventListener("pointerdown", early, { capture: true, once: true });
+}
+
+function speakNatural(
+  markdown: string,
+  opts: { kind: VoiceKind; rate?: number; onEnd?: () => void; onFail: () => void },
+): { stop: () => void } {
+  const chunks = chunksForVoice(speakable(markdown));
+  const ctx = audioContext();
+  const out = ctx.createGain();
+  out.connect(ctx.destination);
+  let stopped = false;
+  let at = 0;
+  let playing = 0;
+  let queued = false;
+  const finish = () => {
+    if (stopped) return;
+    stopped = true;
+    out.disconnect();
+    opts.onEnd?.();
+  };
+  const voice = naturalVoices[opts.kind].id;
+  const jobs = chunks.map(() => null as Promise<Reply> | null);
+  const job = (i: number) => (jobs[i] ??= synthesize(chunks[i], voice, opts.rate ?? 1));
+  (async () => {
+    for (let i = 0; i < chunks.length && !stopped; i++) {
+      const r = await job(i);
+      if (i + 1 < chunks.length) void job(i + 1);
+      if (stopped) return;
+      if (r.type !== "audio" || !r.audio.length) {
+        if (i === 0 && r.type !== "audio") {
+          stopped = true;
+          out.disconnect();
+          return opts.onFail();
+        }
+        continue;
+      }
+      const buffer = ctx.createBuffer(1, r.audio.length, r.rate);
+      buffer.copyToChannel(r.audio as Float32Array<ArrayBuffer>, 0);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(out);
+      at = Math.max(at, ctx.currentTime + 0.03);
+      source.start(at);
+      at += buffer.duration;
+      playing++;
+      source.onended = () => {
+        playing--;
+        if (!playing && queued) finish();
+      };
+    }
+    queued = true;
+    if (!playing) finish();
+  })();
+  return { stop: finish };
+}
+
+/** Speaks text in the chosen voice; onEnd runs when it finishes or is stopped. */
 export function speak(
+  markdown: string,
+  opts: { kind: VoiceKind; rate?: number; onEnd?: () => void },
+): { stop: () => void } {
+  let current: { stop: () => void } | null = null;
+  let stopped = false;
+  const system = () => {
+    if (!stopped && typeof speechSynthesis !== "undefined") current = speakSystem(markdown, opts);
+    else if (!stopped) opts.onEnd?.();
+  };
+  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+  const natural = () => {
+    if (!stopped) current = speakNatural(markdown, { ...opts, onFail: system });
+  };
+  void loadNaturalVoice().then((ok) => (ok ? natural() : system()));
+  return {
+    stop: () => {
+      if (stopped) return;
+      stopped = true;
+      if (current) current.stop();
+      else opts.onEnd?.();
+    },
+  };
+}
+
+function speakSystem(
   markdown: string,
   opts: { kind: VoiceKind; rate?: number; onEnd?: () => void },
 ): { stop: () => void } {
