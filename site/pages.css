@@ -513,7 +513,7 @@
 }
 .install-steps li {
   display: grid;
-  grid-template-columns: 44px 1fr;
+  grid-template-columns: 44px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
   padding: 20px;
@@ -542,6 +542,7 @@
 }
 .cmd code {
   flex: 1;
+  min-width: 0;
   font: 13px var(--mono);
   overflow-x: auto;
   white-space: nowrap;
@@ -716,8 +717,22 @@
     flex-direction: column;
     align-items: start;
   }
+  /* On a phone these sit right under the hero, so the same picture would show twice. */
+  .feature-art.same-as-hero,
+  .story-visual {
+    display: none;
+  }
 }
 @media (max-width: 560px) {
+  .install-steps li {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 12px;
+    padding: 14px;
+  }
+  .install-steps .num {
+    width: 30px;
+    height: 30px;
+  }
   .harness-list li {
     grid-template-columns: 40px 1fr;
   }
