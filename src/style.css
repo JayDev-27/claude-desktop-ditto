@@ -4119,3 +4119,44 @@ kbd.off {
   opacity: 0.4;
   text-decoration: line-through;
 }
+
+.context-warning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 auto 8px;
+  width: min(100%, var(--composer-width, 760px));
+  padding: 8px 10px 8px 14px;
+  border: 1px solid color-mix(in srgb, #d9a441 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, #d9a441 10%, var(--field));
+  font-size: 13px;
+}
+.context-warning.full {
+  border-color: color-mix(in srgb, #d0644f 55%, transparent);
+  background: color-mix(in srgb, #d0644f 12%, var(--field));
+}
+.context-warning span {
+  flex: 1;
+}
+.context-warning button {
+  display: inline-grid;
+  place-items: center;
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--float, var(--side));
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.context-warning button[aria-label] {
+  padding: 3px;
+  border: 0;
+  background: transparent;
+}
+.context-warning svg {
+  width: 14px;
+  height: 14px;
+}

@@ -296,7 +296,7 @@ export async function workspace(page: Page) {
             return;
           }
           push({ text: "Reading the notes first.\n\nNow writing the summary.\n\nSummary written." });
-          push({ cost: { usd: 0.0123, turns: 3, input: 900, output: 100, durationMs: 4000 } });
+          push({ cost: { usd: 0.0123, turns: 3, input: 900, output: 100, durationMs: 4000, ...(w.ctxUsed ? { context: w.ctxUsed, contextWindow: w.ctxWindow, model: "claude-opus-5-5" } : {}) } });
           push({ complete: true });
           return;
         }

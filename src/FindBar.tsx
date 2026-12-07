@@ -76,6 +76,16 @@ export function FindBar({ root, close }: { root: () => HTMLElement | null; close
   );
 
   const step = (d: number) => matches.length && setAt((i) => (i + d + matches.length) % matches.length);
+  // ⌘G / ⌘⇧G find the next and previous match from anywhere, like Claude Desktop.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "g") return;
+      e.preventDefault();
+      if (matches.length) setAt((i) => (i + (e.shiftKey ? -1 : 1) + matches.length) % matches.length);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [matches.length]);
   return (
     <div className="find-bar" role="search" aria-label="Find in conversation">
       <input
@@ -101,10 +111,10 @@ export function FindBar({ root, close }: { root: () => HTMLElement | null; close
       <span className="find-count" aria-live="polite">
         {query ? (matches.length ? `${at + 1} of ${matches.length}` : "No results") : ""}
       </span>
-      <button type="button" aria-label="Previous match" title="Previous (⇧Enter)" disabled={!matches.length} onClick={() => step(-1)}>
+      <button type="button" aria-label="Previous match" title="Previous (⇧Enter or ⌘⇧G)" disabled={!matches.length} onClick={() => step(-1)}>
         <ChevronUp />
       </button>
-      <button type="button" aria-label="Next match" title="Next (Enter)" disabled={!matches.length} onClick={() => step(1)}>
+      <button type="button" aria-label="Next match" title="Next (Enter or ⌘G)" disabled={!matches.length} onClick={() => step(1)}>
         <ChevronDown />
       </button>
       <button type="button" aria-label="Close find" title="Close (Esc)" onClick={close}>

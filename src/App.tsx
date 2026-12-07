@@ -465,6 +465,7 @@ export function App({
     [queued, setQueued] = useState<Record<string, Message[]>>({}),
     /** ⌘F find bar; the number remounts it to refocus. */
     [find, setFind] = useState(0),
+    [contextHidden, setContextHidden] = useState<Record<string, boolean>>({}),
     /** The thumbs-down note being written. */
     [feedback, setFeedback] = useState<{ thread: string; message: string; note: string } | null>(null),
     [catalogs, setCatalogs] = useState<Record<string, Model[]>>({}),
@@ -2836,6 +2837,31 @@ export function App({
                 </IconButton>
               )}
             </>
+          )}
+        </div>
+      )}
+      {thread && contextPct != null && contextPct >= 75 && (contextPct >= 100 || !contextHidden[thread.id]) && (
+        <div className={"context-warning" + (contextPct >= 100 ? " full" : "")} role="status">
+          <span>
+            {contextPct >= 100
+              ? "Context limit reached. Compact the conversation or start a new session to keep going."
+              : `Context is ${contextPct}% full. Older messages will soon stop fitting.`}
+          </span>
+          {claudeEngine && (
+            <button
+              type="button"
+              onClick={() => {
+                setDraft("/compact");
+                focusDraft();
+              }}
+            >
+              Compact
+            </button>
+          )}
+          {contextPct < 100 && (
+            <button type="button" aria-label="Dismiss context warning" onClick={() => setContextHidden((v) => ({ ...v, [thread.id]: true }))}>
+              <X />
+            </button>
           )}
         </div>
       )}

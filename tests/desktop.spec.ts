@@ -1421,6 +1421,12 @@ test("Cmd+F finds text in the open conversation and steps through matches", asyn
   await expect(count).toHaveText("1 of 2");
   await find.press("Shift+Enter");
   await expect(count).toHaveText("2 of 2");
+  // ⌘G and ⌘⇧G step too, even with focus back in the conversation.
+  await page.locator(".messages").click();
+  await page.keyboard.press("Meta+g");
+  await expect(count).toHaveText("1 of 2");
+  await page.keyboard.press("Meta+Shift+g");
+  await expect(count).toHaveText("2 of 2");
   await find.fill("platypus");
   await expect(count).toHaveText("No results");
   await find.press("Escape");
@@ -1732,4 +1738,32 @@ test("Send now ends the running turn and sends that queued message next", async 
   await expect.poll(() => page.evaluate(() => (window as any).agentTurn.prompt)).toBe("Do this one now");
   await expect(page.locator(".message.user", { hasText: "Do this one now" })).toBeVisible();
   await expect(queue.getByRole("listitem")).toHaveText([/First in line/]);
+});
+
+test("a warning appears at 75% of the context window and can't be dismissed when full", async ({ page }) => {
+  await onEngine(page, "claude");
+  await workspace(page);
+  await page.evaluate(() => Object.assign(window as any, { ctxUsed: 160000, ctxWindow: 200000 }));
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Summarize the notes");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await page.getByRole("button", { name: /Markdown/ }).click();
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  const warning = page.locator(".context-warning");
+  await expect(warning).toContainText("Context is 80% full");
+  await warning.getByRole("button", { name: "Compact" }).click();
+  await expect(box).toHaveValue("/compact");
+  await warning.getByRole("button", { name: "Dismiss context warning" }).click();
+  await expect(warning).toHaveCount(0);
+  // A full context can't be dismissed.
+  await page.evaluate(() => Object.assign(window as any, { ctxUsed: 200000 }));
+  await box.fill("Keep going");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await page.getByRole("button", { name: /Markdown/ }).click();
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(warning).toContainText("Context limit reached");
+  await expect(warning.getByRole("button", { name: "Dismiss context warning" })).toHaveCount(0);
 });
