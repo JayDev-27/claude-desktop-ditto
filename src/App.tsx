@@ -203,6 +203,7 @@ type Dialog =
   | "attach"
   | "schedule"
   | "delete-thread"
+  | "delete-threads"
   | "shortcuts"
   | "skill"
   | "permissions"
@@ -470,6 +471,8 @@ export function App({
     [dragProject, setDragProject] = useState<string | null>(null),
     [projectShown, setProjectShown] = useState<Record<string, number>>({}),
     [markup, setMarkup] = useState<number | null>(null),
+    // Sessions picked with Shift-click for a bulk action.
+    [chosen, setChosen] = useState<string[]>([]),
     [dropProject, setDropProject] = useState<string | null>(null),
     /** The thumbs-down note being written. */
     [feedback, setFeedback] = useState<{ thread: string; message: string; note: string } | null>(null),
@@ -796,6 +799,14 @@ export function App({
     }, 220);
     return () => clearTimeout(id);
   }, [s, notify]);
+  useEffect(() => {
+    if (!chosen.length) return;
+    const clear = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("dialog[open], [role=menu]")) setChosen([]);
+    };
+    window.addEventListener("keydown", clear);
+    return () => window.removeEventListener("keydown", clear);
+  }, [chosen.length]);
   // A reload inside the save delay would drop the last change; write it now.
   useEffect(() => {
     const flush = () => {
@@ -2270,8 +2281,51 @@ export function App({
     setPluginTab(t);
     nav("plugins");
   };
+  const bulkItems = (ids: string[]): MenuItem[] => {
+    const list = s.threads.filter((t) => ids.includes(t.id));
+    const n = list.length + " sessions";
+    const busy = list.some((t) => running[t.id]);
+    const allPinned = list.every((t) => t.pinned);
+    const change = (fn: (t: Thread) => Thread) =>
+      update((a) => ({ ...a, threads: a.threads.map((t) => (ids.includes(t.id) ? fn(t) : t)) }));
+    return [
+      {
+        label: (allPinned ? "Unpin " : "Pin ") + n,
+        icon: allPinned ? <PinOff /> : <Pin />,
+        onSelect: () => (change((t) => ({ ...t, pinned: !allPinned })), setChosen([])),
+      },
+      {
+        label: "Mark " + n + " as read",
+        icon: <CircleDot />,
+        onSelect: () => (change((t) => ({ ...t, unread: false })), setChosen([])),
+      },
+      "separator",
+      {
+        label: "Archive " + n,
+        icon: <Archive />,
+        disabled: busy,
+        onSelect: () => {
+          change((t) => ({ ...t, archived: true, pinned: false }));
+          if (s.active && ids.includes(s.active)) newChat();
+          setChosen([]);
+          notify(n + " archived");
+        },
+      },
+      {
+        label: "Delete " + n,
+        icon: <Trash2 />,
+        danger: true,
+        disabled: busy,
+        onSelect: () => setDialog("delete-threads"),
+      },
+      "separator",
+      { label: "Clear selection", icon: <X />, onSelect: () => setChosen([]) },
+    ];
+  };
   const openSessionMenu = (t: Thread, anchor: MenuAnchor) =>
-    setMenu({ items: sessionItems(t), anchor, label: "Session options for " + t.title });
+    chosen.length > 1 && chosen.includes(t.id)
+      ? setMenu({ items: bulkItems(chosen), anchor, label: chosen.length + " sessions selected" })
+      : setMenu({ items: sessionItems(t), anchor, label: "Session options for " + t.title });
   const startRename = (id: string, at: "row" | "header") => {
     setRenameAt(at);
     setRenaming(id);
@@ -2303,7 +2357,8 @@ export function App({
         "thread-row " +
         (thread?.id === t.id && page === "home" ? "selected" : "") +
         (menu?.label === "Session options for " + t.title ? " menu-open" : "") +
-        (t.unread ? " unread" : "")
+        (t.unread ? " unread" : "") +
+        (chosen.includes(t.id) ? " chosen" : "")
       }
       onContextMenu={(e) => {
         e.preventDefault();
@@ -2314,9 +2369,20 @@ export function App({
         renameField(t, "rename-input")
       ) : (
         <button
-          onClick={(e) =>
-            e.altKey ? openSplit(t) : (e.metaKey || e.ctrlKey) && desktop ? void openWindow(t) : go(t)
-          }
+          onClick={(e) => {
+            if (e.shiftKey) {
+              // Shift-click builds a selection, starting from the open session.
+              setChosen((a) => {
+                const base = a.length || !thread || thread.id === t.id ? a : [thread.id];
+                return base.includes(t.id) ? base.filter((x) => x !== t.id) : [...base, t.id];
+              });
+              return;
+            }
+            setChosen([]);
+            if (e.altKey) openSplit(t);
+            else if ((e.metaKey || e.ctrlKey) && desktop) void openWindow(t);
+            else go(t);
+          }}
           onDoubleClick={() => startRename(t.id, "row")}
         >
           {running[t.id] ? (
@@ -3950,7 +4016,7 @@ export function App({
                               />
                             )}
                             <div className="message-text">
-                              {m.role === "user" && editing?.id === m.id ? (
+                              {m.role === "user" && editing && editing.id === m.id ? (
                                 <div className="message-edit">
                                   <textarea
                                     autoFocus
@@ -5241,6 +5307,37 @@ export function App({
                   }));
                   setDialog(null);
                   notify("Session deleted");
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {dialog === "delete-threads" && chosen.length > 0 && (
+        <Modal title={"Delete " + chosen.length + " sessions?"} close={() => setDialog(null)}>
+          <div className="form">
+            <p className="confirm-text">
+              <strong>{chosen.length} sessions</strong> and their messages will be permanently
+              deleted from Ditto. This can't be undone. Files they changed in your
+              project stay as they are.
+            </p>
+            <div className="actions end">
+              <button onClick={() => setDialog(null)}>Cancel</button>
+              <button
+                className="danger"
+                autoFocus
+                onClick={() => {
+                  const ids = chosen;
+                  update((a) => ({
+                    ...a,
+                    active: a.active && ids.includes(a.active) ? null : a.active,
+                    threads: a.threads.filter((t) => !ids.includes(t.id)),
+                  }));
+                  setChosen([]);
+                  setDialog(null);
+                  notify(ids.length + " sessions deleted");
                 }}
               >
                 Delete

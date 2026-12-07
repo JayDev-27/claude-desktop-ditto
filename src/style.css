@@ -4284,3 +4284,9 @@ kbd.off {
   touch-action: none;
   background: repeating-conic-gradient(var(--field) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
 }
+
+/* Shift-click selection in the sidebar. */
+.thread-row.chosen {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}

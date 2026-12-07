@@ -1834,7 +1834,7 @@ test("a project with many sessions shows more on request", async ({ page }) => {
       mode: "code",
       root: "/p/alpha",
       at: 1000 + i,
-      messages: [{ role: "user", content: "hi" }],
+      messages: [{ id: "m" + i, role: "user", content: "hi" }],
     }));
     localStorage.setItem(
       "workspace",
@@ -1902,4 +1902,55 @@ test("a staged image can be marked up before sending", async ({ page }) => {
   expect(after).not.toBe(before);
   await page.getByRole("button", { name: "Remove screen.png" }).click();
   await expect(page.locator(".image-chip")).toHaveCount(0);
+});
+
+test("Shift-click selects several sessions to archive or delete together", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const threads = ["One", "Two", "Three", "Four"].map((title, i) => ({
+      id: "t" + i,
+      title,
+      mode: "chat",
+      root: "",
+      at: 1000 + i,
+      messages: [{ id: "m" + i, role: "user", content: "hi" }],
+    }));
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  const row = (name: string) => page.locator(".thread-row", { hasText: new RegExp("^" + name + "$") });
+  await row("One").getByRole("button").first().click();
+  await row("Two").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await row("Three").getByRole("button").first().click({ modifiers: ["Shift"] });
+  // The open session joins the selection.
+  await expect(page.locator(".thread-row.chosen")).toHaveCount(3);
+  await row("Three").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await expect(page.locator(".thread-row.chosen")).toHaveCount(2);
+  // An unselected session still gets its own menu.
+  await row("Four").click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".thread-row.chosen")).toHaveCount(2);
+  await row("Two").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Archive 2 sessions" }).click();
+  await expect(row("One")).toHaveCount(0);
+  await expect(row("Two")).toHaveCount(0);
+  await expect(page.locator(".thread-row.chosen")).toHaveCount(0);
+
+  await row("Three").getByRole("button").first().click();
+  await row("Four").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await expect(page.locator(".thread-row.chosen")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".thread-row.chosen")).toHaveCount(0);
+  await row("Four").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await row("Four").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete 2 sessions" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete 2 sessions?" });
+  await confirm.getByRole("button", { name: "Delete" }).click();
+  await expect(row("Three")).toHaveCount(0);
+  await expect(row("Four")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace")!).threads.map((t: any) => [t.title, !!t.archived])))
+    .toEqual([["One", true], ["Two", true]]);
+
 });
