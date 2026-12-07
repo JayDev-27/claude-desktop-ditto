@@ -2629,3 +2629,39 @@ test("Break reminder suggests a break after active time, and can snooze", async 
   await work(20);
   await expect(reminder).toHaveCount(0);
 });
+
+test("Daily limit says once a day when today's active time reaches it", async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 7, 10, 0) });
+  await page.addInitScript(() =>
+    localStorage.setItem("ditto-usage", JSON.stringify({ day: "2026-12-07", minutes: 58 })),
+  );
+  await workspace(page);
+  await page.evaluate(() => (document.hasFocus = () => true));
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await expect(page.getByText("Today so far: 58 minutes.")).toBeVisible();
+  await page.getByRole("combobox", { name: "Daily limit" }).selectOption("60");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  const limit = page.getByText("You've used Ditto for an hour today, your daily limit.");
+  const work = async (minutes: number) => {
+    for (let m = 0; m < minutes; m++) {
+      await page.mouse.move(100 + (m % 7), 200);
+      await page.clock.runFor(60_000);
+    }
+  };
+
+  await work(1);
+  await expect(limit).toHaveCount(0);
+  await work(1);
+  await expect(limit).toBeVisible();
+  // Only once a day.
+  await page.clock.runFor(6_000);
+  await expect(limit).toHaveCount(0);
+  await work(10);
+  await expect(page.getByText(/your daily limit/)).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ditto-usage")!))).toMatchObject({
+    day: "2026-12-07",
+    minutes: 70,
+    warned: true,
+  });
+});

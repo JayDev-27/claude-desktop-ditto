@@ -335,6 +335,22 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ex
                   <option value={120}>Every 2 hours</option>
                 </select>
               </Row>
+              <Row
+                name="Daily limit"
+                help={`Tell me once a day when I reach this much active time. Today so far: ${duration(usageToday().minutes)}.`}
+              >
+                <select
+                  aria-label="Daily limit"
+                  value={prefs.dailyLimit ?? 0}
+                  onChange={(e) => patch({ dailyLimit: Number(e.target.value) })}
+                >
+                  <option value={0}>Off</option>
+                  <option value={60}>1 hour</option>
+                  <option value={120}>2 hours</option>
+                  <option value={240}>4 hours</option>
+                  <option value={480}>8 hours</option>
+                </select>
+              </Row>
               <Row name="Keep awake" help="Stop your Mac from sleeping while a session is running.">
                 <Toggle
                   label="Keep awake while a session runs"
@@ -1004,6 +1020,21 @@ function StoragePanel({ notify }: { notify: (s: string) => void }) {
     </section>
   );
 }
+
+/** Today's active minutes in Ditto (Wellbeing), kept per local day. */
+export function usageToday(): { day: string; minutes: number; warned?: boolean } {
+  const day = new Date().toLocaleDateString("en-CA");
+  try {
+    const v = JSON.parse(localStorage.getItem("ditto-usage") || "{}");
+    if (v.day === day && typeof v.minutes === "number") return v;
+  } catch {
+    /* start a fresh day */
+  }
+  return { day, minutes: 0 };
+}
+/** "45 minutes", "an hour", "1 h 20 min", "2 hours". */
+export const duration = (m: number) =>
+  m < 60 ? `${m} minutes` : m === 60 ? "an hour" : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} hours`;
 
 /** Image sources Ditto will render: inline images and https links only. */
 export const safeImage = (src?: string) =>

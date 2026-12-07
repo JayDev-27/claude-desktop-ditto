@@ -109,7 +109,7 @@ import {
   type ToolCall,
 } from "./model";
 import { desktop, native, persist, stream, agentTurn, type Approval } from "./bridge";
-import { Avatar, Settings, safeImage, type SettingTab } from "./Settings";
+import { Avatar, Settings, duration, safeImage, usageToday, type SettingTab } from "./Settings";
 import { Extensions } from "./Extensions";
 import { Inspector, Review } from "./Inspector";
 import { Pet, floatPet, stateFor } from "./Pet";
@@ -626,11 +626,13 @@ export function App({
     },
     [notify],
   );
-  // Wellbeing: counts minutes of active use (Ditto focused, input in the last 5 minutes)
-  // and suggests a break; 15 idle minutes count as a break and start the count again.
-  const breakEvery = s.settings.breakReminder ?? 0;
+  // Wellbeing: counts minutes of active use (Ditto focused, input in the last 5 minutes).
+  // The break reminder suggests a break (15 idle minutes count as one); the daily limit
+  // says once a day when today's total reaches it.
+  const breakEvery = s.settings.breakReminder ?? 0,
+    dailyLimit = s.settings.dailyLimit ?? 0;
   useEffect(() => {
-    if (!breakEvery || windowSession) return;
+    if ((!breakEvery && !dailyLimit) || windowSession) return;
     let active = 0,
       lastInput = Date.now();
     const input = () => (lastInput = Date.now());
@@ -639,24 +641,30 @@ export function App({
     const tick = window.setInterval(() => {
       const idle = Date.now() - lastInput;
       if (idle >= 15 * 60_000) active = 0;
-      else if (idle < 5 * 60_000 && document.hasFocus()) active += 1;
-      if (active < breakEvery) return;
-      active = 0;
-      const hours =
-        breakEvery % 60 ? `${breakEvery} minutes` : breakEvery === 60 ? "an hour" : `${breakEvery / 60} hours`;
-      notify(`You've been working for ${hours}. Time for a short break?`, {
-        label: "Snooze 10 min",
-        run: () => {
-          active = Math.max(0, breakEvery - 10);
-          setToast("");
-        },
-      });
+      if (idle >= 5 * 60_000 || !document.hasFocus()) return;
+      active += 1;
+      const today = usageToday();
+      today.minutes += 1;
+      if (dailyLimit && today.minutes >= dailyLimit && !today.warned) {
+        today.warned = true;
+        notify(`You've used Ditto for ${duration(today.minutes)} today, your daily limit.`);
+      } else if (breakEvery && active >= breakEvery) {
+        active = 0;
+        notify(`You've been working for ${duration(breakEvery)}. Time for a short break?`, {
+          label: "Snooze 10 min",
+          run: () => {
+            active = Math.max(0, breakEvery - 10);
+            setToast("");
+          },
+        });
+      }
+      localStorage.setItem("ditto-usage", JSON.stringify(today));
     }, 60_000);
     return () => {
       clearInterval(tick);
       events.forEach((e) => window.removeEventListener(e, input));
     };
-  }, [breakEvery, windowSession, notify]);
+  }, [breakEvery, dailyLimit, windowSession, notify]);
   // A new session closes the find bar, like switching tabs in Claude.
   useEffect(() => setFind(0), [s.active]);
   const thread = s.threads.find((t) => t.id === s.active),

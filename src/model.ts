@@ -178,6 +178,8 @@ export type Settings = {
   browser?: string;
   /** Wellbeing: minutes of active use before a break reminder; 0 or unset is off. */
   breakReminder?: number;
+  /** Wellbeing: minutes of active use a day before Ditto says so; 0 or unset is off. */
+  dailyLimit?: number;
   /** Transcript view: Normal hides steps, Thinking shows reasoning, Verbose shows everything. */
   transcriptView: "normal" | "thinking" | "verbose";
   /** Settings → Code: prefix for new worktree branches. */
