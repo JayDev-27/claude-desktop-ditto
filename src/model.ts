@@ -223,6 +223,8 @@ export type Settings = {
   memory?: string[];
   /** Memory is used unless this is false. */
   useMemory?: boolean;
+  /** Let the model save lasting facts to memory itself. */
+  autoMemory?: boolean;
   pet: string;
   petSize: number;
   customPets: { id: string; name: string }[];
@@ -322,6 +324,21 @@ export const defaults: Store = {
     },
   ],
 };
+/** Automatic memory: the model marks lasting facts with <remember> tags. */
+export const autoMemoryPrompt =
+  "When the user shares a lasting fact or preference about themselves that would help in future chats, add it at the very end of your reply as <remember>short fact in third person</remember>. Never do this for passing details, and don't mention it.";
+/** The reply without <remember> tags (also hides a tag still streaming in). Other text is left exactly as is. */
+export const stripMemory = (text: string) =>
+  text.includes("<r")
+    ? text
+        .replace(/\s*<remember>[\s\S]*?(?:<\/remember>|$)/g, "")
+        .replace(/<r(?:e(?:m(?:e(?:m(?:b(?:er?)?)?)?)?)?)?$/, "")
+    : text;
+/** The facts a finished reply asked to remember. */
+export const memoriesIn = (text: string) =>
+  [...text.matchAll(/<remember>([\s\S]*?)<\/remember>/g)]
+    .map((m) => m[1].trim().replace(/\s+/g, " ").slice(0, 500))
+    .filter(Boolean);
 /** Custom instructions plus memory, as sent with each model request. */
 export const guidance = (prefs: Settings) =>
   [

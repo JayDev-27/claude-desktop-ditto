@@ -90,6 +90,9 @@ import {
 import {
   activeProvider,
   guidance,
+  autoMemoryPrompt,
+  memoriesIn,
+  stripMemory,
   artifacts,
   codeTools,
   greeting,
@@ -674,22 +677,25 @@ export function App({
       events.forEach((e) => window.removeEventListener(e, input));
     };
   }, [breakEvery, dailyLimit, windowSession, notify]);
-  /** "Remember this": saves a message to memory (Settings → Personalization). */
-  const remember = (text: string) => {
-    const item = text.trim().replace(/\s+/g, " ").slice(0, 500);
-    if (ref.current.settings.memory?.includes(item)) return notify("Already in memory");
-    update((a) => ({ ...a, settings: { ...a.settings, memory: [...(a.settings.memory ?? []), item] } }));
-    notify("Saved to memory", {
+  /** Adds items to memory (Settings → Personalization) with an Undo popup. */
+  const rememberAll = (list: string[], label?: string) => {
+    const known = ref.current.settings.memory ?? [];
+    const items = [...new Set(list)].filter((m) => !known.includes(m));
+    if (!items.length) return label && notify("Already in memory");
+    update((a) => ({ ...a, settings: { ...a.settings, memory: [...(a.settings.memory ?? []), ...items] } }));
+    notify(label ?? "Remembered: " + items.join("; "), {
       label: "Undo",
       run: () => {
         update((a) => ({
           ...a,
-          settings: { ...a.settings, memory: (a.settings.memory ?? []).filter((m) => m !== item) },
+          settings: { ...a.settings, memory: (a.settings.memory ?? []).filter((m) => !items.includes(m)) },
         }));
         setToast("");
       },
     });
   };
+  /** "Remember this" on a message. */
+  const remember = (text: string) => rememberAll([text.trim().replace(/\s+/g, " ").slice(0, 500)], "Saved to memory");
   // A new session closes the find bar, like switching tabs in Claude.
   useEffect(() => setFind(0), [s.active]);
   const thread = s.threads.find((t) => t.id === s.active),
@@ -1507,10 +1513,13 @@ export function App({
         // like a Claude project's knowledge. Otherwise models invent file requests.
         projectInfo = await projectContext(t.root);
       }
+      const autoMem = a.settings.useMemory !== false && !!a.settings.autoMemory;
+      let raw = "";
       const system = [
         "You are Ditto, a desktop assistant. Respond clearly and use Markdown where helpful.",
         chartPrompt,
         guidance(a.settings),
+        autoMem ? autoMemoryPrompt : "",
         t.mode === "chat" ? chatStyles[a.settings.chatStyle ?? "normal"].prompt : "",
         projectInfo,
       ]
@@ -1541,8 +1550,12 @@ export function App({
           ? { plugins: [{ id: "web" }] }
           : {}),
       };
-      await stream(rid, provider, body, (content, calls, reasoning) => change({ content, calls, reasoning }));
+      await stream(rid, provider, body, (content, calls, reasoning) => {
+        raw = content;
+        change({ content: stripMemory(content), calls, reasoning });
+      });
       change({ error: undefined });
+      if (autoMem) rememberAll(memoriesIn(raw));
       setFinished(true);
     } catch (e) {
       change({ error: String(e).replace(/^Error: /, "") });

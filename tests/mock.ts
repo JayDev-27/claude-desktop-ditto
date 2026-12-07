@@ -535,6 +535,9 @@ export async function workspace(page: Page) {
             throw Error("Connection reset");
           } else if (String(a.body.messages.at(-1).content).startsWith("Your previous reply was cut off")) {
             push({ choices: [{ delta: { content: "and the second half." } }] });
+          } else if (a.body.messages.at(-1).content === "I write in British English") {
+            push({ choices: [{ delta: { content: "Noted, I'll use British spelling.\n<remem" } }] });
+            push({ choices: [{ delta: { content: "ber>Writes in British English</remember>" } }] });
           } else if (a.body.messages.at(-1).content === "Draw the flow") {
             push({
               choices: [

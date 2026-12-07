@@ -2771,3 +2771,33 @@ test("Memory: Remember this, edit in Settings, and send with chats", async ({ pa
   await expect.poll(async () => page.evaluate(() => (window as any).chatBodies.length)).toBe(3);
   expect(await system()).not.toContain("Things to remember");
 });
+
+test("Remember automatically saves facts the model marks, hidden from the reply", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  const memory = () => page.evaluate(() => JSON.parse(localStorage.getItem("workspace")!).settings.memory ?? []);
+  const system = () => page.evaluate(() => (window as any).chatBodies.at(-1).messages[0].content as string);
+
+  // Off by default: the tag never shows, and nothing is saved.
+  await box.fill("I write in British English");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Noted, I'll use British spelling.")).toBeVisible();
+  await expect(page.getByText(/remember>/)).toHaveCount(0);
+  expect(await system()).not.toContain("<remember>");
+  expect(await memory()).toEqual([]);
+
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Personalization", exact: true }).click();
+  await page.getByRole("switch", { name: "Remember automatically" }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  await box.fill("I write in British English");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Remembered: Writes in British English")).toBeVisible();
+  expect(await system()).toContain("<remember>");
+  await expect.poll(memory).toEqual(["Writes in British English"]);
+  await expect(page.getByText(/remember>/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(memory).toEqual([]);
+});

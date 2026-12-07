@@ -1038,6 +1038,18 @@ function Memory({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) => 
       <Row name="Memory" help="Ditto remembers these across chats. Save a message with Remember this, or add one here.">
         <Toggle label="Use memory" value={prefs.useMemory !== false} onChange={(useMemory) => patch({ useMemory })} />
       </Row>
+      {prefs.useMemory !== false && (
+        <Row
+          name="Remember automatically"
+          help="Let Ditto save lasting facts you mention in chat. You can undo each one."
+        >
+          <Toggle
+            label="Remember automatically"
+            value={!!prefs.autoMemory}
+            onChange={(autoMemory) => patch({ autoMemory })}
+          />
+        </Row>
+      )}
       <ul className="memory-list">
         {items.map((m, i) => (
           <li key={i}>
