@@ -2202,3 +2202,36 @@ test("a folded project shows when its sessions are running or unread", async ({ 
   await project.getByRole("button").first().click();
   await expect(project.getByRole("img", { name: "1 unread session" })).toBeVisible();
 });
+
+test("a very long paste becomes a Pasted text attachment", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.focus();
+  const paste = (text: string) =>
+    page.evaluate((t) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", t);
+      const el = document.querySelector("textarea[aria-label=Message]")!;
+      const ok = el.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+      );
+      // The browser only inserts text for a real paste, so do it when the app didn't take it.
+      if (ok) document.execCommand("insertText", false, t);
+    }, text);
+  await paste("short note");
+  await expect(box).toHaveValue("short note");
+  await expect(page.locator(".attachments")).toHaveCount(0);
+
+  await paste("log line\n".repeat(120));
+  await paste("x".repeat(5000));
+  await expect(page.getByRole("button", { name: "Remove Pasted text.txt" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove Pasted text 2.txt" })).toBeVisible();
+  await expect(box).toHaveValue("short note");
+
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const sent = page.locator(".message.user").last();
+  await expect(sent).toContainText("Pasted text.txt");
+  await expect(sent).toContainText("Pasted text 2.txt");
+  await expect(page.locator(".attachments")).toHaveCount(0);
+});

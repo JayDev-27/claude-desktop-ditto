@@ -3095,7 +3095,17 @@ export function App({
         }}
         onPaste={(e) => {
           const pasted = [...e.clipboardData.files];
-          if (!pasted.length) return;
+          if (!pasted.length) {
+            // Like Claude, a very long paste becomes an attachment instead of filling the box.
+            const text = e.clipboardData.getData("text/plain");
+            if (text.length <= 4000 && text.split("\n").length <= 80) return;
+            e.preventDefault();
+            setFiles((a) => {
+              const taken = a.filter((f) => /^Pasted text( \d+)?\.txt$/.test(f.name)).length;
+              return [...a, { name: taken ? `Pasted text ${taken + 1}.txt` : "Pasted text.txt", content: text }];
+            });
+            return;
+          }
           e.preventDefault();
           void addLocalFiles(pasted);
         }}
