@@ -26,6 +26,7 @@ import { desktop, native } from "./bridge";
 import { listen } from "@tauri-apps/api/event";
 import {
   naturalVoices,
+  naturalVoiceList,
   pickVoice,
   setNaturalVoiceReady,
   speak,
@@ -1136,8 +1137,11 @@ function ReadAloud({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) 
   };
   const kind = prefs.voice ?? "female";
   const voice = pickVoice(kind, voices());
+  const chosen =
+    naturalVoiceList.find((v) => v.id === prefs.naturalVoice) ??
+    naturalVoiceList.find((v) => v.id === naturalVoices[kind].id)!;
   const help = natural
-    ? `${naturalVoices[kind].name}, a natural voice that runs on this Mac.`
+    ? `${chosen.name}, a natural ${chosen.accent} English voice that runs on this Mac.`
     : voice
       ? `${voice.name.replace(/\s*\(.*\)$/, "")} (${voiceQuality(voice)}), a Mac system voice.` +
         (desktop ? " Download the natural voices for far more realistic speech." : "")
@@ -1168,18 +1172,46 @@ function ReadAloud({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) 
         </Row>
       )}
       <Row name="Read-aloud voice" help={help}>
-        <select
-          aria-label="Read-aloud voice"
-          value={kind}
-          onChange={(e) => patch({ voice: e.target.value as Prefs["voice"] })}
-        >
-          <option value="female">{natural ? `Female (${naturalVoices.female.name})` : "Female"}</option>
-          <option value="male">{natural ? `Male (${naturalVoices.male.name})` : "Male"}</option>
-        </select>
+        {natural ? (
+          <select
+            aria-label="Read-aloud voice"
+            value={chosen.id}
+            onChange={(e) => {
+              const v = naturalVoiceList.find((x) => x.id === e.target.value)!;
+              // The Mac voice used if the natural one can't play matches it.
+              patch({ naturalVoice: v.id, voice: v.kind });
+            }}
+          >
+            {(["American", "British"] as const).map((accent) => (
+              <optgroup key={accent} label={accent + " English"}>
+                {naturalVoiceList
+                  .filter((v) => v.accent === accent)
+                  .map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name} ({v.kind})
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </select>
+        ) : (
+          <select
+            aria-label="Read-aloud voice"
+            value={kind}
+            onChange={(e) => patch({ voice: e.target.value as Prefs["voice"] })}
+          >
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+          </select>
+        )}
         <button
           type="button"
           onClick={() =>
-            speak("Hi, I'm Ditto. This is how I'll read replies to you.", { kind, rate: prefs.voiceRate ?? 1 })
+            speak("Hi, I'm Ditto. This is how I'll read replies to you.", {
+              kind,
+              natural: natural ? chosen.id : undefined,
+              rate: prefs.voiceRate ?? 1,
+            })
           }
         >
           Preview

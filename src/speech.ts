@@ -66,6 +66,22 @@ export function sentences(text: string): string[] {
 }
 
 /** The natural voices: Heart (female) and Michael (male). */
+/** Every natural voice Ditto bundles, best first within each accent. */
+export const naturalVoiceList: { id: string; name: string; kind: VoiceKind; accent: "American" | "British" }[] = [
+  { id: "af_heart", name: "Heart", kind: "female", accent: "American" },
+  { id: "af_bella", name: "Bella", kind: "female", accent: "American" },
+  { id: "af_nicole", name: "Nicole", kind: "female", accent: "American" },
+  { id: "af_aoede", name: "Aoede", kind: "female", accent: "American" },
+  { id: "af_kore", name: "Kore", kind: "female", accent: "American" },
+  { id: "af_sarah", name: "Sarah", kind: "female", accent: "American" },
+  { id: "am_michael", name: "Michael", kind: "male", accent: "American" },
+  { id: "am_fenrir", name: "Fenrir", kind: "male", accent: "American" },
+  { id: "am_puck", name: "Puck", kind: "male", accent: "American" },
+  { id: "bf_emma", name: "Emma", kind: "female", accent: "British" },
+  { id: "bf_isabella", name: "Isabella", kind: "female", accent: "British" },
+  { id: "bm_george", name: "George", kind: "male", accent: "British" },
+  { id: "bm_fable", name: "Fable", kind: "male", accent: "British" },
+];
 export const naturalVoices: Record<VoiceKind, { id: string; name: string }> = {
   female: { id: "af_heart", name: "Heart" },
   male: { id: "am_michael", name: "Michael" },
@@ -151,7 +167,7 @@ if (typeof window !== "undefined" && desktop) {
 
 function speakNatural(
   markdown: string,
-  opts: { kind: VoiceKind; rate?: number; onEnd?: () => void; onFail: () => void },
+  opts: { kind: VoiceKind; natural?: string; rate?: number; onEnd?: () => void; onFail: () => void },
 ): { stop: () => void } {
   const chunks = chunksForVoice(speakable(markdown));
   const ctx = audioContext();
@@ -167,7 +183,7 @@ function speakNatural(
     out.disconnect();
     opts.onEnd?.();
   };
-  const voice = naturalVoices[opts.kind].id;
+  const voice = naturalVoiceList.some((v) => v.id === opts.natural) ? opts.natural! : naturalVoices[opts.kind].id;
   const jobs = chunks.map(() => null as Promise<Reply> | null);
   const job = (i: number) => (jobs[i] ??= synthesize(chunks[i], voice, opts.rate ?? 1));
   (async () => {
@@ -206,7 +222,7 @@ function speakNatural(
 /** Speaks text in the chosen voice; onEnd runs when it finishes or is stopped. */
 export function speak(
   markdown: string,
-  opts: { kind: VoiceKind; rate?: number; onEnd?: () => void },
+  opts: { kind: VoiceKind; natural?: string; rate?: number; onEnd?: () => void },
 ): { stop: () => void } {
   let current: { stop: () => void } | null = null;
   let stopped = false;

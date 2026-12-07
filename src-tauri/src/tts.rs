@@ -241,4 +241,48 @@ mod reference_tests {
         let expected = r["samples"].as_f64().unwrap();
         assert!((samples.len() as f64 - expected).abs() / expected < 0.03);
     }
+
+    /// Writes speech for kokoro-js tokens and style to a WAV file, to listen to
+    /// or transcribe: `DITTO_TTS_MODEL=… DITTO_TTS_REF=in.json DITTO_TTS_WAV=out.wav`.
+    #[test]
+    #[ignore]
+    fn writes_speech_to_a_wav_file() {
+        let (Ok(model), Ok(input), Ok(wav)) = (
+            std::env::var("DITTO_TTS_MODEL"),
+            std::env::var("DITTO_TTS_REF"),
+            std::env::var("DITTO_TTS_WAV"),
+        ) else {
+            return;
+        };
+        let r: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(input).unwrap()).unwrap();
+        let tokens: Vec<i64> = serde_json::from_value(r["tokens"].clone()).unwrap();
+        let style: Vec<f32> = serde_json::from_value(r["style"].clone()).unwrap();
+        let mut s = super::session(std::path::Path::new(&model)).unwrap();
+        let n = tokens.len();
+        let out = s
+            .run(ort::inputs![
+                "input_ids" => ort::value::Tensor::from_array(([1usize, n], tokens)).unwrap(),
+                "style" => ort::value::Tensor::from_array(([1usize, 256], style)).unwrap(),
+                "speed" => ort::value::Tensor::from_array(([1usize], vec![1f32])).unwrap(),
+            ])
+            .unwrap();
+        let (_, samples) = out["waveform"].try_extract_tensor::<f32>().unwrap();
+        let pcm: Vec<u8> = samples
+            .iter()
+            .flat_map(|v| ((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes())
+            .collect();
+        let mut file = Vec::with_capacity(44 + pcm.len());
+        file.extend_from_slice(b"RIFF");
+        file.extend_from_slice(&(36 + pcm.len() as u32).to_le_bytes());
+        file.extend_from_slice(b"WAVEfmt ");
+        for v in [16u32, 1 | (1 << 16), 24_000, 48_000, 2 | (16 << 16)] {
+            file.extend_from_slice(&v.to_le_bytes());
+        }
+        file.extend_from_slice(b"data");
+        file.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
+        file.extend_from_slice(&pcm);
+        std::fs::write(&wav, file).unwrap();
+        eprintln!("{:.2}s of speech", samples.len() as f64 / 24_000.0);
+    }
 }

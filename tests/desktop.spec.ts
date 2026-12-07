@@ -3446,14 +3446,22 @@ test("Natural voices download once and then read replies on this Mac", async ({ 
   await page.evaluate(() => (window as any).finishTtsDownload());
   await expect(page.getByText("Downloaded. Replies are read by a neural voice", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Manage voices…" })).toHaveCount(0);
-  await page.getByRole("combobox", { name: "Read-aloud voice" }).selectOption("male");
-  await expect(page.getByText("Michael, a natural voice that runs on this Mac.")).toBeVisible();
+  // Thirteen natural voices, American and British.
+  const picker = page.getByRole("combobox", { name: "Read-aloud voice" });
+  await expect(picker.locator("option")).toHaveCount(13);
+  await picker.selectOption("bm_george");
+  await expect(page.getByText("George, a natural British English voice that runs on this Mac.")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings.voice))
+    .toBe("male");
   await page.getByRole("button", { name: "Close dialog" }).click();
 
   await page.locator(".thread-row", { hasText: "Natural" }).getByRole("button").first().click();
   await page.locator("article.message.assistant").hover();
+  const voiceFile = page.waitForRequest(/bm_george\.bin/);
   await page.getByRole("button", { name: "Read aloud" }).click();
-  // Phonemes go to the native model with the male voice's style; the system voice stays quiet.
+  await voiceFile;
+  // Phonemes go to the native model with George's style; the system voice stays quiet.
   await expect.poll(() => page.evaluate(() => (window as any).said.length), { timeout: 15_000 }).toBeGreaterThan(0);
   const said = await page.evaluate(() => (window as any).said);
   expect(said[0].style).toBe(256);

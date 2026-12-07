@@ -186,6 +186,8 @@ export type Settings = {
   breakReminder?: number;
   /** Read aloud: which of the Mac's voices, how fast, and whether replies are read when they finish. */
   voice?: "female" | "male";
+  /** Which natural voice reads aloud, once they're downloaded (e.g. "bf_emma"). */
+  naturalVoice?: string;
   voiceRate?: number;
   autoRead?: boolean;
   /** Voice conversation: dictation sends itself and replies are read aloud. */

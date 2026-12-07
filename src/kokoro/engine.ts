@@ -2,18 +2,23 @@
  * tokens → audio natively in Rust (`tts_speak`). Nothing here touches the network. */
 import { PreTrainedTokenizer } from "@huggingface/transformers";
 import { KokoroTTS } from "kokoro-js";
-import heart from "../../node_modules/kokoro-js/voices/af_heart.bin?url";
-import michael from "../../node_modules/kokoro-js/voices/am_michael.bin?url";
 import tokenizerJson from "./tokenizer.json";
 import { native } from "../bridge";
 
-const voiceFiles: Record<string, string> = { af_heart: heart, am_michael: michael };
+// The bundled voices (about 0.5 MB each): Kokoro's American and British voices graded C or better.
+const bundled = import.meta.glob(
+  "../../node_modules/kokoro-js/voices/{af_heart,af_bella,af_nicole,af_aoede,af_kore,af_sarah,am_fenrir,am_michael,am_puck,bf_emma,bf_isabella,bm_george,bm_fable}.bin",
+  { query: "?url", import: "default", eager: true },
+) as Record<string, string>;
+const voiceFiles: Record<string, string> = Object.fromEntries(
+  Object.entries(bundled).map(([path, url]) => [path.split("/").pop()!.replace(".bin", ""), url]),
+);
 const styles = new Map<string, Promise<Float32Array>>();
 const style = (voice: string) => {
   if (!styles.has(voice))
     styles.set(
       voice,
-      fetch(voiceFiles[voice]).then(async (r) => new Float32Array(await r.arrayBuffer())),
+      fetch(voiceFiles[voice] ?? voiceFiles.af_heart).then(async (r) => new Float32Array(await r.arrayBuffer())),
     );
   return styles.get(voice)!;
 };

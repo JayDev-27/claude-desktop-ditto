@@ -740,6 +740,7 @@ export function App({
     const prefs = ref.current.settings;
     const run = speak(text, {
       kind: prefs.voice ?? "female",
+      natural: prefs.naturalVoice,
       rate: prefs.voiceRate ?? 1,
       onEnd: () => {
         if (reader.current === run) {
