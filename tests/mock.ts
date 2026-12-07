@@ -482,7 +482,14 @@ export async function workspace(page: Page) {
           await new Promise<void>((resolve) => {
             w.allowTool = resolve;
           });
-          cb({ index: 2, message: { text: "Codex finished." } });
+          cb({
+            index: 2,
+            message: {
+              text: String(a.turn.prompt).includes("I write in British English")
+                ? "Codex finished.\n<remember>Writes in British English</remember>"
+                : "Codex finished.",
+            },
+          });
           cb({
             index: 3,
             message: {

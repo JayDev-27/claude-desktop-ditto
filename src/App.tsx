@@ -1410,11 +1410,13 @@ export function App({
             .join("\n\n");
         // Claude Code keeps its own transcript: send the newest message as typed so
         // slash commands and skills reach the harness unchanged.
+        const autoMem = a.settings.useMemory !== false && !!a.settings.autoMemory;
+        const guide = [guidance(a.settings), autoMem ? autoMemoryPrompt : ""].filter(Boolean).join("\n\n");
+        let raw = "";
         let prompt =
           keepsTranscript && (session || messages.length === 1)
-            ? (last?.content.startsWith("/") || !guidance(a.settings) || session ? "" : guidance(a.settings) + "\n\n") +
-              body(last!)
-            : [guidance(a.settings), ...messages.filter((m) => m.role !== "tool").map((m) => m.role + ": " + body(m))]
+            ? (last?.content.startsWith("/") || !guide || session ? "" : guide + "\n\n") + body(last!)
+            : [guide, ...messages.filter((m) => m.role !== "tool").map((m) => m.role + ": " + body(m))]
                 .filter(Boolean)
                 .join("\n\n");
         if (continueNote)
@@ -1463,8 +1465,10 @@ export function App({
             if (ev.usage) change({ usage: ev.usage });
             if (ev.reasoning !== undefined) change({ reasoning: ev.reasoning });
             if (ev.text !== undefined) {
-              shown = ev.text.length;
-              change({ content: ev.text });
+              raw = ev.text;
+              const text = stripMemory(ev.text);
+              shown = text.length;
+              change({ content: text });
             }
             if (ev.todos) change({ todos: ev.todos });
             if (ev.cost) change({ cost: ev.cost });
@@ -1495,6 +1499,7 @@ export function App({
           sessionTag: tag,
         }));
         change({ error: undefined });
+        if (autoMem) rememberAll(memoriesIn(raw));
         setFinished(true);
         return;
       }

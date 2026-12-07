@@ -2801,3 +2801,27 @@ test("Remember automatically saves facts the model marks, hidden from the reply"
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(memory).toEqual([]);
 });
+
+test("Remember automatically works in Codex sessions too", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, mode: "chat", threads: [], settings: { autoMemory: true } }),
+    );
+  });
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+  await setEngine(page, "codex");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("I write in British English");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await page.getByRole("button", { name: "Allow once" }).click();
+  await expect(page.getByText("Codex finished.")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).agentTurn.prompt)).toContain("<remember>");
+  await expect(page.getByText("Remembered: Writes in British English")).toBeVisible();
+  await expect(page.getByText(/remember>/)).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace")!).settings.memory))
+    .toEqual(["Writes in British English"]);
+});
