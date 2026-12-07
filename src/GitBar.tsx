@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Check, CircleDot, ExternalLink, GitBranch, GitPullRequest, X } from "lucide-react";
 import { native } from "./bridge";
+import type { Attachment } from "./model";
 
 /** Code → Changes: branch, Commit, Push and Create PR, like Claude Code's desktop app. */
 export type GitInfo = {
@@ -35,7 +36,9 @@ export function GitBar({
   changed,
   suggestion,
   notify,
+  ask,
 }: {
+  ask?: (text: string, file: Attachment) => void;
   root: string;
   refresh: number;
   /** Called after a commit, so the diff below reloads. */
@@ -55,7 +58,8 @@ export function GitBar({
     [draft, setDraft] = useState(false),
     [busy, setBusy] = useState(""),
     [error, setError] = useState(""),
-    [tick, setTick] = useState(0);
+    [tick, setTick] = useState(0),
+    [pending, setPending] = useState<number | null>(null);
   useEffect(() => {
     let live = true;
     native<GitInfo>("git_info", { root })
@@ -75,6 +79,21 @@ export function GitBar({
     const timer = window.setInterval(() => setTick((t) => t + 1), 30_000);
     return () => window.clearInterval(timer);
   }, [info?.pr]);
+  // Say when a pull request's checks finish, like Claude's PR monitor.
+  const running = info?.pr?.checks.pending ?? null;
+  useEffect(() => {
+    if (running === null) return;
+    if (pending && running === 0 && info?.pr) {
+      const { failed } = info.pr.checks;
+      notify?.(
+        failed
+          ? `${failed} ${failed === 1 ? "check" : "checks"} failed on #${info.pr.number}`
+          : `Checks passed on #${info.pr.number}`,
+      );
+    }
+    setPending(running);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
   if (problem) return <p className="git-bar muted small">{problem}</p>;
   if (!info) return null;
   const onDefault = info.branch === info.default_branch;
@@ -107,6 +126,21 @@ export function GitBar({
     setError("");
     setForm("pr");
   };
+  const feedback = (kind: "checks" | "comments") =>
+    act(
+      kind,
+      async () => {
+        const text = await native<string>("git_pr_feedback", { root, kind });
+        const n = info.pr!.number;
+        ask?.(
+          kind === "checks"
+            ? `Fix the failing checks on pull request #${n}. The failures are attached. Commit the fix when the checks would pass.`
+            : `Address the review comments on pull request #${n}. They're attached. Make the changes and reply with what you did for each.`,
+          { name: kind === "checks" ? `pr-${n}-failing-checks.md` : `pr-${n}-review-comments.md`, content: text },
+        );
+      },
+      kind === "checks" ? "Failing checks added to your message" : "Review comments added to your message",
+    );
   const open = (url: string) => native("open_link", { url, browser: null }).catch(() => {});
   const c = info.pr?.checks;
   return (
@@ -188,6 +222,18 @@ export function GitBar({
             </small>
           )}
         </button>
+      )}
+      {info.pr && info.pr.state === "OPEN" && ask && (
+        <div className="git-row git-fix">
+          {info.pr.checks.failed > 0 && (
+            <button onClick={() => feedback("checks")} disabled={!!busy}>
+              {busy === "checks" ? "Getting logs…" : "Fix failing checks"}
+            </button>
+          )}
+          <button onClick={() => feedback("comments")} disabled={!!busy}>
+            {busy === "comments" ? "Getting comments…" : "Address comments"}
+          </button>
+        </div>
       )}
       {form === "commit" && (
         <form

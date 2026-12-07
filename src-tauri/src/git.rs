@@ -252,6 +252,178 @@ pub async fn git_create_pr(
         .to_string())
 }
 
+/// The job id in a GitHub Actions check's details URL (…/runs/<run>/job/<job>).
+fn job_id(url: &str) -> Option<&str> {
+    let rest = &url[url.find("/job/")? + 5..];
+    let id = rest.split(['/', '?', '#']).next()?;
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())).then_some(id)
+}
+
+const MAX_LOG: usize = 12_000;
+
+/// `gh run view --log-failed` starts each line with the job, the step and a
+/// timestamp; keep only the message.
+fn clean_log(log: &str) -> String {
+    log.lines()
+        .map(|l| {
+            let msg = l.splitn(3, '\t').nth(2).unwrap_or(l);
+            match msg.split_once(' ') {
+                Some((ts, rest))
+                    if ts.len() >= 20 && ts.as_bytes()[4] == b'-' && ts.ends_with('Z') =>
+                {
+                    rest
+                }
+                _ => msg,
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Keeps the end of a log, where the error usually is.
+fn tail(log: &str, max: usize) -> String {
+    if log.len() <= max {
+        return log.to_string();
+    }
+    let mut start = log.len() - max;
+    while !log.is_char_boundary(start) {
+        start += 1;
+    }
+    format!("…(earlier lines left out)\n{}", &log[start..])
+}
+
+/// What to fix on the open pull request, as Markdown: the failing checks with
+/// the end of each GitHub Actions log, or the review comments.
+#[tauri::command]
+pub async fn git_pr_feedback(
+    root: String,
+    kind: String,
+    ws: State<'_, Workspaces>,
+) -> Result<String> {
+    let dir = ws.root(&root)?;
+    let gh = crate::harness::executable("gh")
+        .map_err(|_| "Install the GitHub CLI (gh) first.".to_string())?;
+    if kind == "comments" {
+        let out = run(
+            &dir,
+            &gh,
+            &["pr", "view", "--json", "number,reviews,comments"],
+            30,
+        )
+        .await?;
+        let v: serde_json::Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
+        let mut md = format!("# Review comments on pull request #{}\n", v["number"]);
+        let mut n = 0;
+        for r in v["reviews"].as_array().into_iter().flatten() {
+            let body = r["body"].as_str().unwrap_or("").trim();
+            if body.is_empty() {
+                continue;
+            }
+            n += 1;
+            md += &format!(
+                "\n## {} ({})\n{}\n",
+                r["author"]["login"].as_str().unwrap_or("reviewer"),
+                r["state"].as_str().unwrap_or(""),
+                body
+            );
+        }
+        for c in v["comments"].as_array().into_iter().flatten() {
+            n += 1;
+            md += &format!(
+                "\n## {}\n{}\n",
+                c["author"]["login"].as_str().unwrap_or("someone"),
+                c["body"].as_str().unwrap_or("").trim()
+            );
+        }
+        // Line comments on the code come from the API.
+        if let Ok(out) = run(
+            &dir,
+            &gh,
+            &[
+                "api",
+                "repos/{owner}/{repo}/pulls/{number}/comments"
+                    .replace("{number}", &v["number"].to_string())
+                    .as_str(),
+                "--jq",
+                ".[] | {path, line, user: .user.login, body}",
+            ],
+            30,
+        )
+        .await
+        {
+            for line in out.lines() {
+                if let Ok(c) = serde_json::from_str::<serde_json::Value>(line) {
+                    n += 1;
+                    md += &format!(
+                        "\n## {} on {}:{}\n{}\n",
+                        c["user"].as_str().unwrap_or("someone"),
+                        c["path"].as_str().unwrap_or("?"),
+                        c["line"],
+                        c["body"].as_str().unwrap_or("").trim()
+                    );
+                }
+            }
+        }
+        if n == 0 {
+            return Err("The pull request has no comments yet.".into());
+        }
+        return Ok(tail(&md, 60_000));
+    }
+    let out = run(
+        &dir,
+        &gh,
+        &["pr", "view", "--json", "number,statusCheckRollup"],
+        30,
+    )
+    .await?;
+    let v: serde_json::Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
+    let mut md = format!("# Failing checks on pull request #{}\n", v["number"]);
+    let mut n = 0;
+    for c in v["statusCheckRollup"].as_array().into_iter().flatten() {
+        let result = c["conclusion"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .or(c["state"].as_str())
+            .unwrap_or("")
+            .to_ascii_uppercase();
+        if !matches!(
+            result.as_str(),
+            "FAILURE" | "ERROR" | "CANCELLED" | "TIMED_OUT" | "ACTION_REQUIRED" | "STARTUP_FAILURE"
+        ) {
+            continue;
+        }
+        n += 1;
+        let name = c["name"]
+            .as_str()
+            .or(c["context"].as_str())
+            .unwrap_or("check");
+        let url = c["detailsUrl"]
+            .as_str()
+            .or(c["targetUrl"].as_str())
+            .unwrap_or("");
+        md += &format!("\n## {name} ({})\n{url}\n", result.to_lowercase());
+        if let Some(job) = job_id(url) {
+            match run(
+                &dir,
+                &gh,
+                &["run", "view", "--job", job, "--log-failed"],
+                60,
+            )
+            .await
+            {
+                Ok(log) if !log.trim().is_empty() => {
+                    md += &format!("\n```\n{}\n```\n", tail(&clean_log(&log), MAX_LOG))
+                }
+                _ => md += "\n(Couldn't get this job's log.)\n",
+            }
+        }
+    }
+    if n == 0 {
+        return Err("No checks are failing.".into());
+    }
+    Ok(md)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -331,6 +503,24 @@ mod tests {
             info(tmp.path()).await.unwrap_err(),
             "This folder isn't a Git repository."
         );
+    }
+
+    #[test]
+    fn finds_job_ids_and_keeps_log_ends() {
+        assert_eq!(
+            job_id("https://github.com/a/b/actions/runs/123/job/456"),
+            Some("456")
+        );
+        assert_eq!(
+            job_id("https://github.com/a/b/actions/runs/123/job/456?pr=7"),
+            Some("456")
+        );
+        assert_eq!(job_id("https://ci.example.com/build/9"), None);
+        let t = tail(&"é".repeat(100), 51);
+        assert!(t.starts_with("…(earlier lines left out)\n") && t.ends_with('é'));
+        assert_eq!(tail("short", 100), "short");
+        let log = "test\tTest\t2026-12-07T20:37:36.0109008Z make: *** Error 1\ntest\tTest\t2026-12-07T20:37:36.0129083Z ##[error]exit code 2";
+        assert_eq!(clean_log(log), "make: *** Error 1\n##[error]exit code 2");
     }
 
     #[test]

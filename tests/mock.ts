@@ -442,6 +442,12 @@ export async function workspace(page: Page) {
           };
           return w.git.pr.url;
         }
+        if (cmd === "git_pr_feedback") {
+          (w.gitCalls ||= []).push(["feedback", a]);
+          return a.kind === "checks"
+            ? "# Failing checks on pull request #42\n\n## test (failure)\n```\nexpected 2, got 3\n```"
+            : "# Review comments on pull request #42\n\n## ada on src/app.ts:4\nRename this.";
+        }
         if (cmd === "git_diff")
           return " M welcome.txt\ndiff --git a/welcome.txt b/welcome.txt\n--- a/welcome.txt\n+++ b/welcome.txt\n-Hi\n+Hello, Ditto!\n+Welcome";
         if (cmd === "project_files") return ["welcome.txt"];

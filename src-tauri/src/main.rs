@@ -693,6 +693,7 @@ fn main() {
             git::git_commit,
             git::git_push,
             git::git_create_pr,
+            git::git_pr_feedback,
             tts::tts_model_ready,
             tts::download_tts_model,
             tts::tts_speak,

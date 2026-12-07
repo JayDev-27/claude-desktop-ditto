@@ -39,7 +39,10 @@ export function Inspector({
   setHiddenCards,
   sessionTitle,
   notify,
+  ask,
 }: {
+  /** Puts a prompt and an attachment in the composer for you to send. */
+  ask?: (text: string, file: Attachment) => void;
   /** The session's title, to suggest a commit message. */
   sessionTitle?: string;
   notify?: (s: string) => void;
@@ -336,6 +339,7 @@ export function Inspector({
           changed={() => setRefresh((r) => r + 1)}
           suggestion={sessionTitle}
           notify={notify}
+          ask={ask}
         />
       )}
       {busy && <small>Loading…</small>}

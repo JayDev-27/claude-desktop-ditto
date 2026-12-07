@@ -5229,6 +5229,11 @@ export function App({
                 setFiles((a) => [...a, v]);
                 notify("Attached " + v.name);
               }}
+              ask={(text, file) => {
+                setFiles((a) => [...a.filter((f) => f.name !== file.name), file]);
+                setDraft(text);
+                window.setTimeout(() => draftInput.current?.focus(), 0);
+              }}
             />
           )}
         </div>
