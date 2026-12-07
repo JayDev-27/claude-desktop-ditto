@@ -13,7 +13,13 @@
 [![Benchmark: 30 runs across three harnesses](https://img.shields.io/badge/benchmark-30%2F30%20passed-22201E?style=for-the-badge&logoColor=F2AA87)](#-the-harness-showdown)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22201E?style=for-the-badge)](LICENSE)
 
-[**Website**](https://jaydev-27.github.io/claude-desktop-ditto/) · [**Docs**](https://jaydev-27.github.io/claude-desktop-ditto/docs/) · [**Quick start**](#-quick-start) · [**Tour**](#-take-the-tour) · [**Benchmark**](#-the-harness-showdown) · [**Coverage**](docs/coverage.md)
+[![CI](https://github.com/JayDev-27/claude-desktop-ditto/actions/workflows/ci.yml/badge.svg)](https://github.com/JayDev-27/claude-desktop-ditto/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/JayDev-27/claude-desktop-ditto/actions/workflows/codeql.yml/badge.svg)](https://github.com/JayDev-27/claude-desktop-ditto/actions/workflows/codeql.yml)
+[![Playwright tests: 77](https://img.shields.io/badge/Playwright-77%20tests-2EAD33?logo=playwright&logoColor=white)](tests/desktop.spec.ts)
+[![Code style: Prettier](https://img.shields.io/badge/code%20style-prettier-F7B93E?logo=prettier&logoColor=white)](.prettierrc.json)
+[![Dependabot](https://img.shields.io/badge/Dependabot-enabled-025E8C?logo=dependabot&logoColor=white)](.github/dependabot.yml)
+
+[**Website**](https://jaydev-27.github.io/claude-desktop-ditto/) · [**Docs**](https://jaydev-27.github.io/claude-desktop-ditto/docs/) · [**Quick start**](#-quick-start) · [**Tour**](#-take-the-tour) · [**Benchmark**](#-the-harness-showdown) · [**Roadmap**](#%EF%B8%8F-roadmap) · [**Contributing**](CONTRIBUTING.md) · [**Coverage**](docs/coverage.md)
 
 </div>
 
@@ -32,7 +38,7 @@
 | **Free models through OpenCode** | Install OpenCode, then choose **Free models** in the Code composer. That catalog can be used without an account. |
 | **Connect your own models** | Choose Ollama, LM Studio, OpenRouter, NVIDIA NIM, Gemini, DeepSeek, or a compatible custom endpoint. Coding harness support depends on the provider and protocol. |
 | **Review work beside the conversation** | Inspect a Git diff, open files or a browser tab, and run a local terminal in the side panel. Usage details include context, tokens, and cost where the runtime reports them. |
-| **Keep each project organized** | Chat, Cowork, and Code keep separate sessions. Use split view, pop-out windows, Git worktrees, and local workspace history. |
+| **Keep each project organized** | Chat, Cowork, and Code keep separate sessions. File them into your own sidebar sections, mark them done, Shift-click to act on several at once, and drag projects into the order you like. |
 | **Companions** | Watch a pet type, cook, or nap as the workspace changes state, or import a Codex pet atlas. |
 
 ## 🎬 Take the tour
@@ -213,6 +219,11 @@ Run `npm run bundle` to build `src-tauri/target/release/bundle/macos/Ditto.app`.
 - Use incognito for a conversation that stays out of saved history.
 - A chat with a project folder sends the folder's text files to the model as context.
 - Artifacts for text and code live in the sidebar.
+- ` ```mermaid ` blocks render as diagrams, with a Diagram / Code switch.
+- API keys and tokens in replies are masked, with an eye button to reveal one.
+- Click a staged image to mark it up before sending: pen and box tools, four colours, undo.
+- A banner warns when the context window is 75% full, with a one-click Compact for Claude Code.
+- **Send now** jumps a queued message ahead of the running turn. ⌘G and ⌘⇧G step through ⌘F matches.
 
 </details>
 
@@ -234,7 +245,13 @@ Run `npm run bundle` to build `src-tauri/target/release/bundle/macos/Ditto.app`.
 <details>
 <summary><b>🪟 Sessions and windows</b></summary>
 
-- Right-click a session (or use … or the title menu) to pin, rename inline, mark unread, change transcript view, fork, copy, export, open in Finder or Terminal, archive or delete.
+- Right-click a session (or use … or the title menu) to pin, rename inline, mark unread or done, move to a section, change transcript view, fork, copy, export, open in Finder or Terminal, archive or delete.
+- **Sections:** make your own sidebar sections and drag sessions onto them. Sections fold, rename and delete; deleting one puts its sessions back.
+- **Done:** sessions marked done fold under a Done heading and come back when you send in them again.
+- **Shift-click** several sessions to pin, mark read or done, move, archive or delete them together.
+- **Keyboard:** ↑ ↓ move between sidebar sessions, F2 renames, Delete or ⌘⌫ asks to delete.
+- Recents are grouped by day (Today, Yesterday, Previous 7 days…), and long projects show 12 sessions with **Show more**.
+- Sort projects by recent use or name, or drag them into a custom order.
 - **View all** opens chat history with search, multi-select, archive, delete and an Archived tab.
 - Split view (⌥-click) and session-only windows (⌘-click).
 - Background sessions get an unread dot and an optional macOS notification.
@@ -253,7 +270,8 @@ Run `npm run bundle` to build `src-tauri/target/release/bundle/macos/Ditto.app`.
 - Use the macOS screenshot picker from the composer to attach part of your screen.
 - Plugins page with Claude Code and Codex tabs and the plugins' real logos.
 - Local SKILL.md folders, plugin manifests, stdio MCP tools and scheduled prompts.
-- ⌘/ lists every shortcut: ⌘W, ⌘⇧[ ], ⌃Tab, ⌘⇧M/I/E, ⌘⇧D, ⌘⇧B, ⌃`, ⌘\, ⌃O, Esc.
+- ⌘/ lists every shortcut: ⌘W, ⌘⇧[ ], ⌃Tab, ⌘⇧M/I/E, ⌘⇧D, ⌘⇧B, ⌃`, ⌘\, ⌃O, Esc. Each one Ditto handles can be turned off in Settings → Keyboard shortcuts.
+- Settings → Device storage shows how much disk Ditto uses, with Clear for backups and harness history.
 
 </details>
 
@@ -295,16 +313,39 @@ flowchart LR
 ## 🧪 Verification
 
 ```sh
-npm run build
 npx playwright install chromium
-npm test                                                  # renderer, against a mocked native bridge
-cargo test --locked --manifest-path src-tauri/Cargo.toml
+npm run check                                             # Prettier, ESLint, TypeScript and 77 Playwright tests
+cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked
 npx playwright test --config playwright.capture.config.ts # refreshes the desktop gallery screenshots
 ```
 
-Recorded live checks cover Ollama and OpenRouter chat, Codex App Server, and OpenCode's free Big Pickle route. The December 6 gateway checks for OpenCode, DeepSeek Harness, and Ditto Code used a local OpenAI-compatible stand-in model. The website captures show the deployed homepage. The desktop gallery uses sample data.
+Every push and pull request runs the same checks in [CI](.github/workflows/ci.yml): formatting, lint, types, the production build and the Playwright suite on Linux, and rustfmt, clippy and the Rust tests on macOS. [CodeQL](.github/workflows/codeql.yml) scans the TypeScript, Rust and workflow code weekly and on every pull request, and [dependency review](.github/workflows/dependency-review.yml) blocks new dependencies with high-severity advisories.
+
+| Repo bot | What it does |
+| --- | --- |
+| [Dependabot](.github/dependabot.yml) | Weekly grouped updates for npm, Cargo and GitHub Actions |
+| [CodeQL](.github/workflows/codeql.yml) | Security and quality scanning |
+| [Labeler](.github/labeler.yml) | Labels pull requests by the area they touch (frontend, rust, harness, website…) |
+| [Release Drafter](.github/release-drafter.yml) | Keeps a draft of the next release's notes from merged pull requests |
+| [Stale](.github/workflows/stale.yml) | Nudges, then closes, issues and pull requests idle for 60 days (milestoned ones are exempt) |
+| [Greetings](.github/workflows/greetings.yml) | Welcomes first-time contributors |
+
+Recorded live checks cover Ollama and OpenRouter chat, Codex App Server, and OpenCode's free Big Pickle route. On December 7, the harness self-check (`Ditto --check-free-harness`) had Ditto Code, DeepSeek Harness and OpenCode each read a file marker through OpenRouter's free `nvidia/nemotron-3.5-super-vl` model; Ditto Code and DeepSeek Harness also passed on a local Ollama `qwen3.5:4b`. The website captures show the deployed homepage. The desktop gallery uses sample data.
 
 Ditto is an independent implementation. Live voice, hosted VMs, vendor account sync and billing, team workspaces, marketplace entitlements and full artifact hosting are still open. See the [plan](docs/plan.md), [protocol research](docs/research.md) and [feature coverage](docs/coverage.md).
+
+## 🗺️ Roadmap
+
+Progress is tracked on [GitHub milestones](https://github.com/JayDev-27/claude-desktop-ditto/milestones):
+
+- [ ] **v0.2 — Claude Desktop parity:** sidebar, session and composer features (mostly built; verifying in the packaged app)
+- [ ] **v0.3 — Harness reliability:** all five harnesses passing the self-check on free and local models
+- [ ] **v0.4 — Distribution:** signed and notarized builds, auto-update and release notes
+- [ ] **v1.0 — Stable release**
+
+## 🤝 Contributing
+
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and the checks to run, and [SECURITY.md](SECURITY.md) says how to report a vulnerability privately.
 
 ## 📜 License
 
