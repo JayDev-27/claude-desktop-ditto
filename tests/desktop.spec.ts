@@ -137,6 +137,13 @@ test("Code homepage supports narrow windows, project navigation and persistent p
   await expect(page.getByText("New session", { exact: true })).toBeVisible();
   await button("Go forward").click();
   await expect(page.getByRole("heading", { name: /Scheduled/i }).first()).toBeVisible();
+  // The mouse's back and forward buttons do the same.
+  const mouseButton = (button: number) =>
+    page.evaluate((b) => window.dispatchEvent(new MouseEvent("mouseup", { button: b })), button);
+  await mouseButton(3);
+  await expect(page.getByText("New session", { exact: true })).toBeVisible();
+  await mouseButton(4);
+  await expect(page.getByRole("heading", { name: /Scheduled/i }).first()).toBeVisible();
   await button("Go back").click();
   await button("Open settings").click();
   await button("Appearance").click();

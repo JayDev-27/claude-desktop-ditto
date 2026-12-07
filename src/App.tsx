@@ -780,6 +780,18 @@ export function App({
       active: store.threads.some((t) => t.id === entry.active && !t.archived) ? entry.active : null,
     }));
   };
+  // Mouse back and forward buttons move through the same history, like Claude.
+  const navRef = useRef(navigateHistory);
+  navRef.current = navigateHistory;
+  useEffect(() => {
+    const onMouse = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      navRef.current(e.button === 3 ? -1 : 1);
+    };
+    window.addEventListener("mouseup", onMouse);
+    return () => window.removeEventListener("mouseup", onMouse);
+  }, []);
   const library = artifacts(s.threads.filter((t) => !t.incognito)),
     recent = s.threads.filter((t) => !t.archived && !t.incognito).sort((a, b) => b.at - a.at);
   // Like Claude Desktop, each mode's sidebar lists only that mode's sessions, so
