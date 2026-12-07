@@ -85,9 +85,11 @@ import {
   GraduationCap,
   Coffee,
   Dices,
+  Brain,
 } from "lucide-react";
 import {
   activeProvider,
+  guidance,
   artifacts,
   codeTools,
   greeting,
@@ -672,6 +674,22 @@ export function App({
       events.forEach((e) => window.removeEventListener(e, input));
     };
   }, [breakEvery, dailyLimit, windowSession, notify]);
+  /** "Remember this": saves a message to memory (Settings → Personalization). */
+  const remember = (text: string) => {
+    const item = text.trim().replace(/\s+/g, " ").slice(0, 500);
+    if (ref.current.settings.memory?.includes(item)) return notify("Already in memory");
+    update((a) => ({ ...a, settings: { ...a.settings, memory: [...(a.settings.memory ?? []), item] } }));
+    notify("Saved to memory", {
+      label: "Undo",
+      run: () => {
+        update((a) => ({
+          ...a,
+          settings: { ...a.settings, memory: (a.settings.memory ?? []).filter((m) => m !== item) },
+        }));
+        setToast("");
+      },
+    });
+  };
   // A new session closes the find bar, like switching tabs in Claude.
   useEffect(() => setFind(0), [s.active]);
   const thread = s.threads.find((t) => t.id === s.active),
@@ -1388,13 +1406,9 @@ export function App({
         // slash commands and skills reach the harness unchanged.
         let prompt =
           keepsTranscript && (session || messages.length === 1)
-            ? (last?.content.startsWith("/") || !a.settings.instructions || session
-                ? ""
-                : a.settings.instructions + "\n\n") + body(last!)
-            : [
-                a.settings.instructions,
-                ...messages.filter((m) => m.role !== "tool").map((m) => m.role + ": " + body(m)),
-              ]
+            ? (last?.content.startsWith("/") || !guidance(a.settings) || session ? "" : guidance(a.settings) + "\n\n") +
+              body(last!)
+            : [guidance(a.settings), ...messages.filter((m) => m.role !== "tool").map((m) => m.role + ": " + body(m))]
                 .filter(Boolean)
                 .join("\n\n");
         if (continueNote)
@@ -1496,7 +1510,7 @@ export function App({
       const system = [
         "You are Ditto, a desktop assistant. Respond clearly and use Markdown where helpful.",
         chartPrompt,
-        a.settings.instructions,
+        guidance(a.settings),
         t.mode === "chat" ? chatStyles[a.settings.chatStyle ?? "normal"].prompt : "",
         projectInfo,
       ]
@@ -4478,6 +4492,11 @@ export function App({
                                       <ThumbsDown />
                                     </IconButton>
                                   </>
+                                )}
+                                {m.role === "user" && !!m.content.trim() && (
+                                  <IconButton label="Remember this" onClick={() => remember(m.content)}>
+                                    <Brain />
+                                  </IconButton>
                                 )}
                                 {m.role === "user" && !thread.harnessSession && (
                                   <IconButton

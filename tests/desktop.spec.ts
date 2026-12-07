@@ -2721,3 +2721,47 @@ test("chart blocks draw an interactive chart", async ({ page }) => {
 
   await expect(page.getByText(`Couldn't draw this chart: type must be "bar" or "line".`)).toBeVisible();
 });
+
+test("Memory: Remember this, edit in Settings, and send with chats", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  const system = async () => page.evaluate(() => (window as any).chatBodies.at(-1).messages[0].content as string);
+  expect(await system()).not.toContain("Things to remember");
+
+  // Remember this, with Undo.
+  await page.locator("article.message.user").hover();
+  await page.getByRole("button", { name: "Remember this" }).click();
+  await expect(page.getByText("Saved to memory")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.locator("article.message.user").hover();
+  await page.getByRole("button", { name: "Remember this" }).click();
+
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Personalization", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Memory 1" })).toHaveValue("Show a greeting");
+  await expect(page.getByRole("textbox", { name: "Memory 2" })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Add to memory" }).fill("I write in British English");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: "Forget memory 1" }).click();
+  await expect(page.getByRole("textbox", { name: "Memory 1" })).toHaveValue("I write in British English");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  await box.fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect.poll(system).toContain("Things to remember about the user:\n- I write in British English");
+  expect(await system()).not.toContain("- Show a greeting");
+
+  // Turning memory off leaves it out.
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Personalization", exact: true }).click();
+  await page.getByRole("switch", { name: "Use memory" }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await box.fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect.poll(async () => page.evaluate(() => (window as any).chatBodies.length)).toBe(3);
+  expect(await system()).not.toContain("Things to remember");
+});

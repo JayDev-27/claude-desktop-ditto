@@ -219,6 +219,10 @@ export type Settings = {
   /** Session rail cards turned off by right-clicking a card header. */
   hiddenCards?: string[];
   instructions: string;
+  /** Memory: things Ditto keeps in mind across chats. */
+  memory?: string[];
+  /** Memory is used unless this is false. */
+  useMemory?: boolean;
   pet: string;
   petSize: number;
   customPets: { id: string; name: string }[];
@@ -318,6 +322,16 @@ export const defaults: Store = {
     },
   ],
 };
+/** Custom instructions plus memory, as sent with each model request. */
+export const guidance = (prefs: Settings) =>
+  [
+    prefs.instructions,
+    prefs.useMemory !== false && prefs.memory?.length
+      ? "Things to remember about the user:\n" + prefs.memory.map((m) => "- " + m).join("\n")
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 export const activeProvider = (s: Store, id = s.settings.provider): Provider => {
   const p = providers.find((v) => v.id === id) ?? providers[0];
   return {

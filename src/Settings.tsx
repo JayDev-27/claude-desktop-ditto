@@ -18,6 +18,7 @@ import {
   UserRound,
   Camera,
   Code2,
+  Trash2,
 } from "lucide-react";
 import { activeProvider, providers, type Settings as Prefs, type Store } from "./model";
 import { desktop, native } from "./bridge";
@@ -719,6 +720,7 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ex
               <small>Included with each new model request.</small>
             </label>
           )}
+          {tab === "Personalization" && <Memory prefs={prefs} patch={patch} />}
           {tab === "Mini & Pets" && (
             <>
               <p className="muted">Choose a companion for your workspace.</p>
@@ -1017,6 +1019,67 @@ function StoragePanel({ notify }: { notify: (s: string) => void }) {
           </span>
         </Row>
       ))}
+    </section>
+  );
+}
+
+/** Settings → Personalization → Memory: what Ditto keeps in mind across chats. */
+function Memory({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) => void }) {
+  const [draft, setDraft] = useState("");
+  const items = prefs.memory ?? [];
+  const set = (memory: string[]) => patch({ memory });
+  const add = () => {
+    const v = draft.trim().replace(/\s+/g, " ").slice(0, 500);
+    if (v && !items.includes(v)) set([...items, v]);
+    setDraft("");
+  };
+  return (
+    <section className="memory" aria-label="Memory">
+      <Row name="Memory" help="Ditto remembers these across chats. Save a message with Remember this, or add one here.">
+        <Toggle label="Use memory" value={prefs.useMemory !== false} onChange={(useMemory) => patch({ useMemory })} />
+      </Row>
+      <ul className="memory-list">
+        {items.map((m, i) => (
+          <li key={i}>
+            <input
+              aria-label={"Memory " + (i + 1)}
+              value={m}
+              onChange={(e) => set(items.map((v, j) => (j === i ? e.target.value : v)))}
+              onBlur={(e) => !e.target.value.trim() && set(items.filter((_, j) => j !== i))}
+            />
+            <button
+              type="button"
+              aria-label={"Forget memory " + (i + 1)}
+              onClick={() => set(items.filter((_, j) => j !== i))}
+            >
+              <Trash2 size={14} />
+            </button>
+          </li>
+        ))}
+        {!items.length && <li className="muted">Nothing remembered yet.</li>}
+      </ul>
+      <form
+        className="memory-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <input
+          aria-label="Add to memory"
+          placeholder="Something Ditto should remember"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <button type="submit" disabled={!draft.trim()}>
+          Add
+        </button>
+        {items.length > 0 && (
+          <button type="button" onClick={() => set([])}>
+            Forget all
+          </button>
+        )}
+      </form>
     </section>
   );
 }
