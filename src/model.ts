@@ -75,6 +75,8 @@ export type Message = {
   id: string;
   role: "user" | "assistant" | "tool";
   content: string;
+  /** When the message was added (missing on history from before timestamps). */
+  at?: number;
   files?: Attachment[];
   model?: string;
   provider?: string;

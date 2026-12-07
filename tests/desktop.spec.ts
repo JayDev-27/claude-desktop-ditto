@@ -2246,3 +2246,42 @@ test("a very long paste becomes a Pasted text attachment", async ({ page }) => {
   await expect(sent).not.toContainText("Pasted text 2.txt");
   await expect(page.locator(".attachments")).toHaveCount(0);
 });
+
+test("hovering a new message shows when it was sent; older history shows no time", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const threads = [
+      {
+        id: "old",
+        title: "Old chat",
+        mode: "chat",
+        root: "",
+        at: Date.now() - 1000,
+        messages: [
+          { id: "o1", role: "user", content: "from before timestamps" },
+          { id: "o2", role: "assistant", content: "an old reply" },
+        ],
+      },
+    ];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  await page.locator(".thread-row", { hasText: "Old chat" }).getByRole("button").first().click();
+  await expect(page.getByText("an old reply")).toBeVisible();
+  await expect(page.locator(".msg-time")).toHaveCount(0);
+
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("A new question");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const mine = page.locator(".message.user", { hasText: "A new question" });
+  await mine.hover();
+  const time = mine.locator(".msg-time");
+  await expect(time).toBeVisible();
+  await expect(time).toHaveText(/^\d{1,2}:\d{2}\s?(AM|PM)?$/i);
+  await expect(time).toHaveAttribute("title", /\d/);
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("workspace")!).threads[0].messages.map((m: any) => !!m.at)),
+    )
+    .toEqual([false, false, true, true]);
+});

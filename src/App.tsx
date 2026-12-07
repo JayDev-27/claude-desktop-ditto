@@ -398,6 +398,50 @@ function byDay(list: Thread[], now = new Date()): [string, Thread[]][] {
   return out;
 }
 
+/** Gives messages that weren't in the previous state the current time. Older history stays unstamped. */
+function stampNew(prev: Store, next: Store): Store {
+  if (prev.threads === next.threads) return next;
+  const before = new Map(prev.threads.map((t) => [t.id, t]));
+  const now = Date.now();
+  let changed = false;
+  const threads = next.threads.map((t) => {
+    const old = before.get(t.id);
+    if (old?.messages === t.messages) return t;
+    // A new thread with history (a fork or import) keeps it unstamped.
+    if (!old && t.messages.length > 2) return t;
+    // New messages arrive at the end, so only the tail needs checking.
+    const known = new Set((old?.messages ?? []).slice(-8).map((m) => m.id));
+    let touched = false;
+    const messages = t.messages.map((m, i) => {
+      if (m.at || known.has(m.id) || i < t.messages.length - 8) return m;
+      touched = true;
+      return { ...m, at: now };
+    });
+    if (!touched) return t;
+    changed = true;
+    return { ...t, messages };
+  });
+  return changed ? { ...next, threads } : next;
+}
+/** "3:42 PM" today, "Yesterday 3:42 PM", or "Dec 5, 3:42 PM". */
+function messageTime(at: number, now = new Date()) {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 864e5);
+  if (diff === 0) return time;
+  if (diff === 1) return "Yesterday " + time;
+  return (
+    d.toLocaleDateString([], {
+      month: "short",
+      day: "numeric",
+      ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
+    }) +
+    ", " +
+    time
+  );
+}
+
 export function App({
   initial,
   windowSession = null,
@@ -410,7 +454,7 @@ export function App({
     ref = useRef(s),
     remote = useRef<Store | null>(null);
   const update = useCallback((fn: (v: Store) => Store) => {
-    const v = fn(ref.current);
+    const v = stampNew(ref.current, fn(ref.current));
     ref.current = v;
     setS(v);
   }, []);
@@ -4380,6 +4424,15 @@ export function App({
                                       Ditto can make mistakes. Please double-check responses.
                                     </small>
                                   )}
+                                {m.at && (
+                                  <time
+                                    className="msg-time"
+                                    dateTime={new Date(m.at).toISOString()}
+                                    title={new Date(m.at).toLocaleString()}
+                                  >
+                                    {messageTime(m.at)}
+                                  </time>
+                                )}
                               </div>
                             )}
                           </article>

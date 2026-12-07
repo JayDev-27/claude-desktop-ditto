@@ -4727,3 +4727,17 @@ button.sectionlabel.section-toggle:hover {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* When a message was sent, shown with its actions on hover. */
+.msg-actions .msg-time {
+  align-self: center;
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--quiet);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.message:hover .msg-time,
+.message:focus-within .msg-time {
+  opacity: 1;
+}
