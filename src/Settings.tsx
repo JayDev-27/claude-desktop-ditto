@@ -322,6 +322,19 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ex
                   ))}
                 </select>
               </Row>
+              <Row name="Break reminder" help="Suggest a short break after this much active time in Ditto.">
+                <select
+                  aria-label="Break reminder"
+                  value={prefs.breakReminder ?? 0}
+                  onChange={(e) => patch({ breakReminder: Number(e.target.value) })}
+                >
+                  <option value={0}>Off</option>
+                  <option value={30}>Every 30 minutes</option>
+                  <option value={60}>Every hour</option>
+                  <option value={90}>Every 90 minutes</option>
+                  <option value={120}>Every 2 hours</option>
+                </select>
+              </Row>
               <Row name="Keep awake" help="Stop your Mac from sleeping while a session is running.">
                 <Toggle
                   label="Keep awake while a session runs"

@@ -626,6 +626,37 @@ export function App({
     },
     [notify],
   );
+  // Wellbeing: counts minutes of active use (Ditto focused, input in the last 5 minutes)
+  // and suggests a break; 15 idle minutes count as a break and start the count again.
+  const breakEvery = s.settings.breakReminder ?? 0;
+  useEffect(() => {
+    if (!breakEvery || windowSession) return;
+    let active = 0,
+      lastInput = Date.now();
+    const input = () => (lastInput = Date.now());
+    const events = ["keydown", "pointerdown", "pointermove", "wheel"] as const;
+    events.forEach((e) => window.addEventListener(e, input, { passive: true }));
+    const tick = window.setInterval(() => {
+      const idle = Date.now() - lastInput;
+      if (idle >= 15 * 60_000) active = 0;
+      else if (idle < 5 * 60_000 && document.hasFocus()) active += 1;
+      if (active < breakEvery) return;
+      active = 0;
+      const hours =
+        breakEvery % 60 ? `${breakEvery} minutes` : breakEvery === 60 ? "an hour" : `${breakEvery / 60} hours`;
+      notify(`You've been working for ${hours}. Time for a short break?`, {
+        label: "Snooze 10 min",
+        run: () => {
+          active = Math.max(0, breakEvery - 10);
+          setToast("");
+        },
+      });
+    }, 60_000);
+    return () => {
+      clearInterval(tick);
+      events.forEach((e) => window.removeEventListener(e, input));
+    };
+  }, [breakEvery, windowSession, notify]);
   // A new session closes the find bar, like switching tabs in Claude.
   useEffect(() => setFind(0), [s.active]);
   const thread = s.threads.find((t) => t.id === s.active),

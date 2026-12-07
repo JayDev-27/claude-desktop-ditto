@@ -176,6 +176,8 @@ export type Settings = {
   downloadFolder?: string;
   /** Browser app for links; empty means the Mac's default browser. */
   browser?: string;
+  /** Wellbeing: minutes of active use before a break reminder; 0 or unset is off. */
+  breakReminder?: number;
   /** Transcript view: Normal hides steps, Thinking shows reasoning, Verbose shows everything. */
   transcriptView: "normal" | "thinking" | "verbose";
   /** Settings → Code: prefix for new worktree branches. */

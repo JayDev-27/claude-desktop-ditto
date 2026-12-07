@@ -2594,3 +2594,38 @@ test("Open links in sends chat links to the chosen browser", async ({ page }) =>
     .poll(async () => (await links()).at(-1))
     .toEqual({ url: "https://example.com/docs", browser: "Firefox" });
 });
+
+test("Break reminder suggests a break after active time, and can snooze", async ({ page }) => {
+  await page.clock.install();
+  await workspace(page);
+  await page.evaluate(() => (document.hasFocus = () => true));
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("combobox", { name: "Break reminder" }).selectOption("30");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  const reminder = page.getByText("You've been working for 30 minutes. Time for a short break?");
+  // Active use: some input every few minutes.
+  const work = async (minutes: number) => {
+    for (let m = 0; m < minutes; m++) {
+      await page.mouse.move(100 + (m % 7), 200);
+      await page.clock.runFor(60_000);
+    }
+  };
+
+  await work(29);
+  await expect(reminder).toHaveCount(0);
+  await work(1);
+  await expect(reminder).toBeVisible();
+
+  // Snooze: 10 more active minutes bring it back.
+  await page.getByRole("button", { name: "Snooze 10 min" }).click();
+  await expect(reminder).toHaveCount(0);
+  await work(10);
+  await expect(reminder).toBeVisible();
+  await page.getByRole("button", { name: "Snooze 10 min" }).click();
+
+  // Fifteen idle minutes count as a break, so the next reminder needs 30 active minutes again.
+  await page.clock.runFor(16 * 60_000);
+  await work(20);
+  await expect(reminder).toHaveCount(0);
+});
