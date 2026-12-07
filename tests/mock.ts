@@ -47,6 +47,15 @@ export async function workspace(page: Page) {
           w.stopTurn = undefined;
           return;
         }
+        if (cmd === "save_download") {
+          (w.downloads ||= []).push(a);
+          return (a.folder || "/Users/ada/Downloads") + "/" + a.name;
+        }
+        if (cmd === "pick_download_folder") return "/Users/ada/Exports";
+        if (cmd === "export_text") {
+          (w.saveDialogs ||= []).push(a.name);
+          return true;
+        }
         if (cmd === "request_attention") {
           w.attention = (w.attention || 0) + 1;
           return null;

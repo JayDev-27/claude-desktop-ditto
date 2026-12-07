@@ -2530,3 +2530,37 @@ test("long chats render the latest messages first and load earlier ones", async 
   await expect(shown).toHaveCount(150);
   await expect(page.getByRole("button", { name: /Show earlier messages/ })).toHaveCount(0);
 });
+
+test("Downloads: ask each time, or save straight to a chosen folder", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  const row = page.locator(".thread-row", { hasText: "Show a greeting" });
+  const exportIt = async () => {
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Export transcript" }).click();
+  };
+
+  // Default: the save dialog asks.
+  await exportIt();
+  await expect.poll(() => page.evaluate(() => (window as any).saveDialogs ?? [])).toEqual(["Show a greeting.md"]);
+
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("combobox", { name: "Downloads" }).selectOption("folder");
+  await expect(page.getByText("Download folder")).toBeVisible();
+  await page.getByRole("button", { name: "Change…" }).click();
+  await expect(page.getByText("/Users/ada/Exports")).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  await exportIt();
+  await expect(page.getByText("Saved Show a greeting.md")).toBeVisible();
+  const saved = await page.evaluate(() => (window as any).downloads);
+  expect(saved).toHaveLength(1);
+  expect(saved[0]).toMatchObject({ name: "Show a greeting.md", folder: "/Users/ada/Exports" });
+  expect(saved[0].content).toContain("Show a greeting");
+  await expect(page.getByRole("button", { name: "Show in Finder" })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).saveDialogs)).toHaveLength(1);
+});

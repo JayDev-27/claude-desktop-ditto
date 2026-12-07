@@ -56,10 +56,11 @@ type Props = {
   restore: (id: string) => void;
   remove: (id: string) => void;
   notify: (s: string) => void;
+  exportFile: (file: { name: string; content: string }) => Promise<boolean>;
   catalogs: Record<string, { id: string; name: string }[]>;
   discover: (id: string, base?: string) => Promise<{ id: string; name: string }[]>;
 };
-export function Settings({ s, patch, close, initial, restore, remove, notify, catalogs, discover }: Props) {
+export function Settings({ s, patch, close, initial, restore, remove, notify, exportFile, catalogs, discover }: Props) {
   const [confirmDelete, setConfirmDelete] = useState("");
   const [tab, setTab] = useState<SettingTab>(initial),
     [query, setQuery] = useState(""),
@@ -281,6 +282,29 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ca
                   onChange={(bounceDock) => patch({ bounceDock })}
                 />
               </Row>
+              <Row name="Downloads" help="Where exported chats, transcripts and artifacts are saved.">
+                <select
+                  aria-label="Downloads"
+                  value={prefs.downloads ?? "ask"}
+                  onChange={(e) => patch({ downloads: e.target.value as Prefs["downloads"] })}
+                >
+                  <option value="ask">Ask where to save each time</option>
+                  <option value="folder">Save to a folder</option>
+                </select>
+              </Row>
+              {prefs.downloads === "folder" && (
+                <Row name="Download folder" help={prefs.downloadFolder || "Downloads"}>
+                  <button
+                    onClick={() =>
+                      native<string | null>("pick_download_folder")
+                        .then((downloadFolder) => downloadFolder && patch({ downloadFolder }))
+                        .catch((e) => notify(String(e)))
+                    }
+                  >
+                    Change…
+                  </button>
+                </Row>
+              )}
               <Row name="Keep awake" help="Stop your Mac from sleeping while a session is running.">
                 <Toggle
                   label="Keep awake while a session runs"
@@ -864,7 +888,7 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ca
               <Row name="Export conversations" help="Save your local chat history as JSON.">
                 <button
                   onClick={() =>
-                    native<boolean>("export_text", {
+                    exportFile({
                       name: "ditto-chats.json",
                       content: JSON.stringify(s.threads, null, 2),
                     })

@@ -611,6 +611,21 @@ export function App({
     clearTimeout(timer.current);
     if (!ref.current.settings.persistentPopups) timer.current = window.setTimeout(() => setToast(""), 5500);
   }, []);
+  /** Saves an export the way Settings → General → Downloads says. Resolves true when the caller should confirm it. */
+  const exportFile = useCallback(
+    ({ name, content }: { name: string; content: string }) => {
+      const prefs = ref.current.settings;
+      if (prefs.downloads !== "folder") return native<boolean>("export_text", { name, content });
+      return native<string>("save_download", { name, content, folder: prefs.downloadFolder || "" }).then((path) => {
+        notify(`Saved ${path.split("/").pop()}`, {
+          label: "Show in Finder",
+          run: () => native("reveal_path", { path, app: "finder" }).catch((e) => notify(String(e))),
+        });
+        return false;
+      });
+    },
+    [notify],
+  );
   // A new session closes the find bar, like switching tabs in Claude.
   useEffect(() => setFind(0), [s.active]);
   const thread = s.threads.find((t) => t.id === s.active),
@@ -1665,7 +1680,7 @@ export function App({
         break;
       case "export":
         if (thread)
-          native("export_text", {
+          exportFile({
             name:
               thread.title
                 .replace(/[^\w -]+/g, "")
@@ -2281,7 +2296,7 @@ export function App({
       label: "Export transcript",
       icon: <ArrowDownToLine />,
       onSelect: () =>
-        native("export_text", {
+        exportFile({
           name:
             t.title
               .replace(/[^\w -]+/g, "")
@@ -5149,6 +5164,7 @@ export function App({
           initial={setting}
           close={() => setDialog(null)}
           notify={notify}
+          exportFile={exportFile}
           catalogs={catalogs}
           discover={discover}
           restore={(id) => modifyThread(id, (t) => ({ ...t, archived: false }))}
@@ -5605,7 +5621,7 @@ export function App({
               </button>
               <button
                 onClick={() =>
-                  native("export_text", {
+                  exportFile({
                     name:
                       "artifact." +
                       ({

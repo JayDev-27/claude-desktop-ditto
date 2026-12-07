@@ -554,6 +554,8 @@ fn main() {
             notify_done,
             set_keep_awake,
             set_menu_bar,
+            workspace::save_download,
+            workspace::pick_download_folder,
             request_attention,
             login::launch_at_login,
             login::set_launch_at_login,

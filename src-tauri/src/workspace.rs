@@ -353,6 +353,55 @@ pub async fn export_text(app: AppHandle, name: String, content: String) -> Resul
     atomic(&f.into_path().map_err(err)?, content.as_bytes())?;
     Ok(true)
 }
+/// Settings → General → Downloads: a free name in the folder, like a
+/// browser's "notes (2).md", using only the file-name part of `name`.
+fn download_path(folder: &Path, name: &str) -> PathBuf {
+    let name = Path::new(name)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .filter(|n| !n.starts_with('.') && !n.is_empty())
+        .unwrap_or_else(|| "download.txt".into());
+    let first = folder.join(&name);
+    if !first.exists() {
+        return first;
+    }
+    let p = Path::new(&name);
+    let stem = p.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = p
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    (2..10_000)
+        .map(|i| folder.join(format!("{stem} ({i}){ext}")))
+        .find(|c| !c.exists())
+        .unwrap_or(first)
+}
+#[tauri::command]
+pub async fn save_download(name: String, content: String, folder: String) -> Result<String> {
+    let dir = if folder.is_empty() {
+        home_dir().join("Downloads")
+    } else {
+        PathBuf::from(&folder)
+    };
+    if !dir.is_absolute() || !dir.is_dir() {
+        return Err(format!(
+            "{} isn't a folder Ditto can save to.",
+            dir.display()
+        ));
+    }
+    let path = download_path(&dir, &name);
+    atomic(&path, content.as_bytes())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+#[tauri::command]
+pub async fn pick_download_folder(app: AppHandle) -> Result<Option<String>> {
+    let Some(f) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    Ok(Some(
+        f.into_path().map_err(err)?.to_string_lossy().into_owned(),
+    ))
+}
 #[tauri::command]
 pub async fn git_diff(root: String, ws: State<'_, Workspaces>) -> Result<String> {
     use tokio::process::Command;
@@ -798,5 +847,22 @@ mod storage_app_tests {
         );
         assert!(tauri::async_runtime::block_on(storage_clear(h.clone(), "../..".into())).is_err());
         assert!(data.join("workspace.json").exists());
+    }
+
+    #[test]
+    fn download_names_never_overwrite_or_escape_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        assert_eq!(super::download_path(d, "notes.md"), d.join("notes.md"));
+        std::fs::write(d.join("notes.md"), "a").unwrap();
+        assert_eq!(super::download_path(d, "notes.md"), d.join("notes (2).md"));
+        std::fs::write(d.join("notes (2).md"), "b").unwrap();
+        assert_eq!(super::download_path(d, "notes.md"), d.join("notes (3).md"));
+        assert_eq!(
+            super::download_path(d, "../../etc/passwd"),
+            d.join("passwd")
+        );
+        assert_eq!(super::download_path(d, ".zshrc"), d.join("download.txt"));
+        assert_eq!(super::download_path(d, ""), d.join("download.txt"));
     }
 }

@@ -170,6 +170,10 @@ export type Settings = {
   keepAwake?: boolean;
   menuBar?: boolean;
   bounceDock?: boolean;
+  /** Exports: ask where to save each time, or save straight into a folder. */
+  downloads?: "ask" | "folder";
+  /** Empty means ~/Downloads. */
+  downloadFolder?: string;
   /** Transcript view: Normal hides steps, Thinking shows reasoning, Verbose shows everything. */
   transcriptView: "normal" | "thinking" | "verbose";
   /** Settings → Code: prefix for new worktree branches. */
