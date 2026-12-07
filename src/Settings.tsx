@@ -23,7 +23,15 @@ import {
 import { activeProvider, providers, type Settings as Prefs, type Store } from "./model";
 import { desktop, native } from "./bridge";
 import { listen } from "@tauri-apps/api/event";
-import { naturalVoices, pickVoice, speak, unloadNaturalVoice, voiceQuality, voices } from "./speech";
+import {
+  naturalVoices,
+  pickVoice,
+  setNaturalVoiceReady,
+  speak,
+  unloadNaturalVoice,
+  voiceQuality,
+  voices,
+} from "./speech";
 import { Choice, Modal, Row, Toggle } from "./UI";
 import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
@@ -1058,6 +1066,7 @@ function ReadAloud({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) 
     setProgress(0);
     try {
       await native("download_tts_model");
+      setNaturalVoiceReady(true);
       setNatural(true);
     } catch (e) {
       setProblem(String(e));

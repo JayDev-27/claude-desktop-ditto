@@ -82,13 +82,26 @@ export function loadNaturalVoice(): Promise<boolean> {
   })().catch(() => null);
   return engine.then((e) => {
     if (!e) engine = undefined;
+    modelReady = !!e;
     return !!e;
   });
 }
 
+/** Whether the model is downloaded, known ahead of time: WebKit only lets speech
+ * start inside the click that asked for it, so speak() must choose at once. */
+let modelReady: boolean | undefined;
+export function setNaturalVoiceReady(ready: boolean) {
+  modelReady = ready;
+  if (!ready) engine = undefined;
+}
+if (desktop)
+  void native<boolean>("tts_model_ready")
+    .then((ready) => (modelReady ??= ready))
+    .catch(() => (modelReady ??= false));
+
 /** Forgets the engine, after the model is deleted. */
 export function unloadNaturalVoice() {
-  engine = undefined;
+  setNaturalVoiceReady(false);
 }
 
 async function synthesize(text: string, voice: string, speed: number): Promise<Reply> {
@@ -202,10 +215,23 @@ export function speak(
     else if (!stopped) opts.onEnd?.();
   };
   if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
-  const natural = () => {
-    if (!stopped) current = speakNatural(markdown, { ...opts, onFail: system });
-  };
-  void loadNaturalVoice().then((ok) => (ok ? natural() : system()));
+  if (!modelReady) {
+    // Mac voice, started right away while the click still allows sound.
+    system();
+  } else {
+    // Unlock audio now, inside the click; the engine may need a moment to load.
+    audioContext();
+    if (typeof speechSynthesis !== "undefined") {
+      const unlock = new SpeechSynthesisUtterance(" ");
+      unlock.volume = 0;
+      speechSynthesis.speak(unlock);
+    }
+    void loadNaturalVoice().then((ok) => {
+      if (stopped) return;
+      if (ok) current = speakNatural(markdown, { ...opts, onFail: system });
+      else system();
+    });
+  }
   return {
     stop: () => {
       if (stopped) return;

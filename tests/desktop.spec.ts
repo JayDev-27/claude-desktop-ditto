@@ -3054,7 +3054,8 @@ test("Natural voices download once and then read replies on this Mac", async ({ 
   expect(said[0].tokens).toBeGreaterThan(5);
   expect(said[0].speed).toBe(1);
   await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible({ timeout: 10_000 });
-  expect(await page.evaluate(() => (window as any).spoken)).toEqual([]);
+  // Only a silent blank utterance (which unlocks speech inside the click) went to the Mac voice.
+  expect(await page.evaluate(() => (window as any).spoken.filter((t: string) => t.trim()))).toEqual([]);
 
   // Removing the model falls back to the Mac's voice.
   await page.getByRole("button", { name: "Open settings" }).click();
