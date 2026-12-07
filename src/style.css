@@ -4700,3 +4700,9 @@ button.sectionlabel.section-toggle:hover {
 .toast .toast-action:hover {
   background: var(--hover);
 }
+
+/* Running or unread sessions inside a folded project. */
+.projectrow .project-status {
+  margin: 0 0 0 auto;
+  flex: none;
+}

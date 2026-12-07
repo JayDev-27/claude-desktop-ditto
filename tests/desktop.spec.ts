@@ -2176,3 +2176,29 @@ test("archiving, marking done and deleting a section can be undone from the toas
   await undo.click();
   await expect(page.locator(".user-section .thread-row")).toHaveText(["Cherry"]);
 });
+
+test("a folded project shows when its sessions are running or unread", async ({ page }) => {
+  await onEngine(page, "claude");
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Summarize the notes");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Which format?")).toBeVisible();
+
+  const project = page.locator(".projectrow", { hasText: "workspace" });
+  await expect(project.locator(".project-status")).toHaveCount(0);
+  await project.getByRole("button").first().click();
+  await expect(project.getByRole("img", { name: "1 session running" })).toBeVisible();
+  await project.getByRole("button").first().click();
+  await expect(project.locator(".project-status")).toHaveCount(0);
+
+  // A finished session marked unread shows the blue dot instead.
+  await page.getByRole("button", { name: "Stop generating", exact: true }).click();
+  await page.locator(".nested .thread-row").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Mark as unread" }).click();
+  await project.getByRole("button").first().click();
+  await expect(project.getByRole("img", { name: "1 unread session" })).toBeVisible();
+});

@@ -3700,6 +3700,26 @@ export function App({
                         {collapsed.includes(path) ? <ChevronRight /> : <ChevronDown />}
                         <Folder />
                         {leaf(path)}
+                        {collapsed.includes(path) &&
+                          (() => {
+                            // A folded project still says when one of its sessions needs a look.
+                            const mine = modeRecent.filter((t) => t.root === path);
+                            const live = mine.filter((t) => running[t.id]).length;
+                            const unread = mine.filter((t) => t.unread).length;
+                            return live ? (
+                              <i
+                                className="live project-status"
+                                role="img"
+                                aria-label={live + (live === 1 ? " session running" : " sessions running")}
+                              />
+                            ) : unread ? (
+                              <i
+                                className="unread-dot project-status"
+                                role="img"
+                                aria-label={unread + (unread === 1 ? " unread session" : " unread sessions")}
+                              />
+                            ) : null;
+                          })()}
                       </button>
                       <button
                         type="button"
