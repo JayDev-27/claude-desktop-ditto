@@ -1,0 +1,27 @@
+name-template: "v$RESOLVED_VERSION"
+tag-template: "v$RESOLVED_VERSION"
+categories:
+  - title: "New features"
+    labels: [feature, enhancement]
+  - title: "Fixes"
+    labels: [bug, fix]
+  - title: "Harnesses"
+    labels: [harness]
+  - title: "Website"
+    labels: [website]
+  - title: "Maintenance"
+    labels: [ci, dependencies, docs, tests]
+change-template: "- $TITLE (#$NUMBER) @$AUTHOR"
+exclude-labels: [skip-changelog]
+version-resolver:
+  major:
+    labels: [breaking]
+  minor:
+    labels: [feature, enhancement]
+  default: patch
+template: |
+  ## What's changed
+
+  $CHANGES
+
+  **Full changelog:** https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...v$RESOLVED_VERSION

@@ -1,0 +1,17 @@
+name: Label pull requests
+
+on:
+  pull_request_target:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      # Reads only .github/labeler.yml from the base branch; never checks out PR code.
+      - uses: actions/labeler@v7.0.0
+        with:
+          sync-labels: true
