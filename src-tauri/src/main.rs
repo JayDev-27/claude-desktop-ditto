@@ -26,6 +26,66 @@ fn open_link(url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     Ok(())
 }
+/// Keeps the Mac awake while a session runs (Settings → General), like Claude Desktop.
+/// Holds a `caffeinate -i` process that also exits on its own if Ditto quits.
+#[derive(Default)]
+struct KeepAwake(std::sync::Mutex<Option<std::process::Child>>);
+
+impl KeepAwake {
+    fn set(&self, on: bool) -> Result<bool, String> {
+        let mut held = self.0.lock().map_err(|e| e.to_string())?;
+        if on {
+            let alive = held
+                .as_mut()
+                .is_some_and(|c| matches!(c.try_wait(), Ok(None)));
+            if !alive {
+                let child = std::process::Command::new("/usr/bin/caffeinate")
+                    .args(["-i", "-w", &std::process::id().to_string()])
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
+                *held = Some(child);
+            }
+        } else if let Some(mut child) = held.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        Ok(on)
+    }
+
+    #[cfg(test)]
+    fn active(&self) -> bool {
+        self.0
+            .lock()
+            .map(|mut g| g.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))))
+            .unwrap_or(false)
+    }
+}
+
+#[tauri::command]
+fn set_keep_awake(state: tauri::State<'_, KeepAwake>, on: bool) -> Result<bool, String> {
+    state.set(on)
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod keep_awake_tests {
+    use super::KeepAwake;
+
+    #[test]
+    fn starts_once_and_stops() {
+        let k = KeepAwake::default();
+        assert!(!k.active());
+        k.set(true).unwrap();
+        assert!(k.active());
+        let pid = k.0.lock().unwrap().as_ref().unwrap().id();
+        // Turning it on again keeps the same process.
+        k.set(true).unwrap();
+        assert_eq!(k.0.lock().unwrap().as_ref().unwrap().id(), pid);
+        k.set(false).unwrap();
+        assert!(!k.active());
+        k.set(false).unwrap();
+    }
+}
+
 /// macOS notification when a session finishes in the background, like Claude.
 /// Text is passed as arguments, never spliced into the script.
 #[tauri::command]
@@ -369,6 +429,7 @@ fn main() {
         .manage(terminal::Terminals::default())
         .manage(voice::VoiceState::default())
         .manage(harness::Agents::default())
+        .manage(KeepAwake::default())
         .setup(|app| {
             app.manage(workspace::restore(app.handle()));
             let menu = Menu::default(app.handle())?;
@@ -429,6 +490,7 @@ fn main() {
             open_link,
             reveal_path,
             notify_done,
+            set_keep_awake,
             open_session_window,
             quick_entry_send,
             workspace::take_screenshot,

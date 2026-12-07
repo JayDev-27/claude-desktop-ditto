@@ -166,6 +166,8 @@ export type Settings = {
   notifications: boolean;
   /** Which events send that notification; each is on unless turned off. */
   notifyOn?: { done?: boolean; error?: boolean; approval?: boolean };
+  /** Keep the Mac from sleeping while a session is running. */
+  keepAwake?: boolean;
   /** Transcript view: Normal hides steps, Thinking shows reasoning, Verbose shows everything. */
   transcriptView: "normal" | "thinking" | "verbose";
   /** Settings → Code: prefix for new worktree branches. */

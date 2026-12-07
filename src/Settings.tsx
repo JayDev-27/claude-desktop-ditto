@@ -255,6 +255,13 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ca
                   onChange={(sendEnter) => patch({ sendEnter })}
                 />
               </Row>
+              <Row name="Keep awake" help="Stop your Mac from sleeping while a session is running.">
+                <Toggle
+                  label="Keep awake while a session runs"
+                  value={!!prefs.keepAwake}
+                  onChange={(keepAwake) => patch({ keepAwake })}
+                />
+              </Row>
               <Row
                 name="Notifications"
                 help="Get a macOS notification about sessions while Ditto is in the background."

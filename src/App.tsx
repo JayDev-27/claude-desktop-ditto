@@ -854,6 +854,13 @@ export function App({
     window.addEventListener("keydown", clear);
     return () => window.removeEventListener("keydown", clear);
   }, [chosen.length]);
+  // Settings → General → Keep awake: hold off sleep only while something runs (main window owns it).
+  const anyRunning = Object.keys(running).length > 0;
+  const keepAwake = !!s.settings.keepAwake && anyRunning;
+  useEffect(() => {
+    if (!desktop || windowSession) return;
+    native("set_keep_awake", { on: keepAwake }).catch(() => {});
+  }, [keepAwake, windowSession]);
   // A reload inside the save delay would drop the last change; write it now.
   useEffect(() => {
     const flush = () => {

@@ -2415,3 +2415,33 @@ test("notifications can be chosen per event: finished, error and approval", asyn
   const notices = await page.evaluate(() => (window as any).notices ?? []);
   expect(notices.map((n: any) => n.body)).toEqual(["Needs your approval to continue."]);
 });
+
+test("Keep awake holds off sleep only while a session runs, and only when turned on", async ({ page }) => {
+  await onEngine(page, "claude");
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  const calls = () => page.evaluate(() => (window as any).keepAwake ?? []);
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  const stop = page.getByRole("button", { name: "Stop generating", exact: true });
+
+  // Off (the default): a running turn never asks to stay awake.
+  await box.fill("Summarize the notes");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Which format?")).toBeVisible();
+  expect(await calls()).not.toContain(true);
+  await stop.click();
+
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("switch", { name: "Keep awake while a session runs" }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  await box.fill("Summarize the notes");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Which format?").last()).toBeVisible();
+  await expect.poll(async () => (await calls()).at(-1)).toBe(true);
+  await stop.click();
+  await expect.poll(async () => (await calls()).at(-1)).toBe(false);
+});

@@ -47,6 +47,10 @@ export async function workspace(page: Page) {
           w.stopTurn = undefined;
           return;
         }
+        if (cmd === "set_keep_awake") {
+          (w.keepAwake ||= []).push(a.on);
+          return a.on;
+        }
         if (cmd === "notify_done") {
           (w.notices ||= []).push(a);
           return;
