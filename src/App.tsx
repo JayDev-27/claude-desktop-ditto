@@ -2794,7 +2794,7 @@ export function App({
     update((a) => ({ ...a, root: folder }));
     setPage("project");
   };
-  const [projectInfo, setProjectInfo] = useState<{ instructions: string; files: string[] | null }>({
+  const [projectInfo, setProjectInfo] = useState<{ instructions: string; files: string[] | null; problem?: string }>({
     instructions: "",
     files: null,
   });
@@ -2803,10 +2803,13 @@ export function App({
     let live = true;
     const folder = s.root;
     setProjectInfo((v) => ({ ...v, files: null }));
+    // Ditto only reads folders you picked; say so instead of showing an empty project.
     Promise.all([
-      native<string | null>("read_file", { root: folder, path: instructionsFile }).catch(() => null),
-      native<string[]>("project_files", { root: folder }).catch(() => []),
-    ]).then(([text, files]) => live && setProjectInfo({ instructions: (text ?? "").trim(), files }));
+      native<string | null>("read_file", { root: folder, path: instructionsFile }),
+      native<string[]>("project_files", { root: folder }),
+    ])
+      .then(([text, files]) => live && setProjectInfo({ instructions: (text ?? "").trim(), files }))
+      .catch((e) => live && setProjectInfo({ instructions: "", files: [], problem: String(e) }));
     return () => {
       live = false;
     };
@@ -4822,6 +4825,28 @@ export function App({
                     </button>
                   </div>
                 </div>
+                {projectInfo.problem && (
+                  <div className="project-problem" role="alert">
+                    <span>Ditto can't read this folder right now. {projectInfo.problem}</span>
+                    <button
+                      onClick={async () => {
+                        const folder = await native<string | null>("pick_project").catch((e) => {
+                          notify(String(e));
+                          return null;
+                        });
+                        if (!folder) return;
+                        update((a) => ({
+                          ...a,
+                          root: folder,
+                          projects: a.projects.includes(folder) ? a.projects : [...a.projects, folder],
+                        }));
+                        setProjectInfo({ instructions: "", files: null });
+                      }}
+                    >
+                      Reopen folder…
+                    </button>
+                  </div>
+                )}
                 <div className="project-columns">
                   <section aria-label="Project chats">
                     <h2>Chats</h2>

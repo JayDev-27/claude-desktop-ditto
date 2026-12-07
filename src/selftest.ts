@@ -68,4 +68,41 @@ export async function selftest(folder: string) {
     content: JSON.stringify(report, null, 2),
     folder,
   });
+  if (new URLSearchParams(location.search).get("tour")) await tour(folder);
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Clicks the first visible button whose label or text matches. */
+function press(name: string | RegExp, scope: ParentNode = document) {
+  const match = (v: string | null | undefined) =>
+    !!v && (typeof name === "string" ? v.trim() === name : name.test(v.trim()));
+  const el = [...scope.querySelectorAll<HTMLElement>("button")].find(
+    (b) => b.offsetParent !== null && (match(b.getAttribute("aria-label")) || match(b.textContent)),
+  );
+  if (!el) throw new Error(`No button named ${name}`);
+  el.click();
+}
+
+/** Walks a few screens and saves a marker after each, so a script can capture
+ * the window at every step (`npm run selftest -- --tour`). */
+async function tour(folder: string) {
+  const steps: [string, () => void][] = [
+    ["wellbeing", () => (press("Open settings"), setTimeout(() => press("Wellbeing"), 300))],
+    ["voices", () => press("General")],
+    ["project", () => (press("Close dialog"), setTimeout(() => press("Projects"), 300))],
+    ["project-page", () => document.querySelector<HTMLElement>(".project-card")?.click()],
+    ["artifacts", () => press("Artifacts")],
+    ["artifact-preview", () => document.querySelector<HTMLElement>(".card.artifact")?.click()],
+  ];
+  for (const [name, run] of steps) {
+    try {
+      run();
+    } catch (e) {
+      await native("save_download", { name: `step-${name}.error`, content: String(e), folder });
+    }
+    await wait(2500);
+    await native("save_download", { name: `step-${name}`, content: "", folder });
+    await wait(2500);
+  }
+  await native("save_download", { name: "tour-done", content: "", folder });
 }

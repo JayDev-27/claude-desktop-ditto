@@ -277,6 +277,20 @@ test("a project opens its own page with chats, instructions and files", async ({
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").root))
     .toBe("/Users/ada/site");
+
+  // A folder Ditto may no longer read says so, with a way to reopen it.
+  await page.evaluate(() => {
+    const w = window as any;
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (cmd: string, a: any) => {
+      if (cmd === "project_files") throw "Reopen this project using the folder picker.";
+      return invoke(cmd, a);
+    };
+  });
+  await page.getByRole("button", { name: "Projects" }).first().click();
+  await page.locator(".project-card", { hasText: "site" }).click();
+  await expect(page.getByRole("alert")).toContainText("Reopen this project using the folder picker.");
+  await expect(page.getByRole("button", { name: "Reopen folder…" })).toBeVisible();
 });
 
 test("an artifact template opens in the Code composer for editing before sending", async ({ page }) => {
