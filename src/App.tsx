@@ -1385,6 +1385,8 @@ export function App({
                 [t.id]: [...(v[t.id] || []), ev.approval!],
               }));
               systemNotice("approval", t.title, "Needs your approval to continue.");
+              if (desktop && ref.current.settings.bounceDock && !document.hasFocus())
+                native("request_attention").catch(() => {});
             }
           },
         );

@@ -205,6 +205,15 @@ fn toggle_quick_entry(app: &tauri::AppHandle) {
         let _ = w.set_focus();
     }
 }
+/// Bounces the Dock icon once to ask for attention (Settings → General).
+#[tauri::command]
+fn request_attention(app: tauri::AppHandle) -> Result<(), String> {
+    let main = app
+        .get_webview_window("main")
+        .ok_or("Ditto's window is closed.")?;
+    main.request_user_attention(Some(tauri::UserAttentionType::Informational))
+        .map_err(|e| e.to_string())
+}
 /// Claude's "Show in menu bar": an icon with Open, New Session, Quick Entry and Quit.
 #[tauri::command]
 fn set_menu_bar(app: tauri::AppHandle, on: bool) -> Result<bool, String> {
@@ -545,6 +554,7 @@ fn main() {
             notify_done,
             set_keep_awake,
             set_menu_bar,
+            request_attention,
             login::launch_at_login,
             login::set_launch_at_login,
             open_session_window,

@@ -47,6 +47,10 @@ export async function workspace(page: Page) {
           w.stopTurn = undefined;
           return;
         }
+        if (cmd === "request_attention") {
+          w.attention = (w.attention || 0) + 1;
+          return null;
+        }
         if (cmd === "set_menu_bar") {
           (w.menuBar ||= []).push(a.on);
           return a.on;

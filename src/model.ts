@@ -169,6 +169,7 @@ export type Settings = {
   /** Keep the Mac from sleeping while a session is running. */
   keepAwake?: boolean;
   menuBar?: boolean;
+  bounceDock?: boolean;
   /** Transcript view: Normal hides steps, Thinking shows reasoning, Verbose shows everything. */
   transcriptView: "normal" | "thinking" | "verbose";
   /** Settings → Code: prefix for new worktree branches. */

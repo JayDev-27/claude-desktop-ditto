@@ -2473,3 +2473,31 @@ test("Show in menu bar adds and removes the menu bar icon", async ({ page }) => 
   await toggle.click();
   await expect.poll(async () => (await calls()).at(-1)).toBe(false);
 });
+
+test("Bounce Dock icon asks for attention on approvals only when turned on", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+  await setEngine(page, "codex");
+  const bounces = () => page.evaluate(() => (window as any).attention ?? 0);
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await page.evaluate(() => (document.hasFocus = () => false));
+
+  // Off by default.
+  await box.fill("Inspect the project");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Allow Project access?")).toBeVisible();
+  expect(await bounces()).toBe(0);
+  await page.getByRole("button", { name: "Allow once" }).click();
+  await expect(page.getByText("Codex finished.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("switch", { name: "Bounce Dock icon for approvals" }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  await box.fill("Inspect the project");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Allow Project access?").last()).toBeVisible();
+  await expect.poll(bounces).toBe(1);
+});

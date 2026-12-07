@@ -73,7 +73,7 @@ The macOS comparison on December 6 opened Claude and Ditto side by side. The Cod
 | Appearance | Theme, UI font (SF Pro; Claude's Anthropic Sans is proprietary and not bundled), response font (New York serif), code font, Increase contrast, scroll-on-send, transcript width, conversation size, reduced motion and persistent popups. | Message virtualization. |
 | Your Claude | Workspace-wide instructions, project instruction files and reusable skills. | Managed memory and per-user profile sync. |
 | Capabilities | Local files, project tools, Markdown artifacts and terminal. | Voice, Chrome integration, computer-use connectors and interactive charts. |
-| Notifications | In-app status, dismissible popups, unread dots on sessions that finish in the background, and macOS notifications (Settings → General) with separate switches for a session finishing, stopping with an error, or needing approval. | Email and attention settings. |
+| Notifications | In-app status, dismissible popups, unread dots on sessions that finish in the background, and macOS notifications (Settings → General) with separate switches for a session finishing, stopping with an error, or needing approval, plus an optional Dock icon bounce when a session needs approval while Ditto is in the background. | Email notifications. |
 | Privacy | Local history, export and credentials in a private 0600 file. | Hosted retention, training and location settings. |
 | Wellbeing | — | Time limits, focus reminders and reflection settings. |
 | Plugins | All, Connectors and Skills filters, local manifest import and MCP stdio tools. | Vendor catalog, remote OAuth connectors and organization policies. |

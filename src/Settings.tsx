@@ -271,6 +271,16 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ca
               <Row name="Menu bar" help="Show Ditto in the menu bar, with New Session and Quick Entry a click away.">
                 <Toggle label="Show in menu bar" value={!!prefs.menuBar} onChange={(menuBar) => patch({ menuBar })} />
               </Row>
+              <Row
+                name="Bounce Dock icon"
+                help="Bounce Ditto's Dock icon when a session needs your approval while you're in another app."
+              >
+                <Toggle
+                  label="Bounce Dock icon for approvals"
+                  value={!!prefs.bounceDock}
+                  onChange={(bounceDock) => patch({ bounceDock })}
+                />
+              </Row>
               <Row name="Keep awake" help="Stop your Mac from sleeping while a session is running.">
                 <Toggle
                   label="Keep awake while a session runs"
