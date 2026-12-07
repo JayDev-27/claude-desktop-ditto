@@ -47,6 +47,11 @@ export async function workspace(page: Page) {
           w.stopTurn = undefined;
           return;
         }
+        if (cmd === "browsers") return ["Safari", "Google Chrome", "Firefox"];
+        if (cmd === "open_link") {
+          (w.links ||= []).push(a);
+          return null;
+        }
         if (cmd === "save_download") {
           (w.downloads ||= []).push(a);
           return (a.folder || "/Users/ada/Downloads") + "/" + a.name;

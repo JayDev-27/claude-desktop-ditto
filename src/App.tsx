@@ -2983,7 +2983,10 @@ export function App({
             href={/^https?:\/\//.test(href || "") ? href : undefined}
             onClick={(e) => {
               e.preventDefault();
-              if (href) native("open_link", { url: href }).catch((err) => notify(String(err)));
+              if (href)
+                native("open_link", { url: href, browser: ref.current.settings.browser || null }).catch((err) =>
+                  notify(String(err)),
+                );
             }}
           >
             {children}

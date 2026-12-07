@@ -2564,3 +2564,33 @@ test("Downloads: ask each time, or save straight to a chosen folder", async ({ p
   await expect(page.getByRole("button", { name: "Show in Finder" })).toBeVisible();
   expect(await page.evaluate(() => (window as any).saveDialogs)).toHaveLength(1);
 });
+
+test("Open links in sends chat links to the chosen browser", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const messages = [
+      { id: "u", role: "user", content: "Where are the docs?" },
+      { id: "a", role: "assistant", content: "See [the docs](https://example.com/docs)." },
+    ];
+    const threads = [{ id: "l", title: "Docs link", mode: "chat", root: "", at: 1000, messages }];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  await page.locator(".thread-row", { hasText: "Docs link" }).getByRole("button").first().click();
+  const links = () => page.evaluate(() => (window as any).links ?? []);
+
+  await page.getByRole("link", { name: "the docs" }).click();
+  await expect.poll(links).toEqual([{ url: "https://example.com/docs", browser: null }]);
+
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  const choice = page.getByRole("combobox", { name: "Open links in" });
+  await expect(choice.locator("option")).toHaveText(["Default browser", "Safari", "Google Chrome", "Firefox"]);
+  await choice.selectOption("Firefox");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  await page.getByRole("link", { name: "the docs" }).click();
+  await expect
+    .poll(async () => (await links()).at(-1))
+    .toEqual({ url: "https://example.com/docs", browser: "Firefox" });
+});

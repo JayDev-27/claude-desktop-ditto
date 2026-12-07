@@ -174,6 +174,8 @@ export type Settings = {
   downloads?: "ask" | "folder";
   /** Empty means ~/Downloads. */
   downloadFolder?: string;
+  /** Browser app for links; empty means the Mac's default browser. */
+  browser?: string;
   /** Transcript view: Normal hides steps, Thinking shows reasoning, Verbose shows everything. */
   transcriptView: "normal" | "thinking" | "verbose";
   /** Settings → Code: prefix for new worktree branches. */

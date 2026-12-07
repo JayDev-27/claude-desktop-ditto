@@ -16,16 +16,52 @@ use tauri::{
 };
 
 #[tauri::command]
-fn open_link(url: String) -> Result<(), String> {
+fn open_link(url: String, browser: Option<String>) -> Result<(), String> {
     let u = url::Url::parse(&url).map_err(|e| e.to_string())?;
     if !matches!(u.scheme(), "https" | "http") || u.host().is_none() {
         return Err("Only web links can be opened.".into());
     }
-    std::process::Command::new("/usr/bin/open")
-        .arg(u.as_str())
-        .spawn()
-        .map_err(|e| e.to_string())?;
+    let mut cmd = std::process::Command::new("/usr/bin/open");
+    // Settings → General → Open links in: only a browser from the known list.
+    if let Some(name) = browser.filter(|b| !b.is_empty()) {
+        if !installed_browsers().contains(&name) {
+            return Err(format!("{name} isn't installed."));
+        }
+        cmd.args(["-a", &name]);
+    }
+    cmd.arg(u.as_str()).spawn().map_err(|e| e.to_string())?;
     Ok(())
+}
+const KNOWN_BROWSERS: [&str; 11] = [
+    "Safari",
+    "Google Chrome",
+    "Firefox",
+    "Arc",
+    "Microsoft Edge",
+    "Brave Browser",
+    "Orion",
+    "Vivaldi",
+    "Zen",
+    "Dia",
+    "Chromium",
+];
+fn installed_browsers() -> Vec<String> {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    KNOWN_BROWSERS
+        .iter()
+        .filter(|name| {
+            let app = format!("{name}.app");
+            std::path::Path::new("/Applications").join(&app).exists()
+                || home
+                    .as_ref()
+                    .is_some_and(|h| h.join("Applications").join(&app).exists())
+        })
+        .map(|n| n.to_string())
+        .collect()
+}
+#[tauri::command]
+fn browsers() -> Vec<String> {
+    installed_browsers()
 }
 /// Keeps the Mac awake while a session runs (Settings → General), like Claude Desktop.
 /// Holds a `caffeinate -i` process that also exits on its own if Ditto quits.
@@ -550,6 +586,7 @@ fn main() {
             terminal::terminal_resize,
             workspace::new_worktree,
             open_link,
+            browsers,
             reveal_path,
             notify_done,
             set_keep_awake,
@@ -611,4 +648,16 @@ fn main() {
                 }
             }
         });
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod browser_tests {
+    #[test]
+    fn finds_safari_and_refuses_unknown_apps() {
+        assert!(super::installed_browsers().contains(&"Safari".to_string()));
+        let err =
+            super::open_link("https://example.com".into(), Some("Terminal".into())).unwrap_err();
+        assert_eq!(err, "Terminal isn't installed.");
+        assert!(super::open_link("file:///etc/passwd".into(), None).is_err());
+    }
 }

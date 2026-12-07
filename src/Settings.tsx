@@ -72,9 +72,11 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ex
     [id, setId] = useState(prefs.models[p.id] || ""),
     [busy, setBusy] = useState(false),
     [status, setStatus] = useState(""),
-    [atLogin, setAtLogin] = useState<boolean>();
+    [atLogin, setAtLogin] = useState<boolean>(),
+    [browsers, setBrowsers] = useState<string[]>([]);
   useEffect(() => {
     if (desktop) native<boolean>("launch_at_login").then(setAtLogin, () => {});
+    if (desktop) native<string[]>("browsers").then(setBrowsers, () => {});
   }, []);
   const toggleLogin = (on: boolean) =>
     native<boolean>("set_launch_at_login", { on }).then(setAtLogin, (e) =>
@@ -305,6 +307,21 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ex
                   </button>
                 </Row>
               )}
+              <Row name="Open links in" help="The browser Ditto uses for links in chats.">
+                <select
+                  aria-label="Open links in"
+                  value={prefs.browser ?? ""}
+                  onChange={(e) => patch({ browser: e.target.value })}
+                >
+                  <option value="">Default browser</option>
+                  {[...new Set([...browsers, ...(prefs.browser ? [prefs.browser] : [])])].map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                      {browsers.includes(b) ? "" : " (not found)"}
+                    </option>
+                  ))}
+                </select>
+              </Row>
               <Row name="Keep awake" help="Stop your Mac from sleeping while a session is running.">
                 <Toggle
                   label="Keep awake while a session runs"
