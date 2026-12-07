@@ -2,6 +2,7 @@ mod claude;
 mod ditto_code;
 mod gateway;
 mod harness;
+mod login;
 mod mcp;
 mod opencode;
 mod pets;
@@ -491,6 +492,8 @@ fn main() {
             reveal_path,
             notify_done,
             set_keep_awake,
+            login::launch_at_login,
+            login::set_launch_at_login,
             open_session_window,
             quick_entry_send,
             workspace::take_screenshot,

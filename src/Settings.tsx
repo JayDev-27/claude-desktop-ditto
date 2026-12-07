@@ -20,7 +20,7 @@ import {
   Code2,
 } from "lucide-react";
 import { activeProvider, providers, type Settings as Prefs, type Store } from "./model";
-import { native } from "./bridge";
+import { desktop, native } from "./bridge";
 import { Choice, Modal, Row, Toggle } from "./UI";
 import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
@@ -70,7 +70,15 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ca
     [key, setKey] = useState(""),
     [id, setId] = useState(prefs.models[p.id] || ""),
     [busy, setBusy] = useState(false),
-    [status, setStatus] = useState("");
+    [status, setStatus] = useState(""),
+    [atLogin, setAtLogin] = useState<boolean>();
+  useEffect(() => {
+    if (desktop) native<boolean>("launch_at_login").then(setAtLogin, () => {});
+  }, []);
+  const toggleLogin = (on: boolean) =>
+    native<boolean>("set_launch_at_login", { on }).then(setAtLogin, (e) =>
+      notify(`Couldn't change Open at login: ${e}`),
+    );
   useEffect(() => {
     setBase(p.base);
     setKey("");
@@ -255,6 +263,11 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ca
                   onChange={(sendEnter) => patch({ sendEnter })}
                 />
               </Row>
+              {atLogin !== undefined && (
+                <Row name="Open at login" help="Start Ditto automatically when you log in to your Mac.">
+                  <Toggle label="Open at login" value={atLogin} onChange={toggleLogin} />
+                </Row>
+              )}
               <Row name="Keep awake" help="Stop your Mac from sleeping while a session is running.">
                 <Toggle
                   label="Keep awake while a session runs"

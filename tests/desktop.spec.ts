@@ -2445,3 +2445,17 @@ test("Keep awake holds off sleep only while a session runs, and only when turned
   await stop.click();
   await expect.poll(async () => (await calls()).at(-1)).toBe(false);
 });
+
+test("Open at login reads and writes the login item", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  const toggle = page.getByRole("switch", { name: "Open at login" });
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  expect(await page.evaluate(() => (window as any).atLogin)).toBe(true);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  expect(await page.evaluate(() => (window as any).atLogin)).toBe(false);
+});

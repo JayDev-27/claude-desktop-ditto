@@ -47,6 +47,11 @@ export async function workspace(page: Page) {
           w.stopTurn = undefined;
           return;
         }
+        if (cmd === "launch_at_login") return !!w.atLogin;
+        if (cmd === "set_launch_at_login") {
+          w.atLogin = a.on;
+          return a.on;
+        }
         if (cmd === "set_keep_awake") {
           (w.keepAwake ||= []).push(a.on);
           return a.on;
