@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { activeProvider, providers, type Settings as Prefs, type Store } from "./model";
 import { desktop, native } from "./bridge";
+import { pickVoice, speak, voiceQuality, voices } from "./speech";
 import { Choice, Modal, Row, Toggle } from "./UI";
 import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
@@ -273,7 +274,11 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ex
                 </Row>
               )}
               <Row name="Menu bar" help="Show Ditto in the menu bar, with New Session and Quick Entry a click away.">
-                <Toggle label="Show in menu bar" value={prefs.menuBar !== false} onChange={(menuBar) => patch({ menuBar })} />
+                <Toggle
+                  label="Show in menu bar"
+                  value={prefs.menuBar !== false}
+                  onChange={(menuBar) => patch({ menuBar })}
+                />
               </Row>
               <Row
                 name="Bounce Dock icon"
@@ -352,6 +357,7 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ex
                   <option value={480}>8 hours</option>
                 </select>
               </Row>
+              <ReadAloud prefs={prefs} patch={patch} />
               <Row name="Keep awake" help="Stop your Mac from sleeping while a session is running.">
                 <Toggle
                   label="Keep awake while a session runs"
@@ -1020,6 +1026,62 @@ function StoragePanel({ notify }: { notify: (s: string) => void }) {
         </Row>
       ))}
     </section>
+  );
+}
+
+/** Settings → General → Read aloud: a female or male voice from the Mac's own voices. */
+function ReadAloud({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) => void }) {
+  const [, refresh] = useState(0);
+  useEffect(() => {
+    if (typeof speechSynthesis === "undefined") return;
+    const changed = () => refresh((n) => n + 1);
+    speechSynthesis.addEventListener("voiceschanged", changed);
+    return () => speechSynthesis.removeEventListener("voiceschanged", changed);
+  }, []);
+  const kind = prefs.voice ?? "female";
+  const voice = pickVoice(kind, voices());
+  const help = voice
+    ? `${voice.name.replace(/\s*\(.*\)$/, "")} (${voiceQuality(voice)}).` +
+      (voiceQuality(voice) === "Premium"
+        ? ""
+        : " For the most natural sound, download a Premium voice in System Settings → Accessibility → Spoken Content → System voice → Manage Voices.")
+    : "No matching voice is installed. Add one in System Settings → Accessibility → Spoken Content → Manage Voices.";
+  return (
+    <>
+      <Row name="Read-aloud voice" help={help}>
+        <select
+          aria-label="Read-aloud voice"
+          value={kind}
+          onChange={(e) => patch({ voice: e.target.value as Prefs["voice"] })}
+        >
+          <option value="female">Female</option>
+          <option value="male">Male</option>
+        </select>
+        <button
+          type="button"
+          onClick={() =>
+            speak("Hi, I'm Ditto. This is how I'll read replies to you.", { kind, rate: prefs.voiceRate ?? 1 })
+          }
+        >
+          Preview
+        </button>
+      </Row>
+      <Row name="Speaking speed">
+        <select
+          aria-label="Speaking speed"
+          value={prefs.voiceRate ?? 1}
+          onChange={(e) => patch({ voiceRate: Number(e.target.value) })}
+        >
+          <option value={0.85}>Slower</option>
+          <option value={1}>Normal</option>
+          <option value={1.15}>Faster</option>
+          <option value={1.3}>Fastest</option>
+        </select>
+      </Row>
+      <Row name="Read replies aloud" help="Read each reply as soon as it finishes.">
+        <Toggle label="Read replies aloud" value={!!prefs.autoRead} onChange={(autoRead) => patch({ autoRead })} />
+      </Row>
+    </>
   );
 }
 

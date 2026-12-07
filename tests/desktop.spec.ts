@@ -2845,3 +2845,86 @@ test("Remember automatically works in Codex sessions too", async ({ page }) => {
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace")!).settings.memory))
     .toEqual(["Writes in British English"]);
 });
+
+test("Read aloud speaks replies in the chosen female or male voice", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    const voice = (name: string, voiceURI: string, lang = "en-US") => ({
+      name,
+      voiceURI,
+      lang,
+      localService: true,
+      default: false,
+    });
+    const list = [
+      voice("Samantha", "com.apple.voice.compact.en-US.Samantha"),
+      voice("Ava (Premium)", "com.apple.voice.premium.en-US.Ava"),
+      voice("Zarvox", "com.apple.speech.synthesis.voice.Zarvox"),
+      voice("Daniel", "com.apple.voice.compact.en-GB.Daniel", "en-GB"),
+      voice("Evan (Enhanced)", "com.apple.voice.enhanced.en-US.Evan"),
+    ];
+    w.spoken = [];
+    let queue: any[] = [];
+    const synth = {
+      getVoices: () => list,
+      speak: (u: any) => {
+        w.spoken.push({ text: u.text, voice: u.voice?.name, rate: u.rate });
+        queue.push(u);
+      },
+      cancel: () => (queue = []),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    Object.defineProperty(window, "speechSynthesis", { value: synth });
+    w.SpeechSynthesisUtterance = function (this: any, text: string) {
+      this.text = text;
+    };
+    // Finishes everything queued, like the voice reaching the end.
+    w.finishSpeaking = () => {
+      const q = queue;
+      queue = [];
+      q.forEach((u) => u.onend?.());
+    };
+    const messages = [
+      { id: "u", role: "user", content: "Say hello" },
+      {
+        id: "a",
+        role: "assistant",
+        content: "**Hello** there. See [the docs](https://example.com).\n\n```js\nconsole.log(1)\n```\n\nBye!",
+      },
+    ];
+    const threads = [{ id: "r", title: "Read me", mode: "chat", root: "", at: 1000, messages }];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  await page.locator(".thread-row", { hasText: "Read me" }).getByRole("button").first().click();
+  const spoken = () => page.evaluate(() => (window as any).spoken);
+
+  await page.locator("article.message.assistant").hover();
+  await page.getByRole("button", { name: "Read aloud" }).click();
+  await expect(page.getByRole("button", { name: "Stop reading" })).toBeVisible();
+  // Markdown and code are left out, and the Premium female voice is used.
+  expect(await spoken()).toEqual([
+    { text: "Hello there.", voice: "Ava (Premium)", rate: 1 },
+    { text: "See the docs.", voice: "Ava (Premium)", rate: 1 },
+    { text: "Bye!", voice: "Ava (Premium)", rate: 1 },
+  ]);
+  await page.evaluate(() => (window as any).finishSpeaking());
+  await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible();
+
+  // Male voice, faster.
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await expect(page.getByText("Ava (Premium).")).toBeVisible();
+  await page.getByRole("combobox", { name: "Read-aloud voice" }).selectOption("male");
+  await expect(page.getByText(/^Evan \(Enhanced\)\. For the most natural sound/)).toBeVisible();
+  await page.getByRole("combobox", { name: "Speaking speed" }).selectOption("1.15");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.evaluate(() => ((window as any).spoken = []));
+  await page.locator("article.message.assistant").hover();
+  await page.getByRole("button", { name: "Read aloud" }).click();
+  expect((await spoken())[0]).toEqual({ text: "Hello there.", voice: "Evan (Enhanced)", rate: 1.15 });
+  // Stop reading cancels it.
+  await page.getByRole("button", { name: "Stop reading" }).click();
+  await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible();
+});

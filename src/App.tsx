@@ -7,6 +7,7 @@ import { ImageMarkup } from "./ImageMarkup";
 import { highlightCode } from "./highlight";
 import { Secret, hasSecret, maskSecrets, rehypeSecrets, useMermaid } from "./richText";
 import { Chart, chartPrompt, parseChart } from "./Chart";
+import { speak } from "./speech";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
@@ -86,6 +87,7 @@ import {
   Coffee,
   Dices,
   Brain,
+  Volume2,
 } from "lucide-react";
 import {
   activeProvider,
@@ -678,6 +680,36 @@ export function App({
       events.forEach((e) => window.removeEventListener(e, input));
     };
   }, [breakEvery, dailyLimit, windowSession, notify]);
+  // Read aloud: one message at a time, in the voice chosen in Settings → General.
+  const [reading, setReading] = useState<string | null>(null);
+  const reader = useRef<{ stop: () => void } | null>(null);
+  const readAloud = (id: string, text: string) => {
+    if (typeof speechSynthesis === "undefined") return notify("Read aloud isn't available here.");
+    reader.current?.stop();
+    if (reading === id) return setReading(null);
+    setReading(id);
+    const prefs = ref.current.settings;
+    const run = speak(text, {
+      kind: prefs.voice ?? "female",
+      rate: prefs.voiceRate ?? 1,
+      onEnd: () => {
+        if (reader.current === run) {
+          reader.current = null;
+          setReading((v) => (v === id ? null : v));
+        }
+      },
+    });
+    reader.current = run;
+  };
+  const autoRead = (threadId: string, messageId: string) => {
+    if (!ref.current.settings.autoRead) return;
+    window.setTimeout(() => {
+      const m = ref.current.threads.find((t) => t.id === threadId)?.messages.find((v) => v.id === messageId);
+      if (m?.content && !m.error) readAloud(m.id, m.content);
+    }, 0);
+  };
+  // Stop reading when leaving the session.
+  useEffect(() => () => reader.current?.stop(), [s.active]);
   /** Adds items to memory (Settings → Personalization) with an Undo popup. */
   const rememberAll = (list: string[], label?: string) => {
     const known = ref.current.settings.memory ?? [];
@@ -1512,6 +1544,7 @@ export function App({
         change({ error: undefined });
         if (autoMem) rememberAll(memoriesIn(raw));
         setFinished(true);
+        autoRead(t.id, mid);
         return;
       }
       let projectInfo = "";
@@ -1573,6 +1606,7 @@ export function App({
       change({ error: undefined });
       if (autoMem) rememberAll(memoriesIn(raw));
       setFinished(true);
+      autoRead(t.id, mid);
     } catch (e) {
       change({ error: String(e).replace(/^Error: /, "") });
     } finally {
@@ -4514,6 +4548,13 @@ export function App({
                                 </IconButton>
                                 {m.role === "assistant" && !!m.content && (
                                   <>
+                                    <IconButton
+                                      label={reading === m.id ? "Stop reading" : "Read aloud"}
+                                      active={reading === m.id}
+                                      onClick={() => readAloud(m.id, m.content)}
+                                    >
+                                      {reading === m.id ? <Square /> : <Volume2 />}
+                                    </IconButton>
                                     <IconButton
                                       label="Give positive feedback"
                                       active={m.feedback === "up"}
