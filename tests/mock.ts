@@ -39,6 +39,10 @@ export async function workspace(page: Page) {
           return a.handler;
         }
         if (cmd.startsWith("plugin:event")) return 1;
+        if (cmd === "set_shortcuts") {
+          w.shortcutsOff = a.disabled;
+          return;
+        }
         if (cmd === "storage_usage")
           return [
             { id: "conversations", label: "Conversations and settings", path: "/data/workspace.json", bytes: 2048, files: 1, clearable: false },

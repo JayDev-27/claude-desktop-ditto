@@ -1692,6 +1692,15 @@ test("Settings shows disk use, frees space and turns shortcuts off", async ({ pa
   await page.keyboard.press("Meta+/");
   await page.waitForTimeout(300);
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toHaveCount(0);
+  // Menu keys and ⌥Space are switched off natively.
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Keyboard shortcuts", exact: true }).click();
+  await page.getByRole("switch", { name: "New session shortcut" }).click();
+  await page.getByRole("switch", { name: "Quick entry (from any app) shortcut" }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).shortcutsOff))
+    .toEqual(["shortcuts", "new", "quick-entry"]);
+  await page.keyboard.press("Escape");
   // Restore defaults brings it back.
   await page.getByRole("button", { name: "Open settings" }).click();
   await page.getByRole("button", { name: "Keyboard shortcuts", exact: true }).click();
@@ -1699,4 +1708,5 @@ test("Settings shows disk use, frees space and turns shortcuts off", async ({ pa
   await page.keyboard.press("Escape");
   await page.keyboard.press("Meta+/");
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).shortcutsOff)).toEqual([]);
 });

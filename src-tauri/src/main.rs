@@ -254,6 +254,45 @@ async fn browser_control(
         .map_err(|e| format!("The browser panel timed out: {e}"))?
 }
 
+/// The Workspace menu: id, label and shortcut. Settings → Keyboard shortcuts
+/// can take a shortcut off its item with `set_shortcuts`.
+const MENU_KEYS: [(&str, &str, &str); 7] = [
+    ("new", "New Session", "CmdOrCtrl+N"),
+    ("close-session", "Close Session", "CmdOrCtrl+W"),
+    ("shortcuts", "Keyboard Shortcuts", "CmdOrCtrl+/"),
+    ("search", "Search Chats", "CmdOrCtrl+K"),
+    ("project", "Open Project…", "CmdOrCtrl+O"),
+    ("sidebar", "Toggle Sidebar", "CmdOrCtrl+B"),
+    ("settings", "Settings…", "CmdOrCtrl+,"),
+];
+
+/// Applies the shortcuts turned off in Settings: menu items lose their key,
+/// and "quick-entry" releases ⌥Space for other apps.
+#[tauri::command]
+fn set_shortcuts(app: tauri::AppHandle, disabled: Vec<String>) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let off = |id: &str| disabled.iter().any(|d| d == id);
+    if let Some(menu) = app.menu() {
+        for item in menu.items().map_err(|e| e.to_string())? {
+            let tauri::menu::MenuItemKind::Submenu(sub) = item else { continue };
+            for (id, _, key) in MENU_KEYS {
+                if let Some(tauri::menu::MenuItemKind::MenuItem(it)) = sub.get(id) {
+                    it.set_accelerator(if off(id) { None } else { Some(key) })
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+        }
+    }
+    let gs = app.global_shortcut();
+    let on = gs.is_registered("alt+space");
+    if off("quick-entry") && on {
+        gs.unregister("alt+space").map_err(|e| e.to_string())?;
+    } else if !off("quick-entry") && !on {
+        gs.register("alt+space").map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--check-free-harness") {
         let args: Vec<String> = std::env::args().skip(2).collect();
@@ -331,15 +370,7 @@ fn main() {
                 }
             }
             let mut group = SubmenuBuilder::new(app, "Workspace");
-            for (id, label, key) in [
-                ("new", "New Session", "CmdOrCtrl+N"),
-                ("close-session", "Close Session", "CmdOrCtrl+W"),
-                ("shortcuts", "Keyboard Shortcuts", "CmdOrCtrl+/"),
-                ("search", "Search Chats", "CmdOrCtrl+K"),
-                ("project", "Open Project…", "CmdOrCtrl+O"),
-                ("sidebar", "Toggle Sidebar", "CmdOrCtrl+B"),
-                ("settings", "Settings…", "CmdOrCtrl+,"),
-            ] {
+            for (id, label, key) in MENU_KEYS {
                 let item = MenuItemBuilder::with_id(id, label)
                     .accelerator(key)
                     .build(app)?;
@@ -407,6 +438,7 @@ fn main() {
             workspace::load_state,
             workspace::save_state,
             workspace::storage_usage,
+            set_shortcuts,
             workspace::storage_clear,
             workspace::pick_project,
             workspace::new_project,

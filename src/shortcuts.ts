@@ -7,13 +7,13 @@ export const shortcutGroups = (sendEnter: boolean): [string, Shortcut[]][] => [
     "General",
     [
       ["Show keyboard shortcuts", "⌘ /", "shortcuts"],
-      ["New session", "⌘ N"],
-      ["Search", "⌘ K"],
+      ["New session", "⌘ N", "new"],
+      ["Search", "⌘ K", "search"],
       ["Find in conversation", "⌘ F", "find"],
-      ["Quick entry (from any app)", "⌥ Space"],
-      ["Open project", "⌘ O"],
-      ["Toggle sidebar", "⌘ B"],
-      ["Settings", "⌘ ,"],
+      ["Quick entry (from any app)", "⌥ Space", "quick-entry"],
+      ["Open project", "⌘ O", "project"],
+      ["Toggle sidebar", "⌘ B", "sidebar"],
+      ["Settings", "⌘ ,", "settings"],
       ["Zoom in", "⌘ +", "zoom-in"],
       ["Zoom out", "⌘ −", "zoom-out"],
       ["Actual size", "⌘ 0", "zoom-reset"],
@@ -22,7 +22,7 @@ export const shortcutGroups = (sendEnter: boolean): [string, Shortcut[]][] => [
   [
     "Sessions",
     [
-      ["Close session", "⌘ W"],
+      ["Close session", "⌘ W", "close-session"],
       ["Next session", "⌘ ⇧ ]", "next-session"],
       ["Previous session", "⌘ ⇧ [", "previous-session"],
       ["Switch sessions", "⌃ Tab", "cycle-sessions"],

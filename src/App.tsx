@@ -408,6 +408,12 @@ export function App({
   }, []);
   const patch = (v: Partial<Prefs>) =>
     update((a) => ({ ...a, settings: { ...a.settings, ...v } }));
+  // Menu keys and ⌥Space follow Settings → Keyboard shortcuts (main window only).
+  const offKeys = (s.settings.disabledShortcuts ?? []).join(",");
+  useEffect(() => {
+    if (!desktop || windowSession) return;
+    native("set_shortcuts", { disabled: offKeys ? offKeys.split(",") : [] }).catch(() => {});
+  }, [offKeys]);
   // ⌘+ / ⌘− / ⌘0 zoom the interface, as in Claude Desktop.
   const zoom = s.settings.zoom ?? 1;
   useEffect(() => {
@@ -1993,7 +1999,7 @@ export function App({
           ",": "settings",
         } as Record<string, string>
       )[e.key.toLowerCase()];
-      if (action) {
+      if (action && !ref.current.settings.disabledShortcuts?.includes(action)) {
         e.preventDefault();
         shortcuts.current(action);
       }
