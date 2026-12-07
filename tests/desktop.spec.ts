@@ -484,6 +484,7 @@ test("Auto-fix sends a pull request's failing checks to its session once", async
         state: "OPEN",
         draft: false,
         checks: { passed: 2, failed: 1, pending: 0 },
+        comments: 1,
       },
     };
     if (localStorage.getItem("workspace")) return;
@@ -530,6 +531,14 @@ test("Auto-fix sends a pull request's failing checks to its session once", async
   // The same failures aren't sent twice.
   await page.clock.runFor(61_000);
   await expect(page.locator("article.message.user", { hasText: "Auto-fix:" })).toHaveCount(1);
+  // A new review comment is sent too; the one already there wasn't.
+  await page.evaluate(() => ((window as any).git.pr.comments = 2));
+  await page.clock.runFor(61_000);
+  await expect(page.getByText(/New review comments on #42/)).toBeVisible();
+  await expect(
+    page.locator("article.message.user", { hasText: "Auto-fix: there are new review comments" }),
+  ).toBeVisible();
+  await expect.poll(autoFix).toMatchObject({ comments: 2 });
   // Merged: Auto-fix turns itself off.
   await page.evaluate(() => ((window as any).git.pr.state = "MERGED"));
   await page.clock.runFor(61_000);

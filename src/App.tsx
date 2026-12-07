@@ -2046,6 +2046,32 @@ export function App({
           notify(`Auto-fix is off: #${pr.number} is ${pr.state.toLowerCase()}`);
           continue;
         }
+        const auto0 = t.autoFix;
+        const seen = pr.comments ?? 0;
+        // New review comments since Auto-fix started (or last sent): send them.
+        if (auto0.comments === undefined) {
+          modifyThread(t.id, (x) => (x.autoFix ? { ...x, autoFix: { ...x.autoFix, comments: seen } } : x));
+        } else if (seen > auto0.comments && !jobs.current[t.id] && !queued[t.id]?.length) {
+          const notes = await native<string>("git_pr_feedback", { root: t.root, kind: "comments" }).catch(() => "");
+          modifyThread(t.id, (x) => (x.autoFix ? { ...x, autoFix: { ...x.autoFix, comments: seen } } : x));
+          if (notes) {
+            notify(`New review comments on #${pr.number}. Auto-fix is sending them to “${t.title}”.`);
+            setQueued((q) => ({
+              ...q,
+              [t.id]: [
+                ...(q[t.id] ?? []),
+                {
+                  id: uid(),
+                  role: "user",
+                  at: Date.now(),
+                  content: `Auto-fix: there are new review comments on pull request #${pr.number}. Address the ones you haven't yet, using the attached comments, then commit and push.`,
+                  files: [{ name: `pr-${pr.number}-review-comments.md`, content: notes }],
+                },
+              ],
+            }));
+            continue;
+          }
+        }
         const { failed, pending } = pr.checks;
         if (pending || !failed) continue;
         const text = await native<string>("git_pr_feedback", { root: t.root, kind: "checks" }).catch(() => "");
@@ -2059,7 +2085,10 @@ export function App({
           notify(`Auto-fix stopped after 3 tries on #${pr.number}. Have a look at the checks.`);
           continue;
         }
-        modifyThread(t.id, (x) => ({ ...x, autoFix: { on: true, tries: auto.tries + 1, last: mark } }));
+        modifyThread(t.id, (x) => ({
+          ...x,
+          autoFix: { ...auto, ...x.autoFix, on: true, tries: auto.tries + 1, last: mark },
+        }));
         notify(`Checks failed on #${pr.number}. Auto-fix is sending the failures to “${t.title}”.`);
         setQueued((q) => ({
           ...q,

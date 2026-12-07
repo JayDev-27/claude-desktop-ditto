@@ -57,6 +57,8 @@ pub struct Pr {
     state: String,
     draft: bool,
     checks: Checks,
+    /** Reviews with a body plus conversation comments, to notice new feedback. */
+    comments: u32,
 }
 
 #[derive(Serialize, Default, Debug)]
@@ -90,6 +92,21 @@ fn checks(rollup: &serde_json::Value) -> Checks {
         }
     }
     c
+}
+
+/// Conversation comments plus reviews that say something.
+fn feedback_count(v: &serde_json::Value) -> u32 {
+    let comments = v["comments"].as_array().map_or(0, |a| a.len());
+    let reviews = v["reviews"].as_array().map_or(0, |a| {
+        a.iter()
+            // Line comments arrive as a review with no body, so count those too.
+            .filter(|r| {
+                !r["body"].as_str().unwrap_or("").trim().is_empty()
+                    || matches!(r["state"].as_str(), Some("COMMENTED" | "CHANGES_REQUESTED"))
+            })
+            .count()
+    });
+    (comments + reviews) as u32
 }
 
 pub async fn info(dir: &Path) -> Result<Info> {
@@ -147,7 +164,7 @@ pub async fn info(dir: &Path) -> Result<Info> {
                     "pr",
                     "view",
                     "--json",
-                    "number,url,title,state,isDraft,statusCheckRollup",
+                    "number,url,title,state,isDraft,statusCheckRollup,comments,reviews",
                 ],
                 20,
             )
@@ -161,6 +178,7 @@ pub async fn info(dir: &Path) -> Result<Info> {
                         state: v["state"].as_str().unwrap_or("").into(),
                         draft: v["isDraft"].as_bool().unwrap_or(false),
                         checks: checks(&v["statusCheckRollup"]),
+                        comments: feedback_count(&v),
                     });
                 }
             }
@@ -345,7 +363,7 @@ pub async fn git_pr_feedback(
                     .replace("{number}", &v["number"].to_string())
                     .as_str(),
                 "--jq",
-                ".[] | {path, line, user: .user.login, body}",
+                ".[] | {path, line: (.line // .original_line), user: .user.login, body}",
             ],
             30,
         )
@@ -521,6 +539,13 @@ mod tests {
         assert_eq!(tail("short", 100), "short");
         let log = "test\tTest\t2026-12-07T20:37:36.0109008Z make: *** Error 1\ntest\tTest\t2026-12-07T20:37:36.0129083Z ##[error]exit code 2";
         assert_eq!(clean_log(log), "make: *** Error 1\n##[error]exit code 2");
+    }
+
+    #[test]
+    fn counts_feedback() {
+        let v = json!({"comments":[{"body":"a"},{"body":"b"}],"reviews":[{"body":"","state":"APPROVED"},{"body":"Rename this"},{"body":"","state":"COMMENTED"}]});
+        assert_eq!(feedback_count(&v), 4);
+        assert_eq!(feedback_count(&json!({})), 0);
     }
 
     #[test]

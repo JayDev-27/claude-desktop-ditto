@@ -20,6 +20,7 @@ export type GitInfo = {
     state: string;
     draft: boolean;
     checks: { passed: number; failed: number; pending: number };
+    comments?: number;
   } | null;
 };
 
@@ -238,7 +239,7 @@ export function GitBar({
           {autoFix && (
             <label
               className="git-check git-autofix"
-              title="When the checks fail, Ditto sends the failures to this session to fix (up to 3 times)"
+              title="When the checks fail or new review comments arrive, Ditto sends them to this session to fix"
             >
               <input
                 type="checkbox"
