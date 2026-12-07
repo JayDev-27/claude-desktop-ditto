@@ -2,7 +2,9 @@
  * can't cover inside the real macOS web view, then saves a JSON report to that
  * folder. It is never bundled into release builds. */
 import { native } from "./bridge";
-import { loadNaturalVoice } from "./speech";
+import { loadNaturalVoice, setNaturalVoiceReady, speak } from "./speech";
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function selftest(folder: string) {
   const report: Record<string, unknown> = { at: new Date().toISOString(), userAgent: navigator.userAgent };
@@ -36,7 +38,65 @@ export async function selftest(folder: string) {
     await ctx.close();
     return state;
   });
-  await step("systemVoices", async () => speechSynthesis.getVoices().length);
+  await step("systemVoices", async () => {
+    await wait(500);
+    return speechSynthesis.getVoices().length;
+  });
+  // Does sound actually play? Resume an audio context with no click and play a
+  // natural-voice clip; the clock only moves while audio is being output.
+  await step("naturalVoicePlays", async () => {
+    const { synthesize } = await import("./kokoro/engine");
+    const clip = await synthesize("Testing.", "af_heart", 1);
+    const ctx = new AudioContext();
+    await Promise.race([ctx.resume(), wait(1500)]);
+    const gain = ctx.createGain();
+    gain.gain.value = 0.0001;
+    gain.connect(ctx.destination);
+    const buffer = ctx.createBuffer(1, clip.audio.length, clip.rate);
+    buffer.copyToChannel(clip.audio as Float32Array<ArrayBuffer>, 0);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gain);
+    const ended = new Promise((r) => (source.onended = r));
+    const start = ctx.currentTime;
+    source.start();
+    await Promise.race([ended, wait(4000)]);
+    const result = {
+      state: ctx.state,
+      advanced: +(ctx.currentTime - start).toFixed(2),
+      clip: +buffer.duration.toFixed(2),
+    };
+    await ctx.close();
+    return result;
+  });
+  // The Mac-voice fallback: does an utterance start and finish with no click?
+  await step(
+    "systemVoiceSpeaks",
+    () =>
+      new Promise((resolve) => {
+        const u = new SpeechSynthesisUtterance("Test.");
+        u.volume = 0.01;
+        const seen: string[] = [];
+        u.onstart = () => seen.push("start");
+        u.onend = () => resolve([...seen, "end"]);
+        u.onerror = (e) => resolve([...seen, "error:" + e.error]);
+        speechSynthesis.speak(u);
+        setTimeout(() => resolve([...seen, "timeout"]), 5000);
+      }),
+  );
+  // Ditto's own read-aloud function, both ways. Speech that is dropped ends at once.
+  const readAloud = (natural: boolean) => () =>
+    new Promise((resolve) => {
+      setNaturalVoiceReady(natural);
+      const t = performance.now();
+      speak("Hello there. This is the second sentence of the test.", {
+        kind: natural ? "male" : "female",
+        onEnd: () => resolve({ endedAfterMs: Math.round(performance.now() - t) }),
+      });
+      setTimeout(() => resolve("timeout"), 15000);
+    });
+  await step("readAloudSystem", readAloud(false));
+  await step("readAloudNatural", readAloud(true));
   await step("livePreview", async () => {
     const html =
       "<!doctype html><title>Probe</title><script>" +
@@ -71,7 +131,6 @@ export async function selftest(folder: string) {
   if (new URLSearchParams(location.search).get("tour")) await tour(folder);
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Clicks the first visible button whose label or text matches. */
 function press(name: string | RegExp, scope: ParentNode = document) {
   const match = (v: string | null | undefined) =>
