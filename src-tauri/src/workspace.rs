@@ -15,7 +15,7 @@ pub struct Workspaces(pub Mutex<HashSet<PathBuf>>);
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
-fn dir(app: &AppHandle) -> Result<PathBuf> {
+fn dir<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<PathBuf> {
     let dir = app.path().app_data_dir().map_err(err)?;
     fs::create_dir_all(&dir).map_err(err)?;
     Ok(dir)
@@ -640,7 +640,7 @@ fn disk_use(path: &Path) -> (u64, u64) {
     }
     total
 }
-fn storage_places(app: &AppHandle) -> Result<Vec<(&'static str, &'static str, PathBuf, bool)>> {
+fn storage_places<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<Vec<(&'static str, &'static str, PathBuf, bool)>> {
     let data = dir(app)?;
     let ditto = home_dir().join(".ditto");
     // (id, label, path, can be cleared)
@@ -661,7 +661,7 @@ pub struct StoragePlace {
     clearable: bool,
 }
 #[tauri::command]
-pub async fn storage_usage(app: AppHandle) -> Result<Vec<StoragePlace>> {
+pub async fn storage_usage<R: tauri::Runtime>(app: AppHandle<R>) -> Result<Vec<StoragePlace>> {
     let places = storage_places(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         places
@@ -677,7 +677,7 @@ pub async fn storage_usage(app: AppHandle) -> Result<Vec<StoragePlace>> {
 }
 /// Frees one clearable place. Conversations themselves are never removed here.
 #[tauri::command]
-pub async fn storage_clear(app: AppHandle, id: String) -> Result<u64> {
+pub async fn storage_clear<R: tauri::Runtime>(app: AppHandle<R>, id: String) -> Result<u64> {
     let (_, _, path, clearable) = storage_places(&app)?
         .into_iter()
         .find(|p| p.0 == id)
@@ -707,5 +707,46 @@ mod storage_tests {
         std::fs::write(d.path().join("y"), b"123").unwrap();
         assert_eq!(disk_use(d.path()), (8, 2));
         assert_eq!(disk_use(&d.path().join("missing")), (0, 0));
+    }
+}
+
+#[cfg(test)]
+mod storage_app_tests {
+    use super::{storage_clear, storage_usage};
+    use tauri::Manager;
+    // Runs the real commands in a mock app. HOME points at a temporary
+    // folder first, so nothing outside it is read or cleared.
+    #[test]
+    fn measures_and_clears_inside_a_temporary_home() {
+        let home = tempfile::tempdir().unwrap();
+        std::env::set_var("HOME", home.path());
+        let app = tauri::test::mock_app();
+        let h = app.handle().clone();
+        let data = h.path().app_data_dir().unwrap();
+        assert!(data.starts_with(home.path()), "data dir {data:?} must be inside the temporary home");
+        std::fs::create_dir_all(data.join("backups")).unwrap();
+        std::fs::write(data.join("workspace.json"), b"{\"threads\":[]}").unwrap();
+        std::fs::write(data.join("backups/workspace-1.json"), vec![b'x'; 1000]).unwrap();
+        std::fs::write(data.join("backups/workspace-2.json"), vec![b'x'; 500]).unwrap();
+        let sessions = home.path().join(".ditto/ditto-code/sessions/a");
+        std::fs::create_dir_all(&sessions).unwrap();
+        std::fs::write(sessions.join("s.jsonl"), b"12345").unwrap();
+
+        let places = tauri::async_runtime::block_on(storage_usage(h.clone())).unwrap();
+        let get = |id: &str| places.iter().find(|p| p.id == id).unwrap();
+        assert_eq!((get("backups").bytes, get("backups").files), (1500, 2));
+        assert_eq!(get("ditto-code").bytes, 5);
+        assert_eq!(get("conversations").bytes, 14);
+        assert!(!get("conversations").clearable);
+
+        assert_eq!(tauri::async_runtime::block_on(storage_clear(h.clone(), "backups".into())).unwrap(), 1500);
+        assert_eq!(std::fs::read_dir(data.join("backups")).unwrap().count(), 0);
+        assert!(data.join("backups").is_dir(), "the folder itself stays");
+        assert_eq!(tauri::async_runtime::block_on(storage_clear(h.clone(), "ditto-code".into())).unwrap(), 5);
+        assert!(!sessions.exists());
+        // Conversations are never cleared, and unknown ids are refused.
+        assert!(tauri::async_runtime::block_on(storage_clear(h.clone(), "conversations".into())).is_err());
+        assert!(tauri::async_runtime::block_on(storage_clear(h.clone(), "../..".into())).is_err());
+        assert!(data.join("workspace.json").exists());
     }
 }

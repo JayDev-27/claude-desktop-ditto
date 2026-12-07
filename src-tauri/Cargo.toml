@@ -42,3 +42,7 @@ incremental = false
 
 [profile.release]
 strip = true
+
+[dev-dependencies]
+# Runs Tauri commands against a mock app in unit tests.
+tauri = { version = "2", features = ["macos-private-api", "test"] }
