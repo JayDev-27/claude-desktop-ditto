@@ -1986,3 +1986,60 @@ test("a session marked done folds under Done until you send in it again", async 
   await expect(page.getByRole("button", { name: /^Done \(/ })).toHaveCount(0);
   await expect(row("Alpha")).toBeVisible();
 });
+
+test("sessions can be moved into your own sidebar sections", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const threads = ["Bugs", "Ideas", "Notes"].map((title, i) => ({
+      id: "s" + i,
+      title,
+      mode: "chat",
+      root: "",
+      at: 1000 + i,
+      messages: [{ id: "sm" + i, role: "user", content: "hi" }],
+    }));
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  const row = (name: string) => page.locator(".thread-row", { hasText: new RegExp("^" + name + "$") });
+  const section = page.locator(".user-section");
+  await row("Bugs").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to section" }).click();
+  await page.getByRole("menuitem", { name: "New section…" }).click();
+  await page.getByRole("textbox", { name: "Section name" }).fill("Work");
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(section.getByRole("button", { name: "Work", exact: true })).toBeVisible();
+  await expect(section.locator(".thread-row")).toHaveText(["Bugs"]);
+
+  // A Shift-click selection moves into the existing section.
+  await row("Ideas").getByRole("button").first().click();
+  await row("Notes").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await row("Notes").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move 2 sessions to section" }).click();
+  await page.getByRole("menuitem", { name: "Work" }).click();
+  await expect(section.locator(".thread-row")).toHaveCount(3);
+
+  await section.getByRole("button", { name: "Work", exact: true }).click();
+  await expect(section.locator(".thread-row")).toHaveCount(0);
+  await section.getByRole("button", { name: "Work", exact: true }).click();
+
+  await section.locator(".section-head").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename section" }).click();
+  await page.getByRole("textbox", { name: "Section name" }).fill("Client work");
+  await page.getByRole("button", { name: "Rename" }).click();
+  await expect(section.getByRole("button", { name: "Client work", exact: true })).toBeVisible();
+
+  await row("Bugs").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to section" }).click();
+  await page.getByRole("menuitem", { name: "Remove from section" }).click();
+  await expect(section.locator(".thread-row")).toHaveCount(2);
+  await expect(row("Bugs")).toBeVisible();
+
+  await section.locator(".section-head").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete section" }).click();
+  await expect(section).toHaveCount(0);
+  await expect(page.locator(".thread-row")).toHaveCount(3);
+  await page.reload();
+  await expect(page.locator(".thread-row")).toHaveCount(3);
+  await expect(section).toHaveCount(0);
+});

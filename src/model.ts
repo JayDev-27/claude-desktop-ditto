@@ -116,6 +116,8 @@ export type Thread = {
   unread?: boolean;
   /** Marked done: listed under Done until you send in it again. */
   done?: boolean;
+  /** A sidebar section you made; the session is listed there. */
+  section?: string;
 };
 export type Server = {
   id: string;
@@ -212,7 +214,10 @@ export type Store = {
   skills: Skill[];
   servers: Server[];
   schedules: Schedule[];
+  /** Your own sidebar sections, in order. */
+  sections?: Section[];
 };
+export type Section = { id: string; name: string };
 export const uid = () => crypto.randomUUID();
 export const defaults: Store = {
   version: 1,

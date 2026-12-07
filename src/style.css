@@ -4294,6 +4294,7 @@ kbd.off {
 /* Done sessions fold away under their own heading. */
 button.sectionlabel.section-toggle {
   width: 100%;
+  justify-content: flex-start;
   background: transparent;
   border: 0;
   cursor: pointer;
@@ -4301,4 +4302,44 @@ button.sectionlabel.section-toggle {
 }
 button.sectionlabel.section-toggle:hover {
   color: var(--text);
+}
+
+/* Your own sidebar sections. */
+.sectionlabel.section-head {
+  padding-right: 2px;
+}
+.section-head .section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.section-head .section-toggle:hover {
+  color: var(--text);
+}
+.section-head .iconbutton {
+  opacity: 0;
+  width: 20px;
+  height: 18px;
+}
+.section-head:hover .iconbutton,
+.section-head:focus-within .iconbutton,
+.section-head.menu-open .iconbutton {
+  opacity: 1;
+}
+.user-section > .quiet {
+  display: block;
+  padding: 2px 9px;
 }

@@ -75,6 +75,7 @@ import {
   GitFork,
   CircleDot,
   CheckCircle2,
+  FolderInput,
   PinOff,
   ArchiveRestore,
   Keyboard,
@@ -205,6 +206,7 @@ type Dialog =
   | "schedule"
   | "delete-thread"
   | "delete-threads"
+  | "section"
   | "shortcuts"
   | "skill"
   | "permissions"
@@ -475,6 +477,9 @@ export function App({
     // Sessions picked with Shift-click for a bulk action.
     [chosen, setChosen] = useState<string[]>([]),
     [showDone, setShowDone] = useState(false),
+    [closedSections, setClosedSections] = useState<string[]>([]),
+    // The section dialog: a name, and either the section being renamed or the sessions to move into a new one.
+    [sectionDraft, setSectionDraft] = useState<{ name: string; id?: string; move: string[] } | null>(null),
     [dropProject, setDropProject] = useState<string | null>(null),
     /** The thumbs-down note being written. */
     [feedback, setFeedback] = useState<{ thread: string; message: string; note: string } | null>(null),
@@ -594,8 +599,10 @@ export function App({
     recent = s.threads.filter((t) => !t.archived && !t.incognito).sort((a, b) => b.at - a.at);
   // Like Claude Desktop, each mode's sidebar lists only that mode's sessions, so
   // opening one from Code never drops you into a Chat (chats can have folders too).
+  const sections = s.sections ?? [];
+  const inSection = (t: Thread) => !!t.section && sections.some((v) => v.id === t.section);
   const modeRecent = recent.filter((t) => t.mode === s.mode),
-    sidebarRecent = modeRecent.filter((t) => !t.done),
+    sidebarRecent = modeRecent.filter((t) => !t.done && !inSection(t)),
     doneRecent = modeRecent.filter((t) => t.done);
   const pending = (t?: Thread) =>
     t?.messages
@@ -2197,6 +2204,7 @@ export function App({
       icon: t.done ? <CircleDot /> : <CheckCircle2 />,
       onSelect: () => modifyThread(t.id, (v) => ({ ...v, done: !v.done, pinned: v.done ? v.pinned : false })),
     },
+    { label: "Move to section", icon: <FolderInput />, items: moveItems([t.id], t.section) },
     {
       label: "Transcript view",
       icon: <Eye />,
@@ -2290,6 +2298,59 @@ export function App({
     setPluginTab(t);
     nav("plugins");
   };
+  const moveTo = (ids: string[], section: string | undefined) =>
+    update((a) => ({
+      ...a,
+      threads: a.threads.map((t) => (ids.includes(t.id) ? { ...t, section, done: section ? false : t.done } : t)),
+    }));
+  const moveItems = (ids: string[], current?: string): MenuItem[] => [
+    ...sections.map((v) => ({
+      label: v.name,
+      checked: current === v.id,
+      onSelect: () => (moveTo(ids, v.id), setChosen([])),
+    })),
+    ...(sections.length ? (["separator"] as MenuItem[]) : []),
+    {
+      label: "New section…",
+      icon: <Plus />,
+      onSelect: () => {
+        setSectionDraft({ name: "", move: ids });
+        setDialog("section");
+      },
+    },
+    ...(current && sections.some((v) => v.id === current)
+      ? ([{ label: "Remove from section", onSelect: () => (moveTo(ids, undefined), setChosen([])) }] as MenuItem[])
+      : []),
+  ];
+  const openSectionMenu = (v: { id: string; name: string }, anchor: MenuAnchor) =>
+    setMenu({
+      anchor,
+      label: "Section options for " + v.name,
+      items: [
+        {
+          label: "Rename section",
+          icon: <Pencil />,
+          onSelect: () => {
+            setSectionDraft({ name: v.name, id: v.id, move: [] });
+            setDialog("section");
+          },
+        },
+        {
+          label: "Delete section",
+          icon: <Trash2 />,
+          danger: true,
+          onSelect: () => {
+            // Its sessions go back to where they were listed before.
+            update((a) => ({
+              ...a,
+              sections: (a.sections ?? []).filter((x) => x.id !== v.id),
+              threads: a.threads.map((t) => (t.section === v.id ? { ...t, section: undefined } : t)),
+            }));
+            notify(v.name + " deleted; its sessions are back in the sidebar");
+          },
+        },
+      ],
+    });
   const bulkItems = (ids: string[]): MenuItem[] => {
     const list = s.threads.filter((t) => ids.includes(t.id));
     const n = list.length + " sessions";
@@ -2313,6 +2374,7 @@ export function App({
         icon: <CheckCircle2 />,
         onSelect: () => (change((t) => ({ ...t, done: true, pinned: false })), setChosen([])),
       },
+      { label: "Move " + n + " to section", icon: <FolderInput />, items: moveItems(ids) },
       "separator",
       {
         label: "Archive " + n,
@@ -3581,6 +3643,39 @@ export function App({
                 {sidebarRecent.filter((t) => t.pinned).map(threadRow)}
               </>
             )}
+            {sections.map((v) => {
+              const list = modeRecent.filter((t) => t.section === v.id && !t.done);
+              const open = !closedSections.includes(v.id);
+              return (
+                <div key={v.id} className="user-section">
+                  <div
+                    className={"sectionlabel section-head" + (menu?.label === "Section options for " + v.name ? " menu-open" : "")}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      openSectionMenu(v, { x: e.clientX, y: e.clientY });
+                    }}
+                  >
+                    <button
+                      className="section-toggle"
+                      aria-expanded={open}
+                      onClick={() => setClosedSections((a) => (open ? [...a, v.id] : a.filter((x) => x !== v.id)))}
+                    >
+                      {open ? <ChevronDown /> : <ChevronRight />}
+                      {v.name}
+                    </button>
+                    <button
+                      className="iconbutton"
+                      aria-label={"Options for section " + v.name}
+                      aria-haspopup="menu"
+                      onClick={(e) => openSectionMenu(v, anchorBelow(e.currentTarget, "end"))}
+                    >
+                      <Ellipsis />
+                    </button>
+                  </div>
+                  {open && (list.length ? list.map(threadRow) : <small className="quiet">No sessions here</small>)}
+                </div>
+              );
+            })}
             {code && s.projects.length > 0 && (
               <>
                 <div className="sectionlabel">
@@ -5370,6 +5465,51 @@ export function App({
               </button>
             </div>
           </div>
+        </Modal>
+      )}
+      {dialog === "section" && sectionDraft && (
+        <Modal title={sectionDraft.id ? "Rename section" : "New section"} close={() => setDialog(null)}>
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const name = sectionDraft.name.trim();
+              if (!name) return;
+              if (sectionDraft.id) {
+                const id = sectionDraft.id;
+                update((a) => ({ ...a, sections: (a.sections ?? []).map((x) => (x.id === id ? { ...x, name } : x)) }));
+              } else {
+                const id = uid(),
+                  ids = sectionDraft.move;
+                update((a) => ({
+                  ...a,
+                  sections: [...(a.sections ?? []), { id, name }],
+                  threads: a.threads.map((t) => (ids.includes(t.id) ? { ...t, section: id, done: false } : t)),
+                }));
+                setChosen([]);
+              }
+              setDialog(null);
+            }}
+          >
+            <label>
+              Name
+              <input
+                autoFocus
+                aria-label="Section name"
+                value={sectionDraft.name}
+                maxLength={60}
+                onChange={(e) => setSectionDraft({ ...sectionDraft, name: e.target.value })}
+              />
+            </label>
+            <div className="actions end">
+              <button type="button" onClick={() => setDialog(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="primary" disabled={!sectionDraft.name.trim()}>
+                {sectionDraft.id ? "Rename" : "Create"}
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
       {dialog === "remove-project" && removingProject && (() => {
