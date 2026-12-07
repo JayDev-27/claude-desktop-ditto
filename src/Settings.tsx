@@ -1087,6 +1087,12 @@ function ReadAloud({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) 
           <option value={1.3}>Fastest</option>
         </select>
       </Row>
+      <Row
+        name="Voice conversation"
+        help="Hold the microphone and talk: your words send when you let go, and the reply is read aloud."
+      >
+        <Toggle label="Voice conversation" value={!!prefs.voiceMode} onChange={(voiceMode) => patch({ voiceMode })} />
+      </Row>
       <Row name="Read replies aloud" help="Read each reply as soon as it finishes.">
         <Toggle label="Read replies aloud" value={!!prefs.autoRead} onChange={(autoRead) => patch({ autoRead })} />
       </Row>

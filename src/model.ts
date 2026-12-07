@@ -183,6 +183,8 @@ export type Settings = {
   voice?: "female" | "male";
   voiceRate?: number;
   autoRead?: boolean;
+  /** Voice conversation: dictation sends itself and replies are read aloud. */
+  voiceMode?: boolean;
   /** Wellbeing: minutes of active use a day before Ditto says so; 0 or unset is off. */
   dailyLimit?: number;
   /** Transcript view: Normal hides steps, Thinking shows reasoning, Verbose shows everything. */

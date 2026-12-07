@@ -702,7 +702,7 @@ export function App({
     reader.current = run;
   };
   const autoRead = (threadId: string, messageId: string) => {
-    if (!ref.current.settings.autoRead) return;
+    if (!ref.current.settings.autoRead && !ref.current.settings.voiceMode) return;
     window.setTimeout(() => {
       const m = ref.current.threads.find((t) => t.id === threadId)?.messages.find((v) => v.id === messageId);
       if (m?.content && !m.error) readAloud(m.id, m.content);
@@ -1132,6 +1132,7 @@ export function App({
     recorderBusy.current = true;
     try {
       const transcript = await native<string>("stop_recording");
+      if (transcript && ref.current.settings.voiceMode) sendAfterDictation.current = true;
       if (transcript) {
         setDraft((value) => {
           const textarea = draftInput.current;
@@ -1160,6 +1161,13 @@ export function App({
       recorderBusy.current = false;
     }
   };
+  // Voice conversation: the dictated words are sent once they're in the draft.
+  const sendAfterDictation = useRef(false);
+  useEffect(() => {
+    if (!sendAfterDictation.current || !draft.trim()) return;
+    sendAfterDictation.current = false;
+    void send();
+  }, [draft]);
   // Live dictation: words arrive while the microphone is held.
   useEffect(() => {
     if (!desktop || !recording) return;

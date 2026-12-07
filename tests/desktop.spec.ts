@@ -2932,3 +2932,38 @@ test("Read aloud speaks replies in the chosen female or male voice", async ({ pa
   await page.getByRole("button", { name: "Stop reading" }).click();
   await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible();
 });
+
+test("Voice conversation sends dictation on release and reads the reply aloud", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.spoken = [];
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        getVoices: () => [{ name: "Samantha", voiceURI: "com.apple.voice.compact.en-US.Samantha", lang: "en-US" }],
+        speak: (u: any) => w.spoken.push(u.text),
+        cancel: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+    w.SpeechSynthesisUtterance = function (this: any, text: string) {
+      this.text = text;
+    };
+    if (!localStorage.getItem("workspace"))
+      localStorage.setItem(
+        "workspace",
+        JSON.stringify({ version: 1, mode: "chat", threads: [], settings: { voiceMode: true } }),
+      );
+  });
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const recorder = page.getByRole("button", { name: "Press and hold to record" });
+  await recorder.dispatchEvent("pointerdown", { pointerId: 1, isPrimary: true, button: 0 });
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).recordingStarted))).toBe(true);
+  await page.locator(".voice-toggle").dispatchEvent("pointerup", { pointerId: 1, isPrimary: true, button: 0 });
+  // Sent without pressing Send, and the draft is cleared.
+  await expect(page.locator("article.message.user")).toContainText("Make a coding plan");
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).spoken)).toContain("Here is the greeting.");
+});
