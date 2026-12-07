@@ -4921,3 +4921,15 @@ button.sectionlabel.section-toggle:hover {
   padding-left: 12px;
   border-left: 1px solid var(--border);
 }
+.show-earlier {
+  display: block;
+  margin: 0 auto 18px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.show-earlier:hover {
+  background: var(--surface);
+  color: var(--text);
+}

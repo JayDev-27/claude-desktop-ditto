@@ -9,7 +9,7 @@ import { Secret, hasSecret, maskSecrets, rehypeSecrets, useMermaid } from "./ric
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { emit, listen } from "@tauri-apps/api/event";
@@ -131,6 +131,8 @@ import {
   type SlashItem,
 } from "./ClaudeCode";
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+/** How many messages a chat renders at first, and how many each "Show earlier" adds. */
+const MESSAGE_WINDOW = 60;
 /** Claude's new-chat starter chips and the prompts each one suggests. */
 const starters: Record<string, [typeof PenLine, string[]]> = {
   Write: [
@@ -618,6 +620,21 @@ export function App({
     p = activeProvider(s),
     model = s.settings.models[p.id] || "",
     busy = !!(thread && running[thread.id]);
+  // Long chats render their latest messages first and load earlier ones on demand.
+  const [earlier, setEarlier] = useState(0);
+  useEffect(() => setEarlier(0), [s.active]);
+  const total = thread?.messages.length ?? 0,
+    firstShown = find > 0 ? 0 : Math.max(0, total - MESSAGE_WINDOW - earlier);
+  const keepPlace = useRef<number | null>(null);
+  const showEarlier = () => {
+    keepPlace.current = scrollBox.current ? scrollBox.current.scrollHeight - scrollBox.current.scrollTop : null;
+    setEarlier((n) => n + MESSAGE_WINDOW);
+  };
+  useLayoutEffect(() => {
+    const el = scrollBox.current;
+    if (el && keepPlace.current !== null) el.scrollTop = el.scrollHeight - keepPlace.current;
+    keepPlace.current = null;
+  }, [earlier]);
   const location = { page, mode, active: s.active, root: s.root };
   const [history, setHistory] = useState({ entries: [location], index: 0 });
   useEffect(() => {
@@ -4184,11 +4201,17 @@ export function App({
                       const el = e.currentTarget;
                       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
                       if (follow.current !== atBottom) setAtBottom(follow.current);
+                      if (el.scrollTop < 80 && firstShown > 0 && keepPlace.current === null) showEarlier();
                     }}
                   >
                     <div className="message-inner">
+                      {firstShown > 0 && (
+                        <button className="show-earlier" onClick={showEarlier}>
+                          Show earlier messages ({firstShown})
+                        </button>
+                      )}
                       {thread.messages.map((m, i) =>
-                        m.role === "tool" ? (
+                        i < firstShown ? null : m.role === "tool" ? (
                           <div className="tool-note" key={m.id}>
                             <Check size={14} /> Tool result added
                           </div>

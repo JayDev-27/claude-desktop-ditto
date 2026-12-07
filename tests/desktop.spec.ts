@@ -2501,3 +2501,32 @@ test("Bounce Dock icon asks for attention on approvals only when turned on", asy
   await expect(page.getByText("Allow Project access?").last()).toBeVisible();
   await expect.poll(bounces).toBe(1);
 });
+
+test("long chats render the latest messages first and load earlier ones", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const messages = Array.from({ length: 150 }, (_, i) => ({
+      id: "m" + i,
+      role: i % 2 ? "assistant" : "user",
+      content: "Message number " + i,
+    }));
+    const threads = [{ id: "long", title: "Long chat", mode: "chat", root: "", at: 1000, messages }];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  await page.locator(".thread-row", { hasText: "Long chat" }).getByRole("button").first().click();
+  const shown = page.locator("article.message");
+  await expect(shown).toHaveCount(60);
+  await expect(page.getByText("Message number 149", { exact: true })).toBeVisible();
+  await expect(page.getByText("Message number 89", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Show earlier messages (90)" }).click();
+  await expect(shown).toHaveCount(120);
+  // The view stays where it was instead of jumping to the oldest message.
+  await expect(page.getByText("Message number 90", { exact: true })).toBeInViewport();
+
+  // Scrolling to the top loads the rest.
+  await page.locator(".messages").evaluate((el) => (el.scrollTop = 0));
+  await expect(shown).toHaveCount(150);
+  await expect(page.getByRole("button", { name: /Show earlier messages/ })).toHaveCount(0);
+});
