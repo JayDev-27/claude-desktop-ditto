@@ -2229,9 +2229,20 @@ test("a very long paste becomes a Pasted text attachment", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Remove Pasted text 2.txt" })).toBeVisible();
   await expect(box).toHaveValue("short note");
 
+  // Clicking a text attachment previews it; Remove in the preview drops it.
+  await page.getByRole("button", { name: "Preview Pasted text.txt" }).click();
+  const preview = page.getByRole("dialog", { name: "Pasted text.txt" });
+  await expect(preview).toContainText("1,080 characters · 121 lines");
+  await expect(preview.getByLabel("Contents of Pasted text.txt")).toContainText("log line");
+  await preview.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: "Remove Pasted text.txt" })).toBeVisible();
+  await page.getByRole("button", { name: "Preview Pasted text 2.txt" }).click();
+  await page.getByRole("dialog", { name: "Pasted text 2.txt" }).getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("button", { name: "Remove Pasted text 2.txt" })).toHaveCount(0);
+
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   const sent = page.locator(".message.user").last();
   await expect(sent).toContainText("Pasted text.txt");
-  await expect(sent).toContainText("Pasted text 2.txt");
+  await expect(sent).not.toContainText("Pasted text 2.txt");
   await expect(page.locator(".attachments")).toHaveCount(0);
 });

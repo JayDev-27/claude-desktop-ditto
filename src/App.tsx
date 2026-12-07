@@ -476,6 +476,7 @@ export function App({
     [dragProject, setDragProject] = useState<string | null>(null),
     [projectShown, setProjectShown] = useState<Record<string, number>>({}),
     [markup, setMarkup] = useState<number | null>(null),
+    [previewFile, setPreviewFile] = useState<number | null>(null),
     // Sessions picked with Shift-click for a bulk action.
     [chosen, setChosen] = useState<string[]>([]),
     [showDone, setShowDone] = useState(false),
@@ -3136,17 +3137,46 @@ export function App({
                   </button>
                 </span>
               ) : (
-                <button
-                  key={i}
-                  aria-label={"Remove " + f.name}
-                  title={f.name}
-                  onClick={() => setFiles((a) => a.filter((_, n) => n !== i))}
-                >
-                  <FileText />
-                  {f.name}
-                  <X />
-                </button>
+                <span key={i} className="file-chip">
+                  <button aria-label={"Preview " + f.name} title="Preview" onClick={() => setPreviewFile(i)}>
+                    <FileText />
+                    {f.name}
+                  </button>
+                  <button
+                    aria-label={"Remove " + f.name}
+                    title="Remove"
+                    onClick={() => setFiles((a) => a.filter((_, n) => n !== i))}
+                  >
+                    <X />
+                  </button>
+                </span>
               ),
+            )}
+            {previewFile !== null && files[previewFile] && !files[previewFile].mime && (
+              <Modal title={files[previewFile].name} close={() => setPreviewFile(null)} wide>
+                <div className="file-preview">
+                  <small className="quiet">
+                    {files[previewFile].content.length.toLocaleString()} characters ·{" "}
+                    {files[previewFile].content.split("\n").length.toLocaleString()} lines
+                  </small>
+                  <pre aria-label={"Contents of " + files[previewFile].name}>{files[previewFile].content}</pre>
+                  <div className="actions end">
+                    <button
+                      className="danger"
+                      onClick={() => {
+                        const at = previewFile;
+                        setFiles((a) => a.filter((_, n) => n !== at));
+                        setPreviewFile(null);
+                      }}
+                    >
+                      Remove
+                    </button>
+                    <button className="primary" autoFocus onClick={() => setPreviewFile(null)}>
+                      Done
+                    </button>
+                  </div>
+                </div>
+              </Modal>
             )}
             {markup !== null && files[markup]?.mime && (
               <ImageMarkup

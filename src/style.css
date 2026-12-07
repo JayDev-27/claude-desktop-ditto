@@ -4540,16 +4540,19 @@ kbd.off {
 }
 
 /* Staged image: thumbnail opens markup, X removes. */
-.attachments .image-chip {
+.attachments .image-chip,
+.attachments .file-chip {
   display: inline-flex;
   align-items: stretch;
   border-radius: 6px;
   overflow: hidden;
 }
-.attachments .image-chip button {
+.attachments .image-chip button,
+.attachments .file-chip button {
   border-radius: 0;
 }
-.attachments .image-chip button + button {
+.attachments .image-chip button + button,
+.attachments .file-chip button + button {
   padding: 5px 6px;
   border-left: 1px solid var(--border);
 }
@@ -4705,4 +4708,22 @@ button.sectionlabel.section-toggle:hover {
 .projectrow .project-status {
   margin: 0 0 0 auto;
   flex: none;
+}
+
+/* Preview of a staged text attachment. */
+.file-preview {
+  display: grid;
+  gap: 10px;
+  padding: 14px 19px 19px;
+}
+.file-preview pre {
+  margin: 0;
+  max-height: 55vh;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--field);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
