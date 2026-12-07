@@ -145,6 +145,83 @@ fn notify_done(title: String, body: String) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     Ok(())
 }
+/// Arguments for sending a notice through the Mac's Mail app. The address,
+/// subject and body go in as script arguments, never into the script text.
+fn email_args(to: &str, subject: &str, body: &str) -> Result<Vec<String>, String> {
+    let to = to.trim();
+    let valid = to.len() <= 254
+        && !to
+            .chars()
+            .any(|c| c.is_whitespace() || c == '"' || c == '<' || c == '>')
+        && to.split('@').count() == 2
+        && to.split('@').all(|part| !part.is_empty())
+        && to
+            .rsplit('@')
+            .next()
+            .is_some_and(|d| d.contains('.') && !d.starts_with('.') && !d.ends_with('.'));
+    if !valid {
+        return Err("Enter a valid email address.".into());
+    }
+    let clip = |s: &str, n: usize| s.chars().take(n).collect::<String>();
+    let mut args: Vec<String> = [
+        "on run argv",
+        "tell application \"Mail\"",
+        "set m to make new outgoing message with properties {subject:(item 2 of argv), content:(item 3 of argv), visible:false}",
+        "tell m to make new to recipient at end of to recipients with properties {address:(item 1 of argv)}",
+        "send m",
+        "end tell",
+        "end run",
+    ]
+    .iter()
+    .flat_map(|line| ["-e".to_string(), line.to_string()])
+    .collect();
+    args.extend([to.to_string(), clip(subject, 200), clip(body, 4000)]);
+    Ok(args)
+}
+/// Emails a session notice to the user's own address through Mail (Settings → General).
+#[tauri::command]
+async fn send_email_notice(to: String, subject: String, body: String) -> Result<(), String> {
+    let args = email_args(&to, &subject, &body)?;
+    let out = tokio::process::Command::new("/usr/bin/osascript")
+        .args(args)
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let why = String::from_utf8_lossy(&out.stderr);
+        Err(if why.contains("-1743") || why.contains("Not authorized") {
+            "Allow Ditto to control Mail in System Settings → Privacy & Security → Automation."
+                .into()
+        } else {
+            format!("Mail couldn't send the email: {}", why.trim())
+        })
+    }
+}
+#[cfg(test)]
+mod email_tests {
+    #[test]
+    fn email_values_are_arguments_not_script() {
+        let args = super::email_args(" me@example.com ", "Done \" & quit", "Body").unwrap();
+        let script = args.iter().take(14).cloned().collect::<Vec<_>>().join("\n");
+        assert!(!script.contains("me@example.com") && !script.contains("quit"));
+        assert_eq!(&args[14..], ["me@example.com", "Done \" & quit", "Body"]);
+        for bad in [
+            "",
+            "me",
+            "me@",
+            "@x.com",
+            "a@b",
+            "a b@c.com",
+            "a@b@c.com",
+            "\"x\"@c.com",
+            "a@.com",
+        ] {
+            assert!(super::email_args(bad, "s", "b").is_err(), "{bad}");
+        }
+    }
+}
 /// Show a project folder in Finder or open Terminal there.
 #[tauri::command]
 fn reveal_path(path: String, app: String) -> Result<(), String> {
@@ -601,6 +678,7 @@ fn main() {
             workspace::new_worktree,
             open_link,
             preview::preview_html,
+            send_email_notice,
             tts::tts_model_ready,
             tts::download_tts_model,
             tts::tts_speak,

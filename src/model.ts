@@ -166,6 +166,9 @@ export type Settings = {
   notifications: boolean;
   /** Which events send that notification; each is on unless turned off. */
   notifyOn?: { done?: boolean; error?: boolean; approval?: boolean };
+  /** Email notices through Mail to this address when you've been away from Ditto. */
+  emailTo?: string;
+  emailAfter?: number;
   /** Keep the Mac from sleeping while a session is running. */
   keepAwake?: boolean;
   /** Menu bar icon; on unless turned off, like Claude. */

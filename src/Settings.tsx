@@ -378,6 +378,7 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ex
                   ))}
                 </div>
               )}
+              <EmailNotices prefs={prefs} patch={patch} notify={notify} />
               <Row name="Recent chats" help="Show recent conversations in the sidebar.">
                 <Toggle
                   label="Recent chats"
@@ -1196,6 +1197,87 @@ function ReadAloud({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) 
       <Row name="Read replies aloud" help="Read each reply as soon as it finishes.">
         <Toggle label="Read replies aloud" value={!!prefs.autoRead} onChange={(autoRead) => patch({ autoRead })} />
       </Row>
+    </>
+  );
+}
+
+/** Settings → General: email notices through the Mac's Mail app when you're away. */
+function EmailNotices({
+  prefs,
+  patch,
+  notify,
+}: {
+  prefs: Prefs;
+  patch: (p: Partial<Prefs>) => void;
+  notify: (s: string) => void;
+}) {
+  const [draft, setDraft] = useState(prefs.emailTo ?? "");
+  const [on, setOn] = useState(!!prefs.emailTo);
+  if (!desktop) return null;
+  const valid = /^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>.]+$/.test(draft.trim());
+  return (
+    <>
+      <Row
+        name="Email notifications"
+        help="Email me about sessions after I've been away from Ditto for a while. Sent from your own Mail app."
+      >
+        <Toggle
+          label="Email notifications"
+          value={on}
+          onChange={(v) => {
+            setOn(v);
+            if (!v) patch({ emailTo: "" });
+          }}
+        />
+      </Row>
+      {on && (
+        <div className="sub-rows" role="group" aria-label="Email notifications">
+          <Row name="Send to" help={prefs.emailTo ? `Emails go to ${prefs.emailTo}.` : "Your own email address."}>
+            <input
+              type="email"
+              aria-label="Email address"
+              placeholder="you@example.com"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            <button
+              type="button"
+              disabled={!valid || draft.trim() === prefs.emailTo}
+              onClick={() => patch({ emailTo: draft.trim() })}
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              disabled={!prefs.emailTo}
+              onClick={() =>
+                native("send_email_notice", {
+                  to: prefs.emailTo,
+                  subject: "Ditto: test email",
+                  body: "Email notifications from Ditto are working.",
+                })
+                  .then(() => notify("Test email sent to " + prefs.emailTo))
+                  .catch((e) => notify(String(e)))
+              }
+            >
+              Send test
+            </button>
+          </Row>
+          <Row name="After I've been away for">
+            <select
+              aria-label="Email after away"
+              value={prefs.emailAfter ?? 10}
+              onChange={(e) => patch({ emailAfter: Number(e.target.value) })}
+            >
+              <option value={0}>Any time</option>
+              <option value={5}>5 minutes</option>
+              <option value={10}>10 minutes</option>
+              <option value={30}>30 minutes</option>
+              <option value={60}>1 hour</option>
+            </select>
+          </Row>
+        </div>
+      )}
     </>
   );
 }

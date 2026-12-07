@@ -682,6 +682,18 @@ export function App({
       events.forEach((e) => window.removeEventListener(e, input));
     };
   }, [breakEvery, dailyLimit, windowSession, notify]);
+  // When Ditto last lost focus, for email notices; null while it's in front.
+  const awaySince = useRef<number | null>(document.hasFocus() ? null : Date.now());
+  useEffect(() => {
+    const blur = () => (awaySince.current ??= Date.now());
+    const focus = () => (awaySince.current = null);
+    window.addEventListener("blur", blur);
+    window.addEventListener("focus", focus);
+    return () => {
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("focus", focus);
+    };
+  }, []);
   // Quiet hours: say once when they begin while Ditto is open.
   const quiet = s.settings.quietHours ? `${s.settings.quietFrom ?? "22:00"}-${s.settings.quietTo ?? "07:00"}` : "";
   useEffect(() => {
@@ -1342,8 +1354,14 @@ export function App({
   /** A macOS notification while Ditto is in the background, if Settings allow this kind. */
   const systemNotice = (kind: "done" | "error" | "approval", title: string, body: string) => {
     const prefs = ref.current.settings;
-    if (!desktop || !prefs.notifications || prefs.notifyOn?.[kind] === false || document.hasFocus()) return;
-    if (inQuietHours(prefs)) return;
+    if (!desktop || prefs.notifyOn?.[kind] === false || document.hasFocus()) return;
+    // Email, like Claude: only once you've been away from Ditto for a while.
+    const away = awaySince.current;
+    if (prefs.emailTo && away && Date.now() - away >= (prefs.emailAfter ?? 10) * 60_000)
+      native("send_email_notice", { to: prefs.emailTo, subject: `Ditto: ${title}`, body: `${title}\n\n${body}` }).catch(
+        (e) => notify(String(e)),
+      );
+    if (!prefs.notifications || inQuietHours(prefs)) return;
     native("notify_done", { title, body }).catch(() => {});
   };
   const modifyThread = (id: string, fn: (t: Thread) => Thread) =>

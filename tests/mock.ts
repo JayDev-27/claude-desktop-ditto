@@ -61,6 +61,10 @@ export async function workspace(page: Page) {
           (w.saveDialogs ||= []).push(a.name);
           return true;
         }
+        if (cmd === "send_email_notice") {
+          (w.emails ||= []).push(a);
+          return null;
+        }
         if (cmd === "preview_html") {
           (w.previews ||= []).push(a.html);
           return "p" + w.previews.length;

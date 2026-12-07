@@ -2571,6 +2571,50 @@ test("notifications can be chosen per event: finished, error and approval", asyn
   expect(notices.map((n: any) => n.body)).toEqual(["Needs your approval to continue."]);
 });
 
+test("email notifications go through Mail once you've been away", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+  await setEngine(page, "codex");
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("switch", { name: "Email notifications" }).click();
+  const address = page.getByRole("textbox", { name: "Email address" });
+  await address.fill("not an address");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await address.fill("ada@example.com");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Emails go to ada@example.com.")).toBeVisible();
+  await page.getByRole("button", { name: "Send test" }).click();
+  await expect(page.getByText("Test email sent to ada@example.com")).toBeVisible();
+  await page.getByRole("combobox", { name: "Email after away" }).selectOption("0");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  const emails = () => page.evaluate(() => (window as any).emails ?? []);
+  expect((await emails())[0]).toMatchObject({ to: "ada@example.com", subject: "Ditto: test email" });
+
+  // Away from Ditto: the approval request is emailed too.
+  await page.evaluate(() => {
+    document.hasFocus = () => false;
+    window.dispatchEvent(new Event("blur"));
+  });
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Inspect the project");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Allow Project access?")).toBeVisible();
+  await expect.poll(async () => (await emails()).length).toBe(2);
+  expect((await emails())[1]).toMatchObject({ to: "ada@example.com" });
+  expect((await emails())[1].body).toContain("Needs your approval to continue.");
+
+  // Back in Ditto: no email for what happens while you're here.
+  await page.evaluate(() => {
+    document.hasFocus = () => true;
+    window.dispatchEvent(new Event("focus"));
+  });
+  await page.getByRole("button", { name: "Allow once" }).click();
+  await expect(page.getByText("Codex finished.")).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await emails()).toHaveLength(2);
+});
+
 test("Keep awake holds off sleep only while a session runs, and only when turned on", async ({ page }) => {
   await onEngine(page, "claude");
   await workspace(page);
