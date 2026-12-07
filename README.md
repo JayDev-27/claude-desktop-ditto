@@ -71,10 +71,6 @@
 ## 🌐 Website
 
 <p align="center">
-  <a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-desktop.webp" width="100%" alt="Ditto's dark homepage with the interactive cat workshop and the scrolling provider strip"></a>
-</p>
-
-<p align="center">
   <a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-workshop.gif" width="100%" alt="Moss pours from a watering can and Tofu turns a page in Ditto's live website workshop"></a>
 </p>
 
