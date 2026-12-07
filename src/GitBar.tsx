@@ -37,7 +37,9 @@ export function GitBar({
   suggestion,
   notify,
   ask,
+  autoFix,
 }: {
+  autoFix?: { on: boolean; set: (on: boolean) => void };
   ask?: (text: string, file: Attachment) => void;
   root: string;
   refresh: number;
@@ -233,6 +235,20 @@ export function GitBar({
           <button onClick={() => feedback("comments")} disabled={!!busy}>
             {busy === "comments" ? "Getting comments…" : "Address comments"}
           </button>
+          {autoFix && (
+            <label
+              className="git-check git-autofix"
+              title="When the checks fail, Ditto sends the failures to this session to fix (up to 3 times)"
+            >
+              <input
+                type="checkbox"
+                role="switch"
+                checked={autoFix.on}
+                onChange={(e) => autoFix.set(e.target.checked)}
+              />
+              Auto-fix
+            </label>
+          )}
         </div>
       )}
       {form === "commit" && (

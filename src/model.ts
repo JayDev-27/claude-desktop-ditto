@@ -117,6 +117,8 @@ export type Thread = {
   unread?: boolean;
   /** Marked done: listed under Done until you send in it again. */
   done?: boolean;
+  /** Auto-fix: when the open pull request's checks fail, send the failures to this session (up to 3 times). */
+  autoFix?: { on: boolean; tries: number; last?: string };
   /** A sidebar section you made; the session is listed there. */
   section?: string;
 };

@@ -1,5 +1,6 @@
 import { WorkspaceSearch } from "./WorkspaceSearch";
 import { pickKnowledge, type KnowledgeFile } from "./knowledge";
+import type { GitInfo } from "./GitBar";
 import { shortcutGroups } from "./shortcuts";
 import { History, ago } from "./History";
 import { SplitPane } from "./SplitPane";
@@ -2031,6 +2032,54 @@ export function App({
       void generate(updated);
     }
   }, [queued, running]);
+  // Auto-fix: watch the pull request of each session that has it on and, when
+  // its checks fail, queue the failures as a message to that session.
+  useEffect(() => {
+    const check = async () => {
+      for (const t of ref.current.threads) {
+        if (!t.autoFix?.on || !t.root) continue;
+        const info = await native<GitInfo>("git_info", { root: t.root }).catch(() => null);
+        const pr = info?.pr;
+        if (!pr) continue;
+        if (pr.state !== "OPEN") {
+          modifyThread(t.id, (x) => ({ ...x, autoFix: undefined }));
+          notify(`Auto-fix is off: #${pr.number} is ${pr.state.toLowerCase()}`);
+          continue;
+        }
+        const { failed, pending } = pr.checks;
+        if (pending || !failed) continue;
+        const text = await native<string>("git_pr_feedback", { root: t.root, kind: "checks" }).catch(() => "");
+        if (!text) continue;
+        // The same failures once only; a new run that fails again counts as a new try.
+        const mark = text.replace(/https:\S+/g, "").slice(0, 2000);
+        const auto = t.autoFix;
+        if (auto.last === mark || jobs.current[t.id] || queued[t.id]?.length) continue;
+        if (auto.tries >= 3) {
+          modifyThread(t.id, (x) => ({ ...x, autoFix: undefined }));
+          notify(`Auto-fix stopped after 3 tries on #${pr.number}. Have a look at the checks.`);
+          continue;
+        }
+        modifyThread(t.id, (x) => ({ ...x, autoFix: { on: true, tries: auto.tries + 1, last: mark } }));
+        notify(`Checks failed on #${pr.number}. Auto-fix is sending the failures to “${t.title}”.`);
+        setQueued((q) => ({
+          ...q,
+          [t.id]: [
+            ...(q[t.id] ?? []),
+            {
+              id: uid(),
+              role: "user",
+              at: Date.now(),
+              content: `Auto-fix: the checks on pull request #${pr.number} failed. Fix them using the attached failures, then commit and push the fix.`,
+              files: [{ name: `pr-${pr.number}-failing-checks.md`, content: text }],
+            },
+          ],
+        }));
+      }
+    };
+    const timer = window.setInterval(check, 60_000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued]);
   /** A reply cut off partway (stopped, interrupted or failed mid-stream). */
   const cutOff = (m?: Message) => !!m && m.role === "assistant" && !!m.error && !!m.content.trim() && !m.calls?.length;
   const rate = (threadId: string, messageId: string, value?: "up" | "down", note?: string) =>
@@ -5229,6 +5278,17 @@ export function App({
                 setFiles((a) => [...a, v]);
                 notify("Attached " + v.name);
               }}
+              autoFix={
+                thread?.root === root && thread.mode === "code"
+                  ? {
+                      on: !!thread.autoFix?.on,
+                      set: (on) => {
+                        modifyThread(thread.id, (x) => ({ ...x, autoFix: on ? { on: true, tries: 0 } : undefined }));
+                        notify(on ? "Auto-fix is on: Ditto checks the pull request every minute" : "Auto-fix is off");
+                      },
+                    }
+                  : undefined
+              }
               ask={(text, file) => {
                 setFiles((a) => [...a.filter((f) => f.name !== file.name), file]);
                 setDraft(text);

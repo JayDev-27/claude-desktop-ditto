@@ -464,6 +464,79 @@ test("Changes commits to a new branch, pushes and opens a pull request", async (
   await expect(page.getByText("This folder isn't a Git repository.")).toBeVisible();
 });
 
+test("Auto-fix sends a pull request's failing checks to its session once", async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.git = {
+      branch: "ditto/greeting",
+      default_branch: "main",
+      upstream: "origin/ditto/greeting",
+      ahead: 0,
+      behind: 0,
+      changes: 0,
+      remote: true,
+      gh: true,
+      pr: {
+        number: 42,
+        url: "https://github.com/ada/site/pull/42",
+        title: "Greet visitors",
+        state: "OPEN",
+        draft: false,
+        checks: { passed: 2, failed: 1, pending: 0 },
+      },
+    };
+    if (localStorage.getItem("workspace")) return;
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({
+        version: 1,
+        mode: "code",
+        root: "/sample/workspace",
+        projects: ["/sample/workspace"],
+        active: "t1",
+        threads: [
+          {
+            id: "t1",
+            title: "Greeting",
+            mode: "code",
+            root: "/sample/workspace",
+            at: 1000,
+            messages: [
+              { id: "u1", role: "user", content: "Add a greeting" },
+              { id: "a1", role: "assistant", content: "Done." },
+            ],
+          },
+        ],
+        settings: {},
+      }),
+    );
+  });
+  await workspace(page);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.getByText("Greeting", { exact: true }).first().click();
+  await button("Open side panel").click();
+  await button("Changes").click();
+  const git = page.getByRole("region", { name: "Git" });
+  await git.getByRole("switch", { name: "Auto-fix" }).check();
+  await expect(page.getByText("Auto-fix is on")).toBeVisible();
+  await page.clock.runFor(61_000);
+  await expect(page.getByText(/Auto-fix is sending the failures to “Greeting”/)).toBeVisible();
+  await expect(
+    page.locator("article.message.user", { hasText: "Auto-fix: the checks on pull request #42 failed" }),
+  ).toBeVisible();
+  const autoFix = () => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").threads[0].autoFix);
+  await expect.poll(autoFix).toMatchObject({ on: true, tries: 1 });
+  // The same failures aren't sent twice.
+  await page.clock.runFor(61_000);
+  await expect(page.locator("article.message.user", { hasText: "Auto-fix:" })).toHaveCount(1);
+  // Merged: Auto-fix turns itself off.
+  await page.evaluate(() => ((window as any).git.pr.state = "MERGED"));
+  await page.clock.runFor(61_000);
+  await expect(page.getByText("Auto-fix is off: #42 is merged")).toBeVisible();
+  await expect.poll(autoFix).toBeUndefined();
+});
+
 test("hold to record inserts local transcription into the draft before sending", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();

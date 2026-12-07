@@ -40,7 +40,10 @@ export function Inspector({
   sessionTitle,
   notify,
   ask,
+  autoFix,
 }: {
+  /** The session's Auto-fix switch, when the session works in this folder. */
+  autoFix?: { on: boolean; set: (on: boolean) => void };
   /** Puts a prompt and an attachment in the composer for you to send. */
   ask?: (text: string, file: Attachment) => void;
   /** The session's title, to suggest a commit message. */
@@ -340,6 +343,7 @@ export function Inspector({
           suggestion={sessionTitle}
           notify={notify}
           ask={ask}
+          autoFix={autoFix}
         />
       )}
       {busy && <small>Loading…</small>}
