@@ -4354,3 +4354,11 @@ button.sectionlabel.section-toggle:hover {
 .section-toggle + .day-group .day-label {
   padding-top: 0;
 }
+
+/* A heading that will take the sessions being dragged. */
+.sectionlabel.drop-target {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}

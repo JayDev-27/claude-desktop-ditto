@@ -501,6 +501,9 @@ export function App({
     [chosen, setChosen] = useState<string[]>([]),
     [showDone, setShowDone] = useState(false),
     [recentsClosed, setRecentsClosed] = useState(false),
+    // Sessions being dragged onto a section, and the section under the pointer.
+    [dragSessions, setDragSessions] = useState<string[] | null>(null),
+    [dropSection, setDropSection] = useState<string | null>(null),
     [closedSections, setClosedSections] = useState<string[]>([]),
     // The section dialog: a name, and either the section being renamed or the sessions to move into a new one.
     [sectionDraft, setSectionDraft] = useState<{ name: string; id?: string; move: string[] } | null>(null),
@@ -2450,9 +2453,39 @@ export function App({
     />
   );
   const picked = s.threads.find((t) => t.id === selectedThread);
+  /** Drop target props for a sidebar heading that takes dragged sessions. */
+  const sessionDrop = (target: string, drop: (ids: string[]) => void) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!dragSessions) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      setDropSection(target);
+    },
+    onDragLeave: () => setDropSection((v) => (v === target ? null : v)),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      const ids = dragSessions;
+      setDragSessions(null);
+      setDropSection(null);
+      if (ids) {
+        drop(ids);
+        setChosen([]);
+      }
+    },
+  });
   const threadRow = (t: Thread) => (
     <div
       key={t.id}
+      draggable={renaming !== t.id}
+      onDragStart={(e) => {
+        setDragSessions(chosen.includes(t.id) ? chosen : [t.id]);
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/x-ditto-session", t.id);
+      }}
+      onDragEnd={() => {
+        setDragSessions(null);
+        setDropSection(null);
+      }}
       className={
         "thread-row " +
         (thread?.id === t.id && page === "home" ? "selected" : "") +
@@ -3673,7 +3706,12 @@ export function App({
               return (
                 <div key={v.id} className="user-section">
                   <div
-                    className={"sectionlabel section-head" + (menu?.label === "Section options for " + v.name ? " menu-open" : "")}
+                    className={
+                      "sectionlabel section-head" +
+                      (menu?.label === "Section options for " + v.name ? " menu-open" : "") +
+                      (dropSection === v.id ? " drop-target" : "")
+                    }
+                    {...sessionDrop(v.id, (ids) => moveTo(ids, v.id))}
                     onContextMenu={(e) => {
                       e.preventDefault();
                       openSectionMenu(v, { x: e.clientX, y: e.clientY });
@@ -3823,7 +3861,8 @@ export function App({
               (!claudeCode || sidebarRecent.some((t) => !t.root)) && (
                 <>
                   <button
-                    className="sectionlabel section-toggle"
+                    className={"sectionlabel section-toggle" + (dropSection === "recents" ? " drop-target" : "")}
+                    {...sessionDrop("recents", (ids) => moveTo(ids, undefined))}
                     aria-expanded={!recentsClosed}
                     onClick={() => setRecentsClosed((v) => !v)}
                   >

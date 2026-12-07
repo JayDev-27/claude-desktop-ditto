@@ -2077,3 +2077,38 @@ test("Recents are grouped by day and the heading folds them", async ({ page }) =
   await heading.click();
   await expect(groups).toHaveCount(4);
 });
+
+test("sessions can be dragged onto a section, and back onto Recents", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const threads = ["Plan", "Draft", "Review"].map((title, i) => ({
+      id: "g" + i,
+      title,
+      mode: "chat",
+      root: "",
+      at: Date.now() - (3 - i) * 1000,
+      messages: [{ id: "gm" + i, role: "user", content: "hi" }],
+    }));
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, mode: "chat", threads, sections: [{ id: "w", name: "Writing" }], settings: {} }),
+    );
+  });
+  await workspace(page);
+  const row = (name: string) => page.locator(".thread-row", { hasText: new RegExp("^" + name + "$") });
+  const section = page.locator(".user-section");
+  const head = section.locator(".section-head");
+  await expect(section.getByText("No sessions here")).toBeVisible();
+  await row("Plan").dragTo(head);
+  await expect(section.locator(".thread-row")).toHaveText(["Plan"]);
+
+  await row("Draft").getByRole("button").first().click();
+  await row("Review").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await row("Review").dragTo(head);
+  await expect(section.locator(".thread-row")).toHaveCount(3);
+  await expect(page.locator(".thread-row.chosen")).toHaveCount(0);
+
+  await section.locator(".thread-row", { hasText: "Plan" }).dragTo(page.getByRole("button", { name: "Recents" }));
+  await expect(section.locator(".thread-row")).toHaveCount(2);
+  await expect(page.locator(".day-group .thread-row")).toHaveText(["Plan"]);
+});
