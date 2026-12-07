@@ -19,6 +19,7 @@ import {
   Plug,
 } from "lucide-react";
 import { TodoList, type Todo } from "./ClaudeCode";
+import { GitBar } from "./GitBar";
 import { native } from "./bridge";
 import { IconButton, Modal } from "./UI";
 import type { Attachment, ToolCall } from "./model";
@@ -36,7 +37,12 @@ export function Inspector({
   connectors,
   hiddenCards = [],
   setHiddenCards,
+  sessionTitle,
+  notify,
 }: {
+  /** The session's title, to suggest a commit message. */
+  sessionTitle?: string;
+  notify?: (s: string) => void;
   context?: { used: number; total: number } | null;
   /** The latest task list of the session, for the Tasks card. */
   todos?: Todo[];
@@ -322,6 +328,15 @@ export function Inspector({
         <button onClick={chooseProject}>
           <Files /> Choose a project folder
         </button>
+      )}
+      {root && tab === "diff" && (
+        <GitBar
+          root={root}
+          refresh={refresh}
+          changed={() => setRefresh((r) => r + 1)}
+          suggestion={sessionTitle}
+          notify={notify}
+        />
       )}
       {busy && <small>Loading…</small>}
       {error && <p className="notice">{error}</p>}

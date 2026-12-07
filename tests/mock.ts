@@ -404,6 +404,44 @@ export async function workspace(page: Page) {
           return;
         }
         if (cmd === "terminal_resize" || cmd === "close_terminal") return;
+        if (cmd === "git_info") {
+          if (w.gitError) throw w.gitError;
+          return (w.git ||= {
+            branch: "main",
+            default_branch: "main",
+            upstream: "origin/main",
+            ahead: 0,
+            behind: 0,
+            changes: 1,
+            remote: true,
+            gh: true,
+            pr: null,
+          });
+        }
+        if (cmd === "git_commit") {
+          (w.gitCalls ||= []).push(["commit", a]);
+          if (a.branch) Object.assign(w.git, { branch: a.branch, upstream: null });
+          Object.assign(w.git, { changes: 0, ahead: w.git.ahead + 1 });
+          return "abc1234";
+        }
+        if (cmd === "git_push") {
+          (w.gitCalls ||= []).push(["push", a]);
+          Object.assign(w.git, { ahead: 0, upstream: "origin/" + w.git.branch });
+          return null;
+        }
+        if (cmd === "git_create_pr") {
+          (w.gitCalls ||= []).push(["pr", a]);
+          Object.assign(w.git, { ahead: 0, upstream: "origin/" + w.git.branch });
+          w.git.pr = {
+            number: 42,
+            url: "https://github.com/ada/site/pull/42",
+            title: a.title,
+            state: "OPEN",
+            draft: a.draft,
+            checks: { passed: 2, failed: 0, pending: 1 },
+          };
+          return w.git.pr.url;
+        }
         if (cmd === "git_diff")
           return " M welcome.txt\ndiff --git a/welcome.txt b/welcome.txt\n--- a/welcome.txt\n+++ b/welcome.txt\n-Hi\n+Hello, Ditto!\n+Welcome";
         if (cmd === "project_files") return ["welcome.txt"];

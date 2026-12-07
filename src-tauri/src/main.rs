@@ -3,6 +3,7 @@ mod chrome;
 mod claude;
 mod ditto_code;
 mod gateway;
+mod git;
 mod harness;
 mod login;
 mod mcp;
@@ -688,6 +689,10 @@ fn main() {
             send_email_notice,
             browser_tab::browser_tab,
             chrome::chrome_status,
+            git::git_info,
+            git::git_commit,
+            git::git_push,
+            git::git_create_pr,
             tts::tts_model_ready,
             tts::download_tts_model,
             tts::tts_speak,

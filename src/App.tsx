@@ -5214,6 +5214,8 @@ export function App({
               connectors={{ names: s.servers.map((v) => v.name), manage: () => openPlugins("servers") }}
               hiddenCards={s.settings.hiddenCards}
               setHiddenCards={(hiddenCards) => patch({ hiddenCards })}
+              sessionTitle={thread && thread.title !== "New chat" ? thread.title : undefined}
+              notify={notify}
               instructions={root ? { file: instructionsFile, edit: editInstructions } : undefined}
               claudeLayout={claudeCode}
               chooseProject={addProject}

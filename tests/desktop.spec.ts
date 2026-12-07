@@ -415,6 +415,55 @@ test("Claude Code browser tabs navigate and share the side panel with project to
   await expect(page.getByText("diff --git a/welcome.txt b/welcome.txt")).toBeVisible();
 });
 
+test("Changes commits to a new branch, pushes and opens a pull request", async ({ page }) => {
+  await workspace(page);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Code").click();
+  await button("Open side panel").click();
+  await button("Files").click();
+  await button("Choose a project folder").click();
+  await button("Back to side panel").click();
+  await button("Changes").click();
+  const git = page.getByRole("region", { name: "Git" });
+  await expect(git).toContainText("main");
+  // On the default branch, Commit offers a new branch first.
+  await git.getByRole("button", { name: "Commit", exact: true }).click();
+  const commit = page.getByRole("form", { name: "Commit changes" });
+  await expect(commit.getByRole("checkbox", { name: "Commit to a new branch" })).toBeChecked();
+  await expect(commit.getByRole("button", { name: "Commit 1 file" })).toBeDisabled();
+  await commit.getByRole("textbox", { name: "Commit message" }).fill("Greet visitors");
+  await commit.getByRole("textbox", { name: "Branch name" }).fill("ditto/greeting");
+  await commit.getByRole("button", { name: "Commit 1 file" }).click();
+  await expect(page.getByText("Committed 1 file to ditto/greeting")).toBeVisible();
+  await expect(git).toContainText("ditto/greeting");
+  // Not pushed yet, so Create PR is offered (it pushes first).
+  await git.getByRole("button", { name: "Create PR" }).click();
+  const pr = page.getByRole("form", { name: "Create pull request" });
+  await expect(pr.getByRole("textbox", { name: "Pull request title" })).toHaveValue("greeting");
+  await pr.getByRole("textbox", { name: "Pull request title" }).fill("Greet visitors");
+  await pr.getByRole("checkbox", { name: "Open as a draft" }).check();
+  await pr.getByRole("button", { name: "Push and create PR into main" }).click();
+  await expect(page.getByText("Pull request created")).toBeVisible();
+  const chip = git.getByRole("button", { name: "Pull request 42" });
+  await expect(chip).toContainText("#42 Greet visitors");
+  await expect(chip).toContainText("Draft");
+  await expect(chip.getByLabel("Checks")).toContainText("1 running");
+  await expect(chip.getByLabel("Checks")).toContainText("2 passed");
+  await expect(git.getByRole("button", { name: "Push" })).toHaveCount(0);
+  const calls = await page.evaluate(() => (window as any).gitCalls);
+  expect(calls[0]).toEqual([
+    "commit",
+    expect.objectContaining({ message: "Greet visitors", branch: "ditto/greeting" }),
+  ]);
+  expect(calls[1]).toEqual(["pr", expect.objectContaining({ title: "Greet visitors", draft: true })]);
+
+  // A folder that isn't a repository says so instead of showing buttons.
+  await page.evaluate(() => ((window as any).gitError = "This folder isn't a Git repository."));
+  await button("Back to side panel").click();
+  await button("Changes").click();
+  await expect(page.getByText("This folder isn't a Git repository.")).toBeVisible();
+});
+
 test("hold to record inserts local transcription into the draft before sending", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();

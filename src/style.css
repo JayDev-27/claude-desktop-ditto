@@ -5362,3 +5362,120 @@ button.sectionlabel.section-toggle:hover {
   font-size: 12px;
   word-break: break-all;
 }
+
+.git-bar {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  gap: 8px;
+  padding: 8px 0 10px;
+  border-bottom: 1px solid var(--line, #e6e4df);
+  margin-bottom: 8px;
+}
+.git-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.git-branch,
+.git-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
+}
+.git-branch svg,
+.git-count svg,
+.git-pr svg,
+.pr-checks svg {
+  width: 13px;
+  height: 13px;
+}
+.git-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+.git-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.git-actions button svg {
+  width: 13px;
+  height: 13px;
+}
+.git-pr {
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 4px 6px;
+  text-align: left;
+  width: 100%;
+  font-size: 12px;
+}
+.git-pr > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-state {
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #e3f3e8;
+  color: #2f7a47;
+}
+.pr-state.merged {
+  background: #efe7fb;
+  color: #6e40c9;
+}
+.pr-state.closed {
+  background: #fbe9e7;
+  color: #b3412e;
+}
+.pr-checks {
+  display: flex;
+  gap: 8px;
+  flex-basis: 100%;
+  padding-left: 19px;
+}
+.pr-checks span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pr-checks .failed {
+  color: #b3412e;
+}
+.pr-checks .pending {
+  color: #a8710b;
+}
+.pr-checks .passed {
+  color: #2f7a47;
+}
+.git-form {
+  display: grid;
+  gap: 6px;
+}
+.git-form textarea {
+  min-height: 56px;
+  resize: vertical;
+}
+.git-form-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.git-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
