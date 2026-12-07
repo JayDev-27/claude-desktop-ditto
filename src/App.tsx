@@ -467,6 +467,7 @@ export function App({
     [find, setFind] = useState(0),
     [contextHidden, setContextHidden] = useState<Record<string, boolean>>({}),
     [dragProject, setDragProject] = useState<string | null>(null),
+    [projectShown, setProjectShown] = useState<Record<string, number>>({}),
     [dropProject, setDropProject] = useState<string | null>(null),
     /** The thumbs-down note being written. */
     [feedback, setFeedback] = useState<{ thread: string; message: string; note: string } | null>(null),
@@ -793,6 +794,14 @@ export function App({
     }, 220);
     return () => clearTimeout(id);
   }, [s, notify]);
+  // A reload inside the save delay would drop the last change; write it now.
+  useEffect(() => {
+    const flush = () => {
+      if (remote.current !== ref.current) persist(ref.current).catch(() => {});
+    };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
   // Keep sessions in step across windows; each window keeps its own place.
   useEffect(() => {
     if (!desktop) return;
@@ -3569,10 +3578,23 @@ export function App({
                     </div>
                     {!collapsed.includes(path) && (
                       <div className="nested">
-                        {sidebarRecent
-                          .filter((t) => t.root === path && !t.pinned)
-                          .slice(0, 12)
-                          .map(threadRow)}
+                        {(() => {
+                          const all = sidebarRecent.filter((t) => t.root === path && !t.pinned);
+                          const shown = projectShown[path] ?? 12;
+                          return (
+                            <>
+                              {all.slice(0, shown).map(threadRow)}
+                              {all.length > shown && (
+                                <button
+                                  className="view-all show-more"
+                                  onClick={() => setProjectShown((a) => ({ ...a, [path]: shown + 20 }))}
+                                >
+                                  Show more ({all.length - shown})
+                                </button>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
                     )}
                   </div>

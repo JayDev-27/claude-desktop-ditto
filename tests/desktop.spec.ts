@@ -1820,9 +1820,31 @@ test("sidebar projects sort A to Z and reorder by dragging", async ({ page }) =>
   await page.getByRole("button", { name: "Sort projects" }).click();
   await expect(page.getByRole("button", { name: /Custom/ })).toHaveClass(/chosen/);
   await page.keyboard.press("Escape");
-  await expect
-    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace")!).settings.projectOrder))
-    .toBe("custom");
+  // No wait: the pending save is written when the page goes away.
   await page.reload();
   await expect.poll(names).toEqual(["gamma", "alpha", "beta"]);
+});
+
+test("a project with many sessions shows more on request", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const threads = Array.from({ length: 15 }, (_, i) => ({
+      id: "t" + i,
+      title: "Session " + i,
+      mode: "code",
+      root: "/p/alpha",
+      at: 1000 + i,
+      messages: [{ role: "user", content: "hi" }],
+    }));
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, projects: ["/p/alpha"], threads, settings: { engine: "claude" } }),
+    );
+  });
+  await workspace(page);
+  const rows = page.locator(".nested").getByText(/^Session \d+$/);
+  await expect(rows).toHaveCount(12);
+  await page.getByRole("button", { name: "Show more (3)" }).click();
+  await expect(rows).toHaveCount(15);
+  await expect(page.getByRole("button", { name: /Show more/ })).toHaveCount(0);
 });
