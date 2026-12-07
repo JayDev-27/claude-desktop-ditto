@@ -184,6 +184,8 @@ export type Settings = {
   theme: "system" | "light" | "dark";
   size: "compact" | "standard" | "large";
   sendEnter: boolean;
+  /** Ids of shortcuts turned off in Settings → Keyboard shortcuts. */
+  disabledShortcuts?: string[];
   instructions: string;
   pet: string;
   petSize: number;

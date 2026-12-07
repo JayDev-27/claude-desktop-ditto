@@ -420,6 +420,11 @@ export function App({
       const current = ref.current.settings.zoom ?? 1;
       const at = steps.findIndex((v) => v >= current - 0.001);
       let next: number | undefined;
+      const off = ref.current.settings.disabledShortcuts ?? [];
+      if ((e.key === "=" || e.key === "+") && off.includes("zoom-in")) return;
+      if ((e.key === "-" || e.key === "_") && off.includes("zoom-out")) return;
+      if (e.key === "0" && off.includes("zoom-reset")) return;
+      if (e.key.toLowerCase() === "f" && off.includes("find")) return;
       if (e.key === "=" || e.key === "+") next = steps[Math.min(steps.length - 1, at + 1)];
       else if (e.key === "-" || e.key === "_") next = steps[Math.max(0, at - 1)];
       else if (e.key === "0") next = 1;
@@ -2041,7 +2046,9 @@ export function App({
                                     !document.querySelector("dialog[open], .menu, .slash-menu")
                                   ? "stop"
                                   : "";
-      if (action) {
+      // Ctrl+Tab has its own switch in Settings, apart from ⌘⇧[ and ⌘⇧].
+      const id = e.ctrlKey && e.key === "Tab" ? "cycle-sessions" : action;
+      if (action && !ref.current.settings.disabledShortcuts?.includes(id)) {
         e.preventDefault();
         shortcuts.current(action);
       }
@@ -5156,10 +5163,10 @@ export function App({
             {shortcutGroups(s.settings.sendEnter).map(([group, keys]) => (
               <section key={group}>
                 <h3>{group}</h3>
-                {keys.map(([k, v]) => (
+                {keys.map(([k, v, id]) => (
                   <div key={k} className="shortcut-row">
                     <span>{k}</span>
-                    <kbd>{v}</kbd>
+                    {id && s.settings.disabledShortcuts?.includes(id) ? <span className="muted">Off</span> : <kbd>{v}</kbd>}
                   </div>
                 ))}
               </section>

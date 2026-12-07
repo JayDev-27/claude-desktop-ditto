@@ -406,6 +406,8 @@ fn main() {
             provider::set_key,
             workspace::load_state,
             workspace::save_state,
+            workspace::storage_usage,
+            workspace::storage_clear,
             workspace::pick_project,
             workspace::new_project,
             workspace::project_files,

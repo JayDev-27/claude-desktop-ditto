@@ -1664,3 +1664,39 @@ test("Mermaid blocks draw as diagrams, keys are masked and triple-click selects 
   expect(selected).toContain("export KEY=");
   expect(selected).toContain("echo done");
 });
+
+test("Settings shows disk use, frees space and turns shortcuts off", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Device storage", exact: true }).click();
+  const disk = page.getByRole("region", { name: "Disk use" });
+  await expect(disk).toContainText("5.0 MB");
+  await expect(disk.getByRole("button", { name: "Clear Ditto Code session history" })).toBeDisabled();
+  // Clearing asks first, then reports what it freed and measures again.
+  await disk.getByRole("button", { name: "Clear Conversation backups" }).click();
+  await disk.getByRole("button", { name: "Cancel" }).click();
+  await expect(disk).toContainText("5.0 MB");
+  await disk.getByRole("button", { name: "Clear Conversation backups" }).click();
+  await disk.getByRole("button", { name: "Clear 5.0 MB" }).click();
+  await expect(page.getByText("Freed 5.0 MB")).toBeVisible();
+  await expect(disk.getByRole("button", { name: "Clear Conversation backups" })).toBeDisabled();
+
+  // Turn off ⌘/ and the Terminal shortcut; ⌘/ then does nothing.
+  await page.getByRole("button", { name: "Keyboard shortcuts", exact: true }).click();
+  const help = page.getByRole("switch", { name: "Show keyboard shortcuts shortcut" });
+  await expect(help).toHaveAttribute("aria-checked", "true");
+  await help.click();
+  await expect(help).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Settings" })).toHaveCount(0);
+  await page.keyboard.press("Meta+/");
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toHaveCount(0);
+  // Restore defaults brings it back.
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Keyboard shortcuts", exact: true }).click();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Meta+/");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+});

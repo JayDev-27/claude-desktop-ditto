@@ -39,6 +39,17 @@ export async function workspace(page: Page) {
           return a.handler;
         }
         if (cmd.startsWith("plugin:event")) return 1;
+        if (cmd === "storage_usage")
+          return [
+            { id: "conversations", label: "Conversations and settings", path: "/data/workspace.json", bytes: 2048, files: 1, clearable: false },
+            { id: "backups", label: "Conversation backups", path: "/data/backups", bytes: w.backupsCleared ? 0 : 5 * 1024 * 1024, files: w.backupsCleared ? 0 : 10, clearable: true },
+            { id: "ditto-code", label: "Ditto Code session history", path: "/home/.ditto/ditto-code/sessions", bytes: 0, files: 0, clearable: true },
+            { id: "deepseek", label: "DeepSeek Harness data", path: "/home/.ditto/dsh", bytes: 300, files: 2, clearable: true },
+          ];
+        if (cmd === "storage_clear") {
+          if (a.id === "backups") w.backupsCleared = true;
+          return a.id === "backups" ? 5 * 1024 * 1024 : 0;
+        }
         if (cmd === "take_screenshot")
           return w.screenshotCancelled
             ? null

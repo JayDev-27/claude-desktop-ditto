@@ -4090,3 +4090,32 @@ html.quick-window #root {
   font-variant-numeric: tabular-nums;
   padding: 0 2px;
 }
+
+.storage-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin: 2px 0 10px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--line);
+}
+.storage-bar span {
+  flex-basis: 0;
+  min-width: 3px;
+}
+.storage-bar [data-place="conversations"] { background: var(--accent); }
+.storage-bar [data-place="backups"] { background: #c9a35c; }
+.storage-bar [data-place="ditto-code"] { background: #8fb08a; }
+.storage-bar [data-place="deepseek"] { background: #7f9cc4; }
+.storage-size {
+  font-variant-numeric: tabular-nums;
+  color: var(--quiet);
+  min-width: 64px;
+  text-align: right;
+}
+
+kbd.off {
+  opacity: 0.4;
+  text-decoration: line-through;
+}

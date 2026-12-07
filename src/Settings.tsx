@@ -779,17 +779,43 @@ export function Settings({
               )}
             </>
           )}
-          {tab === "Keyboard shortcuts" &&
-            shortcutGroups(prefs.sendEnter).map(([group, keys]) => (
-              <section key={group} className="shortcut-group">
-                <h3>{group}</h3>
-                {keys.map(([k, v]) => (
-                  <Row key={k} name={k}>
-                    <kbd>{v}</kbd>
-                  </Row>
-                ))}
-              </section>
-            ))}
+          {tab === "Keyboard shortcuts" && (
+            <>
+              <Row name="Enter sends the message" help="Turn off to make Enter start a new line; ⌘ Enter then sends.">
+                <Toggle label="Enter sends the message" value={prefs.sendEnter} onChange={(sendEnter) => patch({ sendEnter })} />
+              </Row>
+              {shortcutGroups(prefs.sendEnter).map(([group, keys]) => (
+                <section key={group} className="shortcut-group">
+                  <h3>{group}</h3>
+                  {keys.map(([k, v, id]) => {
+                    const off = !!id && (prefs.disabledShortcuts ?? []).includes(id);
+                    return (
+                      <Row key={k} name={k}>
+                        <span className="row-actions">
+                          <kbd className={off ? "off" : ""}>{v}</kbd>
+                          {id && (
+                            <Toggle
+                              label={`${k} shortcut`}
+                              value={!off}
+                              onChange={(on) => {
+                                const rest = (prefs.disabledShortcuts ?? []).filter((x) => x !== id);
+                                patch({ disabledShortcuts: on ? rest : [...rest, id] });
+                              }}
+                            />
+                          )}
+                        </span>
+                      </Row>
+                    );
+                  })}
+                </section>
+              ))}
+              {!!prefs.disabledShortcuts?.length && (
+                <Row name="Restore defaults" help="Turn every shortcut back on.">
+                  <button onClick={() => patch({ disabledShortcuts: [] })}>Restore</button>
+                </Row>
+              )}
+            </>
+          )}
           {tab === "Archived chats" &&
             (s.threads.some((t) => t.archived) ? (
               s.threads
@@ -813,6 +839,7 @@ export function Settings({
             ))}
           {tab === "Device storage" && (
             <>
+              <StoragePanel notify={notify} />
               <Row name="Conversations">
                 <span>{s.threads.length}</span>
               </Row>
@@ -846,6 +873,68 @@ export function Settings({
         </section>
       </div>
     </Modal>
+  );
+}
+
+const size = (b: number) =>
+  b < 1024 ? `${b} B` : b < 1024 ** 2 ? `${(b / 1024).toFixed(1)} KB` : b < 1024 ** 3 ? `${(b / 1024 ** 2).toFixed(1)} MB` : `${(b / 1024 ** 3).toFixed(2)} GB`;
+type Place = { id: string; label: string; path: string; bytes: number; files: number; clearable: boolean };
+/** Disk use by Ditto, with Clear for backups and harness history, like
+ * Claude Desktop's Settings → Storage. Conversations are never cleared here. */
+function StoragePanel({ notify }: { notify: (s: string) => void }) {
+  const [places, setPlaces] = useState<Place[]>();
+  const [asking, setAsking] = useState<string | null>(null);
+  const load = () =>
+    native<Place[]>("storage_usage")
+      .then(setPlaces)
+      .catch((e) => notify(String(e)));
+  useEffect(() => {
+    void load();
+  }, []);
+  if (!places) return <p className="muted">Measuring disk use…</p>;
+  const total = places.reduce((n, p) => n + p.bytes, 0);
+  return (
+    <section className="storage" aria-label="Disk use">
+      <Row name="Ditto on this Mac" help="Everything below, added up.">
+        <strong>{size(total)}</strong>
+      </Row>
+      <div className="storage-bar" aria-hidden="true">
+        {places.map((p) => (
+          <span key={p.id} data-place={p.id} style={{ flexGrow: Math.max(p.bytes, total / 200) }} />
+        ))}
+      </div>
+      {places.map((p) => (
+        <Row key={p.id} name={p.label} help={`${p.files} ${p.files === 1 ? "file" : "files"} · ${p.path}`}>
+          <span className="row-actions">
+            <span className="storage-size">{size(p.bytes)}</span>
+            {p.clearable &&
+              (asking === p.id ? (
+                <>
+                  <button onClick={() => setAsking(null)}>Cancel</button>
+                  <button
+                    className="danger"
+                    onClick={() =>
+                      native<number>("storage_clear", { id: p.id })
+                        .then((freed) => {
+                          notify(`Freed ${size(freed)}`);
+                          setAsking(null);
+                          return load();
+                        })
+                        .catch((e) => notify(String(e)))
+                    }
+                  >
+                    Clear {size(p.bytes)}
+                  </button>
+                </>
+              ) : (
+                <button disabled={!p.bytes} aria-label={`Clear ${p.label}`} onClick={() => setAsking(p.id)}>
+                  Clear
+                </button>
+              ))}
+          </span>
+        </Row>
+      ))}
+    </section>
   );
 }
 

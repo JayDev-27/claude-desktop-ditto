@@ -615,3 +615,97 @@ pub async fn import_plugin(app: AppHandle) -> Result<Option<PluginBundle>> {
     };
     parse_bundle(&f.into_path().map_err(err)?.canonicalize().map_err(err)?).map(Some)
 }
+
+// ---- Settings → Device storage: what Ditto keeps on disk, and freeing it ----
+
+fn home_dir() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
+}
+/// Total bytes and file count under `path` (a file or a folder).
+fn disk_use(path: &Path) -> (u64, u64) {
+    let Ok(meta) = fs::symlink_metadata(path) else { return (0, 0) };
+    if meta.is_file() {
+        return (meta.len(), 1);
+    }
+    if !meta.is_dir() {
+        return (0, 0);
+    }
+    let mut total = (0, 0);
+    if let Ok(entries) = fs::read_dir(path) {
+        for e in entries.flatten() {
+            let (b, n) = disk_use(&e.path());
+            total.0 += b;
+            total.1 += n;
+        }
+    }
+    total
+}
+fn storage_places(app: &AppHandle) -> Result<Vec<(&'static str, &'static str, PathBuf, bool)>> {
+    let data = dir(app)?;
+    let ditto = home_dir().join(".ditto");
+    // (id, label, path, can be cleared)
+    Ok(vec![
+        ("conversations", "Conversations and settings", data.join("workspace.json"), false),
+        ("backups", "Conversation backups", data.join("backups"), true),
+        ("ditto-code", "Ditto Code session history", ditto.join("ditto-code").join("sessions"), true),
+        ("deepseek", "DeepSeek Harness data", ditto.join("dsh"), true),
+    ])
+}
+#[derive(Serialize)]
+pub struct StoragePlace {
+    id: &'static str,
+    label: &'static str,
+    path: String,
+    bytes: u64,
+    files: u64,
+    clearable: bool,
+}
+#[tauri::command]
+pub async fn storage_usage(app: AppHandle) -> Result<Vec<StoragePlace>> {
+    let places = storage_places(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        places
+            .into_iter()
+            .map(|(id, label, path, clearable)| {
+                let (bytes, files) = disk_use(&path);
+                StoragePlace { id, label, path: path.display().to_string(), bytes, files, clearable }
+            })
+            .collect()
+    })
+    .await
+    .map_err(err)
+}
+/// Frees one clearable place. Conversations themselves are never removed here.
+#[tauri::command]
+pub async fn storage_clear(app: AppHandle, id: String) -> Result<u64> {
+    let (_, _, path, clearable) = storage_places(&app)?
+        .into_iter()
+        .find(|p| p.0 == id)
+        .ok_or("Unknown storage item.")?;
+    if !clearable {
+        return Err("This item can't be cleared.".into());
+    }
+    let (bytes, _) = disk_use(&path);
+    if path.is_dir() {
+        for e in fs::read_dir(&path).map_err(err)?.flatten() {
+            let p = e.path();
+            let r = if p.is_dir() { fs::remove_dir_all(&p) } else { fs::remove_file(&p) };
+            r.map_err(err)?;
+        }
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod storage_tests {
+    use super::disk_use;
+    #[test]
+    fn counts_nested_files() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("a")).unwrap();
+        std::fs::write(d.path().join("a/x"), b"12345").unwrap();
+        std::fs::write(d.path().join("y"), b"123").unwrap();
+        assert_eq!(disk_use(d.path()), (8, 2));
+        assert_eq!(disk_use(&d.path().join("missing")), (0, 0));
+    }
+}

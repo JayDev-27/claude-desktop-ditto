@@ -1,34 +1,37 @@
 /** Shortcuts Ditto implements, grouped the way Claude Desktop lists them. */
-export const shortcutGroups = (sendEnter: boolean): [string, [string, string][]][] => [
+/** A shortcut: its name, its keys and, when Ditto handles it itself, an id
+ * that Settings → Keyboard shortcuts can turn off. */
+export type Shortcut = [name: string, keys: string, id?: string];
+export const shortcutGroups = (sendEnter: boolean): [string, Shortcut[]][] => [
   [
     "General",
     [
-      ["Show keyboard shortcuts", "⌘ /"],
+      ["Show keyboard shortcuts", "⌘ /", "shortcuts"],
       ["New session", "⌘ N"],
       ["Search", "⌘ K"],
-      ["Find in conversation", "⌘ F"],
+      ["Find in conversation", "⌘ F", "find"],
       ["Quick entry (from any app)", "⌥ Space"],
       ["Open project", "⌘ O"],
       ["Toggle sidebar", "⌘ B"],
       ["Settings", "⌘ ,"],
-      ["Zoom in", "⌘ +"],
-      ["Zoom out", "⌘ −"],
-      ["Actual size", "⌘ 0"],
+      ["Zoom in", "⌘ +", "zoom-in"],
+      ["Zoom out", "⌘ −", "zoom-out"],
+      ["Actual size", "⌘ 0", "zoom-reset"],
     ],
   ],
   [
     "Sessions",
     [
       ["Close session", "⌘ W"],
-      ["Next session", "⌘ ⇧ ]"],
-      ["Previous session", "⌘ ⇧ ["],
-      ["Switch sessions", "⌃ Tab"],
+      ["Next session", "⌘ ⇧ ]", "next-session"],
+      ["Previous session", "⌘ ⇧ [", "previous-session"],
+      ["Switch sessions", "⌃ Tab", "cycle-sessions"],
       ["Open in split view", "⌥ Click session"],
       ["Open in new window", "⌘ Click session"],
-      ["Leave split view", "⌘ ⌃ W"],
+      ["Leave split view", "⌘ ⌃ W", "close-split"],
       ["Rename session", "Double-click title"],
       ["Session options", "Right-click session"],
-      ["Cycle transcript view", "⌃ O"],
+      ["Cycle transcript view", "⌃ O", "transcript-view"],
     ],
   ],
   [
@@ -36,21 +39,21 @@ export const shortcutGroups = (sendEnter: boolean): [string, [string, string][]]
     [
       ["Send message", sendEnter ? "Enter" : "⌘ Enter"],
       ["New line", sendEnter ? "⇧ Enter" : "Enter"],
-      ["Stop response", "Esc"],
+      ["Stop response", "Esc", "stop"],
       ["Slash commands", "/"],
-      ["Permission mode menu", "⌘ ⇧ M"],
-      ["Model menu", "⌘ ⇧ I"],
-      ["Effort menu", "⌘ ⇧ E"],
+      ["Permission mode menu", "⌘ ⇧ M", "permission-menu"],
+      ["Model menu", "⌘ ⇧ I", "model-menu"],
+      ["Effort menu", "⌘ ⇧ E", "effort-menu"],
       ["Select item in open menu", "1–9"],
     ],
   ],
   [
     "Panes",
     [
-      ["Changes", "⌘ ⇧ D"],
-      ["Browser", "⌘ ⇧ B"],
-      ["Terminal", "⌃ `"],
-      ["Close focused pane", "⌘ \\"],
+      ["Changes", "⌘ ⇧ D", "changes"],
+      ["Browser", "⌘ ⇧ B", "browser"],
+      ["Terminal", "⌃ `", "terminal"],
+      ["Close focused pane", "⌘ \\", "close-pane"],
     ],
   ],
 ];
