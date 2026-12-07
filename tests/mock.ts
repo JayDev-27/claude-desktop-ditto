@@ -61,6 +61,10 @@ export async function workspace(page: Page) {
           (w.saveDialogs ||= []).push(a.name);
           return true;
         }
+        if (cmd === "preview_html") {
+          (w.previews ||= []).push(a.html);
+          return "p" + w.previews.length;
+        }
         if (cmd === "tts_model_ready") return !!w.ttsReady;
         if (cmd === "download_tts_model") {
           w.fire("tts-download", { received: 46_000_000, total: 92_361_116 });

@@ -164,6 +164,57 @@ test("Code homepage supports narrow windows, project navigation and persistent p
   await expect(page.locator("html")).toHaveAttribute("data-motion", "reduce");
 });
 
+test("artifacts keep their versions and preview HTML and SVG live", async ({ page }) => {
+  await page.addInitScript(() => {
+    const page1 = "<!doctype html>\n<title>Counter</title>\n<button id=b>Count</button>\n<script>let n=0</script>";
+    const page2 = page1 + "\n<p>Clicks: 0</p>";
+    const messages = [
+      { id: "u1", role: "user", content: "Make a counter page" },
+      { id: "a1", role: "assistant", content: "Here:\n\n```html\n" + page1 + "\n```" },
+      { id: "u2", role: "user", content: "Show the clicks" },
+      {
+        id: "a2",
+        role: "assistant",
+        content:
+          "Updated:\n\n```html\n" +
+          page2 +
+          "\n```\n\n```svg\n<svg viewBox='0 0 10 10'><circle r='4' cx='5' cy='5'/></svg>\n```\n\n```python\nprint(1)\n```",
+      },
+    ];
+    const threads = [{ id: "c", title: "Counter", mode: "chat", root: "", at: 1000, messages }];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  await page.getByRole("button", { name: "Artifacts" }).first().click();
+  // The revised page is one artifact, not two.
+  await expect(page.locator(".card.artifact")).toHaveCount(3);
+  await page.locator(".card.artifact", { hasText: "html" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Version 2 of 2")).toBeVisible();
+  await expect(dialog.locator("iframe.artifact-frame")).toHaveAttribute("src", "ditto-preview://localhost/p1");
+  await expect(dialog.locator("iframe.artifact-frame")).toHaveAttribute("sandbox", "allow-scripts allow-modals");
+  const previews = () => page.evaluate(() => (window as any).previews as string[]);
+  expect((await previews())[0]).toContain("Clicks: 0");
+  await dialog.getByRole("button", { name: "Previous version" }).click();
+  await expect(dialog.getByText("Version 1 of 2")).toBeVisible();
+  await expect.poll(async () => (await previews()).at(-1)).not.toContain("Clicks");
+  await expect(dialog.getByRole("button", { name: "Previous version" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Code" }).click();
+  await expect(dialog.locator("pre")).toContainText("<button id=b>Count</button>");
+  await expect(dialog.locator("pre")).not.toContainText("Clicks");
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+
+  // SVG previews in a page of its own; code without a preview opens as code.
+  await page.locator(".card.artifact", { hasText: "svg" }).click();
+  await expect(dialog.locator("iframe.artifact-frame")).toBeVisible();
+  expect((await previews()).at(-1)).toMatch(/^<!doctype html>.*<svg viewBox/s);
+  await expect(dialog.getByText(/Version \d of/)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await page.locator(".card.artifact", { hasText: "python" }).click();
+  await expect(dialog.getByRole("group", { name: "Artifact view" })).toHaveCount(0);
+  await expect(dialog.locator("pre")).toHaveText("print(1)\n");
+});
+
 test("an artifact template opens in the Code composer for editing before sending", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();

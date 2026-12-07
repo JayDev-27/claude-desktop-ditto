@@ -4182,18 +4182,21 @@ body.resizing-row * {
   align-items: center;
   gap: 4px;
 }
-.code-block-head .segmented {
+.code-block-head .segmented,
+.artifact-bar .segmented {
   display: inline-flex;
   padding: 2px;
   border-radius: 7px;
   background: var(--field);
   border: 1px solid var(--line);
 }
-.code-block-head .segmented button {
+.code-block-head .segmented button,
+.artifact-bar .segmented button {
   padding: 2px 8px;
   border-radius: 5px;
 }
-.code-block-head .segmented button[aria-pressed="true"] {
+.code-block-head .segmented button[aria-pressed="true"],
+.artifact-bar .segmented button[aria-pressed="true"] {
   background: var(--float, var(--side));
   color: var(--text);
 }
@@ -5072,4 +5075,47 @@ button.sectionlabel.section-toggle:hover {
   contain-intrinsic-size: auto 240px;
   padding-left: 6px;
   margin-left: -6px;
+}
+/* Artifact viewer: Preview/Code switch, version stepper and a live page. */
+.artifact-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.artifact-versions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.artifact-versions button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+}
+.artifact-versions button:disabled {
+  opacity: 0.35;
+}
+.artifact-versions svg {
+  width: 14px;
+  height: 14px;
+}
+.artifact-frame {
+  width: 100%;
+  height: min(62vh, 560px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+.artifact-frame.loading {
+  background: var(--field);
+}
+.artifact-view .artifact-preview {
+  max-height: 62vh;
+  overflow: auto;
 }

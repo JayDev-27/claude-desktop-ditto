@@ -365,21 +365,72 @@ export const activeProvider = (s: Store, id = s.settings.provider): Provider => 
   };
 };
 export const leaf = (v: string) => v.split("/").filter(Boolean).at(-1) ?? "Workspace";
-export function artifacts(threads: Thread[]) {
-  return threads.flatMap((t) =>
+/** How much two versions of a block share, by distinct non-empty lines (0 to 1). */
+function overlap(a: string, b: string) {
+  const lines = (v: string) =>
+    new Set(
+      v
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean),
+    );
+  const x = lines(a),
+    y = lines(b);
+  if (!x.size || !y.size) return 0;
+  let shared = 0;
+  x.forEach((l) => y.has(l) && shared++);
+  return shared / Math.min(x.size, y.size);
+}
+
+export type Artifact = {
+  id: string;
+  thread: string;
+  title: string;
+  language: string;
+  content: string;
+  date: number;
+  /** Every version, oldest first; content is the latest. */
+  versions: string[];
+};
+
+/** Code blocks from replies. A later block in the same chat and language that
+ * shares most of an earlier one's lines (or its first line) is a new version
+ * of it, like an artifact Claude revises. */
+export function artifacts(threads: Thread[]): Artifact[] {
+  return threads.flatMap((t) => {
+    const groups: Artifact[] = [];
     t.messages
       .filter((m) => m.role === "assistant")
-      .flatMap((m) =>
-        [...m.content.matchAll(/^```([^\n`]*)\n([\s\S]*?)^```[ \t]*$/gm)].map((b, i) => ({
-          id: m.id + "-" + i,
-          thread: t.id,
-          title: t.title,
-          language: b[1].trim() || "text",
-          content: b[2],
-          date: t.at,
-        })),
-      ),
-  );
+      .forEach((m) =>
+        [...m.content.matchAll(/^```([^\n`]*)\n([\s\S]*?)^```[ \t]*$/gm)].forEach((b, i) => {
+          const language = b[1].trim() || "text";
+          const content = b[2];
+          const first = content.split("\n")[0].trim();
+          const same = [...groups]
+            .reverse()
+            .find(
+              (g) =>
+                g.language === language &&
+                g.content !== content &&
+                ((first.length > 8 && g.content.split("\n")[0].trim() === first) || overlap(g.content, content) >= 0.5),
+            );
+          if (same) {
+            same.versions.push(content);
+            same.content = content;
+          } else if (!groups.some((g) => g.language === language && g.content === content))
+            groups.push({
+              id: m.id + "-" + i,
+              thread: t.id,
+              title: t.title,
+              language,
+              content,
+              date: t.at,
+              versions: [content],
+            });
+        }),
+      );
+    return groups;
+  });
 }
 export const codeTools = [
   {

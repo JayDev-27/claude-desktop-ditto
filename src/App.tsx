@@ -8,6 +8,7 @@ import { highlightCode } from "./highlight";
 import { Secret, hasSecret, maskSecrets, rehypeSecrets, useMermaid } from "./richText";
 import { Chart, chartPrompt, parseChart } from "./Chart";
 import { speak } from "./speech";
+import { ArtifactView } from "./ArtifactView";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
@@ -5768,63 +5769,18 @@ export function App({
       )}
       {review && <Review root={root} call={review} close={() => setReview(null)} finish={finishReview} />}
       {art && (
-        <Modal title={art.title} close={() => setArt(null)} wide>
-          <div className="form">
-            <small>{art.language}</small>
-            {["markdown", "md"].includes(art.language.toLowerCase()) && (
-              <details className="artifact-preview" open>
-                <summary>Preview</summary>
-                <div className="message-text">
-                  <Markdown
-                    remarkPlugins={[remarkGfm]}
-                    components={{
-                      img: ({ alt }) => <span>{alt}</span>,
-                      a: ({ children }) => <span>{children}</span>,
-                    }}
-                  >
-                    {art.content}
-                  </Markdown>
-                </div>
-              </details>
-            )}
-            <pre>{art.content}</pre>
-            <div className="actions">
-              <button onClick={() => copy(art.content)}>
-                <Copy />
-                Copy
-              </button>
-              <button
-                onClick={() =>
-                  exportFile({
-                    name:
-                      "artifact." +
-                      ({
-                        javascript: "js",
-                        typescript: "ts",
-                        python: "py",
-                        markdown: "md",
-                      }[art.language] ||
-                        art.language.replace(/[^a-z0-9]/gi, "").slice(0, 10) ||
-                        "txt"),
-                    content: art.content,
-                  }).catch((e) => notify(String(e)))
-                }
-              >
-                <ArrowDownToLine />
-                Save file
-              </button>
-              <button
-                onClick={() => {
-                  const t = s.threads.find((t) => t.id === art.thread);
-                  if (t) go(t);
-                  setArt(null);
-                }}
-              >
-                Open chat
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <ArtifactView
+          key={art.id}
+          art={art}
+          close={() => setArt(null)}
+          copy={copy}
+          save={(name, content) => exportFile({ name, content }).catch((e) => notify(String(e)))}
+          openChat={() => {
+            const t = s.threads.find((t) => t.id === art.thread);
+            if (t) go(t);
+            setArt(null);
+          }}
+        />
       )}
       {toast && (
         <div className="toast" role="status">

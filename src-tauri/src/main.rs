@@ -6,6 +6,7 @@ mod login;
 mod mcp;
 mod opencode;
 mod pets;
+mod preview;
 mod provider;
 mod terminal;
 mod tts;
@@ -500,6 +501,7 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .register_uri_scheme_protocol("ditto-preview", |_ctx, request| preview::serve(request))
         // One Ditto at a time, like Claude Desktop: a second launch focuses the
         // running window. Two copies each saved their own chat list over the
         // same file, which deleted the other copy's chats.
@@ -598,6 +600,7 @@ fn main() {
             terminal::terminal_resize,
             workspace::new_worktree,
             open_link,
+            preview::preview_html,
             tts::tts_model_ready,
             tts::download_tts_model,
             tts::tts_speak,

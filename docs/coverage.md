@@ -52,7 +52,7 @@ The December 6 macOS pass compared the installed Claude and Codex interfaces aga
 | Claude Code plugins | Installed plugins from `~/.claude/plugins` with enable switches written to `~/.claude/settings.json`, plus skills and commands to insert in the composer | Rust unit test over a fixture plugin tree; renderer test for the toggle. |
 | Projects | Folder picker, file browser, terminal, working-tree changes, instructions and detached worktrees | Path-boundary tests cover hidden files, traversal and symlinks. Renderer tests exercise the file edit approval flow. |
 | Plugins | Local skill and manifest import, stdio MCP tool discovery and calls | Checked discovery and invocation against a local test server. Remote OAuth connectors, vendor marketplaces and hooks remain open. |
-| Artifacts | Extract, view, copy and export fenced code from chats | Rich interactive artifact hosting and revision history remain open. |
+| Artifacts | Extract, view, copy and export fenced code from chats; revisions of the same block in a chat become versions with a Version N of M stepper; HTML and SVG run live in a sandboxed `ditto-preview:` page (own origin, CSP with no network, no app access), with a Preview/Code switch. Renderer test checks versions, the sandbox and previews; Rust unit test checks the served CSP and eviction. The live page has not been opened in a built app yet. | Publishing and sharing artifacts. |
 | Scheduled work | Repeated prompts, pause, run now and local history | Runs while the main application is open. |
 | Settings | Provider URL, model, saved provider key (private 0600 file), theme, layout, instructions, pet selection and storage export | Upstream account, team, subscription, voice and billing settings remain open. |
 
@@ -68,7 +68,7 @@ The macOS comparison on December 6 opened Claude and Ditto side by side. The Cod
 | Code side panel | Native WebKit browser tabs with address, reload, back/forward and shared session cookies, plus Changes, searchable files, attachments and a local terminal. | iOS Simulator. The browser web view has no Ditto file or harness bridge. |
 | Workspace search | Search across sessions, code, projects, artifacts and scheduled tasks. Result selection opens the item. | Local workspace data only. |
 | Claude chat and projects | Persistent conversations, attachments, skills, artifact templates, search, archive and real project folders. | Document knowledge indexing, cloud sync and shared projects. |
-| Artifacts | Generated fenced artifacts, Markdown preview, editable starter prompts for a project brief, decision log or schema, copy and export. | App hosting, executable previews, revision history and collaborative publishing. |
+| Artifacts | Generated fenced artifacts, live HTML and SVG previews, Markdown preview, version history, editable starter prompts for a project brief, decision log or schema, copy and export. | Hosted apps and collaborative publishing. |
 | Account | Local workspace and provider credentials. | Claude identity, organization and device management. |
 | Billing | Provider selection includes free-only OpenRouter routing. | Subscription, invoices and payment portal. |
 | Usage | Session totals and latest-turn tokens from Codex in the Code composer. | Weekly account limits, usage credits and billing information. |
