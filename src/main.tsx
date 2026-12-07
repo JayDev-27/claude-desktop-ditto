@@ -14,6 +14,10 @@ const session = params.get("session");
 // The URL only picks a session; everything after uses the stored thread itself.
 const sessionThread = <T extends { id: string }>(threads: T[]) =>
   session ? threads.find((t) => t.id === session) : undefined;
+if (import.meta.env.DEV && params.get("selftest")) {
+  const folder = params.get("selftest")!;
+  setTimeout(() => void import("./selftest").then((m) => m.selftest(folder)), 3000);
+}
 if (pet) root.render(<PetWindow kind={pet} />);
 else if (params.get("quick")) root.render(<QuickEntry />);
 else
