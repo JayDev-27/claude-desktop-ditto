@@ -1,4 +1,5 @@
 import { WorkspaceSearch } from "./WorkspaceSearch";
+import { pickKnowledge, type KnowledgeFile } from "./knowledge";
 import { shortcutGroups } from "./shortcuts";
 import { History, ago } from "./History";
 import { SplitPane } from "./SplitPane";
@@ -470,6 +471,26 @@ function messageTime(at: number, now = new Date()) {
     ", " +
     time
   );
+}
+
+const kb = (chars: number) =>
+  chars < 1_000_000 ? Math.max(1, Math.round(chars / 1000)) + " KB" : (chars / 1_000_000).toFixed(1) + " MB";
+const knowledgeText =
+  /\.(md|mdx|txt|html?|css|scss|less|js|jsx|mjs|cjs|ts|tsx|json|ya?ml|toml|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|sh|sql|vue|svelte|xml|csv|env\.example|gitignore)$/i;
+const knowledgeSkip =
+  /(^|\/)(node_modules|\.git|dist|build|target|\.next|vendor)\/|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock)$/;
+/** A project's text files, the knowledge its chats can draw on (up to 400 files, 4 MB). */
+async function knowledgeFiles(root: string, paths: string[]): Promise<KnowledgeFile[]> {
+  const out: KnowledgeFile[] = [];
+  let size = 0;
+  for (const path of paths.filter((p) => knowledgeText.test(p) && !knowledgeSkip.test(p)).slice(0, 400)) {
+    if (size > 4_000_000) break;
+    const text = await native<string | null>("read_file", { root, path }).catch(() => null);
+    if (!text) continue;
+    size += text.length;
+    out.push({ path, text });
+  }
+  return out;
 }
 
 export function App({
@@ -1394,31 +1415,21 @@ export function App({
     if (!catalogs[p.id]) refresh();
   };
   /** The project's file list and the contents of its text files, within a budget. */
-  const projectContext = async (root: string) => {
+  const projectContext = async (root: string, query: string) => {
     const paths = await native<string[]>("project_files", { root }).catch(() => [] as string[]);
-    const text =
-      /\.(md|mdx|txt|html?|css|scss|less|js|jsx|mjs|cjs|ts|tsx|json|ya?ml|toml|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|sh|sql|vue|svelte|xml|csv|env\.example|gitignore)$/i;
-    const skip =
-      /(^|\/)(node_modules|\.git|dist|build|target|\.next|vendor)\/|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock)$/;
-    let budget = 120_000;
-    const files: string[] = [];
-    for (const path of paths.filter((p) => text.test(p) && !skip.test(p)).slice(0, 200)) {
-      if (budget <= 0) break;
-      const body = await native<string | null>("read_file", { root, path }).catch(() => null);
-      if (!body) continue;
-      const cut = body.length > budget ? body.slice(0, budget) + "\n…(truncated)" : body;
-      budget -= cut.length;
-      files.push(`<file path="${path}">\n${cut}\n</file>`);
-    }
+    const k = pickKnowledge(await knowledgeFiles(root, paths), query, 120_000);
     return (
       "\nThe user attached the project folder " +
       leaf(root) +
       ". You can't open or edit files in this chat: everything available is below. " +
       "Answer in prose and Markdown, quoting code in fenced blocks. Never reply with JSON or a request for files; " +
       "if a change needs files that aren't shown, say so, or suggest Code mode to edit the project directly.\n" +
+      (k.searched
+        ? "The project is too large to include whole, so below are the parts that best match the latest message. Other parts exist; say if you need something that isn't shown.\n"
+        : "") +
       "Project files:\n" +
       paths.slice(0, 350).join("\n") +
-      (files.length ? "\n\nFile contents:\n" + files.join("\n") : "")
+      (k.files.length ? "\n\nFile contents:\n" + k.files.join("\n") : "")
     );
   };
   const generate = async (
@@ -1637,7 +1648,10 @@ export function App({
       } else if (t.mode === "chat" && t.root) {
         // Chat has no file tools, so the project's text files go in as context,
         // like a Claude project's knowledge. Otherwise models invent file requests.
-        projectInfo = await projectContext(t.root);
+        projectInfo = await projectContext(
+          t.root,
+          [...t.messages].reverse().find((m) => m.role === "user")?.content ?? "",
+        );
       }
       const autoMem = a.settings.useMemory !== false && !!a.settings.autoMemory;
       let raw = "";
@@ -2830,7 +2844,13 @@ export function App({
     update((a) => ({ ...a, root: folder }));
     setPage("project");
   };
-  const [projectInfo, setProjectInfo] = useState<{ instructions: string; files: string[] | null; problem?: string }>({
+  const [projectInfo, setProjectInfo] = useState<{
+    instructions: string;
+    files: string[] | null;
+    problem?: string;
+    /** Characters of text the project's chats can draw on. */
+    knowledge?: number;
+  }>({
     instructions: "",
     files: null,
   });
@@ -2844,7 +2864,14 @@ export function App({
       native<string | null>("read_file", { root: folder, path: instructionsFile }),
       native<string[]>("project_files", { root: folder }),
     ])
-      .then(([text, files]) => live && setProjectInfo({ instructions: (text ?? "").trim(), files }))
+      .then(([text, files]) => {
+        if (!live) return;
+        setProjectInfo({ instructions: (text ?? "").trim(), files });
+        knowledgeFiles(folder, files).then((k) => {
+          const knowledge = k.reduce((n, f) => n + f.text.length, 0);
+          if (live) setProjectInfo((v) => ({ ...v, knowledge }));
+        });
+      })
       .catch((e) => live && setProjectInfo({ instructions: "", files: [], problem: String(e) }));
     return () => {
       live = false;
@@ -4947,7 +4974,13 @@ export function App({
                       ) : (
                         <p className="muted">This folder has no files yet.</p>
                       )}
-                      <p className="muted small">Chats in this project use these files as knowledge.</p>
+                      <p className="muted small" aria-label="Project knowledge">
+                        {projectInfo.knowledge === undefined
+                          ? "Chats in this project use these files as knowledge."
+                          : projectInfo.knowledge <= 120_000
+                            ? `Chats use all ${kb(projectInfo.knowledge)} of these files as knowledge.`
+                            : `${kb(projectInfo.knowledge)} of knowledge, more than fits in one chat, so Ditto searches it for the parts that match each message.`}
+                      </p>
                     </section>
                   </aside>
                 </div>

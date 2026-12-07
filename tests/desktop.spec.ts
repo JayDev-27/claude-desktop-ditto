@@ -293,6 +293,48 @@ test("a project opens its own page with chats, instructions and files", async ({
   await expect(page.getByRole("button", { name: "Reopen folder…" })).toBeVisible();
 });
 
+test("a large project's chats get the files that match the question", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, mode: "chat", threads: [], projects: ["/Users/ada/shop"], settings: {} }),
+    );
+  });
+  await workspace(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    const filler = (topic: string) =>
+      Array.from({ length: 1500 }, (_, i) => `Line ${i} about ${topic} and nothing in particular.`).join("\n\n");
+    const files: Record<string, string> = {
+      "docs/shipping.md": filler("shipping"),
+      "docs/returns.md": filler("returns"),
+      "src/invoices.ts":
+        "export function invoiceTotal(lines) {\n  // Invoices add VAT at 20 percent.\n}\n" + filler("totals"),
+      "docs/careers.md": filler("careers"),
+    };
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (cmd: string, a: any) => {
+      if (cmd === "project_files") return Object.keys(files);
+      if (cmd === "read_file") return files[a.path] ?? null;
+      return invoke(cmd, a);
+    };
+  });
+  await page.getByRole("button", { name: "Projects" }).first().click();
+  await page.locator(".project-card", { hasText: "shop" }).click();
+  await expect(page.getByLabel("Project knowledge")).toContainText("more than fits in one chat");
+  await page.getByRole("button", { name: "New chat", exact: true }).last().click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("How is VAT added to invoices?");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).chatBodies?.length ?? 0)).toBeGreaterThan(0);
+  const system = await page.evaluate(() => (window as any).chatBodies.at(-1).messages[0].content as string);
+  expect(system).toContain("best match the latest message");
+  expect(system).toContain("Invoices add VAT at 20 percent.");
+  expect(system.length).toBeLessThan(140_000);
+  // Every file is still listed by name.
+  expect(system).toContain("docs/careers.md");
+});
+
 test("an artifact template opens in the Code composer for editing before sending", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
