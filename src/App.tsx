@@ -963,7 +963,7 @@ export function App({
     if (!desktop || windowSession) return;
     native("set_keep_awake", { on: keepAwake }).catch(() => {});
   }, [keepAwake, windowSession]);
-  const menuBar = !!s.settings.menuBar;
+  const menuBar = s.settings.menuBar !== false;
   useEffect(() => {
     if (!desktop || windowSession) return;
     native("set_menu_bar", { on: menuBar }).catch(() => {});

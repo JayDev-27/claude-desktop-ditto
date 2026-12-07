@@ -168,6 +168,7 @@ export type Settings = {
   notifyOn?: { done?: boolean; error?: boolean; approval?: boolean };
   /** Keep the Mac from sleeping while a session is running. */
   keepAwake?: boolean;
+  /** Menu bar icon; on unless turned off, like Claude. */
   menuBar?: boolean;
   bounceDock?: boolean;
   /** Exports: ask where to save each time, or save straight into a folder. */

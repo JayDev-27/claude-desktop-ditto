@@ -273,7 +273,7 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ex
                 </Row>
               )}
               <Row name="Menu bar" help="Show Ditto in the menu bar, with New Session and Quick Entry a click away.">
-                <Toggle label="Show in menu bar" value={!!prefs.menuBar} onChange={(menuBar) => patch({ menuBar })} />
+                <Toggle label="Show in menu bar" value={prefs.menuBar !== false} onChange={(menuBar) => patch({ menuBar })} />
               </Row>
               <Row
                 name="Bounce Dock icon"
