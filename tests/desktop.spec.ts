@@ -2112,3 +2112,67 @@ test("sidebar sessions work from the keyboard: arrows, F2 and Delete", async ({ 
   await many.getByRole("button", { name: "Delete" }).click();
   await expect(page.locator(".thread-row")).toHaveText(["Second, renamed"]);
 });
+
+test("archiving, marking done and deleting a section can be undone from the toast", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const threads = ["Apple", "Banana", "Cherry"].map((title, i) => ({
+      id: "u" + i,
+      title,
+      mode: "chat",
+      root: "",
+      at: Date.now() - i * 1000,
+      pinned: i === 0,
+      section: i === 2 ? "fruit" : undefined,
+      messages: [{ id: "um" + i, role: "user", content: "hello " + title }],
+    }));
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, mode: "chat", threads, sections: [{ id: "fruit", name: "Fruit" }], settings: {} }),
+    );
+  });
+  await workspace(page);
+  const row = (name: string) => page.locator(".thread-row", { hasText: new RegExp("^" + name + "$") });
+  const undo = page.locator(".toast").getByRole("button", { name: "Undo" });
+
+  // Archive the open, pinned session, then undo: it's back, pinned and open.
+  await row("Apple").getByRole("button").first().click();
+  await expect(page.getByText("hello Apple")).toBeVisible();
+  await row("Apple").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Archive" }).click();
+  await expect(row("Apple")).toHaveCount(0);
+  await expect(page.locator(".toast")).toContainText("Session archived");
+  await undo.click();
+  await expect(row("Apple")).toBeVisible();
+  await expect(page.getByText("hello Apple")).toBeVisible();
+  await expect(page.locator(".toast")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace")!).threads[0].pinned))
+    .toBe(true);
+
+  // Bulk archive, then undo.
+  await row("Apple").getByRole("button").first().click();
+  await row("Banana")
+    .getByRole("button")
+    .first()
+    .click({ modifiers: ["Shift"] });
+  await row("Banana").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Archive 2 sessions" }).click();
+  await expect(page.locator(".thread-row")).toHaveCount(1);
+  await undo.click();
+  await expect(page.locator(".thread-row")).toHaveCount(3);
+
+  // Mark done, then undo.
+  await row("Banana").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Mark as done" }).click();
+  await expect(page.getByRole("button", { name: "Done (1)" })).toBeVisible();
+  await undo.click();
+  await expect(page.getByRole("button", { name: /^Done \(/ })).toHaveCount(0);
+
+  // Delete a section, then undo: the section and its session come back.
+  await page.locator(".section-head").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete section" }).click();
+  await expect(page.locator(".user-section")).toHaveCount(0);
+  await undo.click();
+  await expect(page.locator(".user-section .thread-row")).toHaveText(["Cherry"]);
+});

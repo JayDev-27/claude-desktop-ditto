@@ -465,6 +465,8 @@ export function App({
     [files, setFiles] = useState<Attachment[]>([]),
     [skill, setSkill] = useState<Skill | null>(null),
     [toast, setToast] = useState(""),
+    // An optional button in the toast, such as Undo.
+    [toastAction, setToastAction] = useState<{ label: string; run: () => void } | null>(null),
     [running, setRunning] = useState<Record<string, string>>({}),
     /** Messages sent while a turn was running; each goes out when the turn ends. */
     [queued, setQueued] = useState<Record<string, Message[]>>({}),
@@ -544,8 +546,9 @@ export function App({
       draftInput.current?.focus();
     }, delay);
   const findRoot = useCallback(() => scrollBox.current, []);
-  const notify = useCallback((v: string) => {
+  const notify = useCallback((v: string, action?: { label: string; run: () => void }) => {
     setToast(v);
+    setToastAction(action ?? null);
     clearTimeout(timer.current);
     if (!ref.current.settings.persistentPopups) timer.current = window.setTimeout(() => setToast(""), 5500);
   }, []);
@@ -2055,10 +2058,32 @@ export function App({
     update((a) => ({ ...a, threads: [copy, ...a.threads] }));
     go(copy);
   };
+  /** Notify with an Undo that puts the sessions' sidebar state (and the sections) back as they are now. */
+  const notifyUndo = (message: string, ids: string[]) => {
+    const before = new Map(
+      s.threads
+        .filter((t) => ids.includes(t.id))
+        .map((t) => [t.id, { archived: t.archived, pinned: t.pinned, done: t.done, section: t.section }]),
+    );
+    const sectionsBefore = s.sections;
+    const wasOpen = s.active && ids.includes(s.active) ? s.active : null;
+    notify(message, {
+      label: "Undo",
+      run: () => {
+        update((a) => ({
+          ...a,
+          sections: sectionsBefore,
+          threads: a.threads.map((t) => (before.has(t.id) ? { ...t, ...before.get(t.id) } : t)),
+          active: wasOpen ?? a.active,
+        }));
+        if (wasOpen) setPage("home");
+      },
+    });
+  };
   const archiveThread = (t: Thread) => {
+    notifyUndo("Session archived", [t.id]);
     modifyThread(t.id, (v) => ({ ...v, archived: true, pinned: false }));
     if (s.active === t.id) newChat();
-    notify("Session archived");
   };
   /** Right-click or "…" on a project folder in the sidebar. */
   const openProjectMenu = (path: string, anchor: MenuAnchor) =>
@@ -2129,7 +2154,10 @@ export function App({
     {
       label: t.done ? "Mark as not done" : "Mark as done",
       icon: t.done ? <CircleDot /> : <CheckCircle2 />,
-      onSelect: () => modifyThread(t.id, (v) => ({ ...v, done: !v.done, pinned: v.done ? v.pinned : false })),
+      onSelect: () => {
+        if (!t.done) notifyUndo("Marked as done", [t.id]);
+        modifyThread(t.id, (v) => ({ ...v, done: !v.done, pinned: v.done ? v.pinned : false }));
+      },
     },
     { label: "Move to section", icon: <FolderInput />, items: moveItems([t.id], t.section) },
     {
@@ -2268,13 +2296,16 @@ export function App({
           icon: <Trash2 />,
           danger: true,
           onSelect: () => {
+            notifyUndo(
+              v.name + " deleted; its sessions are back in the sidebar",
+              s.threads.filter((t) => t.section === v.id).map((t) => t.id),
+            );
             // Its sessions go back to where they were listed before.
             update((a) => ({
               ...a,
               sections: (a.sections ?? []).filter((x) => x.id !== v.id),
               threads: a.threads.map((t) => (t.section === v.id ? { ...t, section: undefined } : t)),
             }));
-            notify(v.name + " deleted; its sessions are back in the sidebar");
           },
         },
       ],
@@ -2300,7 +2331,11 @@ export function App({
       {
         label: "Mark " + n + " as done",
         icon: <CheckCircle2 />,
-        onSelect: () => (change((t) => ({ ...t, done: true, pinned: false })), setChosen([])),
+        onSelect: () => {
+          notifyUndo(n + " marked as done", ids);
+          change((t) => ({ ...t, done: true, pinned: false }));
+          setChosen([]);
+        },
       },
       { label: "Move " + n + " to section", icon: <FolderInput />, items: moveItems(ids) },
       "separator",
@@ -2309,10 +2344,10 @@ export function App({
         icon: <Archive />,
         disabled: busy,
         onSelect: () => {
+          notifyUndo(n + " archived", ids);
           change((t) => ({ ...t, archived: true, pinned: false }));
           if (s.active && ids.includes(s.active)) newChat();
           setChosen([]);
-          notify(n + " archived");
         },
       },
       {
@@ -5435,6 +5470,18 @@ export function App({
       {toast && (
         <div className="toast" role="status">
           {toast}
+          {toastAction && (
+            <button
+              className="toast-action"
+              onClick={() => {
+                toastAction.run();
+                setToast("");
+                setToastAction(null);
+              }}
+            >
+              {toastAction.label}
+            </button>
+          )}
           <IconButton label="Dismiss notification" onClick={() => setToast("")}>
             <X />
           </IconButton>

@@ -4686,3 +4686,17 @@ button.sectionlabel.section-toggle:hover {
   border-radius: 6px;
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+
+/* Undo and other toast actions. */
+.toast .toast-action {
+  background: transparent;
+  border: 0;
+  padding: 3px 6px;
+  border-radius: 6px;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.toast .toast-action:hover {
+  background: var(--hover);
+}
