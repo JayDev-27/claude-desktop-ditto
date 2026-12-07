@@ -1,5 +1,11 @@
 :root {
   color-scheme: dark;
+  --chart-1: #e8916f;
+  --chart-2: #6fa8dc;
+  --chart-3: #8fc68a;
+  --chart-4: #d6b45c;
+  --chart-5: #b48ad6;
+  --chart-6: #5cc0b8;
   --bg: #1b1a19;
   --side: #242221;
   --rail: #201e1d;
@@ -34,6 +40,12 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
+  --chart-1: #c9653f;
+  --chart-2: #3f7fbf;
+  --chart-3: #4f9a49;
+  --chart-4: #b08a22;
+  --chart-5: #8a5bb5;
+  --chart-6: #2a9a92;
   --bg: #faf9f6;
   --side: #efede8;
   --rail: #e9e7e2;
@@ -4932,4 +4944,75 @@ button.sectionlabel.section-toggle:hover {
 .show-earlier:hover {
   background: var(--surface);
   color: var(--text);
+}
+.chart {
+  margin: 0;
+  padding: 14px 16px 12px;
+}
+.chart figcaption {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.chart-plot {
+  position: relative;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.chart-grid {
+  stroke: var(--line);
+}
+.chart-tick {
+  fill: var(--quiet);
+  font-size: 11px;
+}
+.chart-hit {
+  fill: transparent;
+}
+.chart-hover {
+  fill: var(--hover);
+  opacity: 0.5;
+}
+.chart-tooltip {
+  position: absolute;
+  top: 8px;
+  display: grid;
+  gap: 3px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--float);
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.chart-tooltip span,
+.chart-legend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart-tooltip i,
+.chart-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+.chart-legend button {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 2px 4px;
+}
+.chart-legend button[aria-pressed="false"] {
+  opacity: 0.45;
+  text-decoration: line-through;
 }

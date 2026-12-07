@@ -6,6 +6,7 @@ import { FindBar } from "./FindBar";
 import { ImageMarkup } from "./ImageMarkup";
 import { highlightCode } from "./highlight";
 import { Secret, hasSecret, maskSecrets, rehypeSecrets, useMermaid } from "./richText";
+import { Chart, chartPrompt, parseChart } from "./Chart";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
@@ -302,12 +303,15 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
     React.ReactElement<{ className?: string; children?: React.ReactNode }> | undefined;
   const language = /language-([\w+#-]+)/.exec(code?.props?.className ?? "")?.[1] ?? "";
   const text = String(code?.props?.children ?? "").replace(/\n$/, "");
-  const isMermaid = language === "mermaid";
+  const isMermaid = language === "mermaid",
+    isChart = language === "chart";
   const [view, setView] = useState<"diagram" | "code">("diagram");
   const diagram = useMermaid(text, isMermaid);
+  const chart = useMemo(() => (isChart ? parseChart(text) : {}), [text, isChart]);
+  const drawable = (isMermaid && !!diagram.svg) || !!chart.spec;
   const secret = hasSecret(text);
   const [shown, setShown] = useState(false);
-  const showDiagram = isMermaid && view === "diagram" && !!diagram.svg;
+  const showDiagram = drawable && view === "diagram";
   const visible = secret && !shown ? maskSecrets(text) : text;
   const html = useMemo(
     () => (isMermaid ? undefined : highlightCode(visible, language.toLowerCase())),
@@ -318,10 +322,10 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
       <div className="code-block-head">
         <span>{language || "text"}</span>
         <div className="code-block-actions">
-          {isMermaid && diagram.svg && (
+          {drawable && (
             <div className="segmented" role="group" aria-label="Diagram view">
               <button type="button" aria-pressed={view === "diagram"} onClick={() => setView("diagram")}>
-                Diagram
+                {isChart ? "Chart" : "Diagram"}
               </button>
               <button type="button" aria-pressed={view === "code"} onClick={() => setView("code")}>
                 Code
@@ -354,7 +358,9 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
           </button>
         </div>
       </div>
-      {showDiagram ? (
+      {showDiagram && chart.spec ? (
+        <Chart spec={chart.spec} />
+      ) : showDiagram ? (
         <div
           className="mermaid-diagram"
           role="img"
@@ -382,6 +388,7 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
           )}
         </pre>
       )}
+      {chart.error && <p className="diagram-error">Couldn't draw this chart: {chart.error}</p>}
       {isMermaid && diagram.error && view === "diagram" && (
         <p className="diagram-error">Couldn't draw this diagram: {diagram.error}</p>
       )}
@@ -1488,6 +1495,7 @@ export function App({
       }
       const system = [
         "You are Ditto, a desktop assistant. Respond clearly and use Markdown where helpful.",
+        chartPrompt,
         a.settings.instructions,
         t.mode === "chat" ? chatStyles[a.settings.chatStyle ?? "normal"].prompt : "",
         projectInfo,

@@ -2665,3 +2665,59 @@ test("Daily limit says once a day when today's active time reaches it", async ({
     warned: true,
   });
 });
+
+test("chart blocks draw an interactive chart", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const spec = {
+      type: "bar",
+      title: "Signups by quarter",
+      labels: ["Q1", "Q2", "Q3", "Q4"],
+      series: [
+        { name: "2025", data: [120, 180, 150, 210] },
+        { name: "2026", data: [160, 220, 260, 300] },
+      ],
+    };
+    const messages = [
+      { id: "u", role: "user", content: "Chart the signups" },
+      {
+        id: "a",
+        role: "assistant",
+        content:
+          "Here it is:\n\n```chart\n" +
+          JSON.stringify(spec) +
+          '\n```\n\nAnd a broken one:\n\n```chart\n{"type":"pie"}\n```',
+      },
+    ];
+    const threads = [{ id: "c", title: "Signups chart", mode: "chat", root: "", at: 1000, messages }];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  await page.locator(".thread-row", { hasText: "Signups chart" }).getByRole("button").first().click();
+  const chart = page.locator("figure.chart");
+  await expect(chart).toHaveCount(1);
+  await expect(chart.locator("figcaption")).toHaveText("Signups by quarter");
+  await expect(chart.locator("svg rect[rx]")).toHaveCount(8);
+
+  // Hovering a quarter shows every series' value.
+  await chart.locator(".chart-hit").nth(2).hover();
+  const tip = page.getByRole("tooltip");
+  await expect(tip).toContainText("Q3");
+  await expect(tip).toContainText("2025: 150");
+  await expect(tip).toContainText("2026: 260");
+
+  // The legend hides a series.
+  await chart.getByRole("button", { name: "2025" }).click();
+  await expect(chart.getByRole("button", { name: "2025" })).toHaveAttribute("aria-pressed", "false");
+  await expect(chart.locator("svg rect[rx]")).toHaveCount(4);
+
+  // Code view shows the JSON, and Chart brings it back.
+  const views = page.getByRole("group", { name: "Diagram view" });
+  await views.getByRole("button", { name: "Code", exact: true }).click();
+  await expect(chart).toHaveCount(0);
+  await expect(page.getByText('"Signups by quarter"')).toBeVisible();
+  await views.getByRole("button", { name: "Chart", exact: true }).click();
+  await expect(chart).toHaveCount(1);
+
+  await expect(page.getByText(`Couldn't draw this chart: type must be "bar" or "line".`)).toBeVisible();
+});
