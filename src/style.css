@@ -5063,3 +5063,13 @@ button.sectionlabel.section-toggle:hover {
   white-space: normal;
   pointer-events: none;
 }
+/* Per-message virtualization: replies scrolled out of view skip layout and
+   paint, but stay in the page for find, copy and screen readers. The latest
+   message always renders so streaming and auto-scroll stay exact. The reply's
+   own 6px of left padding holds the actions' -6px nudge, so nothing is clipped. */
+.message-inner > article.message.assistant:not(:last-of-type) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+  padding-left: 6px;
+  margin-left: -6px;
+}

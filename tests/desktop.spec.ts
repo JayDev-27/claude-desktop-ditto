@@ -2550,6 +2550,14 @@ test("long chats render the latest messages first and load earlier ones", async 
   await expect(shown).toHaveCount(150);
   await expect(page.getByRole("button", { name: /Show earlier messages/ })).toHaveCount(0);
 
+  // Replies out of view skip rendering; the latest message always renders.
+  expect(
+    await page.evaluate(() => {
+      const replies = [...document.querySelectorAll(".message-inner > article.message.assistant")];
+      return [getComputedStyle(replies[0]).contentVisibility, getComputedStyle(replies.at(-1)!).contentVisibility];
+    }),
+  ).toEqual(["auto", "visible"]);
+
   // Back at the latest message, the earlier ones are unloaded and the view stays at the bottom.
   await page.locator(".messages").evaluate((el) => (el.scrollTop = el.scrollHeight));
   await expect(shown).toHaveCount(60);
