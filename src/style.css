@@ -4914,3 +4914,10 @@ button.sectionlabel.section-toggle:hover {
   color: inherit;
   font-style: inherit;
 }
+
+/* Switches that refine the setting above them. */
+.sub-rows {
+  margin: -6px 0 6px 18px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}

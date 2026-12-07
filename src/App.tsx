@@ -1147,6 +1147,12 @@ export function App({
       notify(String(e));
     }
   };
+  /** A macOS notification while Ditto is in the background, if Settings allow this kind. */
+  const systemNotice = (kind: "done" | "error" | "approval", title: string, body: string) => {
+    const prefs = ref.current.settings;
+    if (!desktop || !prefs.notifications || prefs.notifyOn?.[kind] === false || document.hasFocus()) return;
+    native("notify_done", { title, body }).catch(() => {});
+  };
   const modifyThread = (id: string, fn: (t: Thread) => Thread) =>
     update((a) => ({
       ...a,
@@ -1361,11 +1367,13 @@ export function App({
                 steps.push({ at: shown, text: ev.activity });
               change({ activity: [...activity], steps: [...steps] });
             }
-            if (ev.approval)
+            if (ev.approval) {
               setPermissions((v) => ({
                 ...v,
                 [t.id]: [...(v[t.id] || []), ev.approval!],
               }));
+              systemNotice("approval", t.title, "Needs your approval to continue.");
+            }
           },
         );
         modifyThread(t.id, (v) => ({
@@ -1437,14 +1445,10 @@ export function App({
       setRunning({ ...jobs.current });
       // Like Claude, a session that finishes while you look elsewhere gets an unread dot.
       if (ref.current.active !== t.id || document.hidden) modifyThread(t.id, (v) => ({ ...v, unread: true }));
-      if (desktop && ref.current.settings.notifications && !document.hasFocus()) {
+      {
         const last = ref.current.threads.find((v) => v.id === t.id)?.messages.at(-1);
-        native("notify_done", {
-          title: t.title,
-          body: last?.error
-            ? "Stopped: " + last.error
-            : (last?.content || "Claude finished.").replace(/\s+/g, " ").slice(0, 160),
-        }).catch(() => {});
+        if (last?.error) systemNotice("error", t.title, "Stopped: " + last.error);
+        else systemNotice("done", t.title, (last?.content || "Claude finished.").replace(/\s+/g, " ").slice(0, 160));
       }
       setPermissions((v) => ({ ...v, [t.id]: [] }));
     }

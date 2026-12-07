@@ -164,6 +164,8 @@ export type Settings = {
   allowBypass: boolean;
   /** Notify when a session finishes while Ditto is in the background. */
   notifications: boolean;
+  /** Which events send that notification; each is on unless turned off. */
+  notifyOn?: { done?: boolean; error?: boolean; approval?: boolean };
   /** Transcript view: Normal hides steps, Thinking shows reasoning, Verbose shows everything. */
   transcriptView: "normal" | "thinking" | "verbose";
   /** Settings → Code: prefix for new worktree branches. */

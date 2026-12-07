@@ -2385,3 +2385,33 @@ test("code blocks are syntax highlighted, with a Code colours setting", async ({
     "export function greet(name: string): string {",
   );
 });
+
+test("notifications can be chosen per event: finished, error and approval", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+  await setEngine(page, "codex");
+
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  const events = page.getByRole("group", { name: "Notify me when a session" });
+  await expect(events.getByRole("switch")).toHaveCount(3);
+  const main = page.getByRole("switch", { name: "Notifications", exact: true });
+  await main.click();
+  await expect(events).toHaveCount(0);
+  await main.click();
+  await expect(events.getByRole("switch")).toHaveCount(3);
+  await events.getByRole("switch", { name: "Notify when a session finishes" }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  // Ditto in the background: approvals still notify, finishing doesn't.
+  await page.evaluate(() => (document.hasFocus = () => false));
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Inspect the project");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Allow Project access?")).toBeVisible();
+  await page.getByRole("button", { name: "Allow once" }).click();
+  await expect(page.getByText("Codex finished.")).toBeVisible();
+  await page.waitForTimeout(300);
+  const notices = await page.evaluate(() => (window as any).notices ?? []);
+  expect(notices.map((n: any) => n.body)).toEqual(["Needs your approval to continue."]);
+});

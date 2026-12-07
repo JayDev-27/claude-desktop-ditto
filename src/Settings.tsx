@@ -257,7 +257,7 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ca
               </Row>
               <Row
                 name="Notifications"
-                help="Get a macOS notification when a session finishes while Ditto is in the background."
+                help="Get a macOS notification about sessions while Ditto is in the background."
               >
                 <Toggle
                   label="Notifications"
@@ -265,6 +265,25 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ca
                   onChange={(notifications) => patch({ notifications })}
                 />
               </Row>
+              {prefs.notifications && (
+                <div className="sub-rows" role="group" aria-label="Notify me when a session">
+                  {(
+                    [
+                      ["done", "Finishes"],
+                      ["error", "Stops with an error"],
+                      ["approval", "Needs your approval"],
+                    ] as const
+                  ).map(([kind, name]) => (
+                    <Row key={kind} name={name}>
+                      <Toggle
+                        label={"Notify when a session " + name.toLowerCase()}
+                        value={prefs.notifyOn?.[kind] !== false}
+                        onChange={(on) => patch({ notifyOn: { ...prefs.notifyOn, [kind]: on } })}
+                      />
+                    </Row>
+                  ))}
+                </div>
+              )}
               <Row name="Recent chats" help="Show recent conversations in the sidebar.">
                 <Toggle
                   label="Recent chats"

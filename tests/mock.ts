@@ -47,6 +47,10 @@ export async function workspace(page: Page) {
           w.stopTurn = undefined;
           return;
         }
+        if (cmd === "notify_done") {
+          (w.notices ||= []).push(a);
+          return;
+        }
         if (cmd === "set_shortcuts") {
           w.shortcutsOff = a.disabled;
           return;
