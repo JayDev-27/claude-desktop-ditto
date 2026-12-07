@@ -116,6 +116,7 @@ import {
   type Store,
   type Thread,
   type ToolCall,
+  inQuietHours,
 } from "./model";
 import { desktop, native, persist, stream, agentTurn, type Approval } from "./bridge";
 import { Avatar, Settings, duration, safeImage, usageToday, type SettingTab } from "./Settings";
@@ -681,6 +682,19 @@ export function App({
       events.forEach((e) => window.removeEventListener(e, input));
     };
   }, [breakEvery, dailyLimit, windowSession, notify]);
+  // Quiet hours: say once when they begin while Ditto is open.
+  const quiet = s.settings.quietHours ? `${s.settings.quietFrom ?? "22:00"}-${s.settings.quietTo ?? "07:00"}` : "";
+  useEffect(() => {
+    if (!quiet || windowSession) return;
+    let was = inQuietHours(ref.current.settings);
+    const tick = window.setInterval(() => {
+      const now = inQuietHours(ref.current.settings);
+      if (now && !was)
+        notify(`Quiet hours have started. Notifications are paused until ${ref.current.settings.quietTo ?? "07:00"}.`);
+      was = now;
+    }, 60_000);
+    return () => clearInterval(tick);
+  }, [quiet, windowSession, notify]);
   // Read aloud: one message at a time, in the voice chosen in Settings → General.
   const [reading, setReading] = useState<string | null>(null);
   const reader = useRef<{ stop: () => void } | null>(null);
@@ -1329,6 +1343,7 @@ export function App({
   const systemNotice = (kind: "done" | "error" | "approval", title: string, body: string) => {
     const prefs = ref.current.settings;
     if (!desktop || !prefs.notifications || prefs.notifyOn?.[kind] === false || document.hasFocus()) return;
+    if (inQuietHours(prefs)) return;
     native("notify_done", { title, body }).catch(() => {});
   };
   const modifyThread = (id: string, fn: (t: Thread) => Thread) =>
@@ -1551,7 +1566,12 @@ export function App({
                 [t.id]: [...(v[t.id] || []), ev.approval!],
               }));
               systemNotice("approval", t.title, "Needs your approval to continue.");
-              if (desktop && ref.current.settings.bounceDock && !document.hasFocus())
+              if (
+                desktop &&
+                ref.current.settings.bounceDock &&
+                !document.hasFocus() &&
+                !inQuietHours(ref.current.settings)
+              )
                 native("request_attention").catch(() => {});
             }
           },

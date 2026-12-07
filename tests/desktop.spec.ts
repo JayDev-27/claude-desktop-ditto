@@ -2756,7 +2756,7 @@ test("Break reminder suggests a break after active time, and can snooze", async 
   await workspace(page);
   await page.evaluate(() => (document.hasFocus = () => true));
   await page.getByRole("button", { name: "Open settings" }).click();
-  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("button", { name: "Wellbeing", exact: true }).click();
   await page.getByRole("combobox", { name: "Break reminder" }).selectOption("30");
   await page.getByRole("button", { name: "Close dialog" }).click();
   const reminder = page.getByText("You've been working for 30 minutes. Time for a short break?");
@@ -2794,7 +2794,7 @@ test("Daily limit says once a day when today's active time reaches it", async ({
   await workspace(page);
   await page.evaluate(() => (document.hasFocus = () => true));
   await page.getByRole("button", { name: "Open settings" }).click();
-  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("button", { name: "Wellbeing", exact: true }).click();
   await expect(page.getByText("Today so far: 58 minutes.")).toBeVisible();
   await page.getByRole("combobox", { name: "Daily limit" }).selectOption("60");
   await page.getByRole("button", { name: "Close dialog" }).click();
@@ -2820,6 +2820,75 @@ test("Daily limit says once a day when today's active time reaches it", async ({
     minutes: 70,
     warned: true,
   });
+});
+
+test("Wellbeing: Reflect recaps your chats and quiet hours pause notifications", async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 11, 8, 21, 58) });
+  await page.addInitScript(() => {
+    const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 15).getTime();
+    const msg = (id: string, when: number) => ({ id, role: "user", content: "hi", at: when });
+    const threads = [
+      {
+        id: "1",
+        title: "Rust tauri build",
+        mode: "code",
+        root: "/p",
+        at: at(1, 22),
+        messages: [msg("a", at(1, 22)), msg("b", at(2, 22))],
+      },
+      {
+        id: "2",
+        title: "Tauri window menu",
+        mode: "code",
+        root: "/p",
+        at: at(3, 22),
+        messages: [msg("c", at(3, 22)), msg("d", at(3, 23))],
+      },
+      { id: "3", title: "Dinner recipes", mode: "chat", root: "", at: at(4, 9), messages: [msg("e", at(4, 9))] },
+      {
+        id: "4",
+        title: "Secret plans",
+        mode: "chat",
+        root: "",
+        at: at(5, 9),
+        incognito: true,
+        messages: [msg("f", at(5, 9))],
+      },
+      {
+        id: "5",
+        title: "Old tauri notes",
+        mode: "chat",
+        root: "",
+        at: new Date(2026, 3, 1).getTime(),
+        messages: [msg("g", new Date(2026, 3, 1).getTime())],
+      },
+    ];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Wellbeing", exact: true }).click();
+  const recap = page.getByRole("region", { name: "Reflect" });
+  // Past month: three chats (not incognito, not April), five messages on four days.
+  await expect(recap.locator(".reflect-stats")).toContainText("3chats");
+  await expect(recap.locator(".reflect-stats")).toContainText("5messages sent");
+  await expect(recap.locator(".reflect-stats")).toContainText("4active days");
+  await expect(recap.locator(".reflect-topics li").first()).toHaveText("tauri2");
+  await expect(recap).toContainText("usually at night, around 10");
+  await expect(recap).not.toContainText("secret");
+  await recap.getByRole("combobox", { name: "Recap period" }).selectOption("12");
+  await expect(recap.locator(".reflect-stats")).toContainText("4chats");
+  await expect(recap.locator(".reflect-topics li").first()).toHaveText("tauri3");
+
+  // Quiet hours from 22:00: Ditto says when they start.
+  await page.getByRole("switch", { name: "Quiet hours" }).click();
+  await expect(page.getByLabel("Quiet hours start")).toHaveValue("22:00");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  const notice = page.getByText("Quiet hours have started. Notifications are paused until 07:00.");
+  await page.clock.runFor(60_000);
+  await expect(notice).toHaveCount(0);
+  await page.clock.runFor(60_000);
+  await expect(page.getByText("Quiet hours have started. Notifications are paused until 07:00.")).toBeVisible();
 });
 
 test("chart blocks draw an interactive chart", async ({ page }) => {

@@ -5237,3 +5237,90 @@ button.sectionlabel.section-toggle:hover {
     grid-template-columns: 1fr;
   }
 }
+/* Settings → Wellbeing: the Reflect recap and quiet hours. */
+.reflect {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+}
+.reflect-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.reflect-head h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+.reflect-head p {
+  margin: 0;
+  font-size: 12px;
+}
+.reflect-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.reflect-stats div {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--field);
+}
+.reflect-stats strong {
+  font-size: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reflect-stats span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.reflect-topics ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.reflect-topics li {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.reflect-topics small {
+  color: var(--muted);
+}
+.reflect-notes {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.reflect-notes li + li {
+  margin-top: 4px;
+}
+.settings-subhead {
+  font-size: 13px;
+  margin: 6px 0 4px;
+}
+.quiet-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .reflect-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

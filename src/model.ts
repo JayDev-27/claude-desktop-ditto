@@ -187,6 +187,10 @@ export type Settings = {
   voiceMode?: boolean;
   /** Wellbeing: minutes of active use a day before Ditto says so; 0 or unset is off. */
   dailyLimit?: number;
+  /** Wellbeing: quiet hours ("HH:MM" local times) pause notifications and the Dock bounce. */
+  quietHours?: boolean;
+  quietFrom?: string;
+  quietTo?: string;
   /** Transcript view: Normal hides steps, Thinking shows reasoning, Verbose shows everything. */
   transcriptView: "normal" | "thinking" | "verbose";
   /** Settings → Code: prefix for new worktree branches. */
@@ -551,4 +555,17 @@ export function modelLabel(id: string) {
     .slice(0, 4)
     .map((w) => (/^[a-z]/.test(w) && !/^\d/.test(w) && w.length > 2 ? w[0].toUpperCase() + w.slice(1) : w))
     .join(" ");
+}
+
+/** Whether a time falls in quiet hours; a range like 22:00 to 07:00 crosses midnight. */
+export function inQuietHours(prefs: Pick<Settings, "quietHours" | "quietFrom" | "quietTo">, at = new Date()) {
+  if (!prefs.quietHours) return false;
+  const minutes = (v: string) => {
+    const [h, m] = v.split(":").map(Number);
+    return h * 60 + (m || 0);
+  };
+  const from = minutes(prefs.quietFrom ?? "22:00"),
+    to = minutes(prefs.quietTo ?? "07:00"),
+    now = at.getHours() * 60 + at.getMinutes();
+  return from <= to ? now >= from && now < to : now >= from || now < to;
 }

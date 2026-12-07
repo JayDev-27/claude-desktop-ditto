@@ -19,6 +19,7 @@ import {
   Camera,
   Code2,
   Trash2,
+  HeartPulse,
 } from "lucide-react";
 import { activeProvider, providers, type Settings as Prefs, type Store } from "./model";
 import { desktop, native } from "./bridge";
@@ -33,6 +34,7 @@ import {
   voices,
 } from "./speech";
 import { Choice, Modal, Row, Toggle } from "./UI";
+import { Reflect } from "./Reflect";
 import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
 import { Pet, floatPet, type PetState } from "./Pet";
@@ -43,6 +45,7 @@ export type SettingTab =
   | "Code"
   | "Providers"
   | "Personalization"
+  | "Wellbeing"
   | "Mini & Pets"
   | "Keyboard shortcuts"
   | "Archived chats"
@@ -54,6 +57,7 @@ const groups = [
   ["Code", Code2],
   ["Providers", Plug],
   ["Personalization", NotebookPen],
+  ["Wellbeing", HeartPulse],
   ["Mini & Pets", PawPrint],
   ["Keyboard shortcuts", Keyboard],
   ["Archived chats", Archive],
@@ -335,35 +339,6 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ex
                       {browsers.includes(b) ? "" : " (not found)"}
                     </option>
                   ))}
-                </select>
-              </Row>
-              <Row name="Break reminder" help="Suggest a short break after this much active time in Ditto.">
-                <select
-                  aria-label="Break reminder"
-                  value={prefs.breakReminder ?? 0}
-                  onChange={(e) => patch({ breakReminder: Number(e.target.value) })}
-                >
-                  <option value={0}>Off</option>
-                  <option value={30}>Every 30 minutes</option>
-                  <option value={60}>Every hour</option>
-                  <option value={90}>Every 90 minutes</option>
-                  <option value={120}>Every 2 hours</option>
-                </select>
-              </Row>
-              <Row
-                name="Daily limit"
-                help={`Tell me once a day when I reach this much active time. Today so far: ${duration(usageToday().minutes)}.`}
-              >
-                <select
-                  aria-label="Daily limit"
-                  value={prefs.dailyLimit ?? 0}
-                  onChange={(e) => patch({ dailyLimit: Number(e.target.value) })}
-                >
-                  <option value={0}>Off</option>
-                  <option value={60}>1 hour</option>
-                  <option value={120}>2 hours</option>
-                  <option value={240}>4 hours</option>
-                  <option value={480}>8 hours</option>
                 </select>
               </Row>
               <ReadAloud prefs={prefs} patch={patch} />
@@ -736,6 +711,68 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ex
             </label>
           )}
           {tab === "Personalization" && <Memory prefs={prefs} patch={patch} />}
+          {tab === "Wellbeing" && (
+            <>
+              <Reflect threads={s.threads} />
+              <h3 className="settings-subhead">Time and focus</h3>
+              <Row name="Break reminder" help="Suggest a short break after this much active time in Ditto.">
+                <select
+                  aria-label="Break reminder"
+                  value={prefs.breakReminder ?? 0}
+                  onChange={(e) => patch({ breakReminder: Number(e.target.value) })}
+                >
+                  <option value={0}>Off</option>
+                  <option value={30}>Every 30 minutes</option>
+                  <option value={60}>Every hour</option>
+                  <option value={90}>Every 90 minutes</option>
+                  <option value={120}>Every 2 hours</option>
+                </select>
+              </Row>
+              <Row
+                name="Daily limit"
+                help={`Tell me once a day when I reach this much active time. Today so far: ${duration(usageToday().minutes)}.`}
+              >
+                <select
+                  aria-label="Daily limit"
+                  value={prefs.dailyLimit ?? 0}
+                  onChange={(e) => patch({ dailyLimit: Number(e.target.value) })}
+                >
+                  <option value={0}>Off</option>
+                  <option value={60}>1 hour</option>
+                  <option value={120}>2 hours</option>
+                  <option value={240}>4 hours</option>
+                  <option value={480}>8 hours</option>
+                </select>
+              </Row>
+              <Row
+                name="Quiet hours"
+                help="Pause notifications and the Dock bounce during these hours. Ditto says when they begin."
+              >
+                <Toggle
+                  label="Quiet hours"
+                  value={!!prefs.quietHours}
+                  onChange={(quietHours) => patch({ quietHours })}
+                />
+                {prefs.quietHours && (
+                  <span className="quiet-range">
+                    <input
+                      type="time"
+                      aria-label="Quiet hours start"
+                      value={prefs.quietFrom ?? "22:00"}
+                      onChange={(e) => patch({ quietFrom: e.target.value })}
+                    />
+                    to
+                    <input
+                      type="time"
+                      aria-label="Quiet hours end"
+                      value={prefs.quietTo ?? "07:00"}
+                      onChange={(e) => patch({ quietTo: e.target.value })}
+                    />
+                  </span>
+                )}
+              </Row>
+            </>
+          )}
           {tab === "Mini & Pets" && (
             <>
               <p className="muted">Choose a companion for your workspace.</p>
