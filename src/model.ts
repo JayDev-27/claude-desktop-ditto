@@ -138,7 +138,8 @@ export type Settings = {
   transcriptWidth: "standard" | "narrow" | "wide";
   reduceMotion: boolean;
   persistentPopups: boolean;
-  projectOrder: "recent" | "name";
+  /** "custom" keeps the order projects were dragged into. */
+  projectOrder: "recent" | "name" | "custom";
   sidebarWidth: number;
   panelWidth: number;
   dismissedInstructions: string[];

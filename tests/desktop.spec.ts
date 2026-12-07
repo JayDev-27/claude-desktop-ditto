@@ -188,7 +188,7 @@ test("Code homepage supports narrow windows, project navigation and persistent p
   expect(controls!.y).toBeGreaterThanOrEqual(box!.y + box!.height - 1);
   expect(controls!.x + controls!.width).toBeLessThanOrEqual(740);
   await button("Sort projects").click();
-  await button("Name").click();
+  await button("Name (A to Z)").click();
   await button("More").click();
   await page
     .getByRole("dialog")
@@ -1798,4 +1798,31 @@ test("the session rail shows context, tasks and connectors, and cards can be hid
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings?.hiddenCards))
     .toEqual(["tasks"]);
+});
+
+test("sidebar projects sort A to Z and reorder by dragging", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, projects: ["/p/alpha", "/p/beta", "/p/gamma"], settings: { engine: "claude", projectOrder: "recent" } }),
+    );
+  });
+  await workspace(page);
+  await page.waitForTimeout(300);
+  const names = () => page.locator(".projectrow").evaluateAll((rows) => rows.map((r) => r.textContent!.match(/alpha|beta|gamma/)![0]));
+  await expect.poll(names).toEqual(["gamma", "beta", "alpha"]);
+  await page.getByRole("button", { name: "Sort projects" }).click();
+  await page.getByRole("button", { name: "Name (A to Z)" }).click();
+  await expect.poll(names).toEqual(["alpha", "beta", "gamma"]);
+  await page.locator(".projectrow", { hasText: "gamma" }).dragTo(page.locator(".projectrow", { hasText: "alpha" }));
+  await expect.poll(names).toEqual(["gamma", "alpha", "beta"]);
+  await page.getByRole("button", { name: "Sort projects" }).click();
+  await expect(page.getByRole("button", { name: /Custom/ })).toHaveClass(/chosen/);
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace")!).settings.projectOrder))
+    .toBe("custom");
+  await page.reload();
+  await expect.poll(names).toEqual(["gamma", "alpha", "beta"]);
 });

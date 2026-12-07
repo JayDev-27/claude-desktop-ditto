@@ -466,6 +466,8 @@ export function App({
     /** ⌘F find bar; the number remounts it to refocus. */
     [find, setFind] = useState(0),
     [contextHidden, setContextHidden] = useState<Record<string, boolean>>({}),
+    [dragProject, setDragProject] = useState<string | null>(null),
+    [dropProject, setDropProject] = useState<string | null>(null),
     /** The thumbs-down note being written. */
     [feedback, setFeedback] = useState<{ thread: string; message: string; note: string } | null>(null),
     [catalogs, setCatalogs] = useState<Record<string, Model[]>>({}),
@@ -2376,6 +2378,14 @@ export function App({
     const own = c.model?.startsWith("claude-");
     return { used: c.context, window: (own ? c.contextWindow : listed ?? c.contextWindow) ?? undefined, model: c.model || lastTurn.model };
   })();
+  // Sidebar project order: recent first, A to Z, or the order they were dragged into.
+  const sidebarProjects = !claudeCode
+    ? s.projects
+    : s.settings.projectOrder === "recent"
+      ? [...s.projects].reverse()
+      : s.settings.projectOrder === "name"
+        ? [...s.projects].sort((a, b) => leaf(a).localeCompare(leaf(b)))
+        : s.projects;
   const contextPct =
     contextUse?.window ? Math.min(100, Math.round((100 * contextUse.used) / contextUse.window)) : null;
   const permissionMenu = (anchor: MenuAnchor) =>
@@ -3479,20 +3489,40 @@ export function App({
                     <FolderPlus />
                   </button>
                 </div>
-                {(claudeCode
-                  ? s.settings.projectOrder === "recent"
-                    ? [...s.projects].reverse()
-                    : [...s.projects].sort((a, b) =>
-                        leaf(a).localeCompare(leaf(b)),
-                      )
-                  : s.projects
-                ).map((path) => (
+                {sidebarProjects.map((path) => (
                   <div key={path}>
                     <div
                       className={
                         "projectrow" +
-                        (menu?.label === "Project options for " + leaf(path) ? " menu-open" : "")
+                        (menu?.label === "Project options for " + leaf(path) ? " menu-open" : "") +
+                        (dragProject && dragProject !== path && dropProject === path ? " drop-target" : "")
                       }
+                      draggable
+                      onDragStart={(e) => {
+                        setDragProject(path);
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/x-ditto-project", path);
+                      }}
+                      onDragOver={(e) => {
+                        if (!dragProject) return;
+                        e.preventDefault();
+                        setDropProject(path);
+                      }}
+                      onDragEnd={() => {
+                        setDragProject(null);
+                        setDropProject(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const from = dragProject;
+                        setDragProject(null);
+                        setDropProject(null);
+                        if (!from || from === path) return;
+                        // Dragging sets a custom order, kept until another sort is picked.
+                        const list = sidebarProjects.filter((p) => p !== from);
+                        list.splice(list.indexOf(path) + (sidebarProjects.indexOf(from) < sidebarProjects.indexOf(path) ? 1 : 0), 0, from);
+                        update((a) => ({ ...a, projects: list, settings: { ...a.settings, projectOrder: "custom" } }));
+                      }}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         openProjectMenu(path, { x: e.clientX, y: e.clientY });
@@ -4837,7 +4867,7 @@ export function App({
       {dialog === "project-order" && (
         <Modal title="Sort projects" close={() => setDialog(null)}>
           <div className="form">
-            {(["recent", "name"] as const).map((order) => (
+            {(["recent", "name", "custom"] as const).map((order) => (
               <Choice
                 key={order}
                 checked={s.settings.projectOrder === order}
@@ -4846,7 +4876,7 @@ export function App({
                   setDialog(null);
                 }}
               >
-                {order === "recent" ? "Recently opened" : "Name"}
+                {order === "recent" ? "Recently opened" : order === "name" ? "Name (A to Z)" : "Custom (drag projects to reorder)"}
               </Choice>
             ))}
           </div>
