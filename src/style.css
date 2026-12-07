@@ -5336,3 +5336,29 @@ button.sectionlabel.section-toggle:hover {
   background: var(--field);
   font-size: 13px;
 }
+
+.chrome-state {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--hover, #eee);
+  color: var(--muted, #666);
+}
+.chrome-state.on {
+  background: #e3f3e8;
+  color: #2f7a47;
+}
+.chrome-steps {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+}
+.chrome-steps li button {
+  margin-left: 8px;
+}
+.chrome-steps code,
+.sub-rows code {
+  font-size: 12px;
+  word-break: break-all;
+}

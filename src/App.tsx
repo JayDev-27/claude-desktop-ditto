@@ -5538,6 +5538,12 @@ export function App({
           exportFile={exportFile}
           catalogs={catalogs}
           discover={discover}
+          addServer={(server) =>
+            update((a) => ({
+              ...a,
+              servers: [...a.servers.filter((v) => v.args[0] !== server.args[0]), { ...server, id: uid() }],
+            }))
+          }
           restore={(id) => modifyThread(id, (t) => ({ ...t, archived: false }))}
           remove={(id) => {
             update((a) => ({ ...a, threads: a.threads.filter((t) => t.id !== id) }));

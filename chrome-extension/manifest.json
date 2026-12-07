@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Ditto",
+  "version": "1.0.0",
+  "description": "Lets Ditto read your tabs and click and type in them when you ask it to.",
+  "permissions": ["tabs", "scripting", "storage", "alarms"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "Ditto", "default_popup": "popup.html" },
+  "icons": { "128": "icon.png" }
+}

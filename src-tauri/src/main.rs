@@ -1,4 +1,5 @@
 mod browser_tab;
+mod chrome;
 mod claude;
 mod ditto_code;
 mod gateway;
@@ -571,6 +572,10 @@ fn main() {
         }
         return;
     }
+    if std::env::args().nth(1).as_deref() == Some("--chrome-mcp") {
+        chrome::run_mcp(&std::env::args().nth(2).unwrap_or_default());
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("--connect-free") {
         if let Err(e) = tauri::async_runtime::block_on(provider::connect_free()) {
             eprintln!("{e}");
@@ -608,6 +613,7 @@ fn main() {
         .manage(KeepAwake::default())
         .setup(|app| {
             app.manage(workspace::restore(app.handle()));
+            app.manage(chrome::ChromeState(chrome::start(app.handle())));
             let menu = Menu::default(app.handle())?;
             // Like Claude, Cmd+W closes the current session instead of the window.
             for item in menu.items()? {
@@ -681,6 +687,7 @@ fn main() {
             preview::preview_html,
             send_email_notice,
             browser_tab::browser_tab,
+            chrome::chrome_status,
             tts::tts_model_ready,
             tts::download_tts_model,
             tts::tts_speak,

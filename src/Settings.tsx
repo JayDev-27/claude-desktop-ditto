@@ -74,8 +74,21 @@ type Props = {
   exportFile: (file: { name: string; content: string }) => Promise<boolean>;
   catalogs: Record<string, { id: string; name: string }[]>;
   discover: (id: string, base?: string) => Promise<{ id: string; name: string }[]>;
+  addServer?: (server: { name: string; command: string; args: string[] }) => void;
 };
-export function Settings({ s, patch, close, initial, restore, remove, notify, exportFile, catalogs, discover }: Props) {
+export function Settings({
+  s,
+  patch,
+  close,
+  initial,
+  restore,
+  remove,
+  notify,
+  exportFile,
+  catalogs,
+  discover,
+  addServer,
+}: Props) {
   const [confirmDelete, setConfirmDelete] = useState("");
   const [tab, setTab] = useState<SettingTab>(initial),
     [query, setQuery] = useState(""),
@@ -379,6 +392,11 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ex
                 </div>
               )}
               <EmailNotices prefs={prefs} patch={patch} notify={notify} />
+              <ChromeControl
+                notify={notify}
+                added={s.servers.some((v) => v.args[0] === "--chrome-mcp")}
+                addServer={addServer}
+              />
               <Row name="Recent chats" help="Show recent conversations in the sidebar.">
                 <Toggle
                   label="Recent chats"
@@ -1276,6 +1294,101 @@ function EmailNotices({
               <option value={60}>1 hour</option>
             </select>
           </Row>
+        </div>
+      )}
+    </>
+  );
+}
+
+type ChromeStatus = { connected: boolean; token: string; extension: string; command: string; args: string[] };
+
+/** Settings → General → Chrome: pair the Ditto extension so chats can use your tabs. */
+function ChromeControl({
+  notify,
+  added,
+  addServer,
+}: {
+  notify: (s: string) => void;
+  added: boolean;
+  addServer?: (server: { name: string; command: string; args: string[] }) => void;
+}) {
+  const [status, setStatus] = useState<ChromeStatus | null>(null);
+  const [steps, setSteps] = useState(false);
+  useEffect(() => {
+    if (!desktop) return;
+    const load = () => native<ChromeStatus>("chrome_status").then(setStatus, () => {});
+    load();
+    const timer = window.setInterval(load, 5000);
+    return () => window.clearInterval(timer);
+  }, []);
+  if (!desktop || !status) return null;
+  const copy = (text: string, what: string) =>
+    navigator.clipboard.writeText(text).then(
+      () => notify(what + " copied"),
+      () => notify("Couldn't copy"),
+    );
+  return (
+    <>
+      <Row
+        name="Chrome"
+        help={
+          status.connected
+            ? "The Ditto extension is connected. Chats with the Chrome connector can read your tabs and click and type in them."
+            : "Let chats use Chrome: read your tabs, open pages, click and type. Needs the Ditto extension."
+        }
+      >
+        <span className={"chrome-state" + (status.connected ? " on" : "")} aria-label="Chrome connection">
+          {status.connected ? "Connected" : "Not connected"}
+        </span>
+        <button type="button" onClick={() => setSteps(!steps)} aria-expanded={steps}>
+          {steps ? "Hide setup" : "Set up"}
+        </button>
+      </Row>
+      {steps && (
+        <div className="sub-rows" role="group" aria-label="Chrome setup">
+          <ol className="chrome-steps">
+            <li>
+              In Chrome, open <code>chrome://extensions</code> and turn on Developer mode.
+              <button type="button" onClick={() => copy("chrome://extensions", "Address")}>
+                Copy address
+              </button>
+            </li>
+            <li>
+              Click Load unpacked and choose the Ditto extension folder.
+              <button
+                type="button"
+                onClick={() =>
+                  native("reveal_path", { path: status.extension, app: "finder" }).catch((e) => notify(String(e)))
+                }
+              >
+                Show folder
+              </button>
+            </li>
+            <li>
+              Click the Ditto extension in Chrome's toolbar and paste this pairing token.
+              <button type="button" onClick={() => copy(status.token, "Pairing token")}>
+                Copy token
+              </button>
+            </li>
+            <li>
+              Add Chrome as a connector so chats can use it.
+              <button
+                type="button"
+                disabled={added || !addServer}
+                onClick={() => {
+                  addServer?.({ name: "Chrome", command: status.command, args: status.args });
+                  notify("Chrome added to your connectors");
+                }}
+              >
+                {added ? "Added" : "Add connector"}
+              </button>
+            </li>
+          </ol>
+          <p className="muted">
+            The extension asks before Ditto works on a new site. To use Chrome from Claude Code or Codex, run{" "}
+            <code>{[status.command, ...status.args].map((a) => (a.includes(" ") ? `"${a}"` : a)).join(" ")}</code> as an
+            MCP server.
+          </p>
         </div>
       )}
     </>

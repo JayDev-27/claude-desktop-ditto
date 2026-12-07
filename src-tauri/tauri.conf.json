@@ -46,7 +46,8 @@
       "infoPlist": "Info.plist"
     },
     "resources": {
-      "voice": "voice"
+      "voice": "voice",
+      "../chrome-extension": "chrome-extension"
     }
   }
 }

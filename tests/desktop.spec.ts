@@ -2571,6 +2571,26 @@ test("notifications can be chosen per event: finished, error and approval", asyn
   expect(notices.map((n: any) => n.body)).toEqual(["Needs your approval to continue."]);
 });
 
+test("Chrome control pairs the extension and adds a connector", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await expect(page.getByLabel("Chrome connection")).toHaveText("Not connected");
+  await page.getByRole("button", { name: "Set up" }).click();
+  const setup = page.getByRole("group", { name: "Chrome setup" });
+  await expect(setup).toContainText("chrome://extensions");
+  await expect(setup.getByRole("button", { name: "Show folder" })).toBeVisible();
+  await setup.getByRole("button", { name: "Add connector" }).click();
+  await expect(page.getByText("Chrome added to your connectors")).toBeVisible();
+  await expect(setup.getByRole("button", { name: "Added" })).toBeDisabled();
+  await expect(setup).toContainText("--chrome-mcp");
+  // The extension connects: Settings notices within a few seconds.
+  await page.evaluate(() => ((window as any).chromeConnected = true));
+  await expect(page.getByLabel("Chrome connection")).toHaveText("Connected", { timeout: 8000 });
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await expect.poll(() => page.evaluate(() => JSON.stringify(localStorage))).toContain("--chrome-mcp");
+});
+
 test("email notifications go through Mail once you've been away", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Code", exact: true }).click();

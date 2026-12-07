@@ -71,6 +71,14 @@ export async function workspace(page: Page) {
               source: "browser",
             }
           );
+        if (cmd === "chrome_status")
+          return {
+            connected: !!w.chromeConnected,
+            token: "pair-token-123",
+            extension: "/Applications/Ditto.app/Contents/Resources/chrome-extension",
+            command: "/Applications/Ditto.app/Contents/MacOS/Ditto",
+            args: ["--chrome-mcp", "/Users/me/Library/Application Support/dev.ditto.workspace/chrome-token"],
+          };
         if (cmd === "send_email_notice") {
           (w.emails ||= []).push(a);
           return null;
