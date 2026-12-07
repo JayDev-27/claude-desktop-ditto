@@ -1044,8 +1044,8 @@ function ReadAloud({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) 
     ? `${voice.name.replace(/\s*\(.*\)$/, "")} (${voiceQuality(voice)}).` +
       (voiceQuality(voice) === "Premium"
         ? ""
-        : " For the most natural sound, download a Premium voice in System Settings → Accessibility → Spoken Content → System voice → Manage Voices.")
-    : "No matching voice is installed. Add one in System Settings → Accessibility → Spoken Content → Manage Voices.";
+        : " Download a Premium voice in Manage voices for the most natural sound.")
+    : "No matching voice is installed. Add one in Manage voices.";
   return (
     <>
       <Row name="Read-aloud voice" help={help}>
@@ -1065,6 +1065,15 @@ function ReadAloud({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) 
         >
           Preview
         </button>
+        {desktop && (
+          <button
+            type="button"
+            title="Opens System Settings → Accessibility → Spoken Content"
+            onClick={() => native("open_voice_settings").catch(() => {})}
+          >
+            Manage voices…
+          </button>
+        )}
       </Row>
       <Row name="Speaking speed">
         <select

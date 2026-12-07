@@ -241,6 +241,16 @@ fn toggle_quick_entry(app: &tauri::AppHandle) {
         let _ = w.set_focus();
     }
 }
+/// Settings → General → Read aloud → Manage voices: the macOS page where
+/// Premium voices are downloaded. A fixed address, nothing from the page.
+#[tauri::command]
+fn open_voice_settings() -> Result<(), String> {
+    std::process::Command::new("/usr/bin/open")
+        .arg("x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
 /// Bounces the Dock icon once to ask for attention (Settings → General).
 #[tauri::command]
 fn request_attention(app: tauri::AppHandle) -> Result<(), String> {
@@ -594,6 +604,7 @@ fn main() {
             workspace::save_download,
             workspace::pick_download_folder,
             request_attention,
+            open_voice_settings,
             login::launch_at_login,
             login::set_launch_at_login,
             open_session_window,

@@ -2917,7 +2917,11 @@ test("Read aloud speaks replies in the chosen female or male voice", async ({ pa
   await page.getByRole("button", { name: "General", exact: true }).click();
   await expect(page.getByText("Ava (Premium).")).toBeVisible();
   await page.getByRole("combobox", { name: "Read-aloud voice" }).selectOption("male");
-  await expect(page.getByText(/^Evan \(Enhanced\)\. For the most natural sound/)).toBeVisible();
+  await expect(
+    page.getByText("Evan (Enhanced). Download a Premium voice in Manage voices for the most natural sound."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Manage voices…" }).click();
+  expect(await page.evaluate(() => (window as any).voiceSettingsOpened)).toBe(true);
   await page.getByRole("combobox", { name: "Speaking speed" }).selectOption("1.15");
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.evaluate(() => ((window as any).spoken = []));

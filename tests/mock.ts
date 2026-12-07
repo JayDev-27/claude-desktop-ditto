@@ -61,6 +61,10 @@ export async function workspace(page: Page) {
           (w.saveDialogs ||= []).push(a.name);
           return true;
         }
+        if (cmd === "open_voice_settings") {
+          w.voiceSettingsOpened = true;
+          return null;
+        }
         if (cmd === "request_attention") {
           w.attention = (w.attention || 0) + 1;
           return null;
