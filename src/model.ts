@@ -139,6 +139,12 @@ export type Schedule = {
 export type Settings = {
   interfaceFont: "system" | "sans" | "serif";
   responseFont: "default" | "sans" | "serif" | "mono";
+  /** Stronger text and borders, like macOS Increase contrast. */
+  contrast?: "standard" | "high";
+  /** Typeface for code blocks and inline code. */
+  codeFont?: "default" | "menlo" | "monaco" | "courier";
+  /** Jump to the newest message when you send (on unless turned off). */
+  scrollOnSend?: boolean;
   fontRev?: number;
   transcriptWidth: "standard" | "narrow" | "wide";
   reduceMotion: boolean;

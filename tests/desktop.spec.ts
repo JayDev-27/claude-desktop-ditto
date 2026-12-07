@@ -2285,3 +2285,51 @@ test("hovering a new message shows when it was sent; older history shows no time
     )
     .toEqual([false, false, true, true]);
 });
+
+test("Appearance has a code font, Increase contrast and scroll-on-send", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const messages = Array.from({ length: 40 }, (_, i) => ({
+      id: "s" + i,
+      role: i % 2 ? "assistant" : "user",
+      content:
+        i === 1
+          ? "Here's code: `npm test`\n\n" + "line\n\n".repeat(8)
+          : "message " + i + "\n\n" + "filler\n\n".repeat(6),
+    }));
+    const threads = [{ id: "long", title: "Long chat", mode: "chat", root: "", at: Date.now(), messages }];
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, mode: "chat", active: "long", threads, settings: {} }),
+    );
+  });
+  await workspace(page);
+  const code = page.locator(".message-text code").first();
+  await expect(code).toBeVisible();
+  const muted = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--muted").trim());
+  const before = await muted();
+
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await page.getByRole("combobox", { name: "Code font" }).selectOption("menlo");
+  await page.getByRole("switch", { name: "Increase contrast" }).click();
+  await page.getByRole("switch", { name: "Scroll to the newest message when sending" }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  await expect(page.locator("html")).toHaveAttribute("data-code-font", "menlo");
+  expect(await code.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^Menlo/);
+  await expect(page.locator("html")).toHaveAttribute("data-contrast", "high");
+  expect(await muted()).not.toBe(before);
+
+  // With scroll-on-send off, sending while scrolled up leaves you where you were.
+  const scroller = page.locator(".messages");
+  await scroller.evaluate((el) => el.scrollTo(0, 0));
+  await expect(page.getByRole("button", { name: "Scroll to bottom" })).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Stay put");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator(".message.user", { hasText: "Stay put" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Scroll to bottom" })).toBeVisible();
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBeLessThan(50);
+});

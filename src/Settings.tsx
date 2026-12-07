@@ -338,6 +338,32 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ca
                   <option value="mono">Monospace</option>
                 </select>
               </Row>
+              <Row name="Code font">
+                <select
+                  aria-label="Code font"
+                  value={prefs.codeFont ?? "default"}
+                  onChange={(e) => patch({ codeFont: e.target.value as Prefs["codeFont"] })}
+                >
+                  <option value="default">SF Mono</option>
+                  <option value="menlo">Menlo</option>
+                  <option value="monaco">Monaco</option>
+                  <option value="courier">Courier New</option>
+                </select>
+              </Row>
+              <Row name="Increase contrast">
+                <Toggle
+                  label="Increase contrast"
+                  value={prefs.contrast === "high"}
+                  onChange={(on) => patch({ contrast: on ? "high" : "standard" })}
+                />
+              </Row>
+              <Row name="Scroll to the newest message when sending">
+                <Toggle
+                  label="Scroll to the newest message when sending"
+                  value={prefs.scrollOnSend !== false}
+                  onChange={(scrollOnSend) => patch({ scrollOnSend })}
+                />
+              </Row>
               <Row name="Transcript width">
                 <select
                   aria-label="Transcript width"

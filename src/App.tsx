@@ -888,6 +888,8 @@ export function App({
       size: s.settings.size,
       interfaceFont: s.settings.interfaceFont,
       responseFont: s.settings.responseFont,
+      contrast: s.settings.contrast ?? "standard",
+      codeFont: s.settings.codeFont ?? "default",
       transcriptWidth: s.settings.transcriptWidth,
       motion: s.settings.reduceMotion ? "reduce" : "system",
     });
@@ -1011,7 +1013,7 @@ export function App({
     setDraft("");
     setFiles([]);
     setSkill(null);
-    follow.current = true;
+    if (ref.current.settings.scrollOnSend !== false) follow.current = true;
   };
   const newChat = (m?: Mode, folder?: string) => {
     clearComposer();

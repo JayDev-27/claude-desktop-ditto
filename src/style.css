@@ -4741,3 +4741,36 @@ button.sectionlabel.section-toggle:hover {
 .message:focus-within .msg-time {
   opacity: 1;
 }
+
+/* Settings → Appearance → Code font. */
+:root[data-code-font="menlo"] {
+  --font-mono: Menlo, ui-monospace, monospace;
+}
+:root[data-code-font="monaco"] {
+  --font-mono: Monaco, ui-monospace, monospace;
+}
+:root[data-code-font="courier"] {
+  --font-mono: "Courier New", Courier, monospace;
+}
+
+/* Settings → Appearance → Increase contrast. Kept last so it wins over the theme. */
+:root[data-contrast="high"] {
+  --muted: #dcd8d2;
+  --quiet: #c6c1ba;
+  --border: #ffffff52;
+  --line: #ffffff33;
+}
+:root[data-contrast="high"][data-theme="light"] {
+  --muted: #3b3833;
+  --quiet: #4a4741;
+  --border: #29252170;
+  --line: #29252140;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-contrast="high"][data-theme="system"] {
+    --muted: #3b3833;
+    --quiet: #4a4741;
+    --border: #29252170;
+    --line: #29252140;
+  }
+}
