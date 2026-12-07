@@ -1767,3 +1767,35 @@ test("a warning appears at 75% of the context window and can't be dismissed when
   await expect(warning).toContainText("Context limit reached");
   await expect(warning.getByRole("button", { name: "Dismiss context warning" })).toHaveCount(0);
 });
+
+test("the session rail shows context, tasks and connectors, and cards can be hidden", async ({ page }) => {
+  await onEngine(page, "claude");
+  await workspace(page);
+  await page.evaluate(() => Object.assign(window as any, { ctxUsed: 50000, ctxWindow: 200000 }));
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Summarize the notes");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await page.getByRole("button", { name: /Markdown/ }).click();
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(page.getByText("Summary written.").first()).toBeVisible();
+  await page.getByRole("button", { name: "Open side panel" }).click();
+  const rail = page.locator(".session-cards");
+  await expect(rail).toContainText("25% used");
+  const tasks = rail.getByLabel("Tasks");
+  await expect(tasks).toContainText("1 / 2");
+  await expect(tasks).toContainText("Writing summary.md");
+  await expect(rail.getByLabel("Connectors")).toContainText("Manage connectors");
+  // Right-click a card header to choose cards; the choice is remembered.
+  await tasks.locator(".card-title").click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Rail cards" });
+  await menu.getByRole("menuitemcheckbox", { name: "Tasks" }).click();
+  await expect(rail.getByLabel("Tasks")).toHaveCount(0);
+  await expect(menu.getByRole("menuitemcheckbox", { name: "Tasks" })).toHaveAttribute("aria-checked", "false");
+  await page.locator(".card-menu-scrim").click();
+  await expect(menu).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings?.hiddenCards))
+    .toEqual(["tasks"]);
+});

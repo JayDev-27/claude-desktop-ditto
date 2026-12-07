@@ -4160,3 +4160,50 @@ kbd.off {
   width: 14px;
   height: 14px;
 }
+
+.card-title small {
+  margin-left: auto;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.card-menu-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+.card-menu {
+  position: fixed;
+  z-index: 61;
+  display: grid;
+  min-width: 180px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--float, var(--side));
+  box-shadow: 0 12px 32px #0006;
+}
+.card-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.card-menu button:hover {
+  background: var(--line);
+}
+.card-menu .check {
+  width: 14px;
+  color: var(--accent);
+}
+
+.session-card .todo-list .todo-head {
+  display: none;
+}

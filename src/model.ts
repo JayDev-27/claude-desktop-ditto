@@ -186,6 +186,8 @@ export type Settings = {
   sendEnter: boolean;
   /** Ids of shortcuts turned off in Settings → Keyboard shortcuts. */
   disabledShortcuts?: string[];
+  /** Session rail cards turned off by right-clicking a card header. */
+  hiddenCards?: string[];
   instructions: string;
   pet: string;
   petSize: number;

@@ -17,7 +17,10 @@ import {
   Gauge,
   FolderOpen,
   BookOpen,
+  ListTodo,
+  Plug,
 } from "lucide-react";
+import { TodoList, type Todo } from "./ClaudeCode";
 import { native } from "./bridge";
 import { IconButton, Modal } from "./UI";
 import type { Attachment, ToolCall } from "./model";
@@ -31,8 +34,19 @@ export function Inspector({
   initialTab,
   context,
   instructions,
+  todos,
+  connectors,
+  hiddenCards = [],
+  setHiddenCards,
 }: {
   context?: { used: number; total: number } | null;
+  /** The latest task list of the session, for the Tasks card. */
+  todos?: Todo[];
+  /** Connector names and a way to manage them, for the Connectors card. */
+  connectors?: { names: string[]; manage: () => void };
+  /** Rail cards turned off by right-clicking a card header. */
+  hiddenCards?: string[];
+  setHiddenCards?: (v: string[]) => void;
   instructions?: { file: string; edit: () => void };
   root: string;
   claudeLayout: boolean;
@@ -52,7 +66,22 @@ export function Inspector({
     [error, setError] = useState(""),
     [refresh, setRefresh] = useState(0),
     [busy, setBusy] = useState(false),
-    [stats, setStats] = useState<{ files: number; add: number; del: number } | null>(null);
+    [stats, setStats] = useState<{ files: number; add: number; del: number } | null>(null),
+    [cardMenu, setCardMenu] = useState<{ x: number; y: number } | null>(null);
+  // Right-click a card header to choose which cards the rail shows, like Claude's.
+  const cards: [string, string][] = [
+    ["changes", "Changes"],
+    ["context", "Context"],
+    ["tasks", "Tasks"],
+    ["connectors", "Connectors"],
+    ["environment", "Environment"],
+  ];
+  const shows = (id: string) => !hiddenCards.includes(id);
+  const pickCards = (e: React.MouseEvent) => {
+    if (!setHiddenCards) return;
+    e.preventDefault();
+    setCardMenu({ x: e.clientX, y: e.clientY });
+  };
   // Session details: line counts for the Changes card, like Claude's session rail.
   useEffect(() => {
     if (tab !== "home" || !root) return setStats(null);
@@ -149,8 +178,8 @@ export function Inspector({
         </IconButton>
       </div>
       {tab === "home" && (
-        <div className="session-cards">
-          {root && (
+        <div className="session-cards" onContextMenu={pickCards}>
+          {root && shows("changes") && (
             <button className="session-card" onClick={() => setTab("diff")}>
               <span className="card-title">
                 <GitPullRequest />
@@ -167,7 +196,7 @@ export function Inspector({
               )}
             </button>
           )}
-          {context && context.total > 0 && (
+          {context && context.total > 0 && shows("context") && (
             <div className="session-card">
               <span className="card-title">
                 <Gauge />
@@ -191,7 +220,33 @@ export function Inspector({
               </span>
             </div>
           )}
-          {root && (
+          {!!todos?.length && shows("tasks") && (
+            <div className="session-card" aria-label="Tasks">
+              <span className="card-title">
+                <ListTodo />
+                Tasks
+                <small>
+                  {todos.filter((t) => t.status === "completed").length} / {todos.length}
+                </small>
+              </span>
+              <TodoList todos={todos} />
+            </div>
+          )}
+          {connectors && shows("connectors") && (
+            <div className="session-card" aria-label="Connectors">
+              <span className="card-title">
+                <Plug />
+                Connectors
+              </span>
+              <span className="card-body">
+                {connectors.names.length ? connectors.names.join(", ") : <span className="quiet">None added</span>}
+              </span>
+              <button className="card-link" onClick={connectors.manage}>
+                Manage connectors
+              </button>
+            </div>
+          )}
+          {root && shows("environment") && (
             <div className="session-card">
               <span className="card-title">
                 <FolderOpen />
@@ -207,6 +262,24 @@ export function Inspector({
                 </button>
               )}
             </div>
+          )}
+          {cardMenu && setHiddenCards && (
+            <>
+              <div className="card-menu-scrim" onClick={() => setCardMenu(null)} onContextMenu={(e) => (e.preventDefault(), setCardMenu(null))} />
+              <div className="card-menu" role="menu" aria-label="Rail cards" style={{ left: cardMenu.x, top: cardMenu.y }}>
+                {cards.map(([id, name]) => (
+                  <button
+                    key={id}
+                    role="menuitemcheckbox"
+                    aria-checked={shows(id)}
+                    onClick={() => setHiddenCards(shows(id) ? [...hiddenCards, id] : hiddenCards.filter((x) => x !== id))}
+                  >
+                    <span className="check">{shows(id) ? "✓" : ""}</span>
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </div>
       )}

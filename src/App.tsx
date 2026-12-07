@@ -4491,11 +4491,11 @@ export function App({
               root={root}
               key={inspector + String(claudeCode)}
               initialTab={claudeCode || inspector === "diff" ? inspector : "files"}
-              context={
-                usage?.modelContextWindow
-                  ? { used: usage.last.totalTokens, total: usage.modelContextWindow }
-                  : null
-              }
+              context={contextUse?.window ? { used: contextUse.used, total: contextUse.window } : null}
+              todos={thread?.messages.filter((m) => m.todos?.length).at(-1)?.todos}
+              connectors={{ names: s.servers.map((v) => v.name), manage: () => openPlugins("servers") }}
+              hiddenCards={s.settings.hiddenCards}
+              setHiddenCards={(hiddenCards) => patch({ hiddenCards })}
               instructions={root ? { file: instructionsFile, edit: editInstructions } : undefined}
               claudeLayout={claudeCode}
               chooseProject={addProject}
