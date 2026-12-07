@@ -1954,3 +1954,35 @@ test("Shift-click selects several sessions to archive or delete together", async
     .toEqual([["One", true], ["Two", true]]);
 
 });
+
+test("a session marked done folds under Done until you send in it again", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const threads = ["Alpha", "Beta"].map((title, i) => ({
+      id: "d" + i,
+      title,
+      mode: "chat",
+      root: "",
+      at: 1000 + i,
+      messages: [{ id: "dm" + i, role: "user", content: "hi" }],
+    }));
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  const row = (name: string) => page.locator(".thread-row", { hasText: new RegExp("^" + name + "$") });
+  await row("Alpha").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Mark as done" }).click();
+  await expect(row("Alpha")).toHaveCount(0);
+  const toggle = page.getByRole("button", { name: "Done (1)" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(row("Alpha")).toBeVisible();
+  await row("Alpha").click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Mark as not done" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await row("Alpha").getByRole("button").first().click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("One more thing");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Done \(/ })).toHaveCount(0);
+  await expect(row("Alpha")).toBeVisible();
+});

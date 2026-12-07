@@ -4290,3 +4290,15 @@ kbd.off {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   box-shadow: inset 2px 0 0 var(--accent);
 }
+
+/* Done sessions fold away under their own heading. */
+button.sectionlabel.section-toggle {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+button.sectionlabel.section-toggle:hover {
+  color: var(--text);
+}

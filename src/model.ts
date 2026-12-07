@@ -114,6 +114,8 @@ export type Thread = {
   incognito?: boolean;
   /** Finished while you were looking at another session. */
   unread?: boolean;
+  /** Marked done: listed under Done until you send in it again. */
+  done?: boolean;
 };
 export type Server = {
   id: string;

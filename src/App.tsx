@@ -74,6 +74,7 @@ import {
   Trash2,
   GitFork,
   CircleDot,
+  CheckCircle2,
   PinOff,
   ArchiveRestore,
   Keyboard,
@@ -473,6 +474,7 @@ export function App({
     [markup, setMarkup] = useState<number | null>(null),
     // Sessions picked with Shift-click for a bulk action.
     [chosen, setChosen] = useState<string[]>([]),
+    [showDone, setShowDone] = useState(false),
     [dropProject, setDropProject] = useState<string | null>(null),
     /** The thumbs-down note being written. */
     [feedback, setFeedback] = useState<{ thread: string; message: string; note: string } | null>(null),
@@ -592,7 +594,9 @@ export function App({
     recent = s.threads.filter((t) => !t.archived && !t.incognito).sort((a, b) => b.at - a.at);
   // Like Claude Desktop, each mode's sidebar lists only that mode's sessions, so
   // opening one from Code never drops you into a Chat (chats can have folders too).
-  const sidebarRecent = recent.filter((t) => t.mode === s.mode);
+  const modeRecent = recent.filter((t) => t.mode === s.mode),
+    sidebarRecent = modeRecent.filter((t) => !t.done),
+    doneRecent = modeRecent.filter((t) => t.done);
   const pending = (t?: Thread) =>
     t?.messages
       .flatMap((m) => m.calls || [])
@@ -1697,7 +1701,7 @@ export function App({
       skill: skill?.content,
     };
     const t: Thread = thread
-      ? { ...thread, messages: [...thread.messages, msg], at: Date.now() }
+      ? { ...thread, messages: [...thread.messages, msg], at: Date.now(), done: false }
       : {
           id: uid(),
           title: titleFrom(draft, files[0]?.name || "New chat"),
@@ -2189,6 +2193,11 @@ export function App({
       onSelect: () => modifyThread(t.id, (v) => ({ ...v, unread: !v.unread })),
     },
     {
+      label: t.done ? "Mark as not done" : "Mark as done",
+      icon: t.done ? <CircleDot /> : <CheckCircle2 />,
+      onSelect: () => modifyThread(t.id, (v) => ({ ...v, done: !v.done, pinned: v.done ? v.pinned : false })),
+    },
+    {
       label: "Transcript view",
       icon: <Eye />,
       hint: transcriptNames[s.settings.transcriptView],
@@ -2298,6 +2307,11 @@ export function App({
         label: "Mark " + n + " as read",
         icon: <CircleDot />,
         onSelect: () => (change((t) => ({ ...t, unread: false })), setChosen([])),
+      },
+      {
+        label: "Mark " + n + " as done",
+        icon: <CheckCircle2 />,
+        onSelect: () => (change((t) => ({ ...t, done: true, pinned: false })), setChosen([])),
       },
       "separator",
       {
@@ -3712,6 +3726,18 @@ export function App({
                   )}
                 </>
               )}
+            {doneRecent.length > 0 && (
+              <>
+                <button
+                  className="sectionlabel section-toggle"
+                  aria-expanded={showDone}
+                  onClick={() => setShowDone((v) => !v)}
+                >
+                  Done ({doneRecent.length}) {showDone ? <ChevronDown /> : <ChevronRight />}
+                </button>
+                {showDone && doneRecent.slice(0, 60).map(threadRow)}
+              </>
+            )}
           </div>
           <button
             className="profile"
