@@ -2860,6 +2860,23 @@ export function App({
               </button>
               <button
                 type="button"
+                aria-label={"Send now: " + m.content}
+                title="Send now"
+                onClick={() => {
+                  // Move it to the front and end the running turn; the queue
+                  // then sends it straight away.
+                  setQueued((q) => ({ ...q, [thread.id]: [m, ...q[thread.id].filter((x) => x.id !== m.id)] }));
+                  if (running[thread.id])
+                    Promise.all([
+                      native("stop_run", { id: running[thread.id] }),
+                      native("stop_agent", { id: running[thread.id] }),
+                    ]).catch((e) => notify(String(e)));
+                }}
+              >
+                <ArrowUp />
+              </button>
+              <button
+                type="button"
                 aria-label={"Remove queued message: " + m.content}
                 title="Remove"
                 onClick={() => setQueued((q) => ({ ...q, [thread.id]: q[thread.id].filter((x) => x.id !== m.id) }))}

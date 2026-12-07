@@ -1710,3 +1710,26 @@ test("Settings shows disk use, frees space and turns shortcuts off", async ({ pa
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
   expect(await page.evaluate(() => (window as any).shortcutsOff)).toEqual([]);
 });
+
+test("Send now ends the running turn and sends that queued message next", async ({ page }) => {
+  await onEngine(page, "claude");
+  await workspace(page);
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Summarize the notes");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Which format?")).toBeVisible();
+  await box.fill("First in line");
+  await page.getByRole("button", { name: "Queue message" }).click();
+  await box.fill("Do this one now");
+  await page.getByRole("button", { name: "Queue message" }).click();
+  const queue = page.getByRole("list", { name: "Queued messages" });
+  await expect(queue.getByRole("listitem")).toHaveCount(2);
+  await queue.getByRole("button", { name: "Send now: Do this one now" }).click();
+  // The turn stops and the chosen message goes out first; the other waits.
+  await expect.poll(() => page.evaluate(() => (window as any).agentTurn.prompt)).toBe("Do this one now");
+  await expect(page.locator(".message.user", { hasText: "Do this one now" })).toBeVisible();
+  await expect(queue.getByRole("listitem")).toHaveText([/First in line/]);
+});

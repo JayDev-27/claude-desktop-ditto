@@ -39,6 +39,12 @@ export async function workspace(page: Page) {
           return a.handler;
         }
         if (cmd.startsWith("plugin:event")) return 1;
+        if (cmd === "stop_agent" || cmd === "stop_run") {
+          w.stopped = (w.stopped ?? 0) + 1;
+          w.stopTurn?.();
+          w.stopTurn = undefined;
+          return;
+        }
         if (cmd === "set_shortcuts") {
           w.shortcutsOff = a.disabled;
           return;
@@ -281,9 +287,14 @@ export async function workspace(page: Page) {
           push({ approval: { id: "ask-1", name: "AskUserQuestion", input: { questions: [
             { question: "Which format?", header: "Format", options: [{ label: "Markdown", description: "A .md file" }, { label: "CSV" }] },
           ] } } });
-          await new Promise<void>((resolve) => {
-            w.allowTool = resolve;
+          const stopped = await new Promise<boolean>((resolve) => {
+            w.allowTool = () => resolve(false);
+            w.stopTurn = () => resolve(true);
           });
+          if (stopped) {
+            push({ complete: true });
+            return;
+          }
           push({ text: "Reading the notes first.\n\nNow writing the summary.\n\nSummary written." });
           push({ cost: { usd: 0.0123, turns: 3, input: 900, output: 100, durationMs: 4000 } });
           push({ complete: true });
