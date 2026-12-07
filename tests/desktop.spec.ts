@@ -2043,3 +2043,37 @@ test("sessions can be moved into your own sidebar sections", async ({ page }) =>
   await expect(page.locator(".thread-row")).toHaveCount(3);
   await expect(section).toHaveCount(0);
 });
+
+test("Recents are grouped by day and the heading folds them", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const now = new Date();
+    const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).getTime();
+    const day = 864e5;
+    const threads = [
+      ["Fresh", Math.min(noon, now.getTime() - 1000)],
+      ["Last night", noon - day],
+      ["Midweek", noon - 3 * day],
+      ["Long ago", noon - 60 * day],
+    ].map(([title, at], i) => ({
+      id: "r" + i,
+      title,
+      mode: "chat",
+      root: "",
+      at,
+      messages: [{ id: "rm" + i, role: "user", content: "hi" }],
+    }));
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  const groups = page.locator(".day-group");
+  await expect(groups.locator(".day-label")).toHaveText(["Today", "Yesterday", "Previous 7 days", "Older"]);
+  await expect(page.getByRole("group", { name: "Yesterday" }).locator(".thread-row")).toHaveText(["Last night"]);
+  await expect(page.getByRole("group", { name: "Older" }).locator(".thread-row")).toHaveText(["Long ago"]);
+  const heading = page.getByRole("button", { name: "Recents" });
+  await heading.click();
+  await expect(heading).toHaveAttribute("aria-expanded", "false");
+  await expect(groups).toHaveCount(0);
+  await heading.click();
+  await expect(groups).toHaveCount(4);
+});

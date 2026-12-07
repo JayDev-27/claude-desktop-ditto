@@ -395,6 +395,29 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
   );
 }
 
+/** Splits sessions (newest first) into Today, Yesterday, Previous 7 days, Previous 30 days and Older. */
+function byDay(list: Thread[], now = new Date()): [string, Thread[]][] {
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const day = 864e5;
+  const name = (at: number) =>
+    at >= midnight
+      ? "Today"
+      : at >= midnight - day
+        ? "Yesterday"
+        : at >= midnight - 7 * day
+          ? "Previous 7 days"
+          : at >= midnight - 30 * day
+            ? "Previous 30 days"
+            : "Older";
+  const out: [string, Thread[]][] = [];
+  for (const t of list) {
+    const n = name(t.at);
+    if (out.at(-1)?.[0] === n) out.at(-1)![1].push(t);
+    else out.push([n, [t]]);
+  }
+  return out;
+}
+
 export function App({
   initial,
   windowSession = null,
@@ -477,6 +500,7 @@ export function App({
     // Sessions picked with Shift-click for a bulk action.
     [chosen, setChosen] = useState<string[]>([]),
     [showDone, setShowDone] = useState(false),
+    [recentsClosed, setRecentsClosed] = useState(false),
     [closedSections, setClosedSections] = useState<string[]>([]),
     // The section dialog: a name, and either the section being renamed or the sessions to move into a new one.
     [sectionDraft, setSectionDraft] = useState<{ name: string; id?: string; move: string[] } | null>(null),
@@ -3798,13 +3822,20 @@ export function App({
             {s.settings.showRecents &&
               (!claudeCode || sidebarRecent.some((t) => !t.root)) && (
                 <>
-                  <div className="sectionlabel">
-                    Recents <ChevronDown />
-                  </div>
-                  {sidebarRecent
-                    .filter((t) => !t.pinned && (!code || !t.root))
-                    .slice(0, 60)
-                    .map(threadRow)}
+                  <button
+                    className="sectionlabel section-toggle"
+                    aria-expanded={!recentsClosed}
+                    onClick={() => setRecentsClosed((v) => !v)}
+                  >
+                    Recents {recentsClosed ? <ChevronRight /> : <ChevronDown />}
+                  </button>
+                  {!recentsClosed &&
+                    byDay(sidebarRecent.filter((t) => !t.pinned && (!code || !t.root)).slice(0, 60)).map(([day, list]) => (
+                      <div key={day} className="day-group" role="group" aria-label={day}>
+                        <div className="day-label">{day}</div>
+                        {list.map(threadRow)}
+                      </div>
+                    ))}
                   {(recent.length > 0 || s.threads.some((t) => t.archived)) && (
                     <button
                       className="view-all"

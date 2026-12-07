@@ -4343,3 +4343,14 @@ button.sectionlabel.section-toggle:hover {
   display: block;
   padding: 2px 9px;
 }
+
+/* Recents grouped by day. */
+.day-label {
+  padding: 8px 9px 3px;
+  font-size: 10.5px;
+  color: var(--quiet);
+}
+.day-group:first-child .day-label,
+.section-toggle + .day-group .day-label {
+  padding-top: 0;
+}
