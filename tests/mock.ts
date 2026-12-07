@@ -181,7 +181,7 @@ export async function workspace(page: Page) {
         }
         if (cmd === "start_recording") {
           w.recordingStarted = true;
-          return;
+          return !!w.liveDictation;
         }
         if (cmd === "cancel_recording") {
           w.recordingStarted = false;

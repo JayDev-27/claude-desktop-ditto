@@ -1,10 +1,10 @@
 fn main() {
     cc::Build::new()
-        .files(["native/browser.m", "native/voice.m"])
+        .files(["native/browser.m", "native/voice.m", "native/speech.m"])
         .flag("-fobjc-arc")
         .flag("-fblocks")
         .compile("ditto_desktop_native");
-    for framework in ["Cocoa", "AVFoundation", "WebKit"] {
+    for framework in ["Cocoa", "AVFoundation", "WebKit", "Speech"] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
     println!("cargo:rerun-if-changed=native");

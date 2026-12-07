@@ -4,5 +4,6 @@
 <key>CFBundleName</key><string>Ditto</string>
 <key>CFBundleDisplayName</key><string>Ditto</string>
 <key>NSMicrophoneUsageDescription</key><string>Hold the composer microphone to dictate a message. Ditto transcribes your recording on this Mac.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Ditto turns your dictation into text on this Mac as you speak. Audio never leaves your Mac.</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
 </dict></plist>

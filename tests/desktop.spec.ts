@@ -262,6 +262,25 @@ test("hold to record inserts local transcription into the draft before sending",
   expect(await page.evaluate(() => Boolean((window as any).recordingStarted))).toBe(false);
 });
 
+test("live dictation shows words while the microphone is held", async ({ page }) => {
+  await page.addInitScript(() => ((window as any).liveDictation = true));
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const recorder = page.getByRole("button", { name: "Press and hold to record" });
+  await recorder.dispatchEvent("pointerdown", { pointerId: 1, isPrimary: true, button: 0 });
+  const live = page.locator(".dictation-live");
+  await expect(live).toHaveText("Listening…");
+  // The live mode doesn't show the Whisper "release to transcribe" popup.
+  await expect(page.getByText("release to transcribe on this Mac")).toHaveCount(0);
+  await page.evaluate(() => (window as any).fire("dictation-partial", "Make a"));
+  await expect(live).toHaveText("Make a");
+  await page.evaluate(() => (window as any).fire("dictation-partial", "Make a coding"));
+  await expect(live).toHaveText("Make a coding");
+  await page.locator(".voice-toggle").dispatchEvent("pointerup", { pointerId: 1, isPrimary: true, button: 0 });
+  await expect(live).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("Make a coding plan");
+});
+
 test("Claude Code harness offers slash commands, skills and plugins and answers questions", async ({ page }) => {
   await onEngine(page, "claude");
   await workspace(page);

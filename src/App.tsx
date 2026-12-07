@@ -590,6 +590,7 @@ export function App({
     [recording, setRecording] = useState(false),
     [transcribing, setTranscribing] = useState(false),
     [recordSeconds, setRecordSeconds] = useState(0),
+    [liveWords, setLiveWords] = useState<string | null>(null),
     [instructions, setInstructions] = useState<string | null>(null),
     [initialInstructions, setInitialInstructions] = useState<string | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
@@ -1072,7 +1073,7 @@ export function App({
     recorderBusy.current = true;
     const generation = ++recordGeneration.current;
     try {
-      await native("start_recording");
+      const live = await native<boolean>("start_recording");
       if (generation !== recordGeneration.current) {
         await native("cancel_recording");
         return;
@@ -1081,7 +1082,8 @@ export function App({
       recordStartedAt.current = Date.now();
       setRecording(true);
       setRecordSeconds(0);
-      notify("Recording · release to transcribe on this Mac");
+      setLiveWords(live ? "" : null);
+      if (!live) notify("Recording · release to transcribe on this Mac");
     } catch (e) {
       notify(String(e));
     } finally {
@@ -1093,6 +1095,7 @@ export function App({
     if (!recordingRef.current) return;
     recordingRef.current = false;
     setRecording(false);
+    setLiveWords(null);
     setTranscribing(true);
     recorderBusy.current = true;
     try {
@@ -1116,7 +1119,7 @@ export function App({
           });
           return result;
         });
-        notify("Dictation added");
+        setToast("");
       }
     } catch (e) {
       notify(String(e));
@@ -1125,6 +1128,14 @@ export function App({
       recorderBusy.current = false;
     }
   };
+  // Live dictation: words arrive while the microphone is held.
+  useEffect(() => {
+    if (!desktop || !recording) return;
+    const off = listen<string>("dictation-partial", (e) => {
+      if (recordingRef.current) setLiveWords(e.payload);
+    });
+    return () => void off.then((f) => f());
+  }, [recording]);
   useEffect(() => {
     if (!recording) return;
     const updateClock = () => setRecordSeconds(Math.floor((Date.now() - recordStartedAt.current) / 1000));
@@ -3638,6 +3649,11 @@ export function App({
               }}
             >
               {transcribing ? <span className="voice-spinner" aria-hidden="true" /> : <Mic />}
+              {recording && liveWords !== null && (
+                <span className="dictation-live" role="status" aria-live="polite">
+                  {liveWords || "Listening…"}
+                </span>
+              )}
               {recording && (
                 <span className="record-time">
                   {Math.floor(recordSeconds / 60)}:{String(recordSeconds % 60).padStart(2, "0")}
