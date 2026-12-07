@@ -21,7 +21,10 @@ pub fn clean_env(c: &mut Command) {
         if k == "CLAUDECODE"
             || k.starts_with("CLAUDE_CODE_")
             || k.starts_with("CLAUDE_AGENT_SDK")
-            || matches!(k.as_ref(), "CLAUDE_PID" | "CLAUDE_EFFORT" | "CLAUDE_PREVIEW_CLASSIFIER_FLOOR")
+            || matches!(
+                k.as_ref(),
+                "CLAUDE_PID" | "CLAUDE_EFFORT" | "CLAUDE_PREVIEW_CLASSIFIER_FLOOR"
+            )
             || inside_host && k.starts_with("ANTHROPIC_")
         {
             c.env_remove(k.as_ref());
@@ -47,14 +50,21 @@ fn front_matter(text: &str) -> Map<String, Value> {
         if line.trim() == "---" {
             break;
         }
-        if let Some((k, v)) = line.split_once(':').filter(|(k, _)| !k.starts_with(' ') && !k.is_empty()) {
+        if let Some((k, v)) = line
+            .split_once(':')
+            .filter(|(k, _)| !k.starts_with(' ') && !k.is_empty())
+        {
             key = k.trim().to_owned();
             let v = v.trim().trim_matches('"').trim_matches('\'');
             if !matches!(v, "" | ">" | "|" | ">-" | "|-") {
                 out.insert(key.clone(), json!(v));
             }
         } else if !key.is_empty() && line.starts_with(' ') {
-            let prev = out.get(&key).and_then(Value::as_str).unwrap_or("").to_owned();
+            let prev = out
+                .get(&key)
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
             out.insert(key.clone(), json!(format!("{prev} {}", line.trim()).trim()));
         }
     }
@@ -80,10 +90,14 @@ fn item(name: String, kind: &str, source: &str, meta: &Map<String, Value>) -> Va
 }
 
 fn skills(dir: &Path, prefix: &str, source: &str, out: &mut Vec<Value>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let file = e.path().join("SKILL.md");
-        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
         let meta = front_matter(&text);
         let base = meta
             .get("name")
@@ -94,18 +108,43 @@ fn skills(dir: &Path, prefix: &str, source: &str, out: &mut Vec<Value>) {
     }
 }
 
-fn markdown(dir: &Path, prefix: &str, kind: &str, source: &str, out: &mut Vec<Value>, depth: usize) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+fn markdown(
+    dir: &Path,
+    prefix: &str,
+    kind: &str,
+    source: &str,
+    out: &mut Vec<Value>,
+    depth: usize,
+) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let p = e.path();
-        let stem = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let stem = p
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         if p.is_dir() && depth < 3 {
-            markdown(&p, &format!("{prefix}{stem}:"), kind, source, out, depth + 1);
+            markdown(
+                &p,
+                &format!("{prefix}{stem}:"),
+                kind,
+                source,
+                out,
+                depth + 1,
+            );
         } else if p.extension().and_then(|x| x.to_str()) == Some("md") {
-            let Ok(text) = std::fs::read_to_string(&p) else { continue };
+            let Ok(text) = std::fs::read_to_string(&p) else {
+                continue;
+            };
             let meta = front_matter(&text);
             let name = if kind == "agent" {
-                meta.get("name").and_then(Value::as_str).map(str::to_owned).unwrap_or(stem)
+                meta.get("name")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                    .unwrap_or(stem)
             } else {
                 stem
             };
@@ -142,12 +181,20 @@ fn logo(dir: &Path, rel: Option<&str>) -> Option<String> {
         "webp" => "image/webp",
         _ => return None,
     };
-    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    Some(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
 }
 
 /// The newest installed version folder of a cached plugin.
 fn newest(dir: &Path) -> Option<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
     v.sort_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
     v.pop()
 }
@@ -183,7 +230,9 @@ pub fn codex_catalog() -> Result<Value> {
     }
     for (id, enabled) in entries {
         let (name, market) = id.split_once('@').unwrap_or((&id, ""));
-        let Some(dir) = newest(&home.join("plugins/cache").join(market).join(name)) else { continue };
+        let Some(dir) = newest(&home.join("plugins/cache").join(market).join(name)) else {
+            continue;
+        };
         let mut manifest = read_json(&dir.join(".codex-plugin/plugin.json"));
         if manifest.is_null() {
             manifest = read_json(&dir.join(".claude-plugin/plugin.json"));
@@ -224,19 +273,49 @@ pub fn catalog(home: &Path, root: Option<&Path>) -> Value {
         .collect();
     let mut agents = vec![];
     skills(&home.join("skills"), "", "Personal", &mut commands);
-    markdown(&home.join("commands"), "", "command", "Personal", &mut commands, 0);
-    markdown(&home.join("agents"), "", "agent", "Personal", &mut agents, 0);
+    markdown(
+        &home.join("commands"),
+        "",
+        "command",
+        "Personal",
+        &mut commands,
+        0,
+    );
+    markdown(
+        &home.join("agents"),
+        "",
+        "agent",
+        "Personal",
+        &mut agents,
+        0,
+    );
     if let Some(r) = root {
         skills(&r.join(".claude/skills"), "", "Project", &mut commands);
-        markdown(&r.join(".claude/commands"), "", "command", "Project", &mut commands, 0);
-        markdown(&r.join(".claude/agents"), "", "agent", "Project", &mut agents, 0);
+        markdown(
+            &r.join(".claude/commands"),
+            "",
+            "command",
+            "Project",
+            &mut commands,
+            0,
+        );
+        markdown(
+            &r.join(".claude/agents"),
+            "",
+            "agent",
+            "Project",
+            &mut agents,
+            0,
+        );
     }
     let settings = read_json(&home.join("settings.json"));
     let installed = read_json(&home.join("plugins/installed_plugins.json"));
     let mut plugins = vec![];
     if let Some(map) = installed["plugins"].as_object() {
         for (id, installs) in map {
-            let Some(install) = installs.as_array().and_then(|a| a.first()) else { continue };
+            let Some(install) = installs.as_array().and_then(|a| a.first()) else {
+                continue;
+            };
             let path = PathBuf::from(install["installPath"].as_str().unwrap_or(""));
             let manifest = read_json(&path.join(".claude-plugin/plugin.json"));
             let (name, marketplace) = id.split_once('@').unwrap_or((id, ""));
@@ -244,8 +323,22 @@ pub fn catalog(home: &Path, root: Option<&Path>) -> Value {
             let mut own = vec![];
             let mut own_agents = vec![];
             skills(&path.join("skills"), &format!("{name}:"), name, &mut own);
-            markdown(&path.join("commands"), &format!("{name}:"), "command", name, &mut own, 0);
-            markdown(&path.join("agents"), &format!("{name}:"), "agent", name, &mut own_agents, 0);
+            markdown(
+                &path.join("commands"),
+                &format!("{name}:"),
+                "command",
+                name,
+                &mut own,
+                0,
+            );
+            markdown(
+                &path.join("agents"),
+                &format!("{name}:"),
+                "agent",
+                name,
+                &mut own_agents,
+                0,
+            );
             let mcp = read_json(&path.join(".mcp.json"));
             plugins.push(json!({
                 "id": id,
@@ -265,7 +358,11 @@ pub fn catalog(home: &Path, root: Option<&Path>) -> Value {
             }));
             if enabled {
                 for mut v in own {
-                    v["kind"] = json!(if v["kind"] == "skill" { "plugin-skill" } else { "plugin-command" });
+                    v["kind"] = json!(if v["kind"] == "skill" {
+                        "plugin-skill"
+                    } else {
+                        "plugin-command"
+                    });
                     commands.push(v);
                 }
                 agents.extend(own_agents);
@@ -296,7 +393,10 @@ pub fn catalog(home: &Path, root: Option<&Path>) -> Value {
 #[tauri::command]
 pub fn claude_catalog(root: Option<String>) -> Result<Value> {
     let home = claude_home().ok_or("Could not find your home folder.")?;
-    let root = root.filter(|r| !r.is_empty()).map(PathBuf::from).filter(|r| r.is_dir());
+    let root = root
+        .filter(|r| !r.is_empty())
+        .map(PathBuf::from)
+        .filter(|r| r.is_dir());
     Ok(catalog(&home, root.as_deref()))
 }
 
@@ -311,7 +411,8 @@ pub async fn claude_auth() -> Result<Value> {
         .await
         .map_err(|_| "Claude Code did not report its login status.".to_string())?
         .map_err(|e| e.to_string())?;
-    let mut v: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|_| json!({"loggedIn": out.status.success()}));
+    let mut v: Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|_| json!({"loggedIn": out.status.success()}));
     let key = std::env::var_os("ANTHROPIC_API_KEY").is_some_and(|k| !k.is_empty());
     if key && v["loggedIn"] != true {
         v["loggedIn"] = json!(true);
@@ -332,9 +433,16 @@ pub async fn codex_auth() -> Result<Value> {
         .await
         .map_err(|_| "Codex did not report its login status.".to_string())?
         .map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    let text =
+        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
     let logged = out.status.success() && text.contains("Logged in");
-    let method = if text.contains("ChatGPT") { "chatgpt" } else if text.contains("API key") { "api_key" } else { "" };
+    let method = if text.contains("ChatGPT") {
+        "chatgpt"
+    } else if text.contains("API key") {
+        "api_key"
+    } else {
+        ""
+    };
     Ok(json!({"loggedIn": logged, "authMethod": method}))
 }
 
@@ -346,7 +454,10 @@ pub async fn harness_setup() -> Value {
         let mut c = Command::new(bin);
         c.arg("--version");
         clean_env(&mut c);
-        let out = tokio::time::timeout(std::time::Duration::from_secs(10), c.output()).await.ok()?.ok()?;
+        let out = tokio::time::timeout(std::time::Duration::from_secs(10), c.output())
+            .await
+            .ok()?
+            .ok()?;
         Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
     }
     let (cv, xv, ov, dv, pv) = tokio::join!(
@@ -357,8 +468,20 @@ pub async fn harness_setup() -> Value {
         version("pi")
     );
     let (ca, xa) = tokio::join!(
-        async { if cv.is_some() { claude_auth().await.ok() } else { None } },
-        async { if xv.is_some() { codex_auth().await.ok() } else { None } }
+        async {
+            if cv.is_some() {
+                claude_auth().await.ok()
+            } else {
+                None
+            }
+        },
+        async {
+            if xv.is_some() {
+                codex_auth().await.ok()
+            } else {
+                None
+            }
+        }
     );
     json!({
         "claude": {"version": cv, "loggedIn": ca.as_ref().map(|v| v["loggedIn"] == true).unwrap_or(false)},
@@ -393,9 +516,18 @@ pub async fn install_harness(name: String) -> Result<String> {
         .await
         .map_err(|_| "The installer took longer than 10 minutes.".to_string())?
         .map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    let text =
+        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
     if !out.status.success() {
-        return Err(text.lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n"));
+        return Err(text
+            .lines()
+            .rev()
+            .take(6)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join("\n"));
     }
     Ok(text.lines().last().unwrap_or("Installed.").to_string())
 }
@@ -419,7 +551,12 @@ pub async fn sign_in_harness(name: String) -> Result<()> {
     if out.status.success() {
         Ok(())
     } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().lines().last().unwrap_or("Sign-in failed.").to_string())
+        Err(String::from_utf8_lossy(&out.stderr)
+            .trim()
+            .lines()
+            .last()
+            .unwrap_or("Sign-in failed.")
+            .to_string())
     }
 }
 
@@ -467,7 +604,10 @@ pub fn set_claude_plugin(id: String, enabled: bool) -> Result<()> {
     let path = home.join("settings.json");
     let mut settings = if path.exists() {
         serde_json::from_str::<Value>(&std::fs::read_to_string(&path).map_err(|e| e.to_string())?)
-            .map_err(|_| "Claude Code settings.json is not valid JSON; fix it before changing plugins.".to_string())?
+            .map_err(|_| {
+            "Claude Code settings.json is not valid JSON; fix it before changing plugins."
+                .to_string()
+        })?
     } else {
         json!({})
     };
@@ -476,8 +616,11 @@ pub fn set_claude_plugin(id: String, enabled: bool) -> Result<()> {
     }
     settings["enabledPlugins"][&id] = json!(enabled);
     let tmp = path.with_extension("json.ditto-tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(&settings).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
+    std::fs::write(
+        &tmp,
+        serde_json::to_vec_pretty(&settings).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
@@ -489,23 +632,63 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let home = d.path().join(".claude");
         std::fs::create_dir_all(home.join("skills/tidy")).unwrap();
-        std::fs::write(home.join("skills/tidy/SKILL.md"), "---\nname: tidy\ndescription: >\n  Clean up\n  code\n---\nbody").unwrap();
+        std::fs::write(
+            home.join("skills/tidy/SKILL.md"),
+            "---\nname: tidy\ndescription: >\n  Clean up\n  code\n---\nbody",
+        )
+        .unwrap();
         std::fs::create_dir_all(home.join("commands/git")).unwrap();
-        std::fs::write(home.join("commands/git/ship.md"), "---\ndescription: Ship it\nargument-hint: <branch>\n---\n").unwrap();
+        std::fs::write(
+            home.join("commands/git/ship.md"),
+            "---\ndescription: Ship it\nargument-hint: <branch>\n---\n",
+        )
+        .unwrap();
         let plugin = d.path().join("cache/kit");
         std::fs::create_dir_all(plugin.join("skills/lint")).unwrap();
         std::fs::create_dir_all(plugin.join(".claude-plugin")).unwrap();
-        std::fs::write(plugin.join(".claude-plugin/plugin.json"), r#"{"name":"kit","description":"Kit"}"#).unwrap();
-        std::fs::write(plugin.join("skills/lint/SKILL.md"), "---\nname: lint\ndescription: Lint\n---").unwrap();
+        std::fs::write(
+            plugin.join(".claude-plugin/plugin.json"),
+            r#"{"name":"kit","description":"Kit"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            plugin.join("skills/lint/SKILL.md"),
+            "---\nname: lint\ndescription: Lint\n---",
+        )
+        .unwrap();
         std::fs::create_dir_all(home.join("plugins")).unwrap();
         std::fs::write(home.join("plugins/installed_plugins.json"), json!({"version":2,"plugins":{"kit@m":[{"installPath":plugin,"version":"1.0.0"}],"off@m":[{"installPath":"/missing"}]}}).to_string()).unwrap();
-        std::fs::write(home.join("settings.json"), r#"{"enabledPlugins":{"kit@m":true}}"#).unwrap();
+        std::fs::write(
+            home.join("settings.json"),
+            r#"{"enabledPlugins":{"kit@m":true}}"#,
+        )
+        .unwrap();
         let c = catalog(&home, None);
-        let names: Vec<&str> = c["commands"].as_array().unwrap().iter().map(|v| v["name"].as_str().unwrap()).collect();
-        assert!(names.contains(&"tidy") && names.contains(&"git:ship") && names.contains(&"kit:lint") && names.contains(&"compact"));
-        let tidy = c["commands"].as_array().unwrap().iter().find(|v| v["name"] == "tidy").unwrap();
+        let names: Vec<&str> = c["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["name"].as_str().unwrap())
+            .collect();
+        assert!(
+            names.contains(&"tidy")
+                && names.contains(&"git:ship")
+                && names.contains(&"kit:lint")
+                && names.contains(&"compact")
+        );
+        let tidy = c["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["name"] == "tidy")
+            .unwrap();
         assert_eq!(tidy["description"], "Clean up code");
-        let ship = c["commands"].as_array().unwrap().iter().find(|v| v["name"] == "git:ship").unwrap();
+        let ship = c["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["name"] == "git:ship")
+            .unwrap();
         assert_eq!(ship["argumentHint"], "<branch>");
         assert_eq!(c["plugins"].as_array().unwrap().len(), 2);
         assert_eq!(c["plugins"][0]["enabled"], true);

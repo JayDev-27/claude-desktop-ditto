@@ -1,83 +1,54 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { onEngine, setEngine, workspace } from "./mock";
 
 // Exercise the renderer through its normal controls. Native provider, filesystem,
 // MCP, and terminal checks run separately on macOS.
-test("conversation survives restart, can be found, pinned, archived and restored", async ({
-  page,
-}) => {
+test("conversation survives restart, can be found, pinned, archived and restored", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .fill("Show a greeting");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByText("Here is the greeting.")).toBeVisible();
   // Right-click opens the same session menu as the options button.
-  await page
-    .locator(".thread-row", { hasText: "Show a greeting" })
-    .click({ button: "right" });
+  await page.locator(".thread-row", { hasText: "Show a greeting" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
   await expect(page.getByText("Pinned", { exact: true })).toBeVisible();
   await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          JSON.parse(localStorage.getItem("workspace") || "{}").threads?.[0]
-            ?.pinned,
-      ),
-    )
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").threads?.[0]?.pinned))
     .toBe(true);
   await page.reload();
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await page.getByRole("button", { name: "Sessions", exact: true }).click();
-  await page
-    .getByPlaceholder("Search titles and messages")
-    .fill("Hello, Ditto!");
+  await page.getByPlaceholder("Search titles and messages").fill("Hello, Ditto!");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /Show a greeting/ })
     .click();
-  await page
-    .getByRole("button", { name: "Options for Show a greeting" })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "Options for Show a greeting" }).first().click();
   await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
   await page.getByRole("button", { name: "Open settings" }).click();
-  await page
-    .getByRole("button", { name: "Archived chats", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Archived chats", exact: true }).click();
   await page.getByRole("button", { name: "Unarchive", exact: true }).click();
   await expect(page.getByText("No archived chats.")).toBeVisible();
 });
-test("project edit requires diff review and continues with the tool result", async ({
-  page,
-}) => {
+test("project edit requires diff review and continues with the tool result", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "Open folder" }).click();
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await page.waitForTimeout(300);
   await setEngine(page, "direct");
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .fill("Edit the greeting");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Edit the greeting");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await page.getByRole("button", { name: "Review proposed edit" }).click();
-  await expect(
-    page.getByRole("dialog").getByText("Original", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("Original", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as any).applied)).toBeUndefined();
   await page.getByRole("button", { name: "Apply edit", exact: true }).click();
   await expect(page.getByText("Tool result added")).toBeVisible();
   await expect(page.getByText("Here is the greeting.")).toBeVisible();
-  expect(await page.evaluate(() => (window as any).applied.after)).toBe(
-    "Hello, Ditto!\n",
-  );
+  expect(await page.evaluate(() => (window as any).applied.after)).toBe("Hello, Ditto!\n");
 });
-test("skills, artifacts, appearance and pets are accessible from the workspace", async ({
-  page,
-}) => {
+test("skills, artifacts, appearance and pets are accessible from the workspace", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Plugins", exact: true }).click();
@@ -86,18 +57,12 @@ test("skills, artifacts, appearance and pets are accessible from the workspace",
     .filter({ has: page.getByRole("heading", { name: "Writing partner" }) })
     .getByRole("button", { name: "Use skill" })
     .click();
-  await expect(
-    page.getByRole("button", { name: "Writing partner" }),
-  ).toBeVisible();
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .fill("Hello");
+  await expect(page.getByRole("button", { name: "Writing partner" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Hello");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
   await page.getByRole("button", { name: /python/i }).click();
-  await expect(page.getByRole("dialog").locator("pre")).toContainText(
-    "Hello, Ditto!",
-  );
+  await expect(page.getByRole("dialog").locator("pre")).toContainText("Hello, Ditto!");
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Open settings" }).click();
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
@@ -106,65 +71,44 @@ test("skills, artifacts, appearance and pets are accessible from the workspace",
   await page.getByRole("button", { name: "light", exact: true }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(
-    page.getByRole("button", { name: "Play with ember" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play with ember" })).toBeVisible();
 });
 
-test("Codex receives a plan-mode session and a user approval", async ({
-  page,
-}) => {
+test("Codex receives a plan-mode session and a user approval", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await page.waitForTimeout(300);
   await setEngine(page, "codex");
-  await page
-    .getByRole("button", { name: "Workspace edits", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Workspace edits", exact: true }).click();
   await page.getByRole("menu", { name: "Codex mode" }).getByRole("menuitem", { name: /^Plan/ }).click();
   await expect(page.getByRole("button", { name: "Plan", exact: true })).toBeVisible();
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .fill("Inspect the project");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Inspect the project");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByText("Allow Project access?")).toBeVisible();
-  expect(await page.evaluate(() => (window as any).agentTurn.engine)).toBe(
-    "codex",
-  );
-  expect(await page.evaluate(() => (window as any).agentTurn.planOnly)).toBe(
-    true,
-  );
+  expect(await page.evaluate(() => (window as any).agentTurn.engine)).toBe("codex");
+  expect(await page.evaluate(() => (window as any).agentTurn.planOnly)).toBe(true);
   await page.getByRole("button", { name: "Allow once" }).click();
   await expect(page.getByText("Codex finished.")).toBeVisible();
   expect(await page.evaluate(() => (window as any).decision.allow)).toBe(true);
   await page.getByRole("button", { name: "Session usage" }).click();
   await expect(page.getByRole("dialog").getByText("150 tokens")).toBeVisible();
 });
-test("switching an open companion updates the floating window", async ({
-  page,
-}) => {
+test("switching an open companion updates the floating window", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Open settings" }).click();
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
   await page.getByRole("button", { name: "miso", exact: true }).click();
   await page.getByRole("button", { name: "Pop out" }).click();
   await page.getByRole("button", { name: "ember", exact: true }).click();
-  await expect
-    .poll(() => page.evaluate(() => (window as any).activePet))
-    .toBe("ember");
+  await expect.poll(() => page.evaluate(() => (window as any).activePet)).toBe("ember");
   await page.getByRole("button", { name: "Hide companion" }).click();
-  await expect
-    .poll(() => page.evaluate(() => (window as any).activePet))
-    .toBe("none");
+  await expect.poll(() => page.evaluate(() => (window as any).activePet)).toBe("none");
 });
 
-test("Code homepage supports narrow windows, project navigation and persistent preferences", async ({
-  page,
-}) => {
+test("Code homepage supports narrow windows, project navigation and persistent preferences", async ({ page }) => {
   await page.setViewportSize({ width: 740, height: 680 });
   await workspace(page);
-  const button = (name: string) =>
-    page.getByRole("button", { name, exact: true });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Code").click();
   await button("Open side panel").click();
   await button("Files").click();
@@ -172,9 +116,7 @@ test("Code homepage supports narrow windows, project navigation and persistent p
   await expect(button("welcome.txt")).toBeVisible();
   await button("Back to side panel").click();
   await button("Changes").click();
-  await expect(
-    page.getByText("diff --git a/welcome.txt b/welcome.txt"),
-  ).toBeVisible();
+  await expect(page.getByText("diff --git a/welcome.txt b/welcome.txt")).toBeVisible();
   await button("Close project panel").click();
   await page.locator(".instruction-card").hover();
   await button("Dismiss adding instructions").click();
@@ -190,16 +132,11 @@ test("Code homepage supports narrow windows, project navigation and persistent p
   await button("Sort projects").click();
   await button("Name (A to Z)").click();
   await button("More").click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Scheduled" })
-    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Scheduled" }).click();
   await button("Go back").click();
   await expect(page.getByText("New session", { exact: true })).toBeVisible();
   await button("Go forward").click();
-  await expect(
-    page.getByRole("heading", { name: /Scheduled/i }).first(),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Scheduled/i }).first()).toBeVisible();
   await button("Go back").click();
   await button("Open settings").click();
   await button("Appearance").click();
@@ -209,52 +146,30 @@ test("Code homepage supports narrow windows, project navigation and persistent p
   await page.getByLabel("Reduce motion").click();
   await button("Close dialog").click();
   await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          JSON.parse(localStorage.getItem("workspace") || "{}").settings
-            ?.reduceMotion,
-      ),
-    )
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings?.reduceMotion))
     .toBe(true);
   await page.reload();
   await expect(divider).toHaveAttribute("aria-valuenow", "264");
   await expect(page.locator(".instruction-card")).toHaveCount(0);
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-response-font",
-    "mono",
-  );
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-transcript-width",
-    "wide",
-  );
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-interface-font",
-    "serif",
-  );
+  await expect(page.locator("html")).toHaveAttribute("data-response-font", "mono");
+  await expect(page.locator("html")).toHaveAttribute("data-transcript-width", "wide");
+  await expect(page.locator("html")).toHaveAttribute("data-interface-font", "serif");
   await expect(page.locator("html")).toHaveAttribute("data-motion", "reduce");
 });
 
-test("an artifact template opens in the Code composer for editing before sending", async ({
-  page,
-}) => {
+test("an artifact template opens in the Code composer for editing before sending", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
   await page.getByRole("button", { name: "Templates" }).click();
   await page.getByRole("button", { name: "Project brief" }).click();
-  await expect(
-    page.getByRole("textbox", { name: "Message", exact: true }),
-  ).toHaveValue(/Write a project brief/);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(/Write a project brief/);
   await expect(page.locator(".engine-picker")).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).agentTurn)).toBeUndefined();
 });
 
-test("workspace search opens a project and plugin filters switch between skills and connectors", async ({
-  page,
-}) => {
+test("workspace search opens a project and plugin filters switch between skills and connectors", async ({ page }) => {
   await workspace(page);
-  const button = (name: string) =>
-    page.getByRole("button", { name, exact: true });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Projects").click();
   await button("Open folder").click();
   await button("Search").click();
@@ -265,18 +180,12 @@ test("workspace search opens a project and plugin filters switch between skills 
   await expect(page.locator(".environment")).toContainText("workspace");
   await button("Plugins").click();
   await button("Connectors").click();
-  await expect(
-    page.getByRole("heading", { name: "Connect an MCP server" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connect an MCP server" })).toBeVisible();
   await button("Skills").click();
-  await expect(
-    page.getByRole("heading", { name: "Writing partner" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Writing partner" })).toBeVisible();
 });
 
-test("Claude Code browser tabs navigate and share the side panel with project tools", async ({
-  page,
-}) => {
+test("Claude Code browser tabs navigate and share the side panel with project tools", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "Open folder" }).click();
@@ -294,18 +203,11 @@ test("Claude Code browser tabs navigate and share the side panel with project to
   await expect(page.getByText("Only HTTP or HTTPS.")).toBeVisible();
   await address.fill("https://example.com");
   await page.getByRole("button", { name: "Go to address" }).click();
-  await expect(
-    page.getByRole("button", { name: "Back", exact: true }),
-  ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Back", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "New tab" }).click();
   await expect(page.getByRole("textbox", { name: "Page URL" })).toHaveValue("");
-  await page
-    .locator(".browser-tab-select")
-    .filter({ hasText: "example.com" })
-    .click();
-  await expect(page.getByRole("textbox", { name: "Page URL" })).toHaveValue(
-    "https://example.com",
-  );
+  await page.locator(".browser-tab-select").filter({ hasText: "example.com" }).click();
+  await expect(page.getByRole("textbox", { name: "Page URL" })).toHaveValue("https://example.com");
   await page.getByRole("button", { name: "Back to side panel" }).click();
   await expect(address).toBeHidden();
   await page.getByRole("button", { name: "Browser", exact: true }).click();
@@ -319,32 +221,23 @@ test("Claude Code browser tabs navigate and share the side panel with project to
   ).toBe(true);
   expect(
     await page.evaluate(() =>
-      ((window as any).browserCalls as any[]).some(
-        (v) => v.operation === "layout" && v.width > 0,
-      ),
+      ((window as any).browserCalls as any[]).some((v) => v.operation === "layout" && v.width > 0),
     ),
   ).toBe(true);
   expect(
     await page.evaluate(() =>
       ((window as any).browserCalls as any[]).some(
-        (v) =>
-          v.operation === "navigate" && v.address === "https://example.com",
+        (v) => v.operation === "navigate" && v.address === "https://example.com",
       ),
     ),
   ).toBe(true);
   await page.getByRole("button", { name: "Back to side panel" }).click();
-  await expect(
-    page.getByRole("button", { name: "Changes", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Changes", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Changes", exact: true }).click();
-  await expect(
-    page.getByText("diff --git a/welcome.txt b/welcome.txt"),
-  ).toBeVisible();
+  await expect(page.getByText("diff --git a/welcome.txt b/welcome.txt")).toBeVisible();
 });
 
-test("hold to record inserts local transcription into the draft before sending", async ({
-  page,
-}) => {
+test("hold to record inserts local transcription into the draft before sending", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Code", exact: true }).click();
@@ -352,36 +245,24 @@ test("hold to record inserts local transcription into the draft before sending",
     name: "Press and hold to record",
   });
   const microphoneBox = await recorder.boundingBox();
-  const sendBox = await page
-    .getByRole("button", { name: "Send message", exact: true })
-    .boundingBox();
-  expect(microphoneBox!.x + microphoneBox!.width).toBeLessThanOrEqual(
-    sendBox!.x,
-  );
+  const sendBox = await page.getByRole("button", { name: "Send message", exact: true }).boundingBox();
+  expect(microphoneBox!.x + microphoneBox!.width).toBeLessThanOrEqual(sendBox!.x);
   await recorder.dispatchEvent("pointerdown", {
     pointerId: 1,
     isPrimary: true,
     button: 0,
   });
-  await expect
-    .poll(() => page.evaluate(() => Boolean((window as any).recordingStarted)))
-    .toBe(true);
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).recordingStarted))).toBe(true);
   await page.locator(".voice-toggle").dispatchEvent("pointerup", {
     pointerId: 1,
     isPrimary: true,
     button: 0,
   });
-  await expect(
-    page.getByRole("textbox", { name: "Message", exact: true }),
-  ).toHaveValue("Make a coding plan");
-  expect(
-    await page.evaluate(() => Boolean((window as any).recordingStarted)),
-  ).toBe(false);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("Make a coding plan");
+  expect(await page.evaluate(() => Boolean((window as any).recordingStarted))).toBe(false);
 });
 
-test("Claude Code harness offers slash commands, skills and plugins and answers questions", async ({
-  page,
-}) => {
+test("Claude Code harness offers slash commands, skills and plugins and answers questions", async ({ page }) => {
   await onEngine(page, "claude");
   await workspace(page);
   await page.getByRole("button", { name: "Projects", exact: true }).click();
@@ -422,9 +303,9 @@ test("Claude Code harness offers slash commands, skills and plugins and answers 
   await expect(page.locator(".msg-working")).toHaveCount(0);
   // Tool steps sit between the text they happened between, like Claude.
   const reply = page.locator(".message.assistant").last();
-  const order = await reply.locator(".reply-text, .tool-steps").evaluateAll((els) =>
-    els.map((e) => e.textContent!.trim()),
-  );
+  const order = await reply
+    .locator(".reply-text, .tool-steps")
+    .evaluateAll((els) => els.map((e) => e.textContent!.trim()));
   expect(order).toEqual([
     "Reading the notes first.",
     "Read a file, ran a command",
@@ -455,7 +336,21 @@ test("Claude Code harness offers slash commands, skills and plugins and answers 
   await expect(page.locator(".message")).toHaveCount(before);
   await page.keyboard.press("Escape");
   await expect(side).toBeHidden();
-  for (const name of ["clear", "compact", "config", "copy", "export", "fork", "mcp", "memory", "plan", "rename", "resume", "skills", "status"]) {
+  for (const name of [
+    "clear",
+    "compact",
+    "config",
+    "copy",
+    "export",
+    "fork",
+    "mcp",
+    "memory",
+    "plan",
+    "rename",
+    "resume",
+    "skills",
+    "status",
+  ]) {
     await box.fill("/" + name);
     await expect(menu.getByRole("option", { name: new RegExp("^\\S*/" + name + "\\b") }).first()).toBeVisible();
   }
@@ -634,7 +529,14 @@ test("session menu renames, marks unread, forks and deletes like Claude", async 
   await row.click({ button: "right" });
   const menu = page.getByRole("menu", { name: /Session options/ });
   await expect(menu.getByRole("menuitem")).toContainText([
-    "Pin", "Rename", "Mark as unread", "Fork session", "Copy", "Export transcript", "Archive", "Delete",
+    "Pin",
+    "Rename",
+    "Mark as unread",
+    "Fork session",
+    "Copy",
+    "Export transcript",
+    "Archive",
+    "Delete",
   ]);
   await menu.getByRole("menuitem", { name: "Rename" }).click();
   const field = page.getByRole("textbox", { name: "Rename Show a greeting" });
@@ -685,9 +587,7 @@ test("session menu renames, marks unread, forks and deletes like Claude", async 
   await expect(fork).toHaveCount(0);
   await expect
     .poll(() =>
-      page.evaluate(() =>
-        JSON.parse(localStorage.getItem("workspace") || "{}").threads?.map((t: any) => t.title),
-      ),
+      page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").threads?.map((t: any) => t.title)),
     )
     .toEqual(["Greeting ideas"]);
   // And it stays deleted after Ditto reloads.
@@ -707,7 +607,9 @@ test("session menu renames, marks unread, forks and deletes like Claude", async 
   const add = page.getByRole("menu", { name: "Add context" });
   await expect(add.getByRole("menuitem", { name: "Add files or photos" })).toBeVisible();
   await add.getByRole("menuitem", { name: "Plugins" }).hover();
-  await expect(page.getByRole("menu", { name: "Plugins" }).getByRole("menuitem", { name: "Manage plugins" })).toBeVisible();
+  await expect(
+    page.getByRole("menu", { name: "Plugins" }).getByRole("menuitem", { name: "Manage plugins" }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
 });
 
@@ -789,9 +691,7 @@ test("View all lists chat history with search, select, archive and delete", asyn
   await expect(page.getByText("No archived chats.")).toBeVisible();
   await expect
     .poll(() =>
-      page.evaluate(() =>
-        JSON.parse(localStorage.getItem("workspace") || "{}").threads?.map((t: any) => t.title),
-      ),
+      page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").threads?.map((t: any) => t.title)),
     )
     .toEqual(["Show a greeting"]);
 });
@@ -845,7 +745,9 @@ test("thought process collapses in Normal view and Ctrl+O cycles transcript view
   await expect(thinking.getByText("Weighing a short greeting.")).toBeVisible();
   await page.locator("header .header-title").click();
   await page.getByRole("menuitem", { name: /^Transcript view/ }).hover();
-  await expect(page.getByRole("menu", { name: "Transcript view" }).getByRole("menuitem", { name: "Thinking" })).toHaveAttribute("class", /menu-item/);
+  await expect(
+    page.getByRole("menu", { name: "Transcript view" }).getByRole("menuitem", { name: "Thinking" }),
+  ).toHaveAttribute("class", /menu-item/);
   await page.getByRole("menu", { name: "Transcript view" }).getByRole("menuitem", { name: "Normal" }).click();
   await expect(thinking.getByText("Weighing a short greeting.")).toBeHidden();
 });
@@ -919,7 +821,10 @@ test("Open in split view shows a second session with its own composer", async ({
   }
   await page.locator(".thread-row", { hasText: "Show a greeting" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Open in" }).hover();
-  await page.getByRole("menu", { name: "Open in" }).getByRole("menuitem", { name: /Split view/ }).click();
+  await page
+    .getByRole("menu", { name: "Open in" })
+    .getByRole("menuitem", { name: /Split view/ })
+    .click();
   const pane = page.getByRole("region", { name: "Split view: Show a greeting" });
   await expect(pane).toBeVisible();
   await expect(page.locator("header .header-title")).toHaveText("Plan a trip");
@@ -935,7 +840,11 @@ test("Open in split view shows a second session with its own composer", async ({
   // Cmd+Ctrl+W leaves split view; Option-click opens it again.
   await page.keyboard.press("Meta+Control+w");
   await expect(page.locator(".split-pane")).toHaveCount(0);
-  await page.locator(".thread-row", { hasText: "Plan a trip" }).locator("button").first().click({ modifiers: ["Alt"] });
+  await page
+    .locator(".thread-row", { hasText: "Plan a trip" })
+    .locator("button")
+    .first()
+    .click({ modifiers: ["Alt"] });
   await expect(page.getByRole("region", { name: "Split view: Plan a trip" })).toBeVisible();
 });
 
@@ -1030,8 +939,7 @@ test("terminal keys reach the shell: typing, Enter and the arrow keys", async ({
   const box = page.locator(".terminal-output textarea");
   await expect(box).toBeFocused();
   await page.keyboard.type("ls");
-  for (const k of ["Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "Escape", "Control+c"])
-    await page.keyboard.press(k);
+  for (const k of ["Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "Escape", "Control+c"]) await page.keyboard.press(k);
   await expect
     .poll(() => page.evaluate(() => (window as any).terminalInput?.join("")))
     .toBe("ls\r\x1b[A\x1b[B\x1b[D\x1b\x03");
@@ -1066,7 +974,9 @@ test("a project folder can be removed from the sidebar, archiving its sessions",
     .not.toContain("/sample/workspace");
 });
 
-test("Chat mode has Claude's incognito ghost, not the terminal, and incognito chats are never saved", async ({ page }) => {
+test("Chat mode has Claude's incognito ghost, not the terminal, and incognito chats are never saved", async ({
+  page,
+}) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await expect(page.getByRole("button", { name: "Open terminal" })).toHaveCount(0);
@@ -1163,7 +1073,6 @@ test("fast typing in the composer keeps every character in order", async ({ page
   await page.keyboard.type(text, { delay: 0 });
   await expect(box).toHaveValue(text);
 });
-
 
 test("Codex plugins show their real logos and Codex skills are listed", async ({ page }) => {
   await workspace(page);
@@ -1284,7 +1193,10 @@ test("OpenCode harness lists free models and runs on them without a provider", a
   await page.getByRole("button", { name: "Build", exact: true }).click();
   await page.getByRole("menu", { name: "OpenCode mode" }).getByRole("menuitem", { name: /^Plan/ }).click();
   await page.getByRole("button", { name: "Plan", exact: true }).click();
-  await page.getByRole("menu", { name: "OpenCode mode" }).getByRole("menuitem", { name: /^Build/ }).click();
+  await page
+    .getByRole("menu", { name: "OpenCode mode" })
+    .getByRole("menuitem", { name: /^Build/ })
+    .click();
   await page.locator("[data-menu=model]").first().click();
   const menu = page.getByRole("menu", { name: "Model" });
   await expect(menu.getByText("Free models")).toBeVisible();
@@ -1303,7 +1215,9 @@ test("OpenCode harness lists free models and runs on them without a provider", a
   expect(turn.effort).toBe("high");
   expect(turn.planOnly).toBe(false);
   await page.getByRole("button", { name: /Session usage, context 5% full/ }).click();
-  await expect(page.getByRole("dialog", { name: "Session usage" }).getByText("10,476 / 200,000 tokens · 5%")).toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "Session usage" }).getByText("10,476 / 200,000 tokens · 5%"),
+  ).toBeVisible();
 });
 
 test("the thinking trail stays collapsed until you open it", async ({ page }) => {
@@ -1326,7 +1240,10 @@ test("Chat styles, copyable code blocks and interface zoom work like Claude Desk
   // Pick the Concise style from the + menu; a chip shows it and the prompt carries it.
   await page.getByRole("button", { name: "Add context" }).click();
   await page.getByRole("menuitem", { name: /^Use style/ }).click();
-  await page.getByRole("menu", { name: "Use style" }).getByRole("menuitem", { name: /^Concise/ }).click();
+  await page
+    .getByRole("menu", { name: "Use style" })
+    .getByRole("menuitem", { name: /^Concise/ })
+    .click();
   await expect(page.getByRole("button", { name: "Style: Concise. Use Normal style" })).toBeVisible();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
@@ -1345,7 +1262,9 @@ test("Chat styles, copyable code blocks and interface zoom work like Claude Desk
   // ⌘+ zooms the interface, ⌘0 resets it, and the level is saved.
   await page.keyboard.press("Meta+Equal");
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("zoom"))).toBe("1.1");
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "null")?.settings?.zoom)).toBe(1.1);
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "null")?.settings?.zoom))
+    .toBe(1.1);
   await page.keyboard.press("Meta+0");
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("zoom"))).toBe("");
 });
@@ -1409,7 +1328,9 @@ test("Cmd+F finds text in the open conversation and steps through matches", asyn
   await expect(page.getByText("Here is the greeting.")).toBeVisible();
   await page.waitForTimeout(1200);
   await page.keyboard.press("Meta+f");
-  const find = page.getByRole("searchbox", { name: "Find in conversation" }).or(page.getByRole("textbox", { name: "Find in conversation" }));
+  const find = page
+    .getByRole("searchbox", { name: "Find in conversation" })
+    .or(page.getByRole("textbox", { name: "Find in conversation" }));
   await expect(find).toBeFocused();
   await find.fill("greeting");
   const count = page.locator(".find-count");
@@ -1455,7 +1376,6 @@ test("a chat reply can be retried with another model", async ({ page }) => {
   expect(await page.evaluate(() => (window as any).chatModels)).toEqual(["fixture-model", "second-model"]);
   await expect(page.locator(".inline-model")).toContainText(/Fixture/i);
 });
-
 
 test("replies take thumbs feedback and Extended thinking asks the model to reason", async ({ page }) => {
   await workspace(page);
@@ -1805,12 +1725,17 @@ test("sidebar projects sort A to Z and reorder by dragging", async ({ page }) =>
     if (localStorage.getItem("workspace")) return;
     localStorage.setItem(
       "workspace",
-      JSON.stringify({ version: 1, projects: ["/p/alpha", "/p/beta", "/p/gamma"], settings: { engine: "claude", projectOrder: "recent" } }),
+      JSON.stringify({
+        version: 1,
+        projects: ["/p/alpha", "/p/beta", "/p/gamma"],
+        settings: { engine: "claude", projectOrder: "recent" },
+      }),
     );
   });
   await workspace(page);
   await page.waitForTimeout(300);
-  const names = () => page.locator(".projectrow").evaluateAll((rows) => rows.map((r) => r.textContent!.match(/alpha|beta|gamma/)![0]));
+  const names = () =>
+    page.locator(".projectrow").evaluateAll((rows) => rows.map((r) => r.textContent!.match(/alpha|beta|gamma/)![0]));
   await expect.poll(names).toEqual(["gamma", "beta", "alpha"]);
   await page.getByRole("button", { name: "Sort projects" }).click();
   await page.getByRole("button", { name: "Name (A to Z)" }).click();
@@ -1920,11 +1845,20 @@ test("Shift-click selects several sessions to archive or delete together", async
   await workspace(page);
   const row = (name: string) => page.locator(".thread-row", { hasText: new RegExp("^" + name + "$") });
   await row("One").getByRole("button").first().click();
-  await row("Two").getByRole("button").first().click({ modifiers: ["Shift"] });
-  await row("Three").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await row("Two")
+    .getByRole("button")
+    .first()
+    .click({ modifiers: ["Shift"] });
+  await row("Three")
+    .getByRole("button")
+    .first()
+    .click({ modifiers: ["Shift"] });
   // The open session joins the selection.
   await expect(page.locator(".thread-row.chosen")).toHaveCount(3);
-  await row("Three").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await row("Three")
+    .getByRole("button")
+    .first()
+    .click({ modifiers: ["Shift"] });
   await expect(page.locator(".thread-row.chosen")).toHaveCount(2);
   // An unselected session still gets its own menu.
   await row("Four").click({ button: "right" });
@@ -1938,11 +1872,17 @@ test("Shift-click selects several sessions to archive or delete together", async
   await expect(page.locator(".thread-row.chosen")).toHaveCount(0);
 
   await row("Three").getByRole("button").first().click();
-  await row("Four").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await row("Four")
+    .getByRole("button")
+    .first()
+    .click({ modifiers: ["Shift"] });
   await expect(page.locator(".thread-row.chosen")).toHaveCount(2);
   await page.keyboard.press("Escape");
   await expect(page.locator(".thread-row.chosen")).toHaveCount(0);
-  await row("Four").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await row("Four")
+    .getByRole("button")
+    .first()
+    .click({ modifiers: ["Shift"] });
   await row("Four").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete 2 sessions" }).click();
   const confirm = page.getByRole("dialog", { name: "Delete 2 sessions?" });
@@ -1950,9 +1890,15 @@ test("Shift-click selects several sessions to archive or delete together", async
   await expect(row("Three")).toHaveCount(0);
   await expect(row("Four")).toHaveCount(0);
   await expect
-    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace")!).threads.map((t: any) => [t.title, !!t.archived])))
-    .toEqual([["One", true], ["Two", true]]);
-
+    .poll(() =>
+      page.evaluate(() =>
+        JSON.parse(localStorage.getItem("workspace")!).threads.map((t: any) => [t.title, !!t.archived]),
+      ),
+    )
+    .toEqual([
+      ["One", true],
+      ["Two", true],
+    ]);
 });
 
 test("a session marked done folds under Done until you send in it again", async ({ page }) => {
@@ -2013,7 +1959,10 @@ test("sessions can be moved into your own sidebar sections", async ({ page }) =>
 
   // A Shift-click selection moves into the existing section.
   await row("Ideas").getByRole("button").first().click();
-  await row("Notes").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await row("Notes")
+    .getByRole("button")
+    .first()
+    .click({ modifiers: ["Shift"] });
   await row("Notes").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move 2 sessions to section" }).click();
   await page.getByRole("menuitem", { name: "Work" }).click();
@@ -2103,7 +2052,10 @@ test("sessions can be dragged onto a section, and back onto Recents", async ({ p
   await expect(section.locator(".thread-row")).toHaveText(["Plan"]);
 
   await row("Draft").getByRole("button").first().click();
-  await row("Review").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await row("Review")
+    .getByRole("button")
+    .first()
+    .click({ modifiers: ["Shift"] });
   await row("Review").dragTo(head);
   await expect(section.locator(".thread-row")).toHaveCount(3);
   await expect(page.locator(".thread-row.chosen")).toHaveCount(0);
@@ -2127,7 +2079,11 @@ test("sidebar sessions work from the keyboard: arrows, F2 and Delete", async ({ 
     localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
   });
   await workspace(page);
-  const main = (name: string) => page.locator(".thread-row", { hasText: new RegExp("^" + name + "$") }).getByRole("button").first();
+  const main = (name: string) =>
+    page
+      .locator(".thread-row", { hasText: new RegExp("^" + name + "$") })
+      .getByRole("button")
+      .first();
   await main("First").focus();
   await page.keyboard.press("ArrowDown");
   await expect(main("Second")).toBeFocused();

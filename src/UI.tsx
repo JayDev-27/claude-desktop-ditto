@@ -3,19 +3,8 @@ import { X, Check } from "lucide-react";
 import brand from "./brand.json";
 export function Mark({ size = 23 }: { size?: number }) {
   return (
-    <svg
-      className="mark"
-      aria-hidden="true"
-      width={size}
-      height={size}
-      viewBox={brand.viewBox}
-      fill="currentColor"
-    >
-      {brand.columns.flatMap((x) =>
-        brand.rows.map((y) => (
-          <rect key={x + "," + y} x={x} y={y} {...brand.tile} />
-        )),
-      )}
+    <svg className="mark" aria-hidden="true" width={size} height={size} viewBox={brand.viewBox} fill="currentColor">
+      {brand.columns.flatMap((x) => brand.rows.map((y) => <rect key={x + "," + y} x={x} y={y} {...brand.tile} />))}
     </svg>
   );
 }
@@ -29,13 +18,7 @@ const motions = {
   thinking: ["orbit", "swap", "pulse", "fold", "spin"],
   writing: ["ripple", "hop", "breathe", "swap", "orbit"],
 } as const;
-export function LiveMark({
-  size = 22,
-  phase = "writing",
-}: {
-  size?: number;
-  phase?: keyof typeof motions;
-}) {
+export function LiveMark({ size = 22, phase = "writing" }: { size?: number; phase?: keyof typeof motions }) {
   const [n, setN] = useState(0);
   useEffect(() => {
     setN(0);
@@ -70,10 +53,30 @@ export function LiveMark({
 }
 /** Claude Code's spinner words, shown while a turn works. */
 const verbs = [
-  "Thinking", "Pondering", "Cogitating", "Considering", "Deliberating", "Ruminating",
-  "Mulling", "Musing", "Percolating", "Brewing", "Simmering", "Marinating",
-  "Crafting", "Forging", "Synthesizing", "Computing", "Processing", "Working",
-  "Noodling", "Puzzling", "Conjuring", "Hatching", "Churning", "Inferring",
+  "Thinking",
+  "Pondering",
+  "Cogitating",
+  "Considering",
+  "Deliberating",
+  "Ruminating",
+  "Mulling",
+  "Musing",
+  "Percolating",
+  "Brewing",
+  "Simmering",
+  "Marinating",
+  "Crafting",
+  "Forging",
+  "Synthesizing",
+  "Computing",
+  "Processing",
+  "Working",
+  "Noodling",
+  "Puzzling",
+  "Conjuring",
+  "Hatching",
+  "Churning",
+  "Inferring",
 ];
 function useTicker() {
   const [start] = useState(() => Date.now());
@@ -229,13 +232,7 @@ export function Modal({
       onClick={(e) => {
         if (e.target === ref.current) {
           const b = ref.current!.getBoundingClientRect();
-          if (
-            e.clientX < b.left ||
-            e.clientX > b.right ||
-            e.clientY < b.top ||
-            e.clientY > b.bottom
-          )
-            close();
+          if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) close();
         }
       }}
     >
@@ -249,15 +246,7 @@ export function Modal({
     </dialog>
   );
 }
-export function Toggle({
-  value,
-  onChange,
-  label,
-}: {
-  value: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-}) {
+export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button
       className={"toggle " + (value ? "on" : "")}
@@ -270,15 +259,7 @@ export function Toggle({
     </button>
   );
 }
-export function Row({
-  name,
-  help,
-  children,
-}: {
-  name: string;
-  help?: string;
-  children: ReactNode;
-}) {
+export function Row({ name, help, children }: { name: string; help?: string; children: ReactNode }) {
   return (
     <div className="row">
       <div>
@@ -289,15 +270,7 @@ export function Row({
     </div>
   );
 }
-export function Empty({
-  icon,
-  title,
-  children,
-}: {
-  icon: ReactNode;
-  title: string;
-  children?: ReactNode;
-}) {
+export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="empty">
       <div className="empty-icon">{icon}</div>

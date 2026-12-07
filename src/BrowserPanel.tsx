@@ -1,15 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Globe,
-  Plus,
-  RefreshCw,
-  RotateCw,
-  Square,
-  WifiOff,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Globe, Plus, RefreshCw, RotateCw, Square, WifiOff, X } from "lucide-react";
 import { native } from "./bridge";
 import { IconButton } from "./UI";
 
@@ -84,8 +74,7 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
         y: rect.y,
         width: rect.width,
         height: rect.height,
-      })
-        .catch((e) => live && setState({ failure: String(e) }));
+      }).catch((e) => live && setState({ failure: String(e) }));
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -143,11 +132,7 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
       return;
     }
     setTabs((all) =>
-      all.map((tab, i) =>
-        i === active
-          ? { ...tab, address: url, title: new URL(url).hostname }
-          : tab,
-      ),
+      all.map((tab, i) => (i === active ? { ...tab, address: url, title: new URL(url).hostname } : tab)),
     );
     sync(result);
   };
@@ -162,9 +147,7 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
   };
   const closeTab = (index: number) => {
     const id = tabs[index].id;
-    void native("browser_control", { tabId: id, operation: "close" }).catch(
-      () => {},
-    );
+    void native("browser_control", { tabId: id, operation: "close" }).catch(() => {});
     const rest = tabs.filter((_, i) => i !== index);
     if (!rest.length) {
       setTabs([newTab()]);
@@ -178,22 +161,12 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
     <section className="embedded-browser" aria-label="Browser" hidden={!visible}>
       <div className="browser-tabs">
         {tabs.map((tab, i) => (
-          <div
-            className={"browser-tab " + (i === active ? "current" : "")}
-            key={tab.id}
-          >
-            <button
-              className="browser-tab-select"
-              onClick={() => setActive(i)}
-              title={tab.address || "New tab"}
-            >
+          <div className={"browser-tab " + (i === active ? "current" : "")} key={tab.id}>
+            <button className="browser-tab-select" onClick={() => setActive(i)} title={tab.address || "New tab"}>
               <Globe />
               <span>{tab.title}</span>
             </button>
-            <IconButton
-              label={"Close tab " + tab.title}
-              onClick={() => closeTab(i)}
-            >
+            <IconButton label={"Close tab " + tab.title} onClick={() => closeTab(i)}>
               <X />
             </IconButton>
           </div>
@@ -203,18 +176,10 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
         </IconButton>
       </div>
       <div className="browser-toolbar">
-        <IconButton
-          label="Back"
-          disabled={!state.back}
-          onClick={() => void action("back")}
-        >
+        <IconButton label="Back" disabled={!state.back} onClick={() => void action("back")}>
           <ArrowLeft />
         </IconButton>
-        <IconButton
-          label="Forward"
-          disabled={!state.forward}
-          onClick={() => void action("forward")}
-        >
+        <IconButton label="Forward" disabled={!state.forward} onClick={() => void action("forward")}>
           <ArrowRight />
         </IconButton>
         <IconButton
@@ -255,12 +220,7 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
           </button>
         </div>
       ) : null}
-      <div
-        ref={viewport}
-        className="browser-viewport"
-        data-browser-tab-id={selected.id}
-        aria-label={selected.title}
-      />
+      <div ref={viewport} className="browser-viewport" data-browser-tab-id={selected.id} aria-label={selected.title} />
     </section>
   );
 }

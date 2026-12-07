@@ -11,7 +11,12 @@
     "test": "playwright test",
     "prepare:voice": "scripts/prepare-voice.sh",
     "site:build": "node site/build.mjs",
-    "site:preview": "node site/preview.mjs"
+    "site:preview": "node site/preview.mjs",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.0",
@@ -29,12 +34,17 @@
     "remark-gfm": "^4"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.61.0",
     "@tauri-apps/cli": "^2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
     "prettier": "^3.10.2",
     "typescript": "^5.9",
+    "typescript-eslint": "^8.74.0",
     "vite": "^7"
   }
 }

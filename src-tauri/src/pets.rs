@@ -11,22 +11,23 @@ fn codex_home() -> Option<PathBuf> {
 /// Find the sprite sheet a Codex pet folder points at. `pet.json` may name it;
 /// otherwise the first PNG or WebP in the folder is used.
 fn sheet(dir: &Path, meta: &Value) -> Option<PathBuf> {
-    let named = ["spritesheetPath", "spritesheet", "spriteSheet", "sprite", "image"]
-        .iter()
-        .find_map(|k| meta[k].as_str())
-        .and_then(|p| dir.join(p).canonicalize().ok())
-        .filter(|p| p.is_file() && dir.canonicalize().is_ok_and(|d| p.starts_with(d)));
+    let named = [
+        "spritesheetPath",
+        "spritesheet",
+        "spriteSheet",
+        "sprite",
+        "image",
+    ]
+    .iter()
+    .find_map(|k| meta[k].as_str())
+    .and_then(|p| dir.join(p).canonicalize().ok())
+    .filter(|p| p.is_file() && dir.canonicalize().is_ok_and(|d| p.starts_with(d)));
     named.or_else(|| {
         let mut files: Vec<_> = std::fs::read_dir(dir)
             .ok()?
             .flatten()
             .map(|e| e.path())
-            .filter(|p| {
-                matches!(
-                    p.extension().and_then(|e| e.to_str()),
-                    Some("png" | "webp")
-                )
-            })
+            .filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("png" | "webp")))
             .collect();
         files.sort();
         files.into_iter().next()
@@ -43,8 +44,12 @@ pub fn scan(root: &Path) -> Vec<Value> {
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
-        let Some(file) = sheet(&dir, &meta) else { continue };
-        let Ok(bytes) = std::fs::read(&file) else { continue };
+        let Some(file) = sheet(&dir, &meta) else {
+            continue;
+        };
+        let Ok(bytes) = std::fs::read(&file) else {
+            continue;
+        };
         if bytes.is_empty() || bytes.len() > 20 * 1024 * 1024 {
             continue;
         }
@@ -71,7 +76,9 @@ pub fn scan(root: &Path) -> Vec<Value> {
 /// Pets hatched with Codex live in `$CODEX_HOME/pets/<pet>/`.
 #[tauri::command]
 pub fn codex_pets() -> Vec<Value> {
-    codex_home().map(|h| scan(&h.join("pets"))).unwrap_or_default()
+    codex_home()
+        .map(|h| scan(&h.join("pets")))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -81,14 +88,22 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let a = d.path().join("pip");
         std::fs::create_dir(&a).unwrap();
-        std::fs::write(a.join("pet.json"), r#"{"displayName":"Pip","spritesheetPath":"sheet.webp"}"#).unwrap();
+        std::fs::write(
+            a.join("pet.json"),
+            r#"{"displayName":"Pip","spritesheetPath":"sheet.webp"}"#,
+        )
+        .unwrap();
         std::fs::write(a.join("sheet.webp"), b"RIFF").unwrap();
         let b = d.path().join("bolt");
         std::fs::create_dir(&b).unwrap();
         std::fs::write(b.join("x.png"), b"PNG").unwrap();
         let c = d.path().join("escape");
         std::fs::create_dir(&c).unwrap();
-        std::fs::write(c.join("pet.json"), r#"{"spritesheetPath":"../pip/sheet.webp"}"#).unwrap();
+        std::fs::write(
+            c.join("pet.json"),
+            r#"{"spritesheetPath":"../pip/sheet.webp"}"#,
+        )
+        .unwrap();
         let mut found = super::scan(d.path());
         found.sort_by_key(|v| v["name"].as_str().unwrap().to_owned());
         let names: Vec<_> = found.iter().map(|v| v["name"].as_str().unwrap()).collect();

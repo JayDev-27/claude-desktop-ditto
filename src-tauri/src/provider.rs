@@ -104,9 +104,14 @@ fn write_credentials(map: &serde_json::Map<String, Value>) -> Result<(), String>
     opts.mode(0o600);
     let mut f = opts.open(&tmp).map_err(|e| e.to_string())?;
     #[cfg(unix)]
-    f.set_permissions(std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
-    f.write_all(serde_json::to_string_pretty(map).map_err(|e| e.to_string())?.as_bytes())
+    f.set_permissions(std::fs::Permissions::from_mode(0o600))
         .map_err(|e| e.to_string())?;
+    f.write_all(
+        serde_json::to_string_pretty(map)
+            .map_err(|e| e.to_string())?
+            .as_bytes(),
+    )
+    .map_err(|e| e.to_string())?;
     f.sync_all().map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
@@ -120,7 +125,10 @@ fn secret(account: &str) -> Result<Option<String>, String> {
     // Look in the Keychain at most once per account per launch.
     {
         let mut tried = MIGRATED.lock().unwrap();
-        if !tried.get_or_insert_with(Default::default).insert(account.to_owned()) {
+        if !tried
+            .get_or_insert_with(Default::default)
+            .insert(account.to_owned())
+        {
             return Ok(None);
         }
     }
@@ -256,10 +264,17 @@ pub(crate) async fn fetch_models(provider: &Provider, net: &Network) -> Result<V
         result.push(Model {
             id: id.into(),
             name: entry["name"].as_str().unwrap_or(id).into(),
-            context: ["/context_length", "/context_window", "/limit/context", "/top_provider/context_length", "/max_context_length", "/max_model_len"]
-                .iter()
-                .find_map(|k| entry.pointer(k).and_then(Value::as_u64))
-                .filter(|n| *n > 0),
+            context: [
+                "/context_length",
+                "/context_window",
+                "/limit/context",
+                "/top_provider/context_length",
+                "/max_context_length",
+                "/max_model_len",
+            ]
+            .iter()
+            .find_map(|k| entry.pointer(k).and_then(Value::as_u64))
+            .filter(|n| *n > 0),
         });
     }
     result.sort_by(|a, b| a.id.cmp(&b.id));
@@ -401,6 +416,70 @@ pub async fn chat(
         .map_err(|e| e.to_string())
 }
 
+/// Read the credential from a pipe so it never appears in shell history or argv.
+pub async fn connect_free() -> Result<(), String> {
+    use std::io::{IsTerminal, Read};
+    if std::io::stdin().is_terminal() {
+        return Err("Pass the API key through standard input from a password reader.".into());
+    }
+    let mut key = String::new();
+    std::io::stdin()
+        .take(1024)
+        .read_to_string(&mut key)
+        .map_err(|e| e.to_string())?;
+    let key = key.trim();
+    if key.is_empty() {
+        return Err("Missing API key.".into());
+    }
+    let p = Provider {
+        id: "free".into(),
+        base: "https://openrouter.ai/api/v1".into(),
+        models_url: None,
+        free_only: true,
+    };
+    let net = Network::default();
+    let result = net
+        .client
+        .get(p.endpoint("key")?)
+        .bearer_auth(key)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !result.status().is_success() {
+        return Err(format!(
+            "OpenRouter key validation returned HTTP {}.",
+            result.status()
+        ));
+    }
+    set_key(p.clone(), key.into())?;
+    let models = fetch_models(&p, &net).await?;
+    for preferred in [
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "google/gemma-4-31b-it:free",
+        "nvidia/nemotron-3.5-lightning:free",
+    ] {
+        if !models.iter().any(|m| m.id == preferred) {
+            continue;
+        }
+        let resp=net.client.post(p.endpoint("chat/completions")?).bearer_auth(key)
+          .json(&serde_json::json!({"model":preferred,"stream":false,"messages":[{"role":"user","content":"Reply with the single word READY."}],"max_tokens":128,"provider":{"max_price":{"prompt":0,"completion":0}}}))
+          .timeout(Duration::from_secs(40)).send().await.map_err(|e|e.to_string())?;
+        let status = resp.status();
+        let body: Value = resp.json().await.unwrap_or_default();
+        if status.is_success()
+            && body
+                .pointer("/choices/0/message/content")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.trim().is_empty())
+        {
+            println!("Verified model {preferred}");
+            return Ok(());
+        }
+        eprintln!("No text completion for {preferred} (HTTP {status}).");
+    }
+    Err("Key saved. The tested free routes did not return a text response.".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -482,68 +561,4 @@ mod tests {
             server.join().unwrap();
         }
     }
-}
-
-/// Read the credential from a pipe so it never appears in shell history or argv.
-pub async fn connect_free() -> Result<(), String> {
-    use std::io::{IsTerminal, Read};
-    if std::io::stdin().is_terminal() {
-        return Err("Pass the API key through standard input from a password reader.".into());
-    }
-    let mut key = String::new();
-    std::io::stdin()
-        .take(1024)
-        .read_to_string(&mut key)
-        .map_err(|e| e.to_string())?;
-    let key = key.trim();
-    if key.is_empty() {
-        return Err("Missing API key.".into());
-    }
-    let p = Provider {
-        id: "free".into(),
-        base: "https://openrouter.ai/api/v1".into(),
-        models_url: None,
-        free_only: true,
-    };
-    let net = Network::default();
-    let result = net
-        .client
-        .get(p.endpoint("key")?)
-        .bearer_auth(key)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !result.status().is_success() {
-        return Err(format!(
-            "OpenRouter key validation returned HTTP {}.",
-            result.status()
-        ));
-    }
-    set_key(p.clone(), key.into())?;
-    let models = fetch_models(&p, &net).await?;
-    for preferred in [
-        "nvidia/nemotron-3-ultra-550b-a55b:free",
-        "google/gemma-4-31b-it:free",
-        "nvidia/nemotron-3.5-lightning:free",
-    ] {
-        if !models.iter().any(|m| m.id == preferred) {
-            continue;
-        }
-        let resp=net.client.post(p.endpoint("chat/completions")?).bearer_auth(key)
-          .json(&serde_json::json!({"model":preferred,"stream":false,"messages":[{"role":"user","content":"Reply with the single word READY."}],"max_tokens":128,"provider":{"max_price":{"prompt":0,"completion":0}}}))
-          .timeout(Duration::from_secs(40)).send().await.map_err(|e|e.to_string())?;
-        let status = resp.status();
-        let body: Value = resp.json().await.unwrap_or_default();
-        if status.is_success()
-            && body
-                .pointer("/choices/0/message/content")
-                .and_then(Value::as_str)
-                .is_some_and(|s| !s.trim().is_empty())
-        {
-            println!("Verified model {preferred}");
-            return Ok(());
-        }
-        eprintln!("No text completion for {preferred} (HTTP {status}).");
-    }
-    Err("Key saved. The tested free routes did not return a text response.".into())
 }

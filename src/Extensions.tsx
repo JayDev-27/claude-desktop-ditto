@@ -1,23 +1,7 @@
 import { useEffect, useState } from "react";
-import {
-  BookOpen,
-  Cable,
-  ChevronRight,
-  Download,
-  FolderInput,
-  Play,
-  Plug,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { BookOpen, Cable, ChevronRight, Download, FolderInput, Play, Plug, Plus, Trash2 } from "lucide-react";
 import { native } from "./bridge";
-import {
-  uid,
-  type Store,
-  type Skill,
-  type Attachment,
-  type Server,
-} from "./model";
+import { uid, type Store, type Skill, type Attachment, type Server } from "./model";
 import { Modal, IconButton, Toggle } from "./UI";
 import { kindLabel, type ClaudeCatalog, type CodexCatalog } from "./ClaudeCode";
 import PluginLogo from "./PluginLogo";
@@ -25,21 +9,13 @@ type Tool = { name: string; description?: string; inputSchema?: unknown };
 type Props = {
   s: Store;
   update: (fn: (s: Store) => Store) => void;
-  useSkill: (x: Skill) => void;
+  chooseSkill: (x: Skill) => void;
   attach: (v: Attachment) => void;
   notify: (v: string) => void;
-  useCommand: (name: string) => void;
+  runCommand: (name: string) => void;
   initialTab?: "all" | "skills" | "servers" | "claude" | "codex";
 };
-export function Extensions({
-  s,
-  update,
-  useSkill,
-  attach,
-  notify,
-  useCommand,
-  initialTab = "all",
-}: Props) {
+export function Extensions({ s, update, chooseSkill, attach, notify, runCommand, initialTab = "all" }: Props) {
   const [claude, setClaude] = useState<ClaudeCatalog | null>(null),
     [claudeIssue, setClaudeIssue] = useState("");
   const loadClaude = () =>
@@ -51,7 +27,9 @@ export function Extensions({
       .catch((e) => setClaudeIssue(String(e)));
   const [codex, setCodex] = useState<CodexCatalog | null>(null);
   useEffect(() => {
-    native<CodexCatalog>("codex_catalog").then(setCodex).catch(() => setCodex(null));
+    native<CodexCatalog>("codex_catalog")
+      .then(setCodex)
+      .catch(() => setCodex(null));
   }, []);
   useEffect(() => {
     void loadClaude();
@@ -63,9 +41,7 @@ export function Extensions({
     servers: Omit<Server, "id">[];
     skipped: string[];
   } | null>(null);
-  const [tab, setTab] = useState<"all" | "skills" | "servers" | "claude" | "codex">(
-      initialTab,
-    ),
+  const [tab, setTab] = useState<"all" | "skills" | "servers" | "claude" | "codex">(initialTab),
     [form, setForm] = useState(false),
     [name, setName] = useState(""),
     [command, setCommand] = useState(""),
@@ -144,9 +120,7 @@ export function Extensions({
             <Plug />
             Import plugin
           </button>
-          <button
-            onClick={() => (tab !== "servers" ? importSkills() : setForm(true))}
-          >
+          <button onClick={() => (tab !== "servers" ? importSkills() : setForm(true))}>
             {tab !== "servers" ? <FolderInput /> : <Plus />}
             {tab !== "servers" ? "Import skills" : "Add server"}
           </button>
@@ -162,12 +136,7 @@ export function Extensions({
             ["skills", "Skills"],
           ] as const
         ).map(([id, label]) => (
-          <button
-            key={id}
-            aria-pressed={tab === id}
-            className={tab === id ? "current" : ""}
-            onClick={() => setTab(id)}
-          >
+          <button key={id} aria-pressed={tab === id} className={tab === id ? "current" : ""} onClick={() => setTab(id)}>
             {label}
           </button>
         ))}
@@ -181,8 +150,7 @@ export function Extensions({
               <Plug />
               <h3>No Claude Code plugins installed</h3>
               <p>
-                Install plugins with <code>/plugin</code> in Claude Code. They
-                appear here and in the composer.
+                Install plugins with <code>/plugin</code> in Claude Code. They appear here and in the composer.
               </p>
             </div>
           )}
@@ -218,19 +186,16 @@ export function Extensions({
                 onChange={async (enabled) => {
                   try {
                     await native("set_claude_plugin", { id: v.id, enabled });
-                    setClaude((c) =>
-                      c && {
-                        ...c,
-                        plugins: c.plugins.map((p) =>
-                          p.id === v.id ? { ...p, enabled } : p,
-                        ),
-                      },
+                    setClaude(
+                      (c) =>
+                        c && {
+                          ...c,
+                          plugins: c.plugins.map((p) => (p.id === v.id ? { ...p, enabled } : p)),
+                        },
                     );
                     void loadClaude();
                     notify(
-                      (enabled ? "Enabled " : "Disabled ") +
-                        v.name +
-                        ". New Claude Code sessions use the change.",
+                      (enabled ? "Enabled " : "Disabled ") + v.name + ". New Claude Code sessions use the change.",
                     );
                   } catch (e) {
                     notify(String(e));
@@ -252,7 +217,7 @@ export function Extensions({
                       <small>
                         {kindLabel(v.kind)} · {v.source}
                       </small>
-                      <button onClick={() => useCommand(v.name)}>
+                      <button onClick={() => runCommand(v.name)}>
                         Use <ChevronRight size={14} />
                       </button>
                     </div>
@@ -298,9 +263,7 @@ export function Extensions({
                     .join(" · ")}
                 </small>
               </div>
-              <span className={"plugin-state" + (v.enabled ? " on" : "")}>
-                {v.enabled ? "Enabled" : "Off"}
-              </span>
+              <span className={"plugin-state" + (v.enabled ? " on" : "")}>{v.enabled ? "Enabled" : "Off"}</span>
             </div>
           ))}
           {tab === "codex" && !!codex?.skills.length && (
@@ -327,7 +290,7 @@ export function Extensions({
               <h3>{v.name}</h3>
               <p>{v.content.replace(/^---[\s\S]*?---/, "").slice(0, 155)}</p>
               <div className="card-foot">
-                <button onClick={() => useSkill(v)}>
+                <button onClick={() => chooseSkill(v)}>
                   Use skill <ChevronRight size={14} />
                 </button>
                 <IconButton
@@ -404,15 +367,11 @@ export function Extensions({
                 update((a) => ({
                   ...a,
                   skills: [
-                    ...a.skills.filter(
-                      (v) => !bundle.skills.some((x) => x.name === v.name),
-                    ),
+                    ...a.skills.filter((v) => !bundle.skills.some((x) => x.name === v.name)),
                     ...bundle.skills.map((v) => ({ ...v, id: uid() })),
                   ],
                   servers: [
-                    ...a.servers.filter(
-                      (v) => !bundle.servers.some((x) => x.name === v.name),
-                    ),
+                    ...a.servers.filter((v) => !bundle.servers.some((x) => x.name === v.name)),
                     ...bundle.servers.map((v) => ({ ...v, id: uid() })),
                   ],
                 }));
@@ -431,8 +390,7 @@ export function Extensions({
             className="form"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!command.startsWith("/"))
-                return setIssue("Use an absolute executable path.");
+              if (!command.startsWith("/")) return setIssue("Use an absolute executable path.");
               update((a) => ({
                 ...a,
                 servers: [
@@ -454,11 +412,7 @@ export function Extensions({
           >
             <label>
               Name
-              <input
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
+              <input required value={name} onChange={(e) => setName(e.target.value)} />
             </label>
             <label>
               Executable
@@ -471,14 +425,9 @@ export function Extensions({
             </label>
             <label>
               Arguments, one per line
-              <textarea
-                value={args}
-                onChange={(e) => setArgs(e.target.value)}
-              />
+              <textarea value={args} onChange={(e) => setArgs(e.target.value)} />
             </label>
-            <small>
-              Connecting starts this program on your Mac under your account.
-            </small>
+            <small>Connecting starts this program on your Mac under your account.</small>
             {issue && <p className="notice">{issue}</p>}
             <button className="primary">Save server</button>
           </form>
@@ -522,10 +471,7 @@ export function Extensions({
                 </details>
                 <label>
                   Arguments
-                  <textarea
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                  />
+                  <textarea value={input} onChange={(e) => setInput(e.target.value)} />
                 </label>
                 <button className="primary" disabled={busy} onClick={execute}>
                   <Play />
@@ -555,9 +501,7 @@ export function Extensions({
                 {issue}
               </p>
             )}
-            {!busy && !tools.length && !issue && (
-              <small>This server has no tools.</small>
-            )}
+            {!busy && !tools.length && !issue && <small>This server has no tools.</small>}
           </div>
         </Modal>
       )}

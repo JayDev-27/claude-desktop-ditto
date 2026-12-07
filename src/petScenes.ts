@@ -18,10 +18,19 @@ export type Scene = {
 
 const OUTLINE = "#453334";
 const code = [
-  [[0, 3, "#cba6f7"], [4, 4, "#89b4fa"]],
-  [[1, 2, "#e9a481"], [4, 4, "#a6e3a1"]],
+  [
+    [0, 3, "#cba6f7"],
+    [4, 4, "#89b4fa"],
+  ],
+  [
+    [1, 2, "#e9a481"],
+    [4, 4, "#a6e3a1"],
+  ],
   [[1, 6, "#89b4fa"]],
-  [[2, 3, "#a6e3a1"], [6, 2, "#e9a481"]],
+  [
+    [2, 3, "#a6e3a1"],
+    [6, 2, "#e9a481"],
+  ],
   [[0, 2, "#cba6f7"]],
 ] as const;
 
@@ -39,16 +48,12 @@ const coding: Scene = {
       [-13, 11, 12, 1, "#9d9da6"],
       [-9, 10, 3, 1, "#b9b9c1"],
     ];
-    code.slice(0, Math.min(f, 5)).forEach((line, y) =>
-      line.forEach(([x, w, c]) => px.push([-12 + x, 4 + y, Math.min(w, 9 - x), 1, c])),
-    );
+    code
+      .slice(0, Math.min(f, 5))
+      .forEach((line, y) => line.forEach(([x, w, c]) => px.push([-12 + x, 4 + y, Math.min(w, 9 - x), 1, c])));
     if (f < 5 && f % 2 === 0) px.push([-12 + (f ? 3 : 0), 4 + f, 1, 1, "#f2efea"]);
     const up = f % 2;
-    px.push(
-      [-3, 9 + up, 4, 1, OUTLINE],
-      [-2, 10 + up, 3, 1, body],
-      [-3, 10 + up, 1, 1, OUTLINE],
-    );
+    px.push([-3, 9 + up, 4, 1, OUTLINE], [-2, 10 + up, 3, 1, body], [-3, 10 + up, 1, 1, OUTLINE]);
     return px;
   },
 };
@@ -102,7 +107,12 @@ const reading: Scene = {
       [5, 11, 3, 1, "#c9bba6"],
       [12, 9, 3, 1, "#c9bba6"],
       [12, 11, 2, 1, "#c9bba6"],
-      ...(turning ? ([[11, 7, 4, 2, "#fffaf0"], [11, 7, 1, 2, "#e3d6c2"]] as Px[]) : []),
+      ...(turning
+        ? ([
+            [11, 7, 4, 2, "#fffaf0"],
+            [11, 7, 1, 2, "#e3d6c2"],
+          ] as Px[])
+        : []),
     ];
   },
 };
@@ -128,8 +138,7 @@ const sleeping: Scene = {
 /** Move a scene's props sideways so they meet the pet's paw. */
 const shift = (scene: Scene, dx: number): Scene => ({
   ...scene,
-  front: (f, body) =>
-    scene.front(f, body).map(([x, y, w, h, c]) => [x + dx, y, w, h, c] as Px),
+  front: (f, body) => scene.front(f, body).map(([x, y, w, h, c]) => [x + dx, y, w, h, c] as Px),
 });
 
 export const scenes = {

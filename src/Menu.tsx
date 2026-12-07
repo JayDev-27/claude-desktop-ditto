@@ -95,9 +95,10 @@ export function Menu({
   }, [close, nested]);
 
   const openSub = (i: number) => {
-    const row = ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]")[
-      items.slice(0, i).filter((v) => v !== "separator").length
-    ];
+    const row =
+      ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]")[
+        items.slice(0, i).filter((v) => v !== "separator").length
+      ];
     if (!row) return;
     const r = row.getBoundingClientRect();
     const box = ref.current!.getBoundingClientRect();
@@ -162,11 +163,7 @@ export function Menu({
               role="menuitem"
               aria-haspopup={v.items ? "menu" : undefined}
               aria-expanded={v.items ? sub?.index === i : undefined}
-              className={
-                "menu-item" +
-                (i === active ? " active" : "") +
-                (v.danger ? " danger" : "")
-              }
+              className={"menu-item" + (i === active ? " active" : "") + (v.danger ? " danger" : "")}
               disabled={v.disabled}
               onPointerEnter={() => {
                 setActive(i);
@@ -175,9 +172,7 @@ export function Menu({
               }}
               onClick={() => pick(i)}
             >
-              <span className="menu-icon">
-                {v.checked !== undefined ? v.checked ? <Check /> : null : v.icon}
-              </span>
+              <span className="menu-icon">{v.checked !== undefined ? v.checked ? <Check /> : null : v.icon}</span>
               <span className="menu-label">
                 {v.label}
                 {v.description && <small>{v.description}</small>}

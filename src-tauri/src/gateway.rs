@@ -226,14 +226,29 @@ mod e2e {
         let mut c = Command::new("claude");
         crate::claude::clean_env(&mut c);
         c.current_dir(&dir)
-            .args(["--print", "--output-format", "json", "--permission-mode", "acceptEdits", "--setting-sources", "", PROMPT])
+            .args([
+                "--print",
+                "--output-format",
+                "json",
+                "--permission-mode",
+                "acceptEdits",
+                "--setting-sources",
+                "",
+                PROMPT,
+            ])
             .env("ANTHROPIC_BASE_URL", &g.base)
             .env("ANTHROPIC_AUTH_TOKEN", &g.token)
             .env("ANTHROPIC_API_KEY", "")
             .env_remove("CLAUDE_CODE_OAUTH_TOKEN")
             .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
             .env("CLAUDE_CODE_DISABLE_1M_CONTEXT", "1");
-        for k in ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"] {
+        for k in [
+            "ANTHROPIC_MODEL",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+            "CLAUDE_CODE_SUBAGENT_MODEL",
+        ] {
             c.env(k, &model);
         }
         let out = c.output().await.unwrap();
@@ -241,26 +256,62 @@ mod e2e {
         let file = std::fs::read_to_string(dir.join("hello.txt")).unwrap_or_default();
         println!(
             "claude: {:.1}s exit={} file={:?} turns={} usage={} modelUsage={}",
-            t0.elapsed().as_secs_f32(), out.status, file.trim(), v["num_turns"], v["usage"], v["modelUsage"]
+            t0.elapsed().as_secs_f32(),
+            out.status,
+            file.trim(),
+            v["num_turns"],
+            v["usage"],
+            v["modelUsage"]
         );
         if !file.contains("hi from ditto") {
-            failures.push(format!("claude: {} {}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)));
+            failures.push(format!(
+                "claude: {} {}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ));
         }
 
         // Codex, with the provider config Ditto passes.
         let dir = task_dir("codex");
         let t0 = std::time::Instant::now();
         let mut c = Command::new("codex");
-        c.current_dir(&dir).arg("exec").arg("--json").arg("--skip-git-repo-check").args(["--sandbox", "workspace-write"]);
+        c.current_dir(&dir)
+            .arg("exec")
+            .arg("--json")
+            .arg("--skip-git-repo-check")
+            .args(["--sandbox", "workspace-write"]);
         c.args(crate::harness::codex_config(&g.base));
-        c.args(["-m", &model]).arg(PROMPT).env("DITTO_SESSION_TOKEN", &g.token);
+        c.args(["-m", &model])
+            .arg(PROMPT)
+            .env("DITTO_SESSION_TOKEN", &g.token);
         let out = c.output().await.unwrap();
         let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-        let usage = stdout.lines().filter(|l| l.contains("usage")).last().unwrap_or("").to_string();
+        let usage = stdout
+            .lines()
+            .rfind(|l| l.contains("usage"))
+            .unwrap_or("")
+            .to_string();
         let file = std::fs::read_to_string(dir.join("hello.txt")).unwrap_or_default();
-        println!("codex: {:.1}s exit={} file={:?} usage={}", t0.elapsed().as_secs_f32(), out.status, file.trim(), usage);
+        println!(
+            "codex: {:.1}s exit={} file={:?} usage={}",
+            t0.elapsed().as_secs_f32(),
+            out.status,
+            file.trim(),
+            usage
+        );
         if !file.contains("hi from ditto") {
-            failures.push(format!("codex: {} {}", stdout.chars().rev().take(1500).collect::<String>().chars().rev().collect::<String>(), String::from_utf8_lossy(&out.stderr)));
+            failures.push(format!(
+                "codex: {} {}",
+                stdout
+                    .chars()
+                    .rev()
+                    .take(1500)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect::<String>(),
+                String::from_utf8_lossy(&out.stderr)
+            ));
         }
         assert!(failures.is_empty(), "{}", failures.join("\n---\n"));
     }
@@ -288,7 +339,9 @@ pub(crate) fn readable_error(raw: &str) -> String {
         })
         .unwrap_or_else(|| raw.to_string());
     let mut out = match status {
-        "429" if !msg.to_lowercase().contains("rate") => format!("Rate limited by the provider: {msg}"),
+        "429" if !msg.to_lowercase().contains("rate") => {
+            format!("Rate limited by the provider: {msg}")
+        }
         "" => msg,
         s if raw.find('{').is_some() => format!("{s}: {msg}"),
         _ => msg,
@@ -304,12 +357,17 @@ mod readable_error_tests {
     use super::readable_error;
     #[test]
     fn free_limit() {
-        let r = readable_error(r#"429: {"message":"Rate limit exceeded: free-models-per-day. Add 10 credits","code":429}"#);
+        let r = readable_error(
+            r#"429: {"message":"Rate limit exceeded: free-models-per-day. Add 10 credits","code":429}"#,
+        );
         assert!(r.starts_with("The free model limit for today is used up"));
     }
     #[test]
     fn json_message() {
-        assert_eq!(readable_error(r#"500: {"error":{"message":"Upstream down"}}"#), "500: Upstream down");
+        assert_eq!(
+            readable_error(r#"500: {"error":{"message":"Upstream down"}}"#),
+            "500: Upstream down"
+        );
         assert_eq!(readable_error("plain words"), "plain words");
     }
 }

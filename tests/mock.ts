@@ -51,10 +51,38 @@ export async function workspace(page: Page) {
         }
         if (cmd === "storage_usage")
           return [
-            { id: "conversations", label: "Conversations and settings", path: "/data/workspace.json", bytes: 2048, files: 1, clearable: false },
-            { id: "backups", label: "Conversation backups", path: "/data/backups", bytes: w.backupsCleared ? 0 : 5 * 1024 * 1024, files: w.backupsCleared ? 0 : 10, clearable: true },
-            { id: "ditto-code", label: "Ditto Code session history", path: "/home/.ditto/ditto-code/sessions", bytes: 0, files: 0, clearable: true },
-            { id: "deepseek", label: "DeepSeek Harness data", path: "/home/.ditto/dsh", bytes: 300, files: 2, clearable: true },
+            {
+              id: "conversations",
+              label: "Conversations and settings",
+              path: "/data/workspace.json",
+              bytes: 2048,
+              files: 1,
+              clearable: false,
+            },
+            {
+              id: "backups",
+              label: "Conversation backups",
+              path: "/data/backups",
+              bytes: w.backupsCleared ? 0 : 5 * 1024 * 1024,
+              files: w.backupsCleared ? 0 : 10,
+              clearable: true,
+            },
+            {
+              id: "ditto-code",
+              label: "Ditto Code session history",
+              path: "/home/.ditto/ditto-code/sessions",
+              bytes: 0,
+              files: 0,
+              clearable: true,
+            },
+            {
+              id: "deepseek",
+              label: "DeepSeek Harness data",
+              path: "/home/.ditto/dsh",
+              bytes: 300,
+              files: 2,
+              clearable: true,
+            },
           ];
         if (cmd === "storage_clear") {
           if (a.id === "backups") w.backupsCleared = true;
@@ -63,7 +91,12 @@ export async function workspace(page: Page) {
         if (cmd === "take_screenshot")
           return w.screenshotCancelled
             ? null
-            : { name: "Screenshot.png", mime: "image/png", content: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" };
+            : {
+                name: "Screenshot.png",
+                mime: "image/png",
+                content:
+                  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+              };
         if (cmd === "quick_entry_send") {
           w.quickSent = a.text;
           return;
@@ -78,16 +111,14 @@ export async function workspace(page: Page) {
           localStorage.setItem("workspace", JSON.stringify(a.state));
           return;
         }
-        if (cmd === "list_models")
-          return w.models ?? [{ id: "fixture-model", name: "Fixture model", context: 131072 }];
+        if (cmd === "list_models") return w.models ?? [{ id: "fixture-model", name: "Fixture model", context: 131072 }];
         if (cmd === "open_session_window") {
           w.openedWindow = a;
           return;
         }
         if (cmd === "browser_control") {
           (w.browserCalls ||= []).push(a);
-          if (a.operation === "navigate" && !/^https?:\/\//.test(a.address))
-            return { error: "Only HTTP or HTTPS." };
+          if (a.operation === "navigate" && !/^https?:\/\//.test(a.address)) return { error: "Only HTTP or HTTPS." };
           const pages: Map<string, any> = (w.browserPages ||= new Map());
           if (a.operation === "close") {
             pages.delete(a.tabId);
@@ -132,8 +163,32 @@ export async function workspace(page: Page) {
             ],
             agents: [],
             plugins: [
-              { id: "kit@market", name: "kit", marketplace: "market", version: "1.0.0", description: "Project kit", enabled: true, skills: 1, commands: 0, agents: 0, mcpServers: [], hooks: false },
-              { id: "off@market", name: "dormant", marketplace: "market", version: "0.1.0", description: "Disabled plugin", enabled: false, skills: 2, commands: 1, agents: 0, mcpServers: ["db"], hooks: true },
+              {
+                id: "kit@market",
+                name: "kit",
+                marketplace: "market",
+                version: "1.0.0",
+                description: "Project kit",
+                enabled: true,
+                skills: 1,
+                commands: 0,
+                agents: 0,
+                mcpServers: [],
+                hooks: false,
+              },
+              {
+                id: "off@market",
+                name: "dormant",
+                marketplace: "market",
+                version: "0.1.0",
+                description: "Disabled plugin",
+                enabled: false,
+                skills: 2,
+                commands: 1,
+                agents: 0,
+                mcpServers: ["db"],
+                hooks: true,
+              },
             ],
             mcpServers: [],
             model: "opus",
@@ -149,7 +204,12 @@ export async function workspace(page: Page) {
         if (cmd === "opencode_models")
           return [
             { id: "opencode/big-pickle", name: "big-pickle", provider: "opencode", free: true },
-            { id: "opencode/deepseek-v4.1-flash-free", name: "deepseek-v4.1-flash-free", provider: "opencode", free: true },
+            {
+              id: "opencode/deepseek-v4.1-flash-free",
+              name: "deepseek-v4.1-flash-free",
+              provider: "opencode",
+              free: true,
+            },
           ];
         if (cmd === "agent_turn" && a.turn.engine === "ditto") {
           // Ditto Code: a permission card, a step, then the reply.
@@ -185,16 +245,29 @@ export async function workspace(page: Page) {
           push({ reasoning: "Drafting the paw icon" });
           push({ activity: "Edit · hello.txt" });
           push({ text: "done" });
-          push({ cost: { usd: 0, turns: 1, input: 31009, output: 240, cacheRead: 13440, context: 10476, contextWindow: 200000, durationMs: 8594 } });
+          push({
+            cost: {
+              usd: 0,
+              turns: 1,
+              input: 31009,
+              output: 240,
+              cacheRead: 13440,
+              context: 10476,
+              contextWindow: 200000,
+              durationMs: 8594,
+            },
+          });
           push({ complete: true });
           return;
         }
         if (cmd === "harness_setup")
-          return w.harnessSetup ?? {
-            claude: { version: "2.1.337 (Claude Code)", loggedIn: true },
-            codex: { version: null, loggedIn: false },
-            opencode: { version: "2.3.0", loggedIn: true },
-          };
+          return (
+            w.harnessSetup ?? {
+              claude: { version: "2.1.337 (Claude Code)", loggedIn: true },
+              codex: { version: null, loggedIn: false },
+              opencode: { version: "2.3.0", loggedIn: true },
+            }
+          );
         if (cmd === "install_harness") {
           w.installed = a.name;
           w.harnessSetup = {
@@ -214,18 +287,32 @@ export async function workspace(page: Page) {
             skills: [{ name: "frontend-library", kind: "skill", source: "Codex", description: "Pick UI libraries" }],
             plugins: [
               {
-                id: "chrome@openai-bundled", name: "Chrome", marketplace: "openai-bundled", version: "1.0",
-                description: "Use Chrome", developer: "OpenAI", enabled: true, skills: 2, mcpServers: 1,
+                id: "chrome@openai-bundled",
+                name: "Chrome",
+                marketplace: "openai-bundled",
+                version: "1.0",
+                description: "Use Chrome",
+                developer: "OpenAI",
+                enabled: true,
+                skills: 2,
+                mcpServers: 1,
                 logo: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnLz4=",
               },
               {
-                id: "iki@iki", name: "Iki", marketplace: "iki", version: "0.5", description: "", developer: "Zeikar",
-                authorUrl: "https://github.com/zeikar", enabled: false, skills: 0, mcpServers: 0,
+                id: "iki@iki",
+                name: "Iki",
+                marketplace: "iki",
+                version: "0.5",
+                description: "",
+                developer: "Zeikar",
+                authorUrl: "https://github.com/zeikar",
+                enabled: false,
+                skills: 0,
+                mcpServers: 0,
               },
             ],
           };
-        if (cmd === "harness_status")
-          return { codex: "/fixture/codex", claude: "/fixture/claude" };
+        if (cmd === "harness_status") return { codex: "/fixture/codex", claude: "/fixture/claude" };
         if (cmd === "pick_project") return "/sample/workspace";
         if (cmd === "new_project") return "/Documents/Ditto/" + a.name;
         if (cmd === "start_terminal") {
@@ -265,7 +352,21 @@ export async function workspace(page: Page) {
           const push = (message: unknown) => cb({ index: index++, message });
           push({ session: "custom-session", init: { model: a.turn.model } });
           push({ text: "Done on the custom model." });
-          push({ cost: { usd: 0, turns: 2, input: 11800, output: 200, cacheRead: 9000, cacheWrite: 2000, context: 12000, contextWindow: 200000, maxOutput: 32000, model: a.turn.model, durationMs: 3000 } });
+          push({
+            cost: {
+              usd: 0,
+              turns: 2,
+              input: 11800,
+              output: 200,
+              cacheRead: 9000,
+              cacheWrite: 2000,
+              context: 12000,
+              contextWindow: 200000,
+              maxOutput: 32000,
+              model: a.turn.model,
+              durationMs: 3000,
+            },
+          });
           push({ complete: true });
           return;
         }
@@ -274,19 +375,37 @@ export async function workspace(page: Page) {
           const cb = callbacks.get(a.events.id)!;
           let index = 0;
           const push = (message: unknown) => cb({ index: index++, message });
-          push({ session: "claude-session", init: { model: "claude-opus-5-5", slashCommands: ["compact", "tidy", "from-init"] }, activity: "Claude Code 2.1 · claude-opus-5-5" });
-          push({ todos: [
-            { content: "Read the notes", status: "completed" },
-            { content: "Write summary.md", status: "in_progress", activeForm: "Writing summary.md" },
-          ] });
+          push({
+            session: "claude-session",
+            init: { model: "claude-opus-5-5", slashCommands: ["compact", "tidy", "from-init"] },
+            activity: "Claude Code 2.1 · claude-opus-5-5",
+          });
+          push({
+            todos: [
+              { content: "Read the notes", status: "completed" },
+              { content: "Write summary.md", status: "in_progress", activeForm: "Writing summary.md" },
+            ],
+          });
           push({ text: "Reading the notes first." });
           push({ activity: "Read · notes.md" });
           push({ activity: "Bash · List the folder" });
           push({ text: "Reading the notes first.\n\nNow writing the summary." });
           push({ activity: "Write · summary.md" });
-          push({ approval: { id: "ask-1", name: "AskUserQuestion", input: { questions: [
-            { question: "Which format?", header: "Format", options: [{ label: "Markdown", description: "A .md file" }, { label: "CSV" }] },
-          ] } } });
+          push({
+            approval: {
+              id: "ask-1",
+              name: "AskUserQuestion",
+              input: {
+                questions: [
+                  {
+                    question: "Which format?",
+                    header: "Format",
+                    options: [{ label: "Markdown", description: "A .md file" }, { label: "CSV" }],
+                  },
+                ],
+              },
+            },
+          });
           const stopped = await new Promise<boolean>((resolve) => {
             w.allowTool = () => resolve(false);
             w.stopTurn = () => resolve(true);
@@ -296,7 +415,16 @@ export async function workspace(page: Page) {
             return;
           }
           push({ text: "Reading the notes first.\n\nNow writing the summary.\n\nSummary written." });
-          push({ cost: { usd: 0.0123, turns: 3, input: 900, output: 100, durationMs: 4000, ...(w.ctxUsed ? { context: w.ctxUsed, contextWindow: w.ctxWindow, model: "claude-opus-5-5" } : {}) } });
+          push({
+            cost: {
+              usd: 0.0123,
+              turns: 3,
+              input: 900,
+              output: 100,
+              durationMs: 4000,
+              ...(w.ctxUsed ? { context: w.ctxUsed, contextWindow: w.ctxWindow, model: "claude-opus-5-5" } : {}),
+            },
+          });
           push({ complete: true });
           return;
         }
@@ -393,8 +521,7 @@ export async function workspace(page: Page) {
               choices: [
                 {
                   delta: {
-                    content:
-                      'Here is the greeting.\n\n```python\nprint("Hello, Ditto!")\n```',
+                    content: 'Here is the greeting.\n\n```python\nprint("Hello, Ditto!")\n```',
                   },
                 },
               ],

@@ -30,7 +30,13 @@ pub fn executable(name: &str) -> Result<PathBuf> {
     if let Some(home) = std::env::var_os("HOME") {
         let home = PathBuf::from(home);
         // Official installers' folders: Claude Code, OpenCode, and npm/bun globals.
-        for d in [".local/bin", ".opencode/bin", ".local/node/bin", ".bun/bin", ".npm-global/bin"] {
+        for d in [
+            ".local/bin",
+            ".opencode/bin",
+            ".local/node/bin",
+            ".bun/bin",
+            ".npm-global/bin",
+        ] {
             dirs.push(home.join(d))
         }
     }
@@ -255,14 +261,23 @@ fn claude_cmd(g: Option<&Gateway>, t: &AgentTurn, root: &Path, config: &Path) ->
             c.args(["--permission-mode", mode]);
         }
         "bypassPermissions" => {
-            c.args(["--permission-mode", mode, "--allow-dangerously-skip-permissions"]);
+            c.args([
+                "--permission-mode",
+                mode,
+                "--allow-dangerously-skip-permissions",
+            ]);
         }
         _ => {}
     }
     if native {
         // The real Claude Code harness: user, project and local settings, so
         // skills, plugins, hooks, slash commands, CLAUDE.md and MCP servers load.
-        c.args(["--setting-sources", "user,project,local", "--append-system-prompt", DITTO_PROMPT]);
+        c.args([
+            "--setting-sources",
+            "user,project,local",
+            "--append-system-prompt",
+            DITTO_PROMPT,
+        ]);
     } else {
         c.args(["--strict-mcp-config", "--setting-sources", "", "--mcp-config"])
             .arg(config)
@@ -271,7 +286,11 @@ fn claude_cmd(g: Option<&Gateway>, t: &AgentTurn, root: &Path, config: &Path) ->
     if !t.model.is_empty() && t.model != "default" {
         c.args(["--model", &t.model]);
     }
-    if let Some(e) = t.effort.as_deref().filter(|e| matches!(*e, "low" | "medium" | "high" | "xhigh" | "max")) {
+    if let Some(e) = t
+        .effort
+        .as_deref()
+        .filter(|e| matches!(*e, "low" | "medium" | "high" | "xhigh" | "max"))
+    {
         c.args(["--effort", e]);
     }
     if let Some(s) = &t.session {
@@ -333,6 +352,7 @@ fn tool_summary(name: &str, input: &Value) -> String {
     line
 }
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn agent_turn(
     id: String,
     turn: AgentTurn,
@@ -648,7 +668,10 @@ pub async fn check_free(engine: String, model: String, brief: bool) -> Result<()
     let stop = cancel.clone();
     let timeout = tokio::spawn(async move {
         // DITTO_CHECK_SECONDS gives slow local models longer than the default.
-        let secs = std::env::var("DITTO_CHECK_SECONDS").ok().and_then(|v| v.parse().ok()).unwrap_or(150u64);
+        let secs = std::env::var("DITTO_CHECK_SECONDS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(150u64);
         tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
         stop.cancel()
     });

@@ -18,7 +18,10 @@ export function QuickEntry() {
       setText("");
       setTimeout(() => input.current?.focus(), 20);
     });
-    const blur = () => void getCurrentWindow().hide().catch(() => {});
+    const blur = () =>
+      void getCurrentWindow()
+        .hide()
+        .catch(() => {});
     window.addEventListener("blur", blur);
     return () => {
       void off.then((f) => f());

@@ -7,21 +7,12 @@ import { TerminalSquare, X } from "lucide-react";
 import { native } from "./bridge";
 import { leaf, uid } from "./model";
 import { IconButton } from "./UI";
-export default function TerminalPanel({
-  root,
-  close,
-}: {
-  root: string;
-  close: () => void;
-}) {
+export default function TerminalPanel({ root, close }: { root: string; close: () => void }) {
   const view = useRef<HTMLDivElement>(null),
     [error, setError] = useState(""),
     // Drag the top edge up or down to resize, like Claude's terminal pane.
-    [height, setHeight] = useState(
-      () => Number(localStorage.getItem("ditto-terminal-height")) || 240,
-    );
-  const clampHeight = (v: number) =>
-    Math.round(Math.min(window.innerHeight - 160, Math.max(110, v)));
+    [height, setHeight] = useState(() => Number(localStorage.getItem("ditto-terminal-height")) || 240);
+  const clampHeight = (v: number) => Math.round(Math.min(window.innerHeight - 160, Math.max(110, v)));
   const saveHeight = (v: number) => localStorage.setItem("ditto-terminal-height", String(v));
   useEffect(() => {
     if (!view.current) return;

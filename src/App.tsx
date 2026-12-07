@@ -8,15 +8,7 @@ import { Secret, hasSecret, maskSecrets, rehypeSecrets, useMermaid } from "./ric
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
-import React, {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { emit, listen } from "@tauri-apps/api/event";
@@ -77,8 +69,6 @@ import {
   CheckCircle2,
   FolderInput,
   PinOff,
-  ArchiveRestore,
-  Keyboard,
   ImagePlus,
   Slash,
   RotateCcw,
@@ -117,14 +107,7 @@ import {
   type Thread,
   type ToolCall,
 } from "./model";
-import {
-  desktop,
-  native,
-  persist,
-  stream,
-  agentTurn,
-  type Approval,
-} from "./bridge";
+import { desktop, native, persist, stream, agentTurn, type Approval } from "./bridge";
 import { Avatar, Settings, type SettingTab } from "./Settings";
 import { Extensions } from "./Extensions";
 import { Inspector, Review } from "./Inspector";
@@ -226,19 +209,6 @@ const navItems = [
   ["scheduled", "Scheduled", Clock3],
   ["plugins", "Plugins", Plug],
 ] as const;
-function timeLabel(date: number) {
-  const diff = Math.max(0, Date.now() - date);
-  return diff < 60000
-    ? "now"
-    : diff < 3600000
-      ? Math.floor(diff / 60000) + "m"
-      : diff < 86400000
-        ? Math.floor(diff / 3600000) + "h"
-        : new Date(date).toLocaleDateString(undefined, {
-            month: "short",
-            day: "numeric",
-          });
-}
 /** A draggable column edge. Live width while dragging, saved on release. */
 function Divider({
   label,
@@ -286,8 +256,7 @@ function Divider({
         const st = start.current;
         start.current = null;
         document.body.classList.remove("resizing");
-        if (e.currentTarget.hasPointerCapture(e.pointerId))
-          e.currentTarget.releasePointerCapture(e.pointerId);
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
         if (st) onCommit(st.v);
       }}
       onDoubleClick={() => onCommit(clamp(edge === "right" ? 260 : 320))}
@@ -311,7 +280,8 @@ const chatStyles = {
   explanatory: {
     label: "Explanatory",
     description: "Educational responses for learning",
-    prompt: "Style: be explanatory. Teach as you answer: explain the reasoning, define terms and give a small example where it helps.",
+    prompt:
+      "Style: be explanatory. Teach as you answer: explain the reasoning, define terms and give a small example where it helps.",
   },
   formal: {
     label: "Formal",
@@ -325,7 +295,8 @@ const chatStyles = {
  * triple-click selects the whole block. */
 function CodeBlock({ children }: { children?: React.ReactNode }) {
   const [copied, setCopied] = useState(false);
-  const code = React.Children.toArray(children)[0] as React.ReactElement<{ className?: string; children?: React.ReactNode }> | undefined;
+  const code = React.Children.toArray(children)[0] as
+    React.ReactElement<{ className?: string; children?: React.ReactNode }> | undefined;
   const language = /language-([\w+#-]+)/.exec(code?.props?.className ?? "")?.[1] ?? "";
   const text = String(code?.props?.children ?? "").replace(/\n$/, "");
   const isMermaid = language === "mermaid";
@@ -341,8 +312,12 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
         <div className="code-block-actions">
           {isMermaid && diagram.svg && (
             <div className="segmented" role="group" aria-label="Diagram view">
-              <button type="button" aria-pressed={view === "diagram"} onClick={() => setView("diagram")}>Diagram</button>
-              <button type="button" aria-pressed={view === "code"} onClick={() => setView("code")}>Code</button>
+              <button type="button" aria-pressed={view === "diagram"} onClick={() => setView("diagram")}>
+                Diagram
+              </button>
+              <button type="button" aria-pressed={view === "code"} onClick={() => setView("code")}>
+                Code
+              </button>
             </div>
           )}
           {secret && (
@@ -372,7 +347,12 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
         </div>
       </div>
       {showDiagram ? (
-        <div className="mermaid-diagram" role="img" aria-label="Mermaid diagram" dangerouslySetInnerHTML={{ __html: diagram.svg! }} />
+        <div
+          className="mermaid-diagram"
+          role="img"
+          aria-label="Mermaid diagram"
+          dangerouslySetInnerHTML={{ __html: diagram.svg! }}
+        />
       ) : (
         <pre
           onClick={(e) => {
@@ -434,8 +414,7 @@ export function App({
     ref.current = v;
     setS(v);
   }, []);
-  const patch = (v: Partial<Prefs>) =>
-    update((a) => ({ ...a, settings: { ...a.settings, ...v } }));
+  const patch = (v: Partial<Prefs>) => update((a) => ({ ...a, settings: { ...a.settings, ...v } }));
   // Menu keys and ⌥Space follow Settings → Keyboard shortcuts (main window only).
   const offKeys = (s.settings.disabledShortcuts ?? []).join(",");
   useEffect(() => {
@@ -481,9 +460,7 @@ export function App({
     [dialog, setDialog] = useState<Dialog>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
     [sidebar, setSidebar] = useState(!windowSession),
-    [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | null>(
-      null,
-    ),
+    [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | null>(null),
     [draft, setDraft] = useState(""),
     [files, setFiles] = useState<Attachment[]>([]),
     [skill, setSkill] = useState<Skill | null>(null),
@@ -515,7 +492,6 @@ export function App({
     [modelError, setModelError] = useState(""),
     [modelFilter, setModelFilter] = useState(""),
     [review, setReview] = useState<ToolCall | null>(null),
-    [rename, setRename] = useState(""),
     [selectedThread, setSelectedThread] = useState(""),
     [menu, setMenu] = useState<{
       items: MenuItem[];
@@ -534,9 +510,7 @@ export function App({
     [art, setArt] = useState<ReturnType<typeof artifacts>[number] | null>(null),
     [collapsed, setCollapsed] = useState<string[]>([]),
     [finished, setFinished] = useState(false);
-  const [permissions, setPermissions] = useState<Record<string, Approval[]>>(
-      {},
-    ),
+  const [permissions, setPermissions] = useState<Record<string, Approval[]>>({}),
     [bins, setBins] = useState<{ claude?: string; codex?: string; opencode?: string }>({});
   const [worktree, setWorktree] = useState(false),
     [starting, setStarting] = useState(false),
@@ -544,9 +518,7 @@ export function App({
     [transcribing, setTranscribing] = useState(false),
     [recordSeconds, setRecordSeconds] = useState(0),
     [instructions, setInstructions] = useState<string | null>(null),
-    [initialInstructions, setInitialInstructions] = useState<string | null>(
-      null,
-    );
+    [initialInstructions, setInitialInstructions] = useState<string | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
   /** The next new chat is incognito (Chat mode only). */
   const [incognito, setIncognito] = useState(false);
@@ -575,8 +547,7 @@ export function App({
   const notify = useCallback((v: string) => {
     setToast(v);
     clearTimeout(timer.current);
-    if (!ref.current.settings.persistentPopups)
-      timer.current = window.setTimeout(() => setToast(""), 5500);
+    if (!ref.current.settings.persistentPopups) timer.current = window.setTimeout(() => setToast(""), 5500);
   }, []);
   // A new session closes the find bar, like switching tabs in Claude.
   useEffect(() => setFind(0), [s.active]);
@@ -592,13 +563,7 @@ export function App({
   useEffect(() => {
     setHistory((previous) => {
       const last = previous.entries[previous.index];
-      if (
-        last.page === page &&
-        last.mode === mode &&
-        last.active === s.active &&
-        last.root === s.root
-      )
-        return previous;
+      if (last.page === page && last.mode === mode && last.active === s.active && last.root === s.root) return previous;
       const entries = previous.entries.slice(0, previous.index + 1);
       entries.push({ page, mode, active: s.active, root: s.root });
       return { entries, index: entries.length - 1 };
@@ -617,9 +582,7 @@ export function App({
       ...store,
       mode: entry.mode,
       root: entry.root,
-      active: store.threads.some((t) => t.id === entry.active && !t.archived)
-        ? entry.active
-        : null,
+      active: store.threads.some((t) => t.id === entry.active && !t.archived) ? entry.active : null,
     }));
   };
   const library = artifacts(s.threads.filter((t) => !t.incognito)),
@@ -632,16 +595,10 @@ export function App({
     sidebarRecent = modeRecent.filter((t) => !t.done && !inSection(t)),
     doneRecent = modeRecent.filter((t) => t.done);
   const pending = (t?: Thread) =>
-    t?.messages
-      .flatMap((m) => m.calls || [])
-      .filter((c) => !t.messages.some((m) => m.callId === c.id)) || [];
+    t?.messages.flatMap((m) => m.calls || []).filter((c) => !t.messages.some((m) => m.callId === c.id)) || [];
   const requests = pending(thread);
   const engine: Engine =
-    mode === "chat"
-      ? "direct"
-      : mode === "cowork"
-        ? "claude"
-        : (thread?.engine ?? s.settings.engine);
+    mode === "chat" ? "direct" : mode === "cowork" ? "claude" : (thread?.engine ?? s.settings.engine);
   // Which harness CLIs are installed, for the model menu's empty state.
   useEffect(() => {
     if (!desktop || mode === "chat") return;
@@ -678,8 +635,7 @@ export function App({
   // provider supplies inference, so no sign-in is ever required.
   const accountInference =
     engine === "claude" &&
-    (s.settings.claudeInference === "account" ||
-      (s.settings.claudeInference === "auto" && auth?.loggedIn === true));
+    (s.settings.claudeInference === "account" || (s.settings.claudeInference === "auto" && auth?.loggedIn === true));
   // Discover the user's Claude Code skills, commands and plugins for the composer.
   const [catalog, setCatalog] = useState<ClaudeCatalog | null>(null),
     [initCommands, setInitCommands] = useState<string[]>([]),
@@ -718,15 +674,21 @@ export function App({
     native<{ loggedIn?: boolean }>("codex_auth")
       .then(setCodexAuthState)
       .catch(() => setCodexAuthState({ loggedIn: false }));
-    native<typeof codexModels>("codex_models").then(setCodexModels).catch(() => {});
+    native<typeof codexModels>("codex_models")
+      .then(setCodexModels)
+      .catch(() => {});
   }, [mode, engine, codexAuthState]);
   const codexAccountMode =
     engine === "codex" && s.settings.codexInference !== "provider" && codexAuthState?.loggedIn === true;
   // OpenCode runs its own models, free OpenCode Zen ones included, with no sign-in.
-  const [opencodeModels, setOpencodeModels] = useState<{ id: string; name: string; provider: string; free: boolean }[]>([]);
+  const [opencodeModels, setOpencodeModels] = useState<{ id: string; name: string; provider: string; free: boolean }[]>(
+    [],
+  );
   useEffect(() => {
     if (!desktop || mode === "chat" || engine !== "opencode" || opencodeModels.length) return;
-    native<typeof opencodeModels>("opencode_models").then(setOpencodeModels).catch(() => {});
+    native<typeof opencodeModels>("opencode_models")
+      .then(setOpencodeModels)
+      .catch(() => {});
   }, [mode, engine, opencodeModels.length]);
   const opencodeAccountMode = engine === "opencode" && s.settings.opencodeInference !== "provider";
   /** The harness runs on its own account or models, so no Ditto provider is needed. */
@@ -734,28 +696,20 @@ export function App({
   const slashItems: SlashItem[] = (() => {
     if (mode === "chat") return [];
     const builtIn = new Set(dittoCommands.map((v) => v.name));
-    const known = engine === "claude"
-      ? (catalog?.commands ?? []).filter((v) => !builtIn.has(v.name))
-      : [];
+    const known = engine === "claude" ? (catalog?.commands ?? []).filter((v) => !builtIn.has(v.name)) : [];
     const names = new Set([...builtIn, ...known.map((v) => v.name)]);
     for (const n of engine === "claude" ? initCommands : [])
       if (!names.has(n)) {
         names.add(n);
         known.push({ name: n, kind: "command", source: "Claude Code", description: "" });
       }
-    const skills = s.skills.map(
-      (v): SlashItem => ({
-        name: v.id,
-        kind: "skill",
-        source: "Ditto",
-        description: v.name,
-      }),
-    );
-    return [
-      ...dittoCommands,
-      ...known,
-      ...(engine === "claude" ? [] : skills.filter((v) => !names.has(v.name))),
-    ];
+    const skills = s.skills.map((v): SlashItem => ({
+      name: v.id,
+      kind: "skill",
+      source: "Ditto",
+      description: v.name,
+    }));
+    return [...dittoCommands, ...known, ...(engine === "claude" ? [] : skills.filter((v) => !names.has(v.name)))];
   })();
   // "@" mentions project files in Code, like Claude Code.
   const [projectFiles, setProjectFiles] = useState<string[]>([]);
@@ -784,10 +738,7 @@ export function App({
           )
           .slice(0, 12)
           .map((f) => ({ name: f, kind: "file", source: "", description: "" }));
-  const slash =
-    slashClosed === draft
-      ? null
-      : (slashMatches(draft, slashItems) ?? (mention?.length ? mention : null));
+  const slash = slashClosed === draft ? null : (slashMatches(draft, slashItems) ?? (mention?.length ? mention : null));
   const settings = (t: SettingTab = "General") => {
     setDialog("settings");
     setSetting(t);
@@ -824,16 +775,14 @@ export function App({
     }
   };
   useEffect(() => {
-    if (desktop && activeProvider(ref.current).local)
-      discover(ref.current.settings.provider).catch(() => {});
+    if (desktop && activeProvider(ref.current).local) discover(ref.current.settings.provider).catch(() => {});
   }, []);
   useEffect(() => {
     // Changes that arrived from another Ditto window are already saved there.
     if (remote.current === s) return;
     const id = window.setTimeout(() => {
       persist(s).catch((e) => notify("Could not save workspace. " + String(e)));
-      if (desktop)
-        emit("store-sync", { from: getCurrentWindow().label, store: s }).catch(() => {});
+      if (desktop) emit("store-sync", { from: getCurrentWindow().label, store: s }).catch(() => {});
     }, 220);
     return () => clearTimeout(id);
   }, [s, notify]);
@@ -875,8 +824,7 @@ export function App({
       ev.preventDefault();
       try {
         await persist(ref.current);
-        if (ref.current.settings.floatingPet && !windowSession)
-          await getCurrentWindow().hide();
+        if (ref.current.settings.floatingPet && !windowSession) await getCurrentWindow().hide();
         else await getCurrentWindow().destroy();
       } catch (e) {
         notify(String(e));
@@ -901,10 +849,7 @@ export function App({
     if (follow.current) end.current?.scrollIntoView({ block: "end" });
   }, [thread?.messages, thread?.id]);
   useEffect(() => {
-    if (desktop && !windowSession)
-      emit("pet-status", stateFor(petStatus.current, petMode.current)).catch(
-        () => {},
-      );
+    if (desktop && !windowSession) emit("pet-status", stateFor(petStatus.current, petMode.current)).catch(() => {});
   }, [running, s.threads, thread, permissions, finished]);
   useEffect(() => {
     if (!finished) return;
@@ -914,9 +859,7 @@ export function App({
   const petStatus = useRef("Ready"),
     petMode = useRef<string>(mode);
   petMode.current = (
-    Object.keys(running).length
-      ? (s.threads.find((t) => running[t.id])?.mode ?? mode)
-      : mode
+    Object.keys(running).length ? (s.threads.find((t) => running[t.id])?.mode ?? mode) : mode
   ) as string;
   petStatus.current =
     Object.values(permissions).some((v) => v.length) || requests.length
@@ -931,9 +874,7 @@ export function App({
   useEffect(() => {
     if (!desktop) return;
     const off = [
-      listen("pet-ready", () =>
-        emit("pet-status", stateFor(petStatus.current, petMode.current)),
-      ),
+      listen("pet-ready", () => emit("pet-status", stateFor(petStatus.current, petMode.current))),
       listen("pet-hidden", () =>
         update((a) => ({
           ...a,
@@ -946,10 +887,8 @@ export function App({
     };
   }, [update]);
   useEffect(() => {
-    if (desktop && s.settings.floatingPet)
-      floatPet(s.settings.pet).catch((e) => notify(String(e)));
-    else if (desktop && s.settings.pet === "none")
-      floatPet("none").catch(() => {});
+    if (desktop && s.settings.floatingPet) floatPet(s.settings.pet).catch((e) => notify(String(e)));
+    else if (desktop && s.settings.pet === "none") floatPet("none").catch(() => {});
   }, [s.settings.pet, s.settings.floatingPet, notify]);
   const startVoiceRecording = async () => {
     if (recorderBusy.current || recordingRef.current) return;
@@ -1011,10 +950,7 @@ export function App({
   };
   useEffect(() => {
     if (!recording) return;
-    const updateClock = () =>
-      setRecordSeconds(
-        Math.floor((Date.now() - recordStartedAt.current) / 1000),
-      );
+    const updateClock = () => setRecordSeconds(Math.floor((Date.now() - recordStartedAt.current) / 1000));
     const timer = window.setInterval(updateClock, 250);
     const maximum = window.setTimeout(() => void stopVoiceRecording(), 120_000);
     return () => {
@@ -1043,13 +979,9 @@ export function App({
       active: null,
       // A new chat starts with no project, like Claude; Code and Cowork keep
       // the last folder.
-      root:
-        folder ??
-        ((m ?? a.mode) === "chat" ? "" : a.root || a.projects[a.projects.length - 1] || ""),
+      root: folder ?? ((m ?? a.mode) === "chat" ? "" : a.root || a.projects[a.projects.length - 1] || ""),
       projects:
-        folder && a.projects.includes(folder)
-          ? [...a.projects.filter((path) => path !== folder), folder]
-          : a.projects,
+        folder && a.projects.includes(folder) ? [...a.projects.filter((path) => path !== folder), folder] : a.projects,
     }));
     focusDraft(50);
   };
@@ -1074,9 +1006,7 @@ export function App({
       if (folder) {
         update((a) => ({
           ...a,
-          projects: a.projects.includes(folder)
-            ? a.projects
-            : [...a.projects, folder],
+          projects: a.projects.includes(folder) ? a.projects : [...a.projects, folder],
         }));
         newChat(ref.current.mode, folder);
         return folder;
@@ -1114,8 +1044,7 @@ export function App({
           if (f.size > 4 * 1024 * 1024) throw new Error(f.name + " is over 4 MiB.");
           const bytes = new Uint8Array(await f.arrayBuffer());
           let bin = "";
-          for (let i = 0; i < bytes.length; i += 0x8000)
-            bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
           out.push({ name: f.name || "pasted-image.png", mime: f.type, content: btoa(bin) });
         } else {
           if (f.size > 1024 * 1024) throw new Error(f.name + " is over 1 MiB.");
@@ -1169,8 +1098,10 @@ export function App({
   /** The project's file list and the contents of its text files, within a budget. */
   const projectContext = async (root: string) => {
     const paths = await native<string[]>("project_files", { root }).catch(() => [] as string[]);
-    const text = /\.(md|mdx|txt|html?|css|scss|less|js|jsx|mjs|cjs|ts|tsx|json|ya?ml|toml|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|sh|sql|vue|svelte|xml|csv|env\.example|gitignore)$/i;
-    const skip = /(^|\/)(node_modules|\.git|dist|build|target|\.next|vendor)\/|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock)$/;
+    const text =
+      /\.(md|mdx|txt|html?|css|scss|less|js|jsx|mjs|cjs|ts|tsx|json|ya?ml|toml|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|sh|sql|vue|svelte|xml|csv|env\.example|gitignore)$/i;
+    const skip =
+      /(^|\/)(node_modules|\.git|dist|build|target|\.next|vendor)\/|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock)$/;
     let budget = 120_000;
     const files: string[] = [];
     for (const path of paths.filter((p) => text.test(p) && !skip.test(p)).slice(0, 200)) {
@@ -1212,9 +1143,7 @@ export function App({
       ...v,
       at: Date.now(),
       messages: resume
-        ? v.messages.map((m) =>
-            m.id === mid ? { ...m, error: "Interrupted before the reply finished." } : m,
-          )
+        ? v.messages.map((m) => (m.id === mid ? { ...m, error: "Interrupted before the reply finished." } : m))
         : [
             ...v.messages,
             {
@@ -1224,14 +1153,15 @@ export function App({
               model: selected,
               provider: provider.id,
               error: "Interrupted before the reply finished.",
-              ...(earlier ? { alts: [...earlier, {} as NonNullable<Message["alts"]>[number]], altAt: earlier.length } : {}),
+              ...(earlier
+                ? { alts: [...earlier, {} as NonNullable<Message["alts"]>[number]], altAt: earlier.length }
+                : {}),
             },
           ],
     }));
     // New text is added after what was already written.
     const kept = resume?.content ?? "";
-    const join = (more: string) =>
-      kept ? kept + (/\s$/.test(kept) ? more.replace(/^\s+/, "") : more) : more;
+    const join = (more: string) => (kept ? kept + (/\s$/.test(kept) ? more.replace(/^\s+/, "") : more) : more);
     const continueNote = kept
       ? "Your previous reply was cut off. It ended with:\n\n" +
         kept.slice(-600) +
@@ -1258,11 +1188,7 @@ export function App({
     };
     try {
       const selectedEngine =
-        t.mode === "chat"
-          ? "direct"
-          : t.mode === "cowork"
-            ? "claude"
-            : (t.engine ?? a.settings.engine);
+        t.mode === "chat" ? "direct" : t.mode === "cowork" ? "claude" : (t.engine ?? a.settings.engine);
       if (selectedEngine !== "direct") {
         const native_ = selectedEngine === "claude";
         const account =
@@ -1273,8 +1199,7 @@ export function App({
           selectedEngine === "codex" &&
           a.settings.codexInference !== "provider" &&
           codexAuth.current?.loggedIn === true;
-        const opencodeAccount =
-          selectedEngine === "opencode" && a.settings.opencodeInference !== "provider";
+        const opencodeAccount = selectedEngine === "opencode" && a.settings.opencodeInference !== "provider";
         const turnModel = account
           ? a.settings.claudeModel
           : codexAccount
@@ -1284,8 +1209,7 @@ export function App({
               : selected;
         const ownModels = account || codexAccount || opencodeAccount;
         // Claude Code and OpenCode keep their own transcript between turns.
-        const keepsTranscript =
-          native_ || ["opencode", "deepseek", "ditto"].includes(selectedEngine);
+        const keepsTranscript = native_ || ["opencode", "deepseek", "ditto"].includes(selectedEngine);
         const tag = [
           selectedEngine,
           ownModels ? "account" : provider.id,
@@ -1296,17 +1220,9 @@ export function App({
         const messages = session ? t.messages.slice(-1) : t.messages;
         const last = messages.at(-1);
         if (!keepsTranscript && messages.some((m) => m.files?.some((f) => f.mime)))
-          throw Error(
-            "Image attachments with Codex use the Direct model or Claude Code harness.",
-          );
+          throw Error("Image attachments with Codex use the Direct model or Claude Code harness.");
         const body = (m: Message) =>
-          [
-            m.content,
-            m.skill,
-            ...(m.files ?? [])
-              .filter((f) => !f.mime)
-              .map((f) => f.name + "\n" + f.content),
-          ]
+          [m.content, m.skill, ...(m.files ?? []).filter((f) => !f.mime).map((f) => f.name + "\n" + f.content)]
             .filter(Boolean)
             .join("\n\n");
         // Claude Code keeps its own transcript: send the newest message as typed so
@@ -1318,21 +1234,16 @@ export function App({
                 : a.settings.instructions + "\n\n") + body(last!)
             : [
                 a.settings.instructions,
-                ...messages
-                  .filter((m) => m.role !== "tool")
-                  .map((m) => m.role + ": " + body(m)),
+                ...messages.filter((m) => m.role !== "tool").map((m) => m.role + ": " + body(m)),
               ]
                 .filter(Boolean)
                 .join("\n\n");
         if (continueNote)
-          prompt = session
-            ? continueNote
-            : prompt + "\n\nassistant (cut off): " + kept + "\n\n" + continueNote;
-        const images = keepsTranscript && !continueNote
-          ? (last?.files ?? [])
-              .filter((f) => f.mime)
-              .map((f) => ({ mime: f.mime!, data: f.content }))
-          : [];
+          prompt = session ? continueNote : prompt + "\n\nassistant (cut off): " + kept + "\n\n" + continueNote;
+        const images =
+          keepsTranscript && !continueNote
+            ? (last?.files ?? []).filter((f) => f.mime).map((f) => ({ mime: f.mime!, data: f.content }))
+            : [];
         let sid = session;
         const activity: string[] = [];
         const steps: { at: number; text: string }[] = [];
@@ -1343,9 +1254,10 @@ export function App({
           {
             // Claude Code's permission mode applies to Claude only; Codex and
             // OpenCode follow their own Plan / Build choice.
-            planOnly: native_ || selectedEngine === "claude-codex" || selectedEngine === "ditto"
-              ? a.settings.planOnly || a.settings.permissionMode === "plan"
-              : !!a.settings.planOnly,
+            planOnly:
+              native_ || selectedEngine === "claude-codex" || selectedEngine === "ditto"
+                ? a.settings.planOnly || a.settings.permissionMode === "plan"
+                : !!a.settings.planOnly,
             engine: selectedEngine,
             root: t.root,
             model: turnModel,
@@ -1451,9 +1363,7 @@ export function App({
           ? { plugins: [{ id: "web" }] }
           : {}),
       };
-      await stream(rid, provider, body, (content, calls, reasoning) =>
-        change({ content, calls, reasoning }),
-      );
+      await stream(rid, provider, body, (content, calls, reasoning) => change({ content, calls, reasoning }));
       change({ error: undefined });
       setFinished(true);
     } catch (e) {
@@ -1463,8 +1373,7 @@ export function App({
       delete jobs.current[t.id];
       setRunning({ ...jobs.current });
       // Like Claude, a session that finishes while you look elsewhere gets an unread dot.
-      if (ref.current.active !== t.id || document.hidden)
-        modifyThread(t.id, (v) => ({ ...v, unread: true }));
+      if (ref.current.active !== t.id || document.hidden) modifyThread(t.id, (v) => ({ ...v, unread: true }));
       if (desktop && ref.current.settings.notifications && !document.hasFocus()) {
         const last = ref.current.threads.find((v) => v.id === t.id)?.messages.at(-1);
         native("notify_done", {
@@ -1489,10 +1398,9 @@ export function App({
   const btwJob = useRef("");
   const closeBtw = () => {
     if (btwJob.current)
-      Promise.all([
-        native("stop_run", { id: btwJob.current }),
-        native("stop_agent", { id: btwJob.current }),
-      ]).catch(() => {});
+      Promise.all([native("stop_run", { id: btwJob.current }), native("stop_agent", { id: btwJob.current })]).catch(
+        () => {},
+      );
     btwJob.current = "";
     setBtw(null);
   };
@@ -1598,7 +1506,8 @@ export function App({
         shortcuts.current("effort-menu");
         break;
       case "permissions":
-        engine === "direct" ? settings("General") : shortcuts.current("permission-menu");
+        if (engine === "direct") settings("General");
+        else shortcuts.current("permission-menu");
         break;
       case "plan":
         patch({ permissionMode: "plan" });
@@ -1659,7 +1568,11 @@ export function App({
       case "export":
         if (thread)
           native("export_text", {
-            name: thread.title.replace(/[^\w -]+/g, "").slice(0, 60).trim() + ".md" || "session.md",
+            name:
+              thread.title
+                .replace(/[^\w -]+/g, "")
+                .slice(0, 60)
+                .trim() + ".md" || "session.md",
             content: transcript(thread),
           }).catch((e) => notify(String(e)));
         else notify("Start a session before exporting it");
@@ -1698,8 +1611,7 @@ export function App({
       clearComposer();
       return;
     }
-    if ((!draft.trim() && !files.length) || busy || starting || requests.length)
-      return;
+    if ((!draft.trim() && !files.length) || busy || starting || requests.length) return;
     if (!model && !harnessAccount) {
       settings("Providers");
       return;
@@ -1792,13 +1704,14 @@ export function App({
     }
   }, [queued, running]);
   /** A reply cut off partway (stopped, interrupted or failed mid-stream). */
-  const cutOff = (m?: Message) =>
-    !!m && m.role === "assistant" && !!m.error && !!m.content.trim() && !m.calls?.length;
+  const cutOff = (m?: Message) => !!m && m.role === "assistant" && !!m.error && !!m.content.trim() && !m.calls?.length;
   const rate = (threadId: string, messageId: string, value?: "up" | "down", note?: string) =>
     modifyThread(threadId, (t) => ({
       ...t,
       messages: t.messages.map((m) =>
-        m.id === messageId ? { ...m, feedback: value, feedbackNote: value === "down" ? note || undefined : undefined } : m,
+        m.id === messageId
+          ? { ...m, feedback: value, feedbackNote: value === "down" ? note || undefined : undefined }
+          : m,
       ),
     }));
   /** Regenerates the last reply on another model, like Claude's "Retry with". */
@@ -1864,7 +1777,13 @@ export function App({
     if (all.length) all[m.altAt ?? all.length - 1] = old;
     else all.push(old);
     const { feedback: _f, feedbackNote: _n, ...rest } = snapshot(m);
-    return { ...rest, id: m.id, content: text, alts: [...all, {} as NonNullable<Message["alts"]>[number]], altAt: all.length };
+    return {
+      ...rest,
+      id: m.id,
+      content: text,
+      alts: [...all, {} as NonNullable<Message["alts"]>[number]],
+      altAt: all.length,
+    };
   };
   const saveEdit = () => {
     if (!thread || !editing || busy || !editing.text.trim()) return;
@@ -1872,10 +1791,7 @@ export function App({
     if (at < 0) return;
     const t = {
       ...thread,
-      messages: [
-        ...thread.messages.slice(0, at),
-        editedVersion(thread.messages, at, editing.text.trim()),
-      ],
+      messages: [...thread.messages.slice(0, at), editedVersion(thread.messages, at, editing.text.trim())],
     };
     setEditing(null);
     modifyThread(t.id, () => t);
@@ -1912,10 +1828,9 @@ export function App({
   };
   const stopThread = (id: string) => {
     if (running[id])
-      Promise.all([
-        native("stop_run", { id: running[id] }),
-        native("stop_agent", { id: running[id] }),
-      ]).catch((e) => notify(String(e)));
+      Promise.all([native("stop_run", { id: running[id] }), native("stop_agent", { id: running[id] })]).catch((e) =>
+        notify(String(e)),
+      );
   };
   const decideFor = async (tid: string, req: Approval, allow: boolean, input?: unknown) => {
     try {
@@ -1956,9 +1871,7 @@ export function App({
     update((a) => ({
       ...a,
       threads: [t, ...a.threads],
-      schedules: a.schedules.map((v) =>
-        v.id === sc.id ? { ...v, next: Date.now() + v.interval * 60000 } : v,
-      ),
+      schedules: a.schedules.map((v) => (v.id === sc.id ? { ...v, next: Date.now() + v.interval * 60000 } : v)),
     }));
     void generate(t, sc.provider, sc.model);
   };
@@ -1994,8 +1907,7 @@ export function App({
   useEffect(() => {
     if (windowSession) return;
     const timer = window.setInterval(() => {
-      for (const sc of ref.current.schedules)
-        if (sc.active && sc.next <= Date.now()) scheduleRef.current(sc);
+      for (const sc of ref.current.schedules) if (sc.active && sc.next <= Date.now()) scheduleRef.current(sc);
     }, 5000);
     return () => clearInterval(timer);
   }, []);
@@ -2016,25 +1928,20 @@ export function App({
       const next = order[(order.indexOf(s.settings.transcriptView) + 1) % order.length];
       patch({ transcriptView: next });
       notify("Transcript view: " + next[0].toUpperCase() + next.slice(1));
-    }
-    else if (v === "stop") {
+    } else if (v === "stop") {
       if (busy) stop();
-    }
-    else if (v === "next-session" || v === "previous-session") {
+    } else if (v === "next-session" || v === "previous-session") {
       const list = [...sidebarRecent.filter((t) => t.pinned), ...sidebarRecent.filter((t) => !t.pinned)];
       if (!list.length) return;
       const at = list.findIndex((t) => t.id === thread?.id);
       const step = v === "next-session" ? 1 : -1;
       go(list[(at + step + list.length) % list.length] ?? list[0]);
     } else if (v === "permission-menu" || v === "model-menu" || v === "effort-menu") {
-      const el = document.querySelector(
-        v === "permission-menu" ? "[data-menu=permissions]" : "[data-menu=model]",
-      );
+      const el = document.querySelector(v === "permission-menu" ? "[data-menu=permissions]" : "[data-menu=model]");
       if (v === "permission-menu") {
         if ((claudeEngine || engine === "ditto") && el) permissionMenu(anchorAbove(el));
         else setDialog("permissions");
-      } else if (engine !== "direct" && el)
-        (v === "model-menu" ? modelMenu : effortMenu)(anchorAbove(el));
+      } else if (engine !== "direct" && el) (v === "model-menu" ? modelMenu : effortMenu)(anchorAbove(el));
       else if (v === "model-menu") chooseModel();
     } else if (v === "terminal") {
       if (root) setTerminalOpen((b) => !b);
@@ -2105,16 +2012,15 @@ export function App({
                             ? "terminal"
                             : e.ctrlKey && !e.metaKey && k === "o"
                               ? "transcript-view"
-                            : mod && e.key === "\\"
-                              ? "close-pane"
-                              : e.metaKey && e.ctrlKey && k === "w"
-                                ? "close-split"
-                                : !desktop && mod && !e.shiftKey && k === "w"
-                                ? "close-session"
-                                : e.key === "Escape" &&
-                                    !document.querySelector("dialog[open], .menu, .slash-menu")
-                                  ? "stop"
-                                  : "";
+                              : mod && e.key === "\\"
+                                ? "close-pane"
+                                : e.metaKey && e.ctrlKey && k === "w"
+                                  ? "close-split"
+                                  : !desktop && mod && !e.shiftKey && k === "w"
+                                    ? "close-session"
+                                    : e.key === "Escape" && !document.querySelector("dialog[open], .menu, .slash-menu")
+                                      ? "stop"
+                                      : "";
       // Ctrl+Tab has its own switch in Settings, apart from ⌘⇧[ and ⌘⇧].
       const id = e.ctrlKey && e.key === "Tab" ? "cycle-sessions" : action;
       if (action && !ref.current.settings.disabledShortcuts?.includes(id)) {
@@ -2134,9 +2040,7 @@ export function App({
     "# " +
     t.title +
     "\n\n" +
-    t.messages
-      .map((m) => "## " + (m.role === "user" ? "You" : "Claude") + "\n\n" + m.content)
-      .join("\n\n");
+    t.messages.map((m) => "## " + (m.role === "user" ? "You" : "Claude") + "\n\n" + m.content).join("\n\n");
   const forkThread = (t: Thread) => {
     const copy: Thread = {
       ...t,
@@ -2168,14 +2072,12 @@ export function App({
               {
                 label: "Show in Finder",
                 icon: <Folder />,
-                onSelect: () =>
-                  native("reveal_path", { path, app: "finder" }).catch((e) => notify(String(e))),
+                onSelect: () => native("reveal_path", { path, app: "finder" }).catch((e) => notify(String(e))),
               },
               {
                 label: "Open in Terminal",
                 icon: <Terminal />,
-                onSelect: () =>
-                  native("reveal_path", { path, app: "terminal" }).catch((e) => notify(String(e))),
+                onSelect: () => native("reveal_path", { path, app: "terminal" }).catch((e) => notify(String(e))),
               },
             ] as MenuItem[])
           : []),
@@ -2201,7 +2103,7 @@ export function App({
         ...a,
         active: activeGone ? null : a.active,
         projects: a.projects.filter((p) => p !== path),
-        root: a.root === path ? a.projects.find((p) => p !== path) ?? "" : a.root,
+        root: a.root === path ? (a.projects.find((p) => p !== path) ?? "") : a.root,
         threads:
           sessions === "delete"
             ? a.threads.filter((t) => !gone(t))
@@ -2209,9 +2111,7 @@ export function App({
       };
     });
     setDialog(null);
-    notify(
-      leaf(path) + " removed" + (sessions === "archive" ? "; its sessions are in Archived" : ""),
-    );
+    notify(leaf(path) + " removed" + (sessions === "archive" ? "; its sessions are in Archived" : ""));
   };
   const transcriptNames = { normal: "Normal", thinking: "Thinking", verbose: "Verbose" };
   const sessionItems = (t: Thread): MenuItem[] => [
@@ -2259,7 +2159,11 @@ export function App({
       icon: <ArrowDownToLine />,
       onSelect: () =>
         native("export_text", {
-          name: t.title.replace(/[^\w -]+/g, "").slice(0, 60).trim() + ".md" || "session.md",
+          name:
+            t.title
+              .replace(/[^\w -]+/g, "")
+              .slice(0, 60)
+              .trim() + ".md" || "session.md",
           content: transcript(t),
         }).catch((e) => notify(String(e))),
     },
@@ -2274,17 +2178,14 @@ export function App({
           onSelect: () => openSplit(t),
         },
         ...(desktop
-          ? ([
-              { label: "New window", shortcut: "⌘ Click", onSelect: () => openWindow(t) },
-            ] as MenuItem[])
+          ? ([{ label: "New window", shortcut: "⌘ Click", onSelect: () => openWindow(t) }] as MenuItem[])
           : []),
         ...(t.root && desktop
           ? ([
               "separator",
               {
                 label: "Finder",
-                onSelect: () =>
-                  native("reveal_path", { path: t.root, app: "finder" }).catch((e) => notify(String(e))),
+                onSelect: () => native("reveal_path", { path: t.root, app: "finder" }).catch((e) => notify(String(e))),
               },
               {
                 label: "Terminal",
@@ -2521,7 +2422,9 @@ export function App({
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               // Up and down walk the sidebar's sessions in the order shown.
               e.preventDefault();
-              const rows = [...document.querySelectorAll<HTMLButtonElement>(".sidebar .thread-row > button:first-child")];
+              const rows = [
+                ...document.querySelectorAll<HTMLButtonElement>(".sidebar .thread-row > button:first-child"),
+              ];
               rows[rows.indexOf(e.currentTarget) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
             } else if (e.key === "Delete" || (e.key === "Backspace" && (e.metaKey || e.ctrlKey))) {
               e.preventDefault();
@@ -2537,11 +2440,7 @@ export function App({
             }
           }}
         >
-          {running[t.id] ? (
-            <i className="live" />
-          ) : (
-            t.unread && <i className="unread-dot" aria-label="Unread" />
-          )}
+          {running[t.id] ? <i className="live" /> : t.unread && <i className="unread-dot" aria-label="Unread" />}
           {t.title}
         </button>
       )}
@@ -2605,7 +2504,11 @@ export function App({
       .flat()
       .find((m) => m.id === lastTurn.model || m.id === c.model)?.context;
     const own = c.model?.startsWith("claude-");
-    return { used: c.context, window: (own ? c.contextWindow : listed ?? c.contextWindow) ?? undefined, model: c.model || lastTurn.model };
+    return {
+      used: c.context,
+      window: (own ? c.contextWindow : (listed ?? c.contextWindow)) ?? undefined,
+      model: c.model || lastTurn.model,
+    };
   })();
   // Sidebar project order: recent first, A to Z, or the order they were dragged into.
   const sidebarProjects = !claudeCode
@@ -2615,8 +2518,7 @@ export function App({
       : s.settings.projectOrder === "name"
         ? [...s.projects].sort((a, b) => leaf(a).localeCompare(leaf(b)))
         : s.projects;
-  const contextPct =
-    contextUse?.window ? Math.min(100, Math.round((100 * contextUse.used) / contextUse.window)) : null;
+  const contextPct = contextUse?.window ? Math.min(100, Math.round((100 * contextUse.used) / contextUse.window)) : null;
   const permissionMenu = (anchor: MenuAnchor) =>
     setMenu({
       label: "Permission mode",
@@ -2665,9 +2567,9 @@ export function App({
     const codexEngine = engine === "codex";
     const signedIn = codexEngine ? codexAuthState?.loggedIn === true : auth?.loggedIn === true;
     const usingAccount = codexEngine ? codexAccountMode : accountInference;
-    const useAccount = (v: Partial<Prefs>) =>
+    const pickAccount = (v: Partial<Prefs>) =>
       patch(codexEngine ? { codexInference: "account", ...v } : { claudeInference: "account", ...v });
-    const useCustom = (id?: string) => {
+    const pickCustom = (id?: string) => {
       patch(codexEngine ? { codexInference: "provider" } : { claudeInference: "provider" });
       if (id) patch({ models: { ...s.settings.models, [p.id]: id } });
       else chooseModel();
@@ -2679,39 +2581,37 @@ export function App({
       items: [
         {
           label: codexEngine ? "Codex" : "Claude",
-          description: signedIn ? "Your signed-in account" : "Sign in to " + (codexEngine ? "Codex" : "Claude Code") + " to use these",
+          description: signedIn
+            ? "Your signed-in account"
+            : "Sign in to " + (codexEngine ? "Codex" : "Claude Code") + " to use these",
           disabled: true,
         },
         ...(codexEngine
-          ? [
-              { id: "", name: "Default", description: "Codex's default model" },
-              ...codexModels,
-            ].map((v) => ({
+          ? [{ id: "", name: "Default", description: "Codex's default model" }, ...codexModels].map((v) => ({
               label: v.name,
               description: v.description,
               disabled: !signedIn,
               checked: usingAccount && (s.settings.codexModel || "") === v.id,
-              onSelect: () => useAccount({ codexModel: v.id }),
+              onSelect: () => pickAccount({ codexModel: v.id }),
             }))
           : claudeModels.map(([id, name, help]) => ({
               label: name,
-              description:
-                id === "default" && catalog?.model ? help + " (" + catalog.model + ")" : help,
+              description: id === "default" && catalog?.model ? help + " (" + catalog.model + ")" : help,
               disabled: !signedIn,
               checked: usingAccount && s.settings.claudeModel === id,
-              onSelect: () => useAccount({ claudeModel: id }),
+              onSelect: () => pickAccount({ claudeModel: id }),
             }))),
         "separator",
         { label: "Custom models", description: p.name, disabled: true },
         ...(model && !custom.some((v) => v.id === model)
-          ? [{ label: modelLabel(model), checked: !usingAccount, onSelect: () => useCustom(model) }]
+          ? [{ label: modelLabel(model), checked: !usingAccount, onSelect: () => pickCustom(model) }]
           : []),
         ...custom.map((v) => ({
           label: modelLabel(v.id),
           checked: !usingAccount && model === v.id,
-          onSelect: () => useCustom(v.id),
+          onSelect: () => pickCustom(v.id),
         })),
-        { label: "Choose a custom model…", onSelect: () => useCustom() },
+        { label: "Choose a custom model…", onSelect: () => pickCustom() },
         "separator",
         { label: "Effort", hint: effortName(s.settings.effort), items: effortItems() },
         ...(codexEngine
@@ -2753,7 +2653,12 @@ export function App({
         ...(free.length ? [{ label: "Free models", disabled: true } as MenuItem, ...free] : []),
         ...(paid.length ? ["separator" as const, ...paid] : []),
         ...(!opencodeModels.length
-          ? [{ label: bins.opencode === undefined ? "Loading models…" : "Install OpenCode in Settings → Code", disabled: true }]
+          ? [
+              {
+                label: bins.opencode === undefined ? "Loading models…" : "Install OpenCode in Settings → Code",
+                disabled: true,
+              },
+            ]
           : []),
         "separator",
         { label: "Custom models", description: p.name, disabled: true },
@@ -2787,17 +2692,17 @@ export function App({
   /** The model the open harness will use, for the composer button. */
   const harnessModelLabel = opencodeAccountMode
     ? s.settings.opencodeModel
-      ? (opencodeModels.find((v) => v.id === s.settings.opencodeModel)?.name ?? s.settings.opencodeModel.split("/").pop()!)
+      ? (opencodeModels.find((v) => v.id === s.settings.opencodeModel)?.name ??
+        s.settings.opencodeModel.split("/").pop()!)
       : "OpenCode default"
     : accountInference
-    ? (claudeModels.find((v) => v[0] === s.settings.claudeModel)?.[1] ?? s.settings.claudeModel)
-    : codexAccountMode
-      ? (codexModels.find((v) => v.id === s.settings.codexModel)?.name ?? "Codex default")
-      : model
-        ? modelLabel(model)
-        : p.name;
-  const effortMenu = (anchor: MenuAnchor) =>
-    setMenu({ label: "Effort", anchor, items: effortItems() });
+      ? (claudeModels.find((v) => v[0] === s.settings.claudeModel)?.[1] ?? s.settings.claudeModel)
+      : codexAccountMode
+        ? (codexModels.find((v) => v.id === s.settings.codexModel)?.name ?? "Codex default")
+        : model
+          ? modelLabel(model)
+          : p.name;
+  const effortMenu = (anchor: MenuAnchor) => setMenu({ label: "Effort", anchor, items: effortItems() });
   const footerControls = (
     <>
       {code && (
@@ -2812,11 +2717,7 @@ export function App({
                 ? permissionMenu(anchorAbove(e.currentTarget))
                 : setMenu({
                     label:
-                      engine === "opencode"
-                        ? "OpenCode mode"
-                        : engine === "deepseek"
-                          ? "DeepSeek mode"
-                          : "Codex mode",
+                      engine === "opencode" ? "OpenCode mode" : engine === "deepseek" ? "DeepSeek mode" : "Codex mode",
                     anchor: anchorAbove(e.currentTarget),
                     items: [
                       {
@@ -2858,9 +2759,7 @@ export function App({
           className="modelbtn"
           data-menu="model"
           aria-haspopup={engine !== "direct" ? "menu" : undefined}
-          onClick={(e) =>
-            engine !== "direct" ? modelMenu(anchorAbove(e.currentTarget)) : chooseModel()
-          }
+          onClick={(e) => (engine !== "direct" ? modelMenu(anchorAbove(e.currentTarget)) : chooseModel())}
         >
           {harnessModelLabel + (s.settings.effort ? " · " + effortName(s.settings.effort) : "")}
           <ChevronDown />
@@ -2894,41 +2793,34 @@ export function App({
     });
   const titleControls = (
     <>
-            <IconButton
-              label={sidebar ? "Hide sidebar" : "Show sidebar"}
-              onClick={() => setSidebar((v) => !v)}
-            >
-              <PanelLeft />
+      <IconButton label={sidebar ? "Hide sidebar" : "Show sidebar"} onClick={() => setSidebar((v) => !v)}>
+        <PanelLeft />
+      </IconButton>
+      {titleRow && (
+        <>
+          <IconButton label="Go back" disabled={history.index === 0} onClick={() => navigateHistory(-1)}>
+            <ArrowLeft />
+          </IconButton>
+          <IconButton
+            label="Go forward"
+            disabled={history.index >= history.entries.length - 1}
+            onClick={() => navigateHistory(1)}
+          >
+            <ArrowRight />
+          </IconButton>
+          <div className="title-modes" role="group" aria-label="Mode">
+            <IconButton label="Chat" active={mode === "chat"} onClick={() => setMode("chat")}>
+              <MessageCircle />
             </IconButton>
-            {titleRow && (
-              <>
-                <IconButton
-                  label="Go back"
-                  disabled={history.index === 0}
-                  onClick={() => navigateHistory(-1)}
-                >
-                  <ArrowLeft />
-                </IconButton>
-                <IconButton
-                  label="Go forward"
-                  disabled={history.index >= history.entries.length - 1}
-                  onClick={() => navigateHistory(1)}
-                >
-                  <ArrowRight />
-                </IconButton>
-                <div className="title-modes" role="group" aria-label="Mode">
-                  <IconButton label="Chat" active={mode === "chat"} onClick={() => setMode("chat")}>
-                    <MessageCircle />
-                  </IconButton>
-                  <IconButton label="Cowork" active={mode === "cowork"} onClick={() => setMode("cowork")}>
-                    <BriefcaseBusiness />
-                  </IconButton>
-                  <IconButton label="Code" active={code} onClick={() => setMode("code")}>
-                    <Code2 />
-                  </IconButton>
-                </div>
-              </>
-            )}
+            <IconButton label="Cowork" active={mode === "cowork"} onClick={() => setMode("cowork")}>
+              <BriefcaseBusiness />
+            </IconButton>
+            <IconButton label="Code" active={code} onClick={() => setMode("code")}>
+              <Code2 />
+            </IconButton>
+          </div>
+        </>
+      )}
     </>
   );
   const markdown = (text: string) => (
@@ -3028,9 +2920,7 @@ export function App({
           <button
             className="modelbtn"
             data-menu="model"
-            onClick={(e) =>
-              engine !== "direct" ? modelMenu(anchorBelow(e.currentTarget, "end")) : chooseModel()
-            }
+            onClick={(e) => (engine !== "direct" ? modelMenu(anchorBelow(e.currentTarget, "end")) : chooseModel())}
           >
             {harnessModelLabel + (s.settings.effort ? " · " + effortName(s.settings.effort) : "")}
             <ChevronDown />
@@ -3051,11 +2941,7 @@ export function App({
           </button>
           {!thread && root && (
             <label className="worktree-choice">
-              <input
-                type="checkbox"
-                checked={worktree}
-                onChange={(e) => setWorktree(e.target.checked)}
-              />
+              <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} />
               Worktree
             </label>
           )}
@@ -3098,7 +2984,11 @@ export function App({
             </button>
           )}
           {contextPct < 100 && (
-            <button type="button" aria-label="Dismiss context warning" onClick={() => setContextHidden((v) => ({ ...v, [thread.id]: true }))}>
+            <button
+              type="button"
+              aria-label="Dismiss context warning"
+              onClick={() => setContextHidden((v) => ({ ...v, [thread.id]: true }))}
+            >
               <X />
             </button>
           )}
@@ -3192,7 +3082,11 @@ export function App({
                     <img alt="" src={"data:" + f.mime + ";base64," + f.content} />
                     {f.name}
                   </button>
-                  <button aria-label={"Remove " + f.name} title="Remove" onClick={() => setFiles((a) => a.filter((_, n) => n !== i))}>
+                  <button
+                    aria-label={"Remove " + f.name}
+                    title="Remove"
+                    onClick={() => setFiles((a) => a.filter((_, n) => n !== i))}
+                  >
                     <X />
                   </button>
                 </span>
@@ -3255,9 +3149,7 @@ export function App({
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 const n = slash.length || 1;
-                setSlashIndex(
-                  (i) => (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n,
-                );
+                setSlashIndex((i) => (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
                 return;
               }
               if (e.key === "Escape") {
@@ -3266,13 +3158,7 @@ export function App({
                 return;
               }
               const pick = slash[Math.min(slashIndex, slash.length - 1)];
-              if (
-                pick &&
-                (e.key === "Tab" ||
-                  (e.key === "Enter" &&
-                    !e.shiftKey &&
-                    "/" + pick.name !== draft.trim()))
-              ) {
+              if (pick && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && "/" + pick.name !== draft.trim()))) {
                 e.preventDefault();
                 chooseSlash(pick);
                 return;
@@ -3303,10 +3189,14 @@ export function App({
                 items: [
                   { label: "Add files or photos", icon: <ImagePlus />, onSelect: () => void upload() },
                   ...(isMac && desktop
-                    ? ([{ label: "Take a screenshot", icon: <Camera />, onSelect: () => void screenshot() }] as MenuItem[])
+                    ? ([
+                        { label: "Take a screenshot", icon: <Camera />, onSelect: () => void screenshot() },
+                      ] as MenuItem[])
                     : []),
                   ...(mode !== "chat"
-                    ? ([{ label: "Add folder", icon: <FolderPlus />, onSelect: () => setDialog("project") }] as MenuItem[])
+                    ? ([
+                        { label: "Add folder", icon: <FolderPlus />, onSelect: () => setDialog("project") },
+                      ] as MenuItem[])
                     : []),
                   ...(root
                     ? ([
@@ -3377,7 +3267,9 @@ export function App({
                     label: "Connectors",
                     icon: <Box />,
                     items: [
-                      ...s.servers.slice(0, 8).map((v) => ({ label: v.name, icon: <Plug />, onSelect: () => openPlugins("servers") })),
+                      ...s.servers
+                        .slice(0, 8)
+                        .map((v) => ({ label: v.name, icon: <Plug />, onSelect: () => openPlugins("servers") })),
                       ...(s.servers.length ? (["separator"] as MenuItem[]) : []),
                       { label: "Manage connectors", onSelect: () => openPlugins("servers") },
                     ],
@@ -3446,19 +3338,14 @@ export function App({
               className={"voice-toggle " + (recording ? "recording" : "")}
               aria-label={
                 recording
-                  ? "Recording " +
-                    Math.floor(recordSeconds / 60) +
-                    ":" +
-                    String(recordSeconds % 60).padStart(2, "0")
+                  ? "Recording " + Math.floor(recordSeconds / 60) + ":" + String(recordSeconds % 60).padStart(2, "0")
                   : transcribing
                     ? "Transcribing recording"
                     : "Press and hold to record"
               }
               aria-pressed={recording}
               disabled={transcribing}
-              title={
-                recording ? "Release to transcribe" : "Press and hold to record"
-              }
+              title={recording ? "Release to transcribe" : "Press and hold to record"}
               onPointerDown={() => void startVoiceRecording()}
               onPointerUp={() => void stopVoiceRecording()}
               onPointerLeave={() => {
@@ -3484,15 +3371,10 @@ export function App({
                 }
               }}
             >
-              {transcribing ? (
-                <span className="voice-spinner" aria-hidden="true" />
-              ) : (
-                <Mic />
-              )}
+              {transcribing ? <span className="voice-spinner" aria-hidden="true" /> : <Mic />}
               {recording && (
                 <span className="record-time">
-                  {Math.floor(recordSeconds / 60)}:
-                  {String(recordSeconds % 60).padStart(2, "0")}
+                  {Math.floor(recordSeconds / 60)}:{String(recordSeconds % 60).padStart(2, "0")}
                 </span>
               )}
             </button>
@@ -3501,12 +3383,7 @@ export function App({
           {mode === "chat" && (
             <>
               <span className="spacer" />
-              <button
-                className="inline-model"
-                aria-haspopup="dialog"
-                title={model}
-                onClick={chooseModel}
-              >
+              <button className="inline-model" aria-haspopup="dialog" title={model} onClick={chooseModel}>
                 <span>{model ? modelLabel(model) : "Select model"}</span>
                 <ChevronDown />
               </button>
@@ -3517,15 +3394,9 @@ export function App({
             aria-label={busy ? (draft.trim() || files.length ? "Queue message" : "Stop generating") : "Send message"}
             title={busy && (draft.trim() || files.length) ? "Send when the current turn finishes" : undefined}
             onClick={busy && !draft.trim() && !files.length ? stop : send}
-            disabled={
-              !busy && ((!draft.trim() && !files.length) || requests.length > 0)
-            }
+            disabled={!busy && ((!draft.trim() && !files.length) || requests.length > 0)}
           >
-            {busy && !draft.trim() && !files.length ? (
-              <Square size={13} fill="currentColor" />
-            ) : (
-              <ArrowUp size={19} />
-            )}
+            {busy && !draft.trim() && !files.length ? <Square size={13} fill="currentColor" /> : <ArrowUp size={19} />}
           </button>
         </div>
       </div>
@@ -3555,22 +3426,10 @@ export function App({
     </div>
   );
   return (
-    <div
-      className={
-        "app " +
-        mode +
-        " " +
-        (claudeCode ? "claude-code " : "") +
-        (sidebar ? "with-nav" : "no-nav")
-      }
-    >
+    <div className={"app " + mode + " " + (claudeCode ? "claude-code " : "") + (sidebar ? "with-nav" : "no-nav")}>
       {code && !claudeCode && sidebar && (
         <aside className="rail">
-          <button
-            aria-label="New Code chat"
-            className="rail-home"
-            onClick={() => newChat()}
-          >
+          <button aria-label="New Code chat" className="rail-home" onClick={() => newChat()}>
             <House />
           </button>
           <IconButton label="Projects" onClick={() => nav("projects")}>
@@ -3583,10 +3442,7 @@ export function App({
             <LayoutGrid />
           </IconButton>
           <div className="spacer" />
-          <IconButton
-            label="Companion settings"
-            onClick={() => settings("Mini & Pets")}
-          >
+          <IconButton label="Companion settings" onClick={() => settings("Mini & Pets")}>
             <PawPrint />
           </IconButton>
         </aside>
@@ -3608,7 +3464,13 @@ export function App({
           <IconButton label="Search" onClick={() => nav("search")}>
             <Search />
           </IconButton>
-          <IconButton label="Chat history" onClick={() => { setHistoryTab("recent"); nav("archive"); }}>
+          <IconButton
+            label="Chat history"
+            onClick={() => {
+              setHistoryTab("recent");
+              nav("archive");
+            }}
+          >
             <MessageCircle />
           </IconButton>
           <IconButton label="Projects" onClick={() => nav("projects")}>
@@ -3627,10 +3489,7 @@ export function App({
         </aside>
       )}
       {sidebar && (
-        <aside
-          className="sidebar"
-          style={{ width: sideWidth }}
-        >
+        <aside className="sidebar" style={{ width: sideWidth }}>
           <Divider
             label="Resize sidebar"
             value={sideWidth}
@@ -3643,10 +3502,7 @@ export function App({
               patch({ sidebarWidth: v });
             }}
           />
-          <div
-            className={"traffic-space" + (titleRow ? " title-row" : "")}
-            data-tauri-drag-region
-          >
+          <div className={"traffic-space" + (titleRow ? " title-row" : "")} data-tauri-drag-region>
             {titleControls}
           </div>
           <div className="sidebar-scroll">
@@ -3667,10 +3523,7 @@ export function App({
               </div>
             )}
             <nav>
-              <button
-                className={page === "home" && !thread ? "selected" : ""}
-                onClick={() => newChat()}
-              >
+              <button className={page === "home" && !thread ? "selected" : ""} onClick={() => newChat()}>
                 {code && !claudeCode ? <SquarePen /> : <Plus />}
                 {code && !claudeCode ? "New chat" : "New"}
               </button>
@@ -3678,26 +3531,17 @@ export function App({
                 .filter(([key]) => !claudeCode || key !== "scheduled")
                 .map(([key, label, I]) => (
                   <div key={key} className="navitem">
-                    <button
-                      className={page === key ? "selected" : ""}
-                      onClick={() => nav(key)}
-                    >
+                    <button className={page === key ? "selected" : ""} onClick={() => nav(key)}>
                       <I />
                       {label}
                     </button>
                     {claudeCode && key === "artifacts" && (
-                      <IconButton
-                        label="New from a template"
-                        onClick={() => setDialog("templates")}
-                      >
+                      <IconButton label="New from a template" onClick={() => setDialog("templates")}>
                         <Plus />
                       </IconButton>
                     )}
                     {claudeCode && key === "projects" && (
-                      <IconButton
-                        label="Open a project folder"
-                        onClick={addProject}
-                      >
+                      <IconButton label="Open a project folder" onClick={addProject}>
                         <Plus />
                       </IconButton>
                     )}
@@ -3762,10 +3606,7 @@ export function App({
                 <div className="sectionlabel">
                   Projects
                   {claudeCode && (
-                    <IconButton
-                      label="Sort projects"
-                      onClick={() => setDialog("project-order")}
-                    >
+                    <IconButton label="Sort projects" onClick={() => setDialog("project-order")}>
                       <ListFilter />
                     </IconButton>
                   )}
@@ -3804,7 +3645,11 @@ export function App({
                         if (!from || from === path) return;
                         // Dragging sets a custom order, kept until another sort is picked.
                         const list = sidebarProjects.filter((p) => p !== from);
-                        list.splice(list.indexOf(path) + (sidebarProjects.indexOf(from) < sidebarProjects.indexOf(path) ? 1 : 0), 0, from);
+                        list.splice(
+                          list.indexOf(path) + (sidebarProjects.indexOf(from) < sidebarProjects.indexOf(path) ? 1 : 0),
+                          0,
+                          from,
+                        );
                         update((a) => ({ ...a, projects: list, settings: { ...a.settings, projectOrder: "custom" } }));
                       }}
                       onContextMenu={(e) => {
@@ -3814,18 +3659,10 @@ export function App({
                     >
                       <button
                         onClick={() =>
-                          setCollapsed((a) =>
-                            a.includes(path)
-                              ? a.filter((x) => x !== path)
-                              : [...a, path],
-                          )
+                          setCollapsed((a) => (a.includes(path) ? a.filter((x) => x !== path) : [...a, path]))
                         }
                       >
-                        {collapsed.includes(path) ? (
-                          <ChevronRight />
-                        ) : (
-                          <ChevronDown />
-                        )}
+                        {collapsed.includes(path) ? <ChevronRight /> : <ChevronDown />}
                         <Folder />
                         {leaf(path)}
                       </button>
@@ -3844,10 +3681,7 @@ export function App({
                       >
                         <Ellipsis />
                       </button>
-                      <IconButton
-                        label={"New chat in " + leaf(path)}
-                        onClick={() => newChat("code", path)}
-                      >
+                      <IconButton label={"New chat in " + leaf(path)} onClick={() => newChat("code", path)}>
                         <Plus />
                       </IconButton>
                     </div>
@@ -3876,40 +3710,39 @@ export function App({
                 ))}
               </>
             )}
-            {s.settings.showRecents &&
-              (!claudeCode || sidebarRecent.some((t) => !t.root)) && (
-                <>
-                  <button
-                    className={"sectionlabel section-toggle" + (dropSection === "recents" ? " drop-target" : "")}
-                    {...sessionDrop("recents", (ids) => moveTo(ids, undefined))}
-                    aria-expanded={!recentsClosed}
-                    onClick={() => setRecentsClosed((v) => !v)}
-                  >
-                    Recents {recentsClosed ? <ChevronRight /> : <ChevronDown />}
-                  </button>
-                  {!recentsClosed &&
-                    byDay(sidebarRecent.filter((t) => !t.pinned && (!code || !t.root)).slice(0, 60)).map(([day, list]) => (
+            {s.settings.showRecents && (!claudeCode || sidebarRecent.some((t) => !t.root)) && (
+              <>
+                <button
+                  className={"sectionlabel section-toggle" + (dropSection === "recents" ? " drop-target" : "")}
+                  {...sessionDrop("recents", (ids) => moveTo(ids, undefined))}
+                  aria-expanded={!recentsClosed}
+                  onClick={() => setRecentsClosed((v) => !v)}
+                >
+                  Recents {recentsClosed ? <ChevronRight /> : <ChevronDown />}
+                </button>
+                {!recentsClosed &&
+                  byDay(sidebarRecent.filter((t) => !t.pinned && (!code || !t.root)).slice(0, 60)).map(
+                    ([day, list]) => (
                       <div key={day} className="day-group" role="group" aria-label={day}>
                         <div className="day-label">{day}</div>
                         {list.map(threadRow)}
                       </div>
-                    ))}
-                  {(recent.length > 0 || s.threads.some((t) => t.archived)) && (
-                    <button
-                      className="view-all"
-                      onClick={() => {
-                        setHistoryTab("recent");
-                        nav("archive");
-                      }}
-                    >
-                      View all
-                    </button>
+                    ),
                   )}
-                  {!recent.length && (
-                    <small className="quiet">No conversations yet</small>
-                  )}
-                </>
-              )}
+                {(recent.length > 0 || s.threads.some((t) => t.archived)) && (
+                  <button
+                    className="view-all"
+                    onClick={() => {
+                      setHistoryTab("recent");
+                      nav("archive");
+                    }}
+                  >
+                    View all
+                  </button>
+                )}
+                {!recent.length && <small className="quiet">No conversations yet</small>}
+              </>
+            )}
             {doneRecent.length > 0 && (
               <>
                 <button
@@ -3929,9 +3762,7 @@ export function App({
             aria-haspopup="menu"
             aria-expanded={menu?.label === "Account"}
             // A second click closes the menu, as in Claude.
-            onClick={(e) =>
-              menu?.label === "Account" ? setMenu(null) : openAccountMenu(e.currentTarget)
-            }
+            onClick={(e) => (menu?.label === "Account" ? setMenu(null) : openAccountMenu(e.currentTarget))}
           >
             <Avatar name={profileName} src={s.settings.avatar} size={28} />
             <span>
@@ -3944,16 +3775,15 @@ export function App({
       )}
       <main>
         <header data-tauri-drag-region>
-          {claudeCode && !thread && page === "home" && (
-            <small>New session</small>
-          )}
+          {claudeCode && !thread && page === "home" && <small>New session</small>}
           {!sidebar && code && !claudeCode && (
             <IconButton label="Show sidebar" onClick={() => setSidebar(true)}>
               <PanelLeft />
             </IconButton>
           )}
-          {page === "home" && thread && (
-            renaming === thread.id && renameAt === "header" ? (
+          {page === "home" &&
+            thread &&
+            (renaming === thread.id && renameAt === "header" ? (
               renameField(thread, "rename-input header-rename")
             ) : (
               <button
@@ -3965,8 +3795,7 @@ export function App({
                 {thread.title}
                 <ChevronDown />
               </button>
-            )
-          )}
+            ))}
           <span className="spacer" data-tauri-drag-region />
           {page === "home" && mode === "chat" && (
             <IconButton
@@ -3985,11 +3814,7 @@ export function App({
             </IconButton>
           )}
           {page === "home" && root && !claudeCode && mode !== "chat" && (
-            <IconButton
-              label="Open terminal"
-              active={terminalOpen}
-              onClick={() => setTerminalOpen((v) => !v)}
-            >
+            <IconButton label="Open terminal" active={terminalOpen} onClick={() => setTerminalOpen((v) => !v)}>
               <Terminal />
             </IconButton>
           )}
@@ -3997,9 +3822,7 @@ export function App({
             <IconButton
               label={claudeCode ? "Open side panel" : "Inspect project"}
               active={!!inspector}
-              onClick={() =>
-                setInspector((v) => (v ? null : claudeCode ? "home" : "files"))
-              }
+              onClick={() => setInspector((v) => (v ? null : claudeCode ? "home" : "files"))}
             >
               <PanelRight />
             </IconButton>
@@ -4008,30 +3831,16 @@ export function App({
             <Settings2 />
           </IconButton>
         </header>
-        <div
-          className="work-area"
-          style={{ "--panel-width": panelWidth + "px" } as React.CSSProperties}
-        >
+        <div className="work-area" style={{ "--panel-width": panelWidth + "px" } as React.CSSProperties}>
           <div className="canvas">
             {page === "home" &&
               (!thread ? (
-                <div
-                  className={
-                    "welcome " + (code ? "welcome-code" : "welcome-chat")
-                  }
-                >
+                <div className={"welcome " + (code ? "welcome-code" : "welcome-chat")}>
                   {claudeCode ? (
                     <div className="new-session">
                       <div className="session-folder-stack">
                         <div className="session-mascot">
-                          <Pet
-                            kind={
-                              s.settings.pet === "none"
-                                ? "ember"
-                                : s.settings.pet
-                            }
-                            size={40}
-                          />
+                          <Pet kind={s.settings.pet === "none" ? "ember" : s.settings.pet} size={40} />
                         </div>
                         <div className="folder-menu">
                           {s.projects
@@ -4048,31 +3857,24 @@ export function App({
                           </button>
                         </div>
                       </div>
-                      {root &&
-                        !s.settings.dismissedInstructions.includes(root) && (
-                          <div className="instruction-card">
-                            <button
-                              className="instructions-btn"
-                              onClick={editInstructions}
-                            >
-                              <BookOpen />
-                              Add instructions <small>{instructionsFile}</small>
-                            </button>
-                            <IconButton
-                              label="Dismiss adding instructions"
-                              onClick={() =>
-                                patch({
-                                  dismissedInstructions: [
-                                    ...s.settings.dismissedInstructions,
-                                    root,
-                                  ],
-                                })
-                              }
-                            >
-                              <X />
-                            </IconButton>
-                          </div>
-                        )}
+                      {root && !s.settings.dismissedInstructions.includes(root) && (
+                        <div className="instruction-card">
+                          <button className="instructions-btn" onClick={editInstructions}>
+                            <BookOpen />
+                            Add instructions <small>{instructionsFile}</small>
+                          </button>
+                          <IconButton
+                            label="Dismiss adding instructions"
+                            onClick={() =>
+                              patch({
+                                dismissedInstructions: [...s.settings.dismissedInstructions, root],
+                              })
+                            }
+                          >
+                            <X />
+                          </IconButton>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="welcome-intro">
@@ -4090,10 +3892,7 @@ export function App({
                             {root ? (
                               <>
                                 {" "}
-                                in{" "}
-                                <button onClick={() => setDialog("project")}>
-                                  {leaf(root)}
-                                </button>
+                                in <button onClick={() => setDialog("project")}>{leaf(root)}</button>
                               </>
                             ) : (
                               ""
@@ -4152,10 +3951,22 @@ export function App({
                   {mode === "cowork" && (
                     <div className="cowork-starters">
                       {[
-                        ["Organize files", "Organize the files in this folder into a clear structure and tell me what you moved."],
-                        ["Summarize documents", "Read the documents in this folder and write a one-page summary of the key points as summary.md."],
-                        ["Build a spreadsheet", "Turn the notes in this folder into a CSV spreadsheet with sensible columns."],
-                        ["Draft a report", "Draft a report from the material in this folder. Ask me questions first if anything is unclear."],
+                        [
+                          "Organize files",
+                          "Organize the files in this folder into a clear structure and tell me what you moved.",
+                        ],
+                        [
+                          "Summarize documents",
+                          "Read the documents in this folder and write a one-page summary of the key points as summary.md.",
+                        ],
+                        [
+                          "Build a spreadsheet",
+                          "Turn the notes in this folder into a CSV spreadsheet with sensible columns.",
+                        ],
+                        [
+                          "Draft a report",
+                          "Draft a report from the material in this folder. Ask me questions first if anything is unclear.",
+                        ],
                       ].map(([title, prompt]) => (
                         <button
                           key={title}
@@ -4175,9 +3986,7 @@ export function App({
                     <div className="recent-art">
                       <div>
                         Recent artifacts
-                        <button onClick={() => nav("artifacts")}>
-                          View all
-                        </button>
+                        <button onClick={() => nav("artifacts")}>View all</button>
                       </div>
                       <div className="art-grid">
                         {library
@@ -4195,16 +4004,13 @@ export function App({
                 </div>
               ) : (
                 <>
-                  {find > 0 && (
-                    <FindBar key={find} root={findRoot} close={() => setFind(0)} />
-                  )}
+                  {find > 0 && <FindBar key={find} root={findRoot} close={() => setFind(0)} />}
                   <div
                     className="messages"
                     ref={scrollBox}
                     onScroll={(e) => {
                       const el = e.currentTarget;
-                      follow.current =
-                        el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+                      follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
                       if (follow.current !== atBottom) setAtBottom(follow.current);
                     }}
                   >
@@ -4244,11 +4050,7 @@ export function App({
                                   />
                                   <div className="actions end">
                                     <button onClick={() => setEditing(null)}>Cancel</button>
-                                    <button
-                                      className="primary"
-                                      disabled={!editing.text.trim()}
-                                      onClick={saveEdit}
-                                    >
+                                    <button className="primary" disabled={!editing.text.trim()} onClick={saveEdit}>
                                       Save
                                     </button>
                                   </div>
@@ -4258,30 +4060,28 @@ export function App({
                               ) : (
                                 <Smooth
                                   // A failed turn's error is shown once, in the notice below.
-                                  text={
-                                    m.error && m.content.trim() === m.error.trim() ? "" : m.content
-                                  }
+                                  text={m.error && m.content.trim() === m.error.trim() ? "" : m.content}
                                   live={busy && i === thread.messages.length - 1}
                                 >
                                   {(shownText) =>
-                                replyParts(m, shownText).map((part, n) =>
-                                  typeof part === "string" ? (
-                                    <div className="reply-text" key={n}>
-                                      {markdown(part)}
-                                    </div>
-                                  ) : (
-                                    <ToolSteps
-                                      key={n + ":" + s.settings.transcriptView}
-                                      steps={part}
-                                      open={s.settings.transcriptView === "verbose"}
-                                      live={
-                                        busy &&
-                                        i === thread.messages.length - 1 &&
-                                        n === replyParts(m, shownText).length - 1
-                                      }
-                                    />
-                                  ),
-                                )
+                                    replyParts(m, shownText).map((part, n) =>
+                                      typeof part === "string" ? (
+                                        <div className="reply-text" key={n}>
+                                          {markdown(part)}
+                                        </div>
+                                      ) : (
+                                        <ToolSteps
+                                          key={n + ":" + s.settings.transcriptView}
+                                          steps={part}
+                                          open={s.settings.transcriptView === "verbose"}
+                                          live={
+                                            busy &&
+                                            i === thread.messages.length - 1 &&
+                                            n === replyParts(m, shownText).length - 1
+                                          }
+                                        />
+                                      ),
+                                    )
                                   }
                                 </Smooth>
                               )}
@@ -4289,12 +4089,7 @@ export function App({
                             {m.files?.map((f, n) => (
                               <span className="filetag" key={n}>
                                 {f.mime ? (
-                                  <img
-                                    alt={f.name}
-                                    src={
-                                      "data:" + f.mime + ";base64," + f.content
-                                    }
-                                  />
+                                  <img alt={f.name} src={"data:" + f.mime + ";base64," + f.content} />
                                 ) : (
                                   <Paperclip />
                                 )}
@@ -4309,9 +4104,7 @@ export function App({
                                 onClick={() => setReview(c)}
                               >
                                 <FileCode2 />
-                                {c.function.name === "propose_file"
-                                  ? "Review proposed edit"
-                                  : "Review file request"}
+                                {c.function.name === "propose_file" ? "Review proposed edit" : "Review file request"}
                                 <ChevronRight />
                               </button>
                             ))}
@@ -4321,9 +4114,7 @@ export function App({
                                 key={"a" + s.settings.transcriptView}
                                 open={s.settings.transcriptView === "verbose"}
                               >
-                                <summary>
-                                  {m.activity.length === 1 ? "1 step" : m.activity.length + " steps"}
-                                </summary>
+                                <summary>{m.activity.length === 1 ? "1 step" : m.activity.length + " steps"}</summary>
                                 {m.activity.map((v, i) => (
                                   <div key={i}>
                                     <Terminal size={13} />
@@ -4332,18 +4123,13 @@ export function App({
                                 ))}
                               </details>
                             )}
-                            {m.todos?.length ? (
-                              <TodoList todos={m.todos} />
-                            ) : null}
+                            {m.todos?.length ? <TodoList todos={m.todos} /> : null}
                             {m.cost?.usd !== undefined && !busy && (
                               <div className="turn-cost">
                                 {m.cost.turns ? m.cost.turns + (m.cost.turns === 1 ? " turn · " : " turns · ") : ""}
-                                {((m.cost.input ?? 0) + (m.cost.output ?? 0)).toLocaleString()}{" "}
-                                tokens
+                                {((m.cost.input ?? 0) + (m.cost.output ?? 0)).toLocaleString()} tokens
                                 {m.cost.usd ? " · $" + m.cost.usd.toFixed(4) : ""}
-                                {m.cost.durationMs
-                                  ? " · " + Math.round(m.cost.durationMs / 1000) + "s"
-                                  : ""}
+                                {m.cost.durationMs ? " · " + Math.round(m.cost.durationMs / 1000) + "s" : ""}
                               </div>
                             )}
                             {i === thread.messages.length - 1 &&
@@ -4361,9 +4147,7 @@ export function App({
                                       });
                                       setPermissions((v) => ({
                                         ...v,
-                                        [thread.id]: (v[thread.id] || []).filter(
-                                          (x) => x.id !== req.id,
-                                        ),
+                                        [thread.id]: (v[thread.id] || []).filter((x) => x.id !== req.id),
                                       }));
                                     } catch (e) {
                                       notify(String(e));
@@ -4371,39 +4155,32 @@ export function App({
                                   }}
                                 />
                               ))}
-                            {m.role === "assistant" &&
-                              busy &&
-                              i === thread.messages.length - 1 && (
-                                <div className="msg-working" role="status">
-                                  <LiveMark
-                                    phase={m.content ? "writing" : "thinking"}
-                                  />
-                                  {thread.mode !== "chat" && (
-                                    <span className="working-verb">
-                                      <span className="shimmer">
-                                        <Verb />
-                                      </span>
-                                      <Elapsed />
+                            {m.role === "assistant" && busy && i === thread.messages.length - 1 && (
+                              <div className="msg-working" role="status">
+                                <LiveMark phase={m.content ? "writing" : "thinking"} />
+                                {thread.mode !== "chat" && (
+                                  <span className="working-verb">
+                                    <span className="shimmer">
+                                      <Verb />
                                     </span>
-                                  )}
-                                </div>
-                              )}
-                            {m.error &&
-                              !(i === thread.messages.length - 1 && busy) && (
-                                <div className="notice">
-                                  {m.error}{" "}
-                                  {i === thread.messages.length - 1 && (
-                                    <button onClick={retry}>{cutOff(m) ? "Continue" : "Retry"}</button>
-                                  )}
-                                </div>
-                              )}
+                                    <Elapsed />
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {m.error && !(i === thread.messages.length - 1 && busy) && (
+                              <div className="notice">
+                                {m.error}{" "}
+                                {i === thread.messages.length - 1 && (
+                                  <button onClick={retry}>{cutOff(m) ? "Continue" : "Retry"}</button>
+                                )}
+                              </div>
+                            )}
                             {m.content && !busy && editing?.id !== m.id && (
                               <div
                                 className={
                                   "msg-actions" +
-                                  (m.role === "assistant" && i === thread.messages.length - 1
-                                    ? " latest"
-                                    : "")
+                                  (m.role === "assistant" && i === thread.messages.length - 1 ? " latest" : "")
                                 }
                               >
                                 {m.role === "assistant" && i === thread.messages.length - 1 && (
@@ -4471,13 +4248,11 @@ export function App({
                                     </IconButton>
                                   </span>
                                 )}
-                                {m.role === "assistant" &&
-                                  i === thread.messages.length - 1 &&
-                                  !m.error && (
-                                    <IconButton label="Retry" onClick={retry}>
-                                      <RotateCcw />
-                                    </IconButton>
-                                  )}
+                                {m.role === "assistant" && i === thread.messages.length - 1 && !m.error && (
+                                  <IconButton label="Retry" onClick={retry}>
+                                    <RotateCcw />
+                                  </IconButton>
+                                )}
                                 {m.role === "assistant" &&
                                   i === thread.messages.length - 1 &&
                                   thread.mode === "chat" &&
@@ -4492,7 +4267,8 @@ export function App({
                                           header: "Retry with",
                                           items: (catalogs[p.id] ?? []).slice(0, 10).map((v) => ({
                                             label: modelLabel(v.id),
-                                            description: v.id === (m.model ?? model) ? "Used for this reply" : undefined,
+                                            description:
+                                              v.id === (m.model ?? model) ? "Used for this reply" : undefined,
                                             checked: v.id === (m.model ?? model),
                                             onSelect: () => retryWith(v.id),
                                           })),
@@ -4542,13 +4318,13 @@ export function App({
                 initialTab={pluginTab}
                 s={s}
                 update={update}
-                useSkill={selectSkill}
+                chooseSkill={selectSkill}
                 notify={notify}
                 attach={(v) => {
                   setFiles((a) => [...a, v]);
                   setPage("home");
                 }}
-                useCommand={(name) => {
+                runCommand={(name) => {
                   if (mode === "chat") setMode("code");
                   setPage("home");
                   setDraft("/" + name + " ");
@@ -4576,17 +4352,11 @@ export function App({
                 ) : (
                   <div className="cards">
                     {s.projects.map((v) => (
-                      <button
-                        className="card project-card"
-                        key={v}
-                        onClick={() => newChat("code", v)}
-                      >
+                      <button className="card project-card" key={v} onClick={() => newChat("code", v)}>
                         <Folder />
                         <h3>{leaf(v)}</h3>
                         <p>{v}</p>
-                        <small>
-                          {s.threads.filter((t) => t.root === v).length} chats
-                        </small>
+                        <small>{s.threads.filter((t) => t.root === v).length} chats</small>
                       </button>
                     ))}
                   </div>
@@ -4612,11 +4382,7 @@ export function App({
                 ) : (
                   <div className="cards">
                     {[...library].reverse().map((v) => (
-                      <button
-                        className="card artifact"
-                        key={v.id}
-                        onClick={() => setArt(v)}
-                      >
+                      <button className="card artifact" key={v.id} onClick={() => setArt(v)}>
                         <pre>{v.content.slice(0, 240)}</pre>
                         <h3>{v.title}</h3>
                         <small>{v.language}</small>
@@ -4674,27 +4440,18 @@ export function App({
                   </button>
                 </div>
                 <p className="muted">
-                  Recurring prompts run while Ditto is open, using the model
-                  selected when you create the task.
+                  Recurring prompts run while Ditto is open, using the model selected when you create the task.
                 </p>
                 {!s.schedules.length ? (
                   <Empty icon={<Clock3 />} title="No scheduled tasks" />
                 ) : (
                   s.schedules.map((v) => (
-                    <div
-                      className="listrow"
-                      key={v.id}
-                      id={"schedule-" + v.id}
-                      tabIndex={-1}
-                    >
+                    <div className="listrow" key={v.id} id={"schedule-" + v.id} tabIndex={-1}>
                       <Clock3 />
                       <div>
                         <strong>{v.name}</strong>
                         <small>
-                          {v.model} ·{" "}
-                          {v.active
-                            ? "Next " + new Date(v.next).toLocaleString()
-                            : "Paused"}
+                          {v.model} · {v.active ? "Next " + new Date(v.next).toLocaleString() : "Paused"}
                         </small>
                       </div>
                       <button onClick={() => runSchedule(v)}>Run now</button>
@@ -4721,9 +4478,7 @@ export function App({
                         onClick={() =>
                           update((a) => ({
                             ...a,
-                            schedules: a.schedules.filter(
-                              (sc) => sc.id !== v.id,
-                            ),
+                            schedules: a.schedules.filter((sc) => sc.id !== v.id),
                           }))
                         }
                       >
@@ -4736,10 +4491,7 @@ export function App({
             )}
             {terminalOpen && root && page === "home" && (
               <Suspense fallback={<small>Opening terminal…</small>}>
-                <TerminalPanel
-                  root={root}
-                  close={() => setTerminalOpen(false)}
-                />
+                <TerminalPanel root={root} close={() => setTerminalOpen(false)} />
               </Suspense>
             )}
           </div>
@@ -4760,30 +4512,26 @@ export function App({
               }}
             />
           )}
-          {page === "home" &&
-            ((mode === "cowork" && thread) ||
-              ((root || claudeCode) && inspector)) && (
-              <Divider
-                label="Resize side panel"
-                value={panelWidth}
-                min={240}
-                max={640}
-                edge="left"
-                onLive={setLivePanel}
-                onCommit={(v) => {
-                  setLivePanel(null);
-                  patch({ panelWidth: v });
-                }}
-              />
-            )}
+          {page === "home" && ((mode === "cowork" && thread) || ((root || claudeCode) && inspector)) && (
+            <Divider
+              label="Resize side panel"
+              value={panelWidth}
+              min={240}
+              max={640}
+              edge="left"
+              onLive={setLivePanel}
+              onCommit={(v) => {
+                setLivePanel(null);
+                patch({ panelWidth: v });
+              }}
+            />
+          )}
           {mode === "cowork" && thread && page === "home" && (
             <aside className="cowork-panel" aria-label="Task progress">
               <section>
                 <h3>Progress</h3>
                 {(() => {
-                  const todos = thread.messages
-                    .filter((m) => m.todos?.length)
-                    .at(-1)?.todos;
+                  const todos = thread.messages.filter((m) => m.todos?.length).at(-1)?.todos;
                   return todos ? (
                     <TodoList todos={todos} />
                   ) : (
@@ -4859,16 +4607,11 @@ export function App({
             />
           )}
         </div>
-        {s.settings.pet !== "none" &&
-          !(claudeCode && page === "home" && !thread) && (
-            <div className="workspace-pet">
-              <Pet
-                kind={s.settings.pet}
-                size={s.settings.petSize}
-                state={stateFor(petStatus.current, petMode.current)}
-              />
-            </div>
-          )}
+        {s.settings.pet !== "none" && !(claudeCode && page === "home" && !thread) && (
+          <div className="workspace-pet">
+            <Pet kind={s.settings.pet} size={s.settings.petSize} state={stateFor(petStatus.current, petMode.current)} />
+          </div>
+        )}
       </main>
       {feedback && (
         <Modal title="Give feedback" close={() => setFeedback(null)}>
@@ -4908,11 +4651,7 @@ export function App({
           <div className="form">
             <label>
               Project instructions
-              <textarea
-                rows={10}
-                value={instructions}
-                onChange={(e) => setInstructions(e.target.value)}
-              />
+              <textarea rows={10} value={instructions} onChange={(e) => setInstructions(e.target.value)} />
             </label>
             <button
               className="primary"
@@ -4961,42 +4700,24 @@ export function App({
         <Modal title="Model settings" close={() => setDialog(null)}>
           <div className="form">
             {claudeModels.map(([id, name, help]) => (
-              <Choice
-                key={id}
-                checked={s.settings.claudeModel === id}
-                onClick={() => patch({ claudeModel: id })}
-              >
+              <Choice key={id} checked={s.settings.claudeModel === id} onClick={() => patch({ claudeModel: id })}>
                 <span>
                   {name}
-                  <small>
-                    {id === "default" && catalog?.model
-                      ? help + " (" + catalog.model + ")"
-                      : help}
-                  </small>
+                  <small>{id === "default" && catalog?.model ? help + " (" + catalog.model + ")" : help}</small>
                 </span>
               </Choice>
             ))}
             <label>
               Other model ID
               <input
-                value={
-                  claudeModels.some((v) => v[0] === s.settings.claudeModel)
-                    ? ""
-                    : s.settings.claudeModel
-                }
+                value={claudeModels.some((v) => v[0] === s.settings.claudeModel) ? "" : s.settings.claudeModel}
                 placeholder="claude-opus-5-5"
-                onChange={(e) =>
-                  patch({ claudeModel: e.target.value.trim() || "default" })
-                }
+                onChange={(e) => patch({ claudeModel: e.target.value.trim() || "default" })}
               />
             </label>
             <label>
               Effort
-              <select
-                aria-label="Effort"
-                value={s.settings.effort}
-                onChange={(e) => patch({ effort: e.target.value })}
-              >
+              <select aria-label="Effort" value={s.settings.effort} onChange={(e) => patch({ effort: e.target.value })}>
                 {efforts.map((v) => (
                   <option key={v} value={v}>
                     {v ? v[0].toUpperCase() + v.slice(1) : "Default"}
@@ -5011,16 +4732,11 @@ export function App({
                 value={s.settings.claudeInference}
                 onChange={(e) =>
                   patch({
-                    claudeInference: e.target.value as
-                      | "auto"
-                      | "account"
-                      | "provider",
+                    claudeInference: e.target.value as "auto" | "account" | "provider",
                   })
                 }
               >
-                <option value="auto">
-                  Automatic ({auth?.loggedIn ? "Claude Code login" : p.name})
-                </option>
+                <option value="auto">Automatic ({auth?.loggedIn ? "Claude Code login" : p.name})</option>
                 <option value="provider">Ditto provider ({p.name})</option>
                 <option value="account">Claude Code login only</option>
               </select>
@@ -5121,9 +4837,7 @@ export function App({
                       <dt>Turns</dt>
                       <dd>{costs.length}</dd>
                       <dt>Latest turn</dt>
-                      <dd>
-                        {((costs.at(-1)?.input ?? 0) + (costs.at(-1)?.output ?? 0)).toLocaleString()} tokens
-                      </dd>
+                      <dd>{((costs.at(-1)?.input ?? 0) + (costs.at(-1)?.output ?? 0)).toLocaleString()} tokens</dd>
                       <dt>Session input</dt>
                       <dd>{costs.reduce((a, c) => a + (c.input ?? 0), 0).toLocaleString()} tokens</dd>
                       <dt>…read from cache</dt>
@@ -5154,10 +4868,7 @@ export function App({
                 </dl>
               </>
             ) : (
-              <p>
-                Usage appears when the harness reports token counts for this
-                session.
-              </p>
+              <p>Usage appears when the harness reports token counts for this session.</p>
             )}
           </div>
         </Modal>
@@ -5193,7 +4904,11 @@ export function App({
                   setDialog(null);
                 }}
               >
-                {order === "recent" ? "Recently opened" : order === "name" ? "Name (A to Z)" : "Custom (drag projects to reorder)"}
+                {order === "recent"
+                  ? "Recently opened"
+                  : order === "name"
+                    ? "Name (A to Z)"
+                    : "Custom (drag projects to reorder)"}
               </Choice>
             ))}
           </div>
@@ -5254,9 +4969,7 @@ export function App({
           }}
           openSchedule={(schedule) => {
             nav("scheduled");
-            requestAnimationFrame(() =>
-              document.getElementById("schedule-" + schedule.id)?.focus(),
-            );
+            requestAnimationFrame(() => document.getElementById("schedule-" + schedule.id)?.focus());
           }}
         />
       )}
@@ -5287,19 +5000,11 @@ export function App({
             </label>
             <label className="searchmini">
               <Search />
-              <input
-                placeholder="Find a model"
-                value={modelFilter}
-                onChange={(e) => setModelFilter(e.target.value)}
-              />
+              <input placeholder="Find a model" value={modelFilter} onChange={(e) => setModelFilter(e.target.value)} />
             </label>
             <div className="choices">
               {(catalogs[p.id] || [])
-                .filter((v) =>
-                  (v.name + " " + v.id)
-                    .toLowerCase()
-                    .includes(modelFilter.toLowerCase()),
-                )
+                .filter((v) => (v.name + " " + v.id).toLowerCase().includes(modelFilter.toLowerCase()))
                 .map((v) => (
                   <Choice
                     key={v.id}
@@ -5319,9 +5024,7 @@ export function App({
             {loading && <small>Discovering models…</small>}
             {modelError && <p className="notice">{modelError}</p>}
             {!loading && !modelError && !(catalogs[p.id] || []).length && (
-              <small>
-                No compatible models discovered. Enter a model ID in settings.
-              </small>
+              <small>No compatible models discovered. Enter a model ID in settings.</small>
             )}
             <div className="actions">
               <button onClick={refresh} disabled={loading}>
@@ -5343,11 +5046,7 @@ export function App({
               No project
             </Choice>
             {s.projects.map((v) => (
-              <Choice
-                key={v}
-                checked={root === v}
-                onClick={() => projectChoose(v)}
-              >
+              <Choice key={v} checked={root === v} onClick={() => projectChoose(v)}>
                 <Folder />
                 <span>
                   {leaf(v)}
@@ -5423,11 +5122,7 @@ export function App({
         <Modal title="Choose a skill" close={() => setDialog(null)}>
           <div className="form">
             {s.skills.map((v) => (
-              <button
-                className="listrow"
-                key={v.id}
-                onClick={() => selectSkill(v)}
-              >
+              <button className="listrow" key={v.id} onClick={() => selectSkill(v)}>
                 <BookOpen />
                 {v.name}
               </button>
@@ -5463,26 +5158,15 @@ export function App({
           >
             <label>
               Task name
-              <input
-                required
-                value={schedName}
-                onChange={(e) => setSchedName(e.target.value)}
-              />
+              <input required value={schedName} onChange={(e) => setSchedName(e.target.value)} />
             </label>
             <label>
               Prompt
-              <textarea
-                required
-                value={schedPrompt}
-                onChange={(e) => setSchedPrompt(e.target.value)}
-              />
+              <textarea required value={schedPrompt} onChange={(e) => setSchedPrompt(e.target.value)} />
             </label>
             <label>
               Repeat every
-              <select
-                value={interval}
-                onChange={(e) => setIntervalM(e.target.value)}
-              >
+              <select value={interval} onChange={(e) => setIntervalM(e.target.value)}>
                 <option value="15">15 minutes</option>
                 <option value="60">Hour</option>
                 <option value="1440">Day</option>
@@ -5500,9 +5184,8 @@ export function App({
         <Modal title="Delete session?" close={() => setDialog(null)}>
           <div className="form">
             <p className="confirm-text">
-              <strong>{picked.title}</strong> and its messages will be permanently
-              deleted from Ditto. This can't be undone. Files it changed in your
-              project stay as they are.
+              <strong>{picked.title}</strong> and its messages will be permanently deleted from Ditto. This can't be
+              undone. Files it changed in your project stay as they are.
             </p>
             <div className="actions end">
               <button onClick={() => setDialog(null)}>Cancel</button>
@@ -5529,9 +5212,8 @@ export function App({
         <Modal title={"Delete " + chosen.length + " sessions?"} close={() => setDialog(null)}>
           <div className="form">
             <p className="confirm-text">
-              <strong>{chosen.length} sessions</strong> and their messages will be permanently
-              deleted from Ditto. This can't be undone. Files they changed in your
-              project stay as they are.
+              <strong>{chosen.length} sessions</strong> and their messages will be permanently deleted from Ditto. This
+              can't be undone. Files they changed in your project stay as they are.
             </p>
             <div className="actions end">
               <button onClick={() => setDialog(null)}>Cancel</button>
@@ -5601,34 +5283,37 @@ export function App({
           </form>
         </Modal>
       )}
-      {dialog === "remove-project" && removingProject && (() => {
-        const count = s.threads.filter((t) => t.root === removingProject).length;
-        return (
-          <Modal title={"Remove " + leaf(removingProject) + "?"} close={() => setDialog(null)}>
-            <div className="form">
-              <p className="confirm-text">
-                <strong>{leaf(removingProject)}</strong> will no longer show in the sidebar.
-                The folder and its files on your computer stay as they are
-                {count
-                  ? ". Its " + (count === 1 ? "session" : count + " sessions") +
-                    " can go to Archived, where you can restore them, or be deleted for good."
-                  : "."}
-              </p>
-              <div className="actions end">
-                <button onClick={() => setDialog(null)}>Cancel</button>
-                {count > 0 && (
-                  <button className="danger" onClick={() => removeProject(removingProject, "delete")}>
-                    Delete sessions
+      {dialog === "remove-project" &&
+        removingProject &&
+        (() => {
+          const count = s.threads.filter((t) => t.root === removingProject).length;
+          return (
+            <Modal title={"Remove " + leaf(removingProject) + "?"} close={() => setDialog(null)}>
+              <div className="form">
+                <p className="confirm-text">
+                  <strong>{leaf(removingProject)}</strong> will no longer show in the sidebar. The folder and its files
+                  on your computer stay as they are
+                  {count
+                    ? ". Its " +
+                      (count === 1 ? "session" : count + " sessions") +
+                      " can go to Archived, where you can restore them, or be deleted for good."
+                    : "."}
+                </p>
+                <div className="actions end">
+                  <button onClick={() => setDialog(null)}>Cancel</button>
+                  {count > 0 && (
+                    <button className="danger" onClick={() => removeProject(removingProject, "delete")}>
+                      Delete sessions
+                    </button>
+                  )}
+                  <button className="primary" autoFocus onClick={() => removeProject(removingProject, "archive")}>
+                    {count ? "Archive and remove" : "Remove"}
                   </button>
-                )}
-                <button className="primary" autoFocus onClick={() => removeProject(removingProject, "archive")}>
-                  {count ? "Archive and remove" : "Remove"}
-                </button>
+                </div>
               </div>
-            </div>
-          </Modal>
-        );
-      })()}
+            </Modal>
+          );
+        })()}
       {dialog === "shortcuts" && (
         <Modal title="Keyboard shortcuts" close={() => setDialog(null)} wide>
           <div className="shortcut-grid">
@@ -5638,7 +5323,11 @@ export function App({
                 {keys.map(([k, v, id]) => (
                   <div key={k} className="shortcut-row">
                     <span>{k}</span>
-                    {id && s.settings.disabledShortcuts?.includes(id) ? <span className="muted">Off</span> : <kbd>{v}</kbd>}
+                    {id && s.settings.disabledShortcuts?.includes(id) ? (
+                      <span className="muted">Off</span>
+                    ) : (
+                      <kbd>{v}</kbd>
+                    )}
                   </div>
                 ))}
               </section>
@@ -5683,14 +5372,7 @@ export function App({
           close={() => setMenu(null)}
         />
       )}
-      {review && (
-        <Review
-          root={root}
-          call={review}
-          close={() => setReview(null)}
-          finish={finishReview}
-        />
-      )}
+      {review && <Review root={root} call={review} close={() => setReview(null)} finish={finishReview} />}
       {art && (
         <Modal title={art.title} close={() => setArt(null)} wide>
           <div className="form">

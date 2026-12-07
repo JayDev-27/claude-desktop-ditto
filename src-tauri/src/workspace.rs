@@ -67,7 +67,9 @@ pub fn save_state(app: AppHandle, state: Value) -> Result<()> {
     // backups/ (the newest 10), so chats can always be recovered.
     if let Ok(old) = fs::read(&path) {
         let count = |v: &Value| v["threads"].as_array().map_or(0, |a| a.len());
-        let before = serde_json::from_slice::<Value>(&old).map(|v| count(&v)).unwrap_or(0);
+        let before = serde_json::from_slice::<Value>(&old)
+            .map(|v| count(&v))
+            .unwrap_or(0);
         if count(&state) < before {
             let backups = dir(&app)?.join("backups");
             fs::create_dir_all(&backups).map_err(err)?;
@@ -451,7 +453,8 @@ fn valid_branch(b: &str) -> bool {
         && !b.contains("..")
         && !b.contains("//")
         && !b.ends_with(".lock")
-        && b.chars().all(|c| c.is_ascii_alphanumeric() || "._/-".contains(c))
+        && b.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._/-".contains(c))
 }
 
 #[tauri::command]
@@ -471,9 +474,12 @@ pub async fn new_worktree(
         .map_err(err)?;
     let path = tmp.path().canonicalize().map_err(err)?;
     // Settings → Code → Branch prefix names the worktree's branch, like Claude.
-    let branch = prefix
-        .filter(|p| !p.is_empty())
-        .map(|p| format!("{p}{}", path.file_name().unwrap_or_default().to_string_lossy()));
+    let branch = prefix.filter(|p| !p.is_empty()).map(|p| {
+        format!(
+            "{p}{}",
+            path.file_name().unwrap_or_default().to_string_lossy()
+        )
+    });
     if let Some(b) = &branch {
         if !valid_branch(b) {
             return Err(format!("{b} is not a valid branch name."));
@@ -619,11 +625,15 @@ pub async fn import_plugin(app: AppHandle) -> Result<Option<PluginBundle>> {
 // ---- Settings → Device storage: what Ditto keeps on disk, and freeing it ----
 
 fn home_dir() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default()
 }
 /// Total bytes and file count under `path` (a file or a folder).
 fn disk_use(path: &Path) -> (u64, u64) {
-    let Ok(meta) = fs::symlink_metadata(path) else { return (0, 0) };
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return (0, 0);
+    };
     if meta.is_file() {
         return (meta.len(), 1);
     }
@@ -640,14 +650,31 @@ fn disk_use(path: &Path) -> (u64, u64) {
     }
     total
 }
-fn storage_places<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<Vec<(&'static str, &'static str, PathBuf, bool)>> {
+fn storage_places<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Vec<(&'static str, &'static str, PathBuf, bool)>> {
     let data = dir(app)?;
     let ditto = home_dir().join(".ditto");
     // (id, label, path, can be cleared)
     Ok(vec![
-        ("conversations", "Conversations and settings", data.join("workspace.json"), false),
-        ("backups", "Conversation backups", data.join("backups"), true),
-        ("ditto-code", "Ditto Code session history", ditto.join("ditto-code").join("sessions"), true),
+        (
+            "conversations",
+            "Conversations and settings",
+            data.join("workspace.json"),
+            false,
+        ),
+        (
+            "backups",
+            "Conversation backups",
+            data.join("backups"),
+            true,
+        ),
+        (
+            "ditto-code",
+            "Ditto Code session history",
+            ditto.join("ditto-code").join("sessions"),
+            true,
+        ),
         ("deepseek", "DeepSeek Harness data", ditto.join("dsh"), true),
     ])
 }
@@ -668,7 +695,14 @@ pub async fn storage_usage<R: tauri::Runtime>(app: AppHandle<R>) -> Result<Vec<S
             .into_iter()
             .map(|(id, label, path, clearable)| {
                 let (bytes, files) = disk_use(&path);
-                StoragePlace { id, label, path: path.display().to_string(), bytes, files, clearable }
+                StoragePlace {
+                    id,
+                    label,
+                    path: path.display().to_string(),
+                    bytes,
+                    files,
+                    clearable,
+                }
             })
             .collect()
     })
@@ -689,7 +723,11 @@ pub async fn storage_clear<R: tauri::Runtime>(app: AppHandle<R>, id: String) -> 
     if path.is_dir() {
         for e in fs::read_dir(&path).map_err(err)?.flatten() {
             let p = e.path();
-            let r = if p.is_dir() { fs::remove_dir_all(&p) } else { fs::remove_file(&p) };
+            let r = if p.is_dir() {
+                fs::remove_dir_all(&p)
+            } else {
+                fs::remove_file(&p)
+            };
             r.map_err(err)?;
         }
     }
@@ -723,7 +761,10 @@ mod storage_app_tests {
         let app = tauri::test::mock_app();
         let h = app.handle().clone();
         let data = h.path().app_data_dir().unwrap();
-        assert!(data.starts_with(home.path()), "data dir {data:?} must be inside the temporary home");
+        assert!(
+            data.starts_with(home.path()),
+            "data dir {data:?} must be inside the temporary home"
+        );
         std::fs::create_dir_all(data.join("backups")).unwrap();
         std::fs::write(data.join("workspace.json"), b"{\"threads\":[]}").unwrap();
         std::fs::write(data.join("backups/workspace-1.json"), vec![b'x'; 1000]).unwrap();
@@ -739,13 +780,22 @@ mod storage_app_tests {
         assert_eq!(get("conversations").bytes, 14);
         assert!(!get("conversations").clearable);
 
-        assert_eq!(tauri::async_runtime::block_on(storage_clear(h.clone(), "backups".into())).unwrap(), 1500);
+        assert_eq!(
+            tauri::async_runtime::block_on(storage_clear(h.clone(), "backups".into())).unwrap(),
+            1500
+        );
         assert_eq!(std::fs::read_dir(data.join("backups")).unwrap().count(), 0);
         assert!(data.join("backups").is_dir(), "the folder itself stays");
-        assert_eq!(tauri::async_runtime::block_on(storage_clear(h.clone(), "ditto-code".into())).unwrap(), 5);
+        assert_eq!(
+            tauri::async_runtime::block_on(storage_clear(h.clone(), "ditto-code".into())).unwrap(),
+            5
+        );
         assert!(!sessions.exists());
         // Conversations are never cleared, and unknown ids are refused.
-        assert!(tauri::async_runtime::block_on(storage_clear(h.clone(), "conversations".into())).is_err());
+        assert!(
+            tauri::async_runtime::block_on(storage_clear(h.clone(), "conversations".into()))
+                .is_err()
+        );
         assert!(tauri::async_runtime::block_on(storage_clear(h.clone(), "../..".into())).is_err());
         assert!(data.join("workspace.json").exists());
     }

@@ -1,23 +1,9 @@
 import { useState } from "react";
-import {
-  Box,
-  Code2,
-  Folder,
-  MessageCircle,
-  Clock3,
-  Search,
-} from "lucide-react";
+import { Box, Code2, Folder, MessageCircle, Clock3, Search } from "lucide-react";
 import { artifacts, leaf, type Thread, type Schedule } from "./model";
 import { Modal } from "./UI";
 
-const types = [
-  "All",
-  "Artifacts",
-  "Sessions",
-  "Code",
-  "Projects",
-  "Scheduled",
-] as const;
+const types = ["All", "Artifacts", "Sessions", "Code", "Projects", "Scheduled"] as const;
 type Artifact = ReturnType<typeof artifacts>[number];
 export function WorkspaceSearch({
   threads,
@@ -72,15 +58,13 @@ export function WorkspaceSearch({
           }))
       : []),
     ...(type === "All" || type === "Projects"
-      ? projects
-          .filter(matches)
-          .map((path) => ({
-            id: path,
-            title: leaf(path),
-            detail: path,
-            icon: Folder,
-            open: () => openProject(path),
-          }))
+      ? projects.filter(matches).map((path) => ({
+          id: path,
+          title: leaf(path),
+          detail: path,
+          icon: Folder,
+          open: () => openProject(path),
+        }))
       : []),
     ...(type === "All" || type === "Scheduled"
       ? schedules

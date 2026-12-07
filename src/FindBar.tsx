@@ -12,9 +12,9 @@ function search(root: HTMLElement, query: string): Range[] {
   const found: Range[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) =>
-      (n.parentElement?.closest("button, svg, .find-bar, [aria-hidden=true]")
+      n.parentElement?.closest("button, svg, .find-bar, [aria-hidden=true]")
         ? NodeFilter.FILTER_REJECT
-        : NodeFilter.FILTER_ACCEPT),
+        : NodeFilter.FILTER_ACCEPT,
   });
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const text = (n.nodeValue ?? "").toLowerCase();
@@ -111,10 +111,22 @@ export function FindBar({ root, close }: { root: () => HTMLElement | null; close
       <span className="find-count" aria-live="polite">
         {query ? (matches.length ? `${at + 1} of ${matches.length}` : "No results") : ""}
       </span>
-      <button type="button" aria-label="Previous match" title="Previous (⇧Enter or ⌘⇧G)" disabled={!matches.length} onClick={() => step(-1)}>
+      <button
+        type="button"
+        aria-label="Previous match"
+        title="Previous (⇧Enter or ⌘⇧G)"
+        disabled={!matches.length}
+        onClick={() => step(-1)}
+      >
         <ChevronUp />
       </button>
-      <button type="button" aria-label="Next match" title="Next (Enter or ⌘G)" disabled={!matches.length} onClick={() => step(1)}>
+      <button
+        type="button"
+        aria-label="Next match"
+        title="Next (Enter or ⌘G)"
+        disabled={!matches.length}
+        onClick={() => step(1)}
+      >
         <ChevronDown />
       </button>
       <button type="button" aria-label="Close find" title="Close (Esc)" onClick={close}>

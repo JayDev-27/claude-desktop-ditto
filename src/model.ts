@@ -1,7 +1,6 @@
 export type Mode = "chat" | "code" | "cowork";
 export type Engine = "direct" | "codex" | "claude-codex" | "claude" | "opencode" | "deepseek" | "ditto";
-export type Page =
-  "home" | "projects" | "artifacts" | "scheduled" | "plugins" | "archive";
+export type Page = "home" | "projects" | "artifacts" | "scheduled" | "plugins" | "archive";
 export type Provider = {
   id: string;
   name: string;
@@ -293,37 +292,28 @@ export const defaults: Store = {
     },
   ],
 };
-export const activeProvider = (
-  s: Store,
-  id = s.settings.provider,
-): Provider => {
+export const activeProvider = (s: Store, id = s.settings.provider): Provider => {
   const p = providers.find((v) => v.id === id) ?? providers[0];
   return {
     ...p,
     base: s.settings.bases[p.id] || p.base,
-    modelsUrl:
-      s.settings.bases[p.id] && s.settings.bases[p.id] !== p.base
-        ? undefined
-        : p.modelsUrl,
+    modelsUrl: s.settings.bases[p.id] && s.settings.bases[p.id] !== p.base ? undefined : p.modelsUrl,
   };
 };
-export const leaf = (v: string) =>
-  v.split("/").filter(Boolean).at(-1) ?? "Workspace";
+export const leaf = (v: string) => v.split("/").filter(Boolean).at(-1) ?? "Workspace";
 export function artifacts(threads: Thread[]) {
   return threads.flatMap((t) =>
     t.messages
       .filter((m) => m.role === "assistant")
       .flatMap((m) =>
-        [...m.content.matchAll(/^```([^\n`]*)\n([\s\S]*?)^```[ \t]*$/gm)].map(
-          (b, i) => ({
-            id: m.id + "-" + i,
-            thread: t.id,
-            title: t.title,
-            language: b[1].trim() || "text",
-            content: b[2],
-            date: t.at,
-          }),
-        ),
+        [...m.content.matchAll(/^```([^\n`]*)\n([\s\S]*?)^```[ \t]*$/gm)].map((b, i) => ({
+          id: m.id + "-" + i,
+          thread: t.id,
+          title: t.title,
+          language: b[1].trim() || "text",
+          content: b[2],
+          date: t.at,
+        })),
       ),
   );
 }
@@ -332,8 +322,7 @@ export const codeTools = [
     type: "function",
     function: {
       name: "read_project_file",
-      description:
-        "Request a user-reviewed read of a UTF-8 file in the selected project.",
+      description: "Request a user-reviewed read of a UTF-8 file in the selected project.",
       parameters: {
         type: "object",
         properties: { path: { type: "string" } },
@@ -345,8 +334,7 @@ export const codeTools = [
     type: "function",
     function: {
       name: "propose_file",
-      description:
-        "Propose the complete contents of one project file. The user reviews the diff before applying.",
+      description: "Propose the complete contents of one project file. The user reviews the diff before applying.",
       parameters: {
         type: "object",
         properties: { path: { type: "string" }, content: { type: "string" } },
@@ -357,17 +345,12 @@ export const codeTools = [
 ];
 export function wireMessages(messages: Message[], provider?: string) {
   return messages
-    .filter(
-      (m) =>
-        m.content || m.files?.length || m.calls?.length || m.role === "tool",
-    )
+    .filter((m) => m.content || m.files?.length || m.calls?.length || m.role === "tool")
     .map((m) => {
       const content = [
         m.skill ? "Requested skill instructions:\n" + m.skill : "",
         m.content,
-        ...(m.files || [])
-          .filter((f) => !f.mime)
-          .map((f) => "Attached file " + f.name + "\n" + f.content),
+        ...(m.files || []).filter((f) => !f.mime).map((f) => "Attached file " + f.name + "\n" + f.content),
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -384,9 +367,7 @@ export function wireMessages(messages: Message[], provider?: string) {
       return {
         role: m.role,
         content: parts,
-        ...(m.reasoning && m.provider === provider
-          ? { reasoning_content: m.reasoning }
-          : {}),
+        ...(m.reasoning && m.provider === provider ? { reasoning_content: m.reasoning } : {}),
         ...(m.calls?.length ? { tool_calls: m.calls } : {}),
         ...(m.callId ? { tool_call_id: m.callId } : {}),
       };

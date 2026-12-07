@@ -40,10 +40,7 @@ export function History({
     return threads
       .filter((t) => !!t.archived === (tab === "archived"))
       .filter(
-        (t) =>
-          !q ||
-          t.title.toLowerCase().includes(q) ||
-          t.messages.some((m) => m.content.toLowerCase().includes(q)),
+        (t) => !q || t.title.toLowerCase().includes(q) || t.messages.some((m) => m.content.toLowerCase().includes(q)),
       )
       .sort((a, b) => b.at - a.at);
   }, [threads, tab, query]);
@@ -128,11 +125,7 @@ export function History({
                 <Archive /> Archive
               </button>
             )}
-            <button
-              className="danger-text"
-              disabled={!picked.length}
-              onClick={() => setConfirm(true)}
-            >
+            <button className="danger-text" disabled={!picked.length} onClick={() => setConfirm(true)}>
               <Trash2 /> Delete
             </button>
             <button onClick={done}>Cancel</button>
@@ -151,48 +144,33 @@ export function History({
       </div>
       <div className="history-list">
         {list.map((t) => (
-          <div
-            key={t.id}
-            className={"history-row" + (picked.includes(t.id) ? " picked" : "")}
-          >
+          <div key={t.id} className={"history-row" + (picked.includes(t.id) ? " picked" : "")}>
             {selecting && (
               <input
                 type="checkbox"
                 aria-label={"Select " + t.title}
                 disabled={!!running[t.id]}
                 checked={picked.includes(t.id)}
-                onChange={() =>
-                  setPicked((p) =>
-                    p.includes(t.id) ? p.filter((x) => x !== t.id) : [...p, t.id],
-                  )
-                }
+                onChange={() => setPicked((p) => (p.includes(t.id) ? p.filter((x) => x !== t.id) : [...p, t.id]))}
               />
             )}
             <button
               onClick={() =>
                 selecting
-                  ? !running[t.id] &&
-                    setPicked((p) =>
-                      p.includes(t.id) ? p.filter((x) => x !== t.id) : [...p, t.id],
-                    )
+                  ? !running[t.id] && setPicked((p) => (p.includes(t.id) ? p.filter((x) => x !== t.id) : [...p, t.id]))
                   : open(t)
               }
             >
               <strong>{t.title}</strong>
               <small>
-                {t.mode === "code" ? "Code" : t.mode === "cowork" ? "Cowork" : "Chat"} · Last
-                message {ago(t.at)}
+                {t.mode === "code" ? "Code" : t.mode === "cowork" ? "Cowork" : "Chat"} · Last message {ago(t.at)}
               </small>
             </button>
           </div>
         ))}
         {!list.length && (
           <p className="quiet">
-            {query
-              ? "No chats match “" + query + "”."
-              : tab === "archived"
-                ? "No archived chats."
-                : "No chats yet."}
+            {query ? "No chats match “" + query + "”." : tab === "archived" ? "No archived chats." : "No chats yet."}
           </p>
         )}
       </div>
@@ -203,8 +181,8 @@ export function History({
         >
           <div className="form">
             <p className="confirm-text">
-              {picked.length === 1 ? "This chat" : "These chats"} and their messages will be
-              permanently deleted from Ditto. This can't be undone.
+              {picked.length === 1 ? "This chat" : "These chats"} and their messages will be permanently deleted from
+              Ditto. This can't be undone.
             </p>
             <div className="actions end">
               <button onClick={() => setConfirm(false)}>Cancel</button>

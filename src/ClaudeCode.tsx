@@ -55,12 +55,7 @@ export function ThinkingBlock({
       : "Thought process";
   return (
     <div className={"thinking-block" + (active ? " active" : "") + (shown ? " open" : "")}>
-      <button
-        type="button"
-        className="thinking-toggle"
-        aria-expanded={shown}
-        onClick={() => setShown((v) => !v)}
-      >
+      <button type="button" className="thinking-toggle" aria-expanded={shown} onClick={() => setShown((v) => !v)}>
         <span className={active ? "shimmer" : ""}>{label}</span>
         {active && <small>{secs}s</small>}
         <ChevronRight className="chev" />
@@ -143,15 +138,7 @@ export function stepSummary(steps: string[]) {
  * Tool calls shown inline where they happened in the reply, like Claude Code
  * in Claude Desktop: one row per step, or a collapsible summary for a run.
  */
-export function ToolSteps({
-  steps,
-  live,
-  open,
-}: {
-  steps: string[];
-  live: boolean;
-  open: boolean;
-}) {
+export function ToolSteps({ steps, live, open }: { steps: string[]; live: boolean; open: boolean }) {
   const [shown, setShown] = useState(open);
   useEffect(() => setShown(open), [open]);
   const row = (s: string, i: number, last: boolean) => {
@@ -168,12 +155,7 @@ export function ToolSteps({
   if (steps.length === 1) return <div className="tool-steps">{row(steps[0], 0, true)}</div>;
   return (
     <div className={"tool-steps group" + (shown ? " open" : "")}>
-      <button
-        type="button"
-        className="tool-summary"
-        aria-expanded={shown}
-        onClick={() => setShown((v) => !v)}
-      >
+      <button type="button" className="tool-summary" aria-expanded={shown} onClick={() => setShown((v) => !v)}>
         <span className={live ? "shimmer" : ""}>{stepSummary(steps)}</span>
         <ChevronRight className="chev" />
       </button>
@@ -188,14 +170,7 @@ export function ToolSteps({
 
 export type SlashItem = {
   name: string;
-  kind:
-    | "builtin"
-    | "skill"
-    | "command"
-    | "plugin-skill"
-    | "plugin-command"
-    | "ditto"
-    | "file";
+  kind: "builtin" | "skill" | "command" | "plugin-skill" | "plugin-command" | "ditto" | "file";
   source: string;
   description: string;
   argumentHint?: string | null;
@@ -293,8 +268,7 @@ export const permissionModes = [
   ["bypassPermissions", "Bypass permissions", "Everything runs without asking. Use only in trusted, isolated folders."],
 ] as const;
 export type PermissionMode = (typeof permissionModes)[number][0];
-export const modeName = (m: string) =>
-  permissionModes.find((v) => v[0] === m)?.[1] ?? "Manual";
+export const modeName = (m: string) => permissionModes.find((v) => v[0] === m)?.[1] ?? "Manual";
 
 export const claudeModels = [
   ["default", "Default", "Use the model from your Claude Code settings"],
@@ -328,11 +302,7 @@ export const kindLabel = (k: SlashItem["kind"]) =>
   })[k];
 
 const groupOf = (k: SlashItem["kind"]) =>
-  k === "skill" || k === "plugin-skill"
-    ? 2
-    : k === "command" || k === "plugin-command"
-      ? 1
-      : 0;
+  k === "skill" || k === "plugin-skill" ? 2 : k === "command" || k === "plugin-command" ? 1 : 0;
 const groupNames = ["Built-in commands", "Custom commands", "Skills"];
 
 /** Items matching a draft that starts with "/" and has no space yet. */
@@ -378,9 +348,7 @@ export function SlashMenu({
 }) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    list.current
-      ?.querySelector<HTMLElement>("[aria-selected=true]")
-      ?.scrollIntoView({ block: "nearest" });
+    list.current?.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
   }, [active]);
   return (
     <div className="slash-menu">
@@ -415,9 +383,7 @@ export function SlashMenu({
                   {v.argumentHint && <em> {v.argumentHint}</em>}
                 </span>
                 <span className="slash-desc">{v.description}</span>
-                {!["ditto", "builtin", "file"].includes(v.kind) && v.source && (
-                  <small>{v.source}</small>
-                )}
+                {!["ditto", "builtin", "file"].includes(v.kind) && v.source && <small>{v.source}</small>}
               </button>
             </div>
           ))
@@ -426,9 +392,16 @@ export function SlashMenu({
         )}
       </div>
       <div className="slash-foot" aria-hidden="true">
-        <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
-        <span><kbd>↵</kbd> select</span>
-        <span><kbd>esc</kbd> dismiss</span>
+        <span>
+          <kbd>↑</kbd>
+          <kbd>↓</kbd> navigate
+        </span>
+        <span>
+          <kbd>↵</kbd> select
+        </span>
+        <span>
+          <kbd>esc</kbd> dismiss
+        </span>
       </div>
     </div>
   );
@@ -439,7 +412,10 @@ export function TodoList({ todos }: { todos: Todo[] }) {
   return (
     <div className="todo-list">
       <div className="todo-head">
-        Tasks <span>{done}/{todos.length}</span>
+        Tasks{" "}
+        <span>
+          {done}/{todos.length}
+        </span>
       </div>
       {todos.map((t, i) => (
         <div key={i} className={"todo " + t.status}>
@@ -542,9 +518,7 @@ export function ApprovalCard({
                 answers: Object.fromEntries(
                   qs.map((q) => [
                     q.question,
-                    [...(answers[q.question] ?? []), other[q.question]?.trim()]
-                      .filter(Boolean)
-                      .join(", "),
+                    [...(answers[q.question] ?? []), other[q.question]?.trim()].filter(Boolean).join(", "),
                   ]),
                 ),
               })
@@ -605,14 +579,26 @@ export function ApprovalCard({
             .join("\n")}
       </pre>
     ) : req.name === "Write" ? (
-      <pre className="diff">{str(input.content).split("\n").slice(0, 40).map((l) => "+ " + l).join("\n")}</pre>
+      <pre className="diff">
+        {str(input.content)
+          .split("\n")
+          .slice(0, 40)
+          .map((l) => "+ " + l)
+          .join("\n")}
+      </pre>
     ) : (
       <pre>{JSON.stringify(req.input, null, 2)}</pre>
     );
   return (
     <div className="approval-card">
       <strong>
-        {req.name.startsWith("mcp__") ? <Puzzle size={14} /> : req.name === "Task" ? <Bot size={14} /> : <Terminal size={14} />}
+        {req.name.startsWith("mcp__") ? (
+          <Puzzle size={14} />
+        ) : req.name === "Task" ? (
+          <Bot size={14} />
+        ) : (
+          <Terminal size={14} />
+        )}
         {title}
       </strong>
       {body}

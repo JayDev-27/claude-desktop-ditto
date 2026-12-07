@@ -21,7 +21,9 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 async fn send(w: &mut ChildStdin, v: Value) -> Result<()> {
-    w.write_all(format!("{v}\n").as_bytes()).await.map_err(err)?;
+    w.write_all(format!("{v}\n").as_bytes())
+        .await
+        .map_err(err)?;
     w.flush().await.map_err(err)
 }
 fn event(ch: &Channel<Value>, v: Value) -> Result<()> {
@@ -47,7 +49,12 @@ pub async fn opencode_models() -> Result<Vec<Value>> {
             json!({"id":id,"name":id.split_once('/').map(|x|x.1).unwrap_or(id),"provider":id.split('/').next(),"free":free})
         })
         .collect();
-    list.sort_by_key(|v| (!v["free"].as_bool().unwrap_or(false), v["id"].as_str().unwrap_or("").to_string()));
+    list.sort_by_key(|v| {
+        (
+            !v["free"].as_bool().unwrap_or(false),
+            v["id"].as_str().unwrap_or("").to_string(),
+        )
+    });
     Ok(list)
 }
 
@@ -59,9 +66,17 @@ fn tool_line(u: &Value) -> String {
         .as_str()
         .or(input["path"].as_str())
         .map(|p| p.rsplit('/').next().unwrap_or(p).to_string())
-        .or_else(|| input["command"].as_str().map(|c| c.chars().take(80).collect()))
+        .or_else(|| {
+            input["command"]
+                .as_str()
+                .map(|c| c.chars().take(80).collect())
+        })
         .or_else(|| input["pattern"].as_str().map(str::to_string))
-        .or_else(|| u["locations"][0]["path"].as_str().map(|p| p.rsplit('/').next().unwrap_or(p).to_string()));
+        .or_else(|| {
+            u["locations"][0]["path"]
+                .as_str()
+                .map(|p| p.rsplit('/').next().unwrap_or(p).to_string())
+        });
     let name = match u["kind"].as_str().unwrap_or("") {
         "read" => "Read",
         "edit" => "Edit",
@@ -122,11 +137,15 @@ pub async fn run_deepseek(
     decisions: mpsc::Receiver<Decision>,
     cancel: CancellationToken,
 ) -> Result<()> {
-    let g = g.ok_or("DeepSeek Harness needs a model provider. Choose one in Settings → Providers.")?;
+    let g =
+        g.ok_or("DeepSeek Harness needs a model provider. Choose one in Settings → Providers.")?;
     let home = dirs_home().join(".ditto").join("dsh");
     std::fs::create_dir_all(&home).map_err(err)?;
     // Each turn gets its own patch: two sessions may use different gateways.
-    let patch = tempfile::Builder::new().suffix(".yml").tempfile().map_err(err)?;
+    let patch = tempfile::Builder::new()
+        .suffix(".yml")
+        .tempfile()
+        .map_err(err)?;
     let model = t.model.replace('"', "");
     std::fs::write(
         patch.path(),
@@ -137,14 +156,31 @@ pub async fn run_deepseek(
     )
     .map_err(err)?;
     let mut cmd = Command::new(executable("dsh")?);
-    cmd.arg("acp").arg("--patch").arg(patch.path()).current_dir(root).env("NO_COLOR", "1");
+    cmd.arg("acp")
+        .arg("--patch")
+        .arg(patch.path())
+        .current_dir(root)
+        .env("NO_COLOR", "1");
     crate::claude::clean_env(&mut cmd);
-    cmd.env("DSH_HOME", &home).env("DITTO_GATEWAY_KEY", &g.token);
+    cmd.env("DSH_HOME", &home)
+        .env("DITTO_GATEWAY_KEY", &g.token);
     let value = serde_json::to_string(&json!(["ditto", model])).map_err(err)?;
-    run_acp("DeepSeek Harness", cmd, value, t, root, ch, decisions, cancel).await
+    run_acp(
+        "DeepSeek Harness",
+        cmd,
+        value,
+        t,
+        root,
+        ch,
+        decisions,
+        cancel,
+    )
+    .await
 }
 fn dirs_home() -> std::path::PathBuf {
-    std::env::var_os("HOME").map(Into::into).unwrap_or_else(std::env::temp_dir)
+    std::env::var_os("HOME")
+        .map(Into::into)
+        .unwrap_or_else(std::env::temp_dir)
 }
 
 /// One turn with any Agent Client Protocol agent (OpenCode, DeepSeek Harness).
@@ -354,7 +390,10 @@ async fn run_acp(
     unsafe {
         libc::kill(-(pid as i32), libc::SIGTERM);
     }
-    if tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await.is_err() {
+    if tokio::time::timeout(std::time::Duration::from_secs(2), child.wait())
+        .await
+        .is_err()
+    {
         unsafe {
             libc::kill(-(pid as i32), libc::SIGKILL);
         }
@@ -363,8 +402,19 @@ async fn run_acp(
     let tail = diagnostics.await.unwrap_or_default();
     match outcome {
         Err(e) if e.ends_with("closed before completing its turn.") => {
-            let last = tail.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(300).collect::<String>();
-            Err(if last.is_empty() { e } else { format!("{e} {last}") })
+            let last = tail
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("")
+                .chars()
+                .take(300)
+                .collect::<String>();
+            Err(if last.is_empty() {
+                e
+            } else {
+                format!("{e} {last}")
+            })
         }
         Err(e) => Err(e),
         Ok(()) => event(&ch, json!({"complete": true})),
@@ -391,7 +441,11 @@ mod e2e {
     use std::sync::{Arc, Mutex};
     use tauri::ipc::InvokeResponseBody;
 
-    async fn turn(model: &str, inference: &str, g: Option<&Gateway>) -> (Result<()>, Vec<Value>, std::path::PathBuf) {
+    async fn turn(
+        model: &str,
+        inference: &str,
+        g: Option<&Gateway>,
+    ) -> (Result<()>, Vec<Value>, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("ditto-oc-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let seen = Arc::new(Mutex::new(vec![]));
@@ -439,19 +493,47 @@ mod e2e {
         let t0 = std::time::Instant::now();
         let (r, ev, dir) = turn(&free, "account", None).await;
         let file = std::fs::read_to_string(dir.join("hello.txt")).unwrap_or_default();
-        let cost = ev.iter().find(|v| v.get("cost").is_some()).cloned().unwrap_or_default();
+        let cost = ev
+            .iter()
+            .find(|v| v.get("cost").is_some())
+            .cloned()
+            .unwrap_or_default();
         let acts: Vec<_> = ev.iter().filter_map(|v| v["activity"].as_str()).collect();
-        println!("free {free}: {:.1}s {:?} file={:?} steps={:?} cost={}", t0.elapsed().as_secs_f32(), r, file.trim(), acts, cost["cost"]);
+        println!(
+            "free {free}: {:.1}s {:?} file={:?} steps={:?} cost={}",
+            t0.elapsed().as_secs_f32(),
+            r,
+            file.trim(),
+            acts,
+            cost["cost"]
+        );
         assert!(r.is_ok() && file.contains("hi from ditto"));
 
         if let Ok(local) = std::env::var("DITTO_OC_LOCAL") {
-            let p = Provider { id: "ollama".into(), base: "http://127.0.0.1:11434/v1".into(), models_url: None, free_only: false };
-            let g = Gateway::open(p, local.clone(), &Network::default()).await.unwrap();
+            let p = Provider {
+                id: "ollama".into(),
+                base: "http://127.0.0.1:11434/v1".into(),
+                models_url: None,
+                free_only: false,
+            };
+            let g = Gateway::open(p, local.clone(), &Network::default())
+                .await
+                .unwrap();
             let t0 = std::time::Instant::now();
             let (r, ev, dir) = turn(&local, "provider", Some(&g)).await;
             let file = std::fs::read_to_string(dir.join("hello.txt")).unwrap_or_default();
-            let cost = ev.iter().find(|v| v.get("cost").is_some()).cloned().unwrap_or_default();
-            println!("custom {local}: {:.1}s {:?} file={:?} cost={}", t0.elapsed().as_secs_f32(), r, file.trim(), cost["cost"]);
+            let cost = ev
+                .iter()
+                .find(|v| v.get("cost").is_some())
+                .cloned()
+                .unwrap_or_default();
+            println!(
+                "custom {local}: {:.1}s {:?} file={:?} cost={}",
+                t0.elapsed().as_secs_f32(),
+                r,
+                file.trim(),
+                cost["cost"]
+            );
             assert!(r.is_ok() && file.contains("hi from ditto"));
         }
     }

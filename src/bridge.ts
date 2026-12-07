@@ -1,16 +1,7 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import {
-  defaults,
-  type Store,
-  type Provider,
-  type ToolCall,
-  type TokenUsage,
-} from "./model";
+import { defaults, type Store, type Provider, type ToolCall, type TokenUsage } from "./model";
 export const desktop = isTauri();
-export async function native<T>(
-  cmd: string,
-  args: Record<string, unknown> = {},
-): Promise<T> {
+export async function native<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   if (!desktop) throw new Error("Open the Ditto app to use this Mac feature.");
   return invoke<T>(cmd, args);
 }
@@ -19,8 +10,7 @@ export async function loadStore(): Promise<Store> {
     ? await native<Store | null>("load_state")
     : JSON.parse(localStorage.getItem("ditto-state") || "null");
   if (!data) return structuredClone(defaults);
-  if (data.version !== 1)
-    throw new Error("This workspace uses an unsupported storage version.");
+  if (data.version !== 1) throw new Error("This workspace uses an unsupported storage version.");
   return {
     ...structuredClone(defaults),
     ...data,
@@ -31,8 +21,7 @@ export async function loadStore(): Promise<Store> {
       // account only when Claude Code is signed in.
       ...(data.settings?.inferenceRev !== 2
         ? {
-            claudeInference:
-              data.settings?.claudeInference === "provider" ? "provider" : "auto",
+            claudeInference: data.settings?.claudeInference === "provider" ? "provider" : "auto",
             inferenceRev: 2,
           }
         : {}),
@@ -69,9 +58,7 @@ export function persist(full: Store) {
   const write = () =>
     desktop
       ? native<void>("save_state", { state })
-      : Promise.resolve(
-          localStorage.setItem("ditto-state", JSON.stringify(state)),
-        );
+      : Promise.resolve(localStorage.setItem("ditto-state", JSON.stringify(state)));
   saveQueue = saveQueue.catch(() => {}).then(write);
   return saveQueue;
 }
@@ -130,8 +117,7 @@ export async function stream(
   await native("chat", { id, provider, body, events: channel });
   await delivered;
   update(text, calls.filter(Boolean), reasoning || undefined);
-  if (!text && !calls.length)
-    throw new Error("The selected model returned an empty reply.");
+  if (!text && !calls.length) throw new Error("The selected model returned an empty reply.");
 }
 
 export type Approval = { id: string; name: string; input: unknown };

@@ -1,0 +1,12 @@
+dist
+site/dist
+src-tauri
+node_modules
+test-results
+playwright-report
+bench
+package-lock.json
+*.md
+site
+assets
+docs

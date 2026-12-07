@@ -39,20 +39,26 @@ async function storyteller(page: Page) {
           if (cmd === "project_files")
             return ["index.html", "src/app.ts", "src/cat.ts", "src/style.css", "package.json", "README.md"];
           if (cmd === "git_diff")
-            return " M src/cat.ts\ndiff --git a/src/cat.ts b/src/cat.ts\n--- a/src/cat.ts\n+++ b/src/cat.ts\n-export const meow = () => \"meow\";\n+export const meow = (times = 3) =>\n+  Array.from({ length: times }, () => \"meow\").join(\" \");\n+\n+export const purr = () => \"prrr\";";
+            return ' M src/cat.ts\ndiff --git a/src/cat.ts b/src/cat.ts\n--- a/src/cat.ts\n+++ b/src/cat.ts\n-export const meow = () => "meow";\n+export const meow = (times = 3) =>\n+  Array.from({ length: times }, () => "meow").join(" ");\n+\n+export const purr = () => "prrr";';
           if (cmd === "agent_turn" && a.turn.prompt.includes("purr")) {
             const cb = cbs.get(a.events.id)!;
             let index = 0;
             const push = (message: unknown) => cb({ index: index++, message });
             const engine = a.turn.engine;
-            push({ session: "story", init: { model: a.turn.model || "claude-opus-5-5" }, activity: engine === "opencode" ? "OpenCode 2.3.0" : "Claude Code 2.1 · claude-opus-5-5" });
+            push({
+              session: "story",
+              init: { model: a.turn.model || "claude-opus-5-5" },
+              activity: engine === "opencode" ? "OpenCode 2.3.0" : "Claude Code 2.1 · claude-opus-5-5",
+            });
             await sleep(500);
             push({ reasoning: "The cat module only meows once. Add a count and a purr, then cover both with tests." });
-            push({ todos: [
-              { content: "Read src/cat.ts", status: "in_progress", activeForm: "Reading src/cat.ts" },
-              { content: "Teach the cat to purr", status: "pending" },
-              { content: "Run the tests", status: "pending" },
-            ] });
+            push({
+              todos: [
+                { content: "Read src/cat.ts", status: "in_progress", activeForm: "Reading src/cat.ts" },
+                { content: "Teach the cat to purr", status: "pending" },
+                { content: "Run the tests", status: "pending" },
+              ],
+            });
             await sleep(700);
             push({ activity: "Read · src/cat.ts" });
             let text = "";
@@ -64,29 +70,49 @@ async function storyteller(page: Page) {
               }
             };
             await say("Found it. `meow()` always returns a single meow, and there's no purr yet. ");
-            push({ todos: [
-              { content: "Read src/cat.ts", status: "completed" },
-              { content: "Teach the cat to purr", status: "in_progress", activeForm: "Teaching the cat to purr" },
-              { content: "Run the tests", status: "pending" },
-            ] });
+            push({
+              todos: [
+                { content: "Read src/cat.ts", status: "completed" },
+                { content: "Teach the cat to purr", status: "in_progress", activeForm: "Teaching the cat to purr" },
+                { content: "Run the tests", status: "pending" },
+              ],
+            });
             await sleep(400);
             push({ activity: "Edit · src/cat.ts" });
             await sleep(500);
             await say("\n\nI gave `meow()` a `times` argument (three meows by default) and added `purr()`.");
-            push({ todos: [
-              { content: "Read src/cat.ts", status: "completed" },
-              { content: "Teach the cat to purr", status: "completed" },
-              { content: "Run the tests", status: "in_progress", activeForm: "Running the tests" },
-            ] });
+            push({
+              todos: [
+                { content: "Read src/cat.ts", status: "completed" },
+                { content: "Teach the cat to purr", status: "completed" },
+                { content: "Run the tests", status: "in_progress", activeForm: "Running the tests" },
+              ],
+            });
             push({ activity: "Bash · npm test" });
             await sleep(900);
-            await say("\n\n```ts\nmeow();   // \"meow meow meow\"\npurr();   // \"prrr\"\n```\n\nAll **12 tests pass**. 🐾");
-            push({ todos: [
-              { content: "Read src/cat.ts", status: "completed" },
-              { content: "Teach the cat to purr", status: "completed" },
-              { content: "Run the tests", status: "completed" },
-            ] });
-            push({ cost: { usd: 0, turns: 4, input: 31009, output: 640, cacheRead: 13440, context: 24476, contextWindow: 200000, durationMs: 8594, model: a.turn.model } });
+            await say(
+              '\n\n```ts\nmeow();   // "meow meow meow"\npurr();   // "prrr"\n```\n\nAll **12 tests pass**. 🐾',
+            );
+            push({
+              todos: [
+                { content: "Read src/cat.ts", status: "completed" },
+                { content: "Teach the cat to purr", status: "completed" },
+                { content: "Run the tests", status: "completed" },
+              ],
+            });
+            push({
+              cost: {
+                usd: 0,
+                turns: 4,
+                input: 31009,
+                output: 640,
+                cacheRead: 13440,
+                context: 24476,
+                contextWindow: 200000,
+                durationMs: 8594,
+                model: a.turn.model,
+              },
+            });
             push({ complete: true });
             return;
           }
@@ -94,7 +120,8 @@ async function storyteller(page: Page) {
             const cb = cbs.get(a.events.id)!;
             let index = 0;
             const push = (message: unknown) => cb({ index: index++, message });
-            const reply = "Here's one for your commit log:\n\n> *Tests turn green at dawn —*  \n> *the cat stretches on the keys,*  \n> *ships it anyway.*\n\nWant a version that rhymes?";
+            const reply =
+              "Here's one for your commit log:\n\n> *Tests turn green at dawn —*  \n> *the cat stretches on the keys,*  \n> *ships it anyway.*\n\nWant a version that rhymes?";
             let acc = "";
             for (const word of reply.split(/(?<= )/)) {
               acc = word;

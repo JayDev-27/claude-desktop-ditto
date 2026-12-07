@@ -1,10 +1,10 @@
+mod claude;
+mod ditto_code;
 mod gateway;
 mod harness;
 mod mcp;
 mod opencode;
 mod pets;
-mod claude;
-mod ditto_code;
 mod provider;
 mod terminal;
 mod voice;
@@ -154,16 +154,24 @@ fn quick_entry_send(app: tauri::AppHandle, text: String) -> Result<(), String> {
     if text.is_empty() {
         return Ok(());
     }
-    let main = app.get_webview_window("main").ok_or("Ditto's window is closed.")?;
+    let main = app
+        .get_webview_window("main")
+        .ok_or("Ditto's window is closed.")?;
     let _ = main.unminimize();
     main.show().map_err(|e| e.to_string())?;
     let _ = main.set_focus();
-    app.emit_to("main", "quick-entry", text).map_err(|e| e.to_string())
+    app.emit_to("main", "quick-entry", text)
+        .map_err(|e| e.to_string())
 }
 /// Claude's "Open in → New window": one session in its own window.
 #[tauri::command]
 fn open_session_window(app: tauri::AppHandle, id: String, title: String) -> Result<(), String> {
-    if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+    if id.is_empty()
+        || id.len() > 64
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
         return Err("Unknown session.".into());
     }
     let label = format!("session-{id}");
@@ -177,7 +185,11 @@ fn open_session_window(app: tauri::AppHandle, id: String, title: String) -> Resu
         label,
         tauri::WebviewUrl::App(format!("index.html?session={id}").into()),
     )
-    .title(if title.is_empty() { "Ditto".to_string() } else { title })
+    .title(if title.is_empty() {
+        "Ditto".to_string()
+    } else {
+        title
+    })
     .inner_size(920.0, 720.0)
     .min_inner_size(620.0, 420.0)
     .disable_drag_drop_handler();
@@ -203,6 +215,7 @@ unsafe extern "C" {
     ) -> *mut std::ffi::c_char;
 }
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn browser_control(
     window: tauri::WebviewWindow,
     tab_id: String,
@@ -274,7 +287,9 @@ fn set_shortcuts(app: tauri::AppHandle, disabled: Vec<String>) -> Result<(), Str
     let off = |id: &str| disabled.iter().any(|d| d == id);
     if let Some(menu) = app.menu() {
         for item in menu.items().map_err(|e| e.to_string())? {
-            let tauri::menu::MenuItemKind::Submenu(sub) = item else { continue };
+            let tauri::menu::MenuItemKind::Submenu(sub) = item else {
+                continue;
+            };
             for (id, _, key) in MENU_KEYS {
                 if let Some(tauri::menu::MenuItemKind::MenuItem(it)) = sub.get(id) {
                     it.set_accelerator(if off(id) { None } else { Some(key) })

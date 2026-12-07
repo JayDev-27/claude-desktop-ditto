@@ -27,7 +27,9 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 async fn send(w: &mut ChildStdin, v: Value) -> Result<()> {
-    w.write_all(format!("{v}\n").as_bytes()).await.map_err(err)?;
+    w.write_all(format!("{v}\n").as_bytes())
+        .await
+        .map_err(err)?;
     w.flush().await.map_err(err)
 }
 fn event(ch: &Channel<Value>, v: Value) -> Result<()> {
@@ -77,7 +79,9 @@ export default function (pi: any) {
 "#;
 
 fn home() -> std::path::PathBuf {
-    std::env::var_os("HOME").map(Into::into).unwrap_or_else(std::env::temp_dir)
+    std::env::var_os("HOME")
+        .map(Into::into)
+        .unwrap_or_else(std::env::temp_dir)
 }
 
 /// One-line summary of a tool step for Ditto's activity list.
@@ -91,7 +95,14 @@ fn step(tool: &str, args: &Value) -> String {
         "write" => format!("Wrote {}", s("path")),
         "grep" => format!("Searched for {}", short(s("pattern"))),
         "find" => format!("Found files matching {}", short(s("pattern"))),
-        "ls" => format!("Listed {}", if s("path").is_empty() { ".".into() } else { s("path") }),
+        "ls" => format!(
+            "Listed {}",
+            if s("path").is_empty() {
+                ".".into()
+            } else {
+                s("path")
+            }
+        ),
         other => format!("Used {other}"),
     }
 }
@@ -126,7 +137,13 @@ pub async fn run(
     std::fs::create_dir_all(&sessions).map_err(err)?;
 
     let plan = t.plan_only || t.permission_mode.as_deref() == Some("plan");
-    let mode = if plan { "plan".to_string() } else { t.permission_mode.clone().unwrap_or_else(|| "acceptEdits".into()) };
+    let mode = if plan {
+        "plan".to_string()
+    } else {
+        t.permission_mode
+            .clone()
+            .unwrap_or_else(|| "acceptEdits".into())
+    };
     let thinking = match t.effort.as_deref() {
         Some("low") => "low",
         Some("medium") => "medium",
@@ -135,19 +152,32 @@ pub async fn run(
         _ => "medium",
     };
     let mut cmd = Command::new(executable("pi")?);
-    cmd.args(["--mode", "rpc", "--provider", "ditto", "--model", &t.model, "--thinking", thinking])
-        .arg("--agent-dir")
-        .arg(agent.path())
-        .arg("--session-dir")
-        .arg(&sessions)
-        .arg("--append-system-prompt")
-        .arg(&system)
-        .arg("-e")
-        .arg(&ext)
-        .args([
-            "--tools",
-            if plan { "read,grep,find,ls" } else { "read,bash,edit,write,grep,find,ls" },
-        ]);
+    cmd.args([
+        "--mode",
+        "rpc",
+        "--provider",
+        "ditto",
+        "--model",
+        &t.model,
+        "--thinking",
+        thinking,
+    ])
+    .arg("--agent-dir")
+    .arg(agent.path())
+    .arg("--session-dir")
+    .arg(&sessions)
+    .arg("--append-system-prompt")
+    .arg(&system)
+    .arg("-e")
+    .arg(&ext)
+    .args([
+        "--tools",
+        if plan {
+            "read,grep,find,ls"
+        } else {
+            "read,bash,edit,write,grep,find,ls"
+        },
+    ]);
     let sid = match (&t.session, t.fork) {
         (Some(s), true) => {
             let new = Uuid::new_v4().to_string();
@@ -174,7 +204,9 @@ pub async fn run(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    let mut child = cmd.spawn().map_err(|e| format!("Could not start Pi: {e}"))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Could not start Pi: {e}"))?;
     let pid = child.id().ok_or("Missing process id.")?;
     let mut w = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
@@ -309,7 +341,10 @@ pub async fn run(
     unsafe {
         libc::kill(-(pid as i32), libc::SIGTERM);
     }
-    if tokio::time::timeout(std::time::Duration::from_secs(3), child.wait()).await.is_err() {
+    if tokio::time::timeout(std::time::Duration::from_secs(3), child.wait())
+        .await
+        .is_err()
+    {
         unsafe {
             libc::kill(-(pid as i32), libc::SIGKILL);
         }
@@ -318,8 +353,19 @@ pub async fn run(
     let tail = diagnostics.await.unwrap_or_default();
     match outcome {
         Err(e) if e.starts_with("Pi closed") => {
-            let last = tail.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(300).collect::<String>();
-            Err(if last.is_empty() { e } else { format!("{e} {last}") })
+            let last = tail
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("")
+                .chars()
+                .take(300)
+                .collect::<String>();
+            Err(if last.is_empty() {
+                e
+            } else {
+                format!("{e} {last}")
+            })
         }
         Err(e) => Err(e),
         Ok(()) => event(&ch, json!({"complete": true})),

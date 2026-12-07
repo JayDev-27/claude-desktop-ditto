@@ -19,12 +19,7 @@ import {
   Camera,
   Code2,
 } from "lucide-react";
-import {
-  activeProvider,
-  providers,
-  type Settings as Prefs,
-  type Store,
-} from "./model";
+import { activeProvider, providers, type Settings as Prefs, type Store } from "./model";
 import { native } from "./bridge";
 import { Choice, Modal, Row, Toggle } from "./UI";
 import { permissionModes } from "./ClaudeCode";
@@ -62,22 +57,9 @@ type Props = {
   remove: (id: string) => void;
   notify: (s: string) => void;
   catalogs: Record<string, { id: string; name: string }[]>;
-  discover: (
-    id: string,
-    base?: string,
-  ) => Promise<{ id: string; name: string }[]>;
+  discover: (id: string, base?: string) => Promise<{ id: string; name: string }[]>;
 };
-export function Settings({
-  s,
-  patch,
-  close,
-  initial,
-  restore,
-  remove,
-  notify,
-  catalogs,
-  discover,
-}: Props) {
+export function Settings({ s, patch, close, initial, restore, remove, notify, catalogs, discover }: Props) {
   const [confirmDelete, setConfirmDelete] = useState("");
   const [tab, setTab] = useState<SettingTab>(initial),
     [query, setQuery] = useState(""),
@@ -112,8 +94,7 @@ export function Settings({
     if (
       !(
         u.protocol === "https:" ||
-        (u.protocol === "http:" &&
-          ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname))
+        (u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname))
       ) ||
       u.search ||
       u.hash ||
@@ -121,8 +102,7 @@ export function Settings({
       u.password
     )
       throw Error("Use an HTTPS endpoint or HTTP on localhost.");
-    if (key.trim())
-      await native("set_key", { provider: { ...p, base: next }, key });
+    if (key.trim()) await native("set_key", { provider: { ...p, base: next }, key });
     patch({
       bases: { ...prefs.bases, [p.id]: next },
       models: { ...prefs.models, [p.id]: id.trim() },
@@ -147,11 +127,7 @@ export function Settings({
           {groups
             .filter(([t]) => t.toLowerCase().includes(query.toLowerCase()))
             .map(([t, I]) => (
-              <button
-                key={t}
-                className={tab === t ? "selected" : ""}
-                onClick={() => setTab(t)}
-              >
+              <button key={t} className={tab === t ? "selected" : ""} onClick={() => setTab(t)}>
                 <I />
                 {t}
               </button>
@@ -172,10 +148,19 @@ export function Settings({
                       ["claude", "Claude Code", "Your skills, plugins, hooks, slash commands and MCP servers"],
                       ["codex", "Codex", "OpenAI's Codex App Server, with your ChatGPT login"],
                       ["deepseek", "DeepSeek Harness", "DeepSeek AI's plugin-based agent, on your selected provider"],
-                      ["ditto", "Ditto Code", "Ditto's own agent on Pi: permission cards, read-only plan mode, trimmed tool output to save tokens"],
+                      [
+                        "ditto",
+                        "Ditto Code",
+                        "Ditto's own agent on Pi: permission cards, read-only plan mode, trimmed tool output to save tokens",
+                      ],
                     ] as const
                   ).map(([id, label, help]) => (
-                    <Choice key={id} radio checked={(prefs.engine ?? "opencode") === id} onClick={() => patch({ engine: id })}>
+                    <Choice
+                      key={id}
+                      radio
+                      checked={(prefs.engine ?? "opencode") === id}
+                      onClick={() => patch({ engine: id })}
+                    >
                       <span>
                         {label}
                         <small>{help}</small>
@@ -186,19 +171,19 @@ export function Settings({
                 <details className="harness-more" open={prefs.engine === "claude-codex" || prefs.engine === "direct"}>
                   <summary>More harnesses</summary>
                   <div className="form" role="radiogroup" aria-label="More harnesses">
-                  {(
-                    [
-                      ["claude-codex", "Claude Code + Codex", "Claude Code with a read-only Codex review tool"],
-                      ["direct", "Direct model", "Any provider's model, with reviewed file reads and edits"],
-                    ] as const
-                  ).map(([id, label, help]) => (
-                    <Choice key={id} radio checked={prefs.engine === id} onClick={() => patch({ engine: id })}>
-                      <span>
-                        {label}
-                        <small>{help}</small>
-                      </span>
-                    </Choice>
-                  ))}
+                    {(
+                      [
+                        ["claude-codex", "Claude Code + Codex", "Claude Code with a read-only Codex review tool"],
+                        ["direct", "Direct model", "Any provider's model, with reviewed file reads and edits"],
+                      ] as const
+                    ).map(([id, label, help]) => (
+                      <Choice key={id} radio checked={prefs.engine === id} onClick={() => patch({ engine: id })}>
+                        <span>
+                          {label}
+                          <small>{help}</small>
+                        </span>
+                      </Choice>
+                    ))}
                   </div>
                 </details>
               </div>
@@ -223,9 +208,7 @@ export function Settings({
                 <select
                   aria-label="Default permission mode"
                   value={prefs.permissionMode}
-                  onChange={(e) =>
-                    patch({ permissionMode: e.target.value, planOnly: e.target.value === "plan" })
-                  }
+                  onChange={(e) => patch({ permissionMode: e.target.value, planOnly: e.target.value === "plan" })}
                 >
                   {permissionModes
                     .filter(([id]) => id !== "bypassPermissions" || prefs.allowBypass)
@@ -254,9 +237,7 @@ export function Settings({
                 <select
                   aria-label="Claude Code inference"
                   value={prefs.claudeInference}
-                  onChange={(e) =>
-                    patch({ claudeInference: e.target.value as Prefs["claudeInference"] })
-                  }
+                  onChange={(e) => patch({ claudeInference: e.target.value as Prefs["claudeInference"] })}
                 >
                   <option value="auto">Automatic</option>
                   <option value="provider">Ditto provider</option>
@@ -267,10 +248,7 @@ export function Settings({
           )}
           {tab === "General" && (
             <>
-              <Row
-                name="Send with Enter"
-                help="Use Shift + Enter for a new line."
-              >
+              <Row name="Send with Enter" help="Use Shift + Enter for a new line.">
                 <Toggle
                   label="Send with Enter"
                   value={prefs.sendEnter}
@@ -287,25 +265,15 @@ export function Settings({
                   onChange={(notifications) => patch({ notifications })}
                 />
               </Row>
-              <Row
-                name="Recent chats"
-                help="Show recent conversations in the sidebar."
-              >
+              <Row name="Recent chats" help="Show recent conversations in the sidebar.">
                 <Toggle
                   label="Recent chats"
                   value={prefs.showRecents}
                   onChange={(showRecents) => patch({ showRecents })}
                 />
               </Row>
-              <Row
-                name="Project tools"
-                help="Let models request file reads and propose edits in Code."
-              >
-                <Toggle
-                  label="Project tools"
-                  value={prefs.tools}
-                  onChange={(tools) => patch({ tools })}
-                />
+              <Row name="Project tools" help="Let models request file reads and propose edits in Code.">
+                <Toggle label="Project tools" value={prefs.tools} onChange={(tools) => patch({ tools })} />
               </Row>
               <Row name="Desktop version">
                 <span>0.1.2</span>
@@ -316,11 +284,7 @@ export function Settings({
             <>
               <div className="themes">
                 {(["light", "dark", "system"] as const).map((t) => (
-                  <button
-                    key={t}
-                    className={prefs.theme === t ? "picked" : ""}
-                    onClick={() => patch({ theme: t })}
-                  >
+                  <button key={t} className={prefs.theme === t ? "picked" : ""} onClick={() => patch({ theme: t })}>
                     <div className={"swatch " + t}>
                       <i />
                       <span />
@@ -337,9 +301,7 @@ export function Settings({
                 <select
                   aria-label="Code layout"
                   value={prefs.codeLayout}
-                  onChange={(e) =>
-                    patch({ codeLayout: e.target.value as "claude" | "codex" })
-                  }
+                  onChange={(e) => patch({ codeLayout: e.target.value as "claude" | "codex" })}
                 >
                   <option value="claude">Claude Desktop</option>
                   <option value="codex">Codex Desktop</option>
@@ -382,8 +344,7 @@ export function Settings({
                   value={prefs.transcriptWidth}
                   onChange={(e) =>
                     patch({
-                      transcriptWidth: e.target
-                        .value as Prefs["transcriptWidth"],
+                      transcriptWidth: e.target.value as Prefs["transcriptWidth"],
                     })
                   }
                 >
@@ -410,9 +371,7 @@ export function Settings({
                 <select
                   aria-label="Conversation text size"
                   value={prefs.size}
-                  onChange={(e) =>
-                    patch({ size: e.target.value as Prefs["size"] })
-                  }
+                  onChange={(e) => patch({ size: e.target.value as Prefs["size"] })}
                 >
                   {["compact", "standard", "large"].map((v) => (
                     <option key={v}>{v}</option>
@@ -434,10 +393,7 @@ export function Settings({
               </div>
               <label>
                 Provider
-                <select
-                  value={p.id}
-                  onChange={(e) => patch({ provider: e.target.value })}
-                >
+                <select value={p.id} onChange={(e) => patch({ provider: e.target.value })}>
                   {providers.map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.name}
@@ -447,11 +403,7 @@ export function Settings({
               </label>
               <label>
                 Base URL
-                <input
-                  value={base}
-                  onChange={(e) => setBase(e.target.value)}
-                  spellCheck={false}
-                />
+                <input value={base} onChange={(e) => setBase(e.target.value)} spellCheck={false} />
               </label>
               <label>
                 API key
@@ -459,11 +411,7 @@ export function Settings({
                   type="password"
                   value={key}
                   autoComplete="off"
-                  placeholder={
-                    p.local
-                      ? "Optional for local servers"
-                      : "Enter a new key to save it on this Mac"
-                  }
+                  placeholder={p.local ? "Optional for local servers" : "Enter a new key to save it on this Mac"}
                   onChange={(e) => setKey(e.target.value)}
                 />
               </label>
@@ -483,11 +431,7 @@ export function Settings({
                 </datalist>
               </label>
               <div className="actions">
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => run(saveProvider)}
-                >
+                <button className="primary" disabled={busy} onClick={() => run(saveProvider)}>
                   Save connection
                 </button>
                 <button
@@ -495,10 +439,7 @@ export function Settings({
                   onClick={() =>
                     run(async () => {
                       await saveProvider();
-                      const list = await discover(
-                        p.id,
-                        base.trim().replace(/\/+$/, ""),
-                      );
+                      const list = await discover(p.id, base.trim().replace(/\/+$/, ""));
                       if (!id && list[0]) setId(list[0].id);
                       return list.length + " compatible models found.";
                     })
@@ -523,15 +464,14 @@ export function Settings({
               </div>
               {p.id === "opencode" && (
                 <small>
-                  Use a Console model enabled for external inference. OpenCode
-                  keeps its free models for its own client: pick OpenCode as
-                  the coding harness in Settings → Code to use them.
+                  Use a Console model enabled for external inference. OpenCode keeps its free models for its own client:
+                  pick OpenCode as the coding harness in Settings → Code to use them.
                 </small>
               )}
               {p.freeOnly && (
                 <small>
-                  Discovery includes model IDs with zero-priced input and
-                  output. An OpenRouter API key is required for chat.
+                  Discovery includes model IDs with zero-priced input and output. An OpenRouter API key is required for
+                  chat.
                 </small>
               )}
               {status && (
@@ -564,9 +504,7 @@ export function Settings({
                       }}
                     />
                   </label>
-                  {prefs.avatar && (
-                    <button onClick={() => patch({ avatar: "" })}>Remove</button>
-                  )}
+                  {prefs.avatar && <button onClick={() => patch({ avatar: "" })}>Remove</button>}
                 </div>
               </Row>
               <Row name="Full name">
@@ -585,10 +523,7 @@ export function Settings({
                   onChange={(e) => patch({ displayName: e.target.value })}
                 />
               </Row>
-              <Row
-                name="What best describes your work?"
-                help="Shared with the model so answers fit how you work."
-              >
+              <Row name="What best describes your work?" help="Shared with the model so answers fit how you work.">
                 <select
                   aria-label="What best describes your work?"
                   value={prefs.work}
@@ -629,13 +564,7 @@ export function Settings({
             <>
               <p className="muted">Choose a companion for your workspace.</p>
               <div className="pet-options">
-                {[
-                  "none",
-                  "miso",
-                  "ember",
-                  "moon",
-                  ...prefs.customPets.map((v) => v.id),
-                ].map((k) => (
+                {["none", "miso", "ember", "moon", ...prefs.customPets.map((v) => v.id)].map((k) => (
                   <div key={k} className={prefs.pet === k ? "picked" : ""}>
                     {k === "none" ? <Box size={36} /> : <Pet kind={k} />}
                     <button
@@ -702,20 +631,14 @@ export function Settings({
                   }}
                 />
                 <small>
-                  Codex pet atlas: 1536 × 1872 (v1, 8 × 9) or 1536 × 2288 (v2,
-                  8 × 11) PNG or WebP with 192 × 208 cells.
+                  Codex pet atlas: 1536 × 1872 (v1, 8 × 9) or 1536 × 2288 (v2, 8 × 11) PNG or WebP with 192 × 208 cells.
                 </small>
               </label>
-              <Row
-                name="Codex pets"
-                help="Import pets you hatched in Codex from ~/.codex/pets."
-              >
+              <Row name="Codex pets" help="Import pets you hatched in Codex from ~/.codex/pets.">
                 <button
                   onClick={async () => {
                     try {
-                      const found = await native<
-                        { name: string; mime: string; data: string }[]
-                      >("codex_pets");
+                      const found = await native<{ name: string; mime: string; data: string }[]>("codex_pets");
                       if (!found.length) {
                         setStatus("No Codex pets found in ~/.codex/pets.");
                         return;
@@ -758,10 +681,7 @@ export function Settings({
                 />
               </Row>
               {prefs.pet !== "none" && (
-                <Row
-                  name="Desktop companion"
-                  help="Keep your pet above other windows. Drag its name to move it."
-                >
+                <Row name="Desktop companion" help="Keep your pet above other windows. Drag its name to move it.">
                   <button
                     onClick={async () => {
                       try {
@@ -772,8 +692,7 @@ export function Settings({
                       }
                     }}
                   >
-                    {prefs.floatingPet ? "Hide companion" : "Pop out"}{" "}
-                    <ChevronRight size={13} />
+                    {prefs.floatingPet ? "Hide companion" : "Pop out"} <ChevronRight size={13} />
                   </button>
                 </Row>
               )}
@@ -782,7 +701,11 @@ export function Settings({
           {tab === "Keyboard shortcuts" && (
             <>
               <Row name="Enter sends the message" help="Turn off to make Enter start a new line; ⌘ Enter then sends.">
-                <Toggle label="Enter sends the message" value={prefs.sendEnter} onChange={(sendEnter) => patch({ sendEnter })} />
+                <Toggle
+                  label="Enter sends the message"
+                  value={prefs.sendEnter}
+                  onChange={(sendEnter) => patch({ sendEnter })}
+                />
               </Row>
               {shortcutGroups(prefs.sendEnter).map(([group, keys]) => (
                 <section key={group} className="shortcut-group">
@@ -847,14 +770,9 @@ export function Settings({
                 <span>{s.projects.length}</span>
               </Row>
               <Row name="Workspace data">
-                <span>
-                  {(new Blob([JSON.stringify(s)]).size / 1024).toFixed(1)} KiB
-                </span>
+                <span>{(new Blob([JSON.stringify(s)]).size / 1024).toFixed(1)} KiB</span>
               </Row>
-              <Row
-                name="Export conversations"
-                help="Save your local chat history as JSON."
-              >
+              <Row name="Export conversations" help="Save your local chat history as JSON.">
                 <button
                   onClick={() =>
                     native<boolean>("export_text", {
@@ -877,7 +795,13 @@ export function Settings({
 }
 
 const size = (b: number) =>
-  b < 1024 ? `${b} B` : b < 1024 ** 2 ? `${(b / 1024).toFixed(1)} KB` : b < 1024 ** 3 ? `${(b / 1024 ** 2).toFixed(1)} MB` : `${(b / 1024 ** 3).toFixed(2)} GB`;
+  b < 1024
+    ? `${b} B`
+    : b < 1024 ** 2
+      ? `${(b / 1024).toFixed(1)} KB`
+      : b < 1024 ** 3
+        ? `${(b / 1024 ** 2).toFixed(1)} MB`
+        : `${(b / 1024 ** 3).toFixed(2)} GB`;
 type Place = { id: string; label: string; path: string; bytes: number; files: number; clearable: boolean };
 /** Disk use by Ditto, with Clear for backups and harness history, like
  * Claude Desktop's Settings → Storage. Conversations are never cleared here. */
@@ -979,11 +903,25 @@ function shrinkImage(file: File) {
 type HarnessState = { version: string | null; loggedIn: boolean };
 /** Install and sign in to Claude Code and Codex from inside Ditto. */
 function HarnessSetup() {
-  const [state, setState] = useState<{ claude: HarnessState; codex: HarnessState; opencode?: HarnessState; deepseek?: HarnessState; ditto?: HarnessState } | null>(null);
+  const [state, setState] = useState<{
+    claude: HarnessState;
+    codex: HarnessState;
+    opencode?: HarnessState;
+    deepseek?: HarnessState;
+    ditto?: HarnessState;
+  } | null>(null);
   const [busy, setBusy] = useState("");
   const [issue, setIssue] = useState("");
   const load = () =>
-    native<{ claude: HarnessState; codex: HarnessState; opencode?: HarnessState; deepseek?: HarnessState; ditto?: HarnessState }>("harness_setup").then(setState).catch(() => {});
+    native<{
+      claude: HarnessState;
+      codex: HarnessState;
+      opencode?: HarnessState;
+      deepseek?: HarnessState;
+      ditto?: HarnessState;
+    }>("harness_setup")
+      .then(setState)
+      .catch(() => {});
   useEffect(() => {
     void load();
   }, []);
@@ -1003,10 +941,18 @@ function HarnessSetup() {
     <>
       {(
         [
-          ["claude", "Claude Code", "Anthropic's official installer. Needs a Claude Pro, Max, Team or Console account, or a custom model below."],
+          [
+            "claude",
+            "Claude Code",
+            "Anthropic's official installer. Needs a Claude Pro, Max, Team or Console account, or a custom model below.",
+          ],
           ["codex", "Codex", "OpenAI's official installer (Apache-2.0). Sign in with ChatGPT, or use a custom model."],
           ["opencode", "OpenCode", "OpenCode's official installer (MIT). Free models work without an account."],
-          ["deepseek", "DeepSeek Harness", "DeepSeek AI's npm package (MIT, needs Node 24.9+). Runs on your selected provider."],
+          [
+            "deepseek",
+            "DeepSeek Harness",
+            "DeepSeek AI's npm package (MIT, needs Node 24.9+). Runs on your selected provider.",
+          ],
           ["ditto", "Ditto Code", "Ditto's harness on Pi (MIT, official installer). Runs on your selected provider."],
         ] as const
       ).map(([id, label, help]) => {
@@ -1019,7 +965,14 @@ function HarnessSetup() {
               !state
                 ? "Checking…"
                 : h?.version
-                  ? h.version + (id === "opencode" ? " · free models ready" : id === "deepseek" || id === "ditto" ? " · uses your provider" : h.loggedIn ? " · signed in" : " · not signed in")
+                  ? h.version +
+                    (id === "opencode"
+                      ? " · free models ready"
+                      : id === "deepseek" || id === "ditto"
+                        ? " · uses your provider"
+                        : h.loggedIn
+                          ? " · signed in"
+                          : " · not signed in")
                   : help
             }
           >

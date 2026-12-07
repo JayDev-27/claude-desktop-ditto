@@ -42,7 +42,11 @@ fn resources(app: &AppHandle) -> Result<PathBuf> {
 #[tauri::command]
 pub fn start_recording(app: AppHandle, state: tauri::State<'_, VoiceState>) -> Result<()> {
     let model_dir = resources(&app)?;
-    if !model_dir.join("ggml-base-q5_1.bin").is_file() { return Err("The local transcription model is missing. Rebuild Ditto’s voice resources.".into()); }
+    if !model_dir.join("ggml-base-q5_1.bin").is_file() {
+        return Err(
+            "The local transcription model is missing. Rebuild Ditto’s voice resources.".into(),
+        );
+    }
     let mut active = lock(&state)?;
     if active.is_some() {
         return Err("A recording is already in progress.".into());

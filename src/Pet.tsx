@@ -71,11 +71,7 @@ const reducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** Advance through a state's frames. One-shot states call `done` after a full pass. */
-function useFrame(
-  state: PetState,
-  timing: { frames: number; ms: number },
-  done?: () => void,
-) {
+function useFrame(state: PetState, timing: { frames: number; ms: number }, done?: () => void) {
   const [frame, setFrame] = useState(0);
   const finish = useRef(done);
   finish.current = done;
@@ -179,15 +175,11 @@ export function Pet({
           ]
         : [];
   const draw = (px: Px[], prefix: string) =>
-    px.map(([x, y, w, h, fill], i) => (
-      <rect key={prefix + i} x={x} y={y} width={w} height={h} fill={fill} />
-    ));
+    px.map(([x, y, w, h, fill], i) => <rect key={prefix + i} x={x} y={y} width={w} height={h} fill={fill} />);
   return (
     <button
       type="button"
-      className={
-        "pet state-" + shown + (art ? " sprite" : "") + (scene ? " scene" : "")
-      }
+      className={"pet state-" + shown + (art ? " sprite" : "") + (scene ? " scene" : "")}
       data-state={shown}
       data-frame={frame}
       style={
@@ -213,24 +205,11 @@ export function Pet({
           }}
         />
       ) : (
-        <svg
-          viewBox={box.join(" ")}
-          shapeRendering="crispEdges"
-          aria-hidden="true"
-        >
+        <svg viewBox={box.join(" ")} shapeRendering="crispEdges" aria-hidden="true">
           {scene?.back && draw(scene.back(frame, body), "b")}
           {rows.flatMap((r, y) =>
             [...r].map((c, x) =>
-              colors[c] ? (
-                <rect
-                  key={x + "," + y}
-                  x={x}
-                  y={y}
-                  width="1"
-                  height="1"
-                  fill={colors[c]}
-                />
-              ) : null,
+              colors[c] ? <rect key={x + "," + y} x={x} y={y} width="1" height="1" fill={colors[c]} /> : null,
             ),
           )}
           {draw(eyes, "e")}
@@ -271,11 +250,11 @@ export function PetWindow({ kind }: { kind: string }) {
   }, []);
   // Face the direction the companion is being dragged, like the Codex pet.
   useEffect(() => {
-    let last: number | undefined, settle = 0;
+    let last: number | undefined,
+      settle = 0;
     const w = getCurrentWindow();
     const un = w.onMoved(({ payload }) => {
-      if (last !== undefined && payload.x !== last)
-        setMoving(payload.x > last ? "running-right" : "running-left");
+      if (last !== undefined && payload.x !== last) setMoving(payload.x > last ? "running-right" : "running-left");
       last = payload.x;
       clearTimeout(settle);
       settle = window.setTimeout(() => setMoving(null), 260);
@@ -285,8 +264,7 @@ export function PetWindow({ kind }: { kind: string }) {
       un.then((f) => f());
     };
   }, []);
-  const state =
-    moving ?? (known.has(status) ? (status as PetState) : stateFor(status));
+  const state = moving ?? (known.has(status) ? (status as PetState) : stateFor(status));
   const startDrag = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const x = e.clientX,
@@ -294,7 +272,9 @@ export function PetWindow({ kind }: { kind: string }) {
     const move = (m: PointerEvent) => {
       if (Math.hypot(m.clientX - x, m.clientY - y) < 4) return;
       cleanup();
-      getCurrentWindow().startDragging().catch(() => {});
+      getCurrentWindow()
+        .startDragging()
+        .catch(() => {});
     };
     const cleanup = () => {
       window.removeEventListener("pointermove", move);
@@ -305,15 +285,15 @@ export function PetWindow({ kind }: { kind: string }) {
   };
   return (
     <div className={"pet-window" + (chat ? " chatting" : "")}>
-      {statusText[state] && <div className="pet-bubble" role="status">{statusText[state]}</div>}
+      {statusText[state] && (
+        <div className="pet-bubble" role="status">
+          {statusText[state]}
+        </div>
+      )}
       <div className="pet-stage">
         <Pet kind={visibleKind} state={state} size={92} onPointerDown={startDrag} />
         <div className="pet-actions">
-          <button
-            aria-label="Quick chat"
-            title="Quick chat"
-            onClick={() => setChat((v) => !v)}
-          >
+          <button aria-label="Quick chat" title="Quick chat" onClick={() => setChat((v) => !v)}>
             <ArrowUp size={11} />
           </button>
           <button

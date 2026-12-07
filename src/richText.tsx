@@ -69,8 +69,14 @@ export function rehypeSecrets() {
 let mermaidReady: Promise<typeof import("mermaid").default> | undefined;
 const loadMermaid = () =>
   (mermaidReady ??= import("mermaid").then(({ default: m }) => {
-    const dark = document.documentElement.dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches;
-    m.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral", fontFamily: "inherit" });
+    const dark =
+      document.documentElement.dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches;
+    m.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: dark ? "dark" : "neutral",
+      fontFamily: "inherit",
+    });
     return m;
   }));
 

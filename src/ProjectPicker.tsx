@@ -63,8 +63,9 @@ export default function ProjectPicker({
       window.removeEventListener("blur", close);
     };
   }, [close, naming]);
-  const list = (order === "recent" ? [...projects].reverse() : [...projects].sort((a, b) => leaf(a).localeCompare(leaf(b))))
-    .filter((p) => leaf(p).toLowerCase().includes(query.trim().toLowerCase()));
+  const list = (
+    order === "recent" ? [...projects].reverse() : [...projects].sort((a, b) => leaf(a).localeCompare(leaf(b)))
+  ).filter((p) => leaf(p).toLowerCase().includes(query.trim().toLowerCase()));
   const submit = async () => {
     if (!naming?.trim()) return;
     setError("");
@@ -117,13 +118,7 @@ export default function ProjectPicker({
           <p className="picker-empty">No matching projects.</p>
         ) : (
           list.map((p) => (
-            <button
-              type="button"
-              key={p}
-              title={p}
-              aria-current={p === current || undefined}
-              onClick={() => choose(p)}
-            >
+            <button type="button" key={p} title={p} aria-current={p === current || undefined} onClick={() => choose(p)}>
               <Folder />
               <span>{leaf(p)}</span>
               {p === current && <Check className="picked" />}

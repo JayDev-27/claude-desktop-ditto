@@ -1,8 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { diffLines } from "diff";
-const BrowserPanel = lazy(() =>
-  import("./BrowserPanel").then((v) => ({ default: v.BrowserPanel })),
-);
+const BrowserPanel = lazy(() => import("./BrowserPanel").then((v) => ({ default: v.BrowserPanel })));
 import {
   ArrowLeft,
   Terminal,
@@ -56,9 +54,7 @@ export function Inspector({
   close: () => void;
   attach: (v: Attachment) => void;
 }) {
-  const [tab, setTab] = useState<"home" | "files" | "diff" | "browser">(
-      initialTab,
-    ),
+  const [tab, setTab] = useState<"home" | "files" | "diff" | "browser">(initialTab),
     [list, setList] = useState<string[]>([]),
     [query, setQuery] = useState(""),
     [path, setPath] = useState(""),
@@ -114,15 +110,9 @@ export function Inspector({
     setBusy(true);
     const load =
       tab === "files"
-        ? native<string[]>("project_files", { root }).then(
-            (v) => live && setList(v),
-          )
-        : native<string>("git_diff", { root }).then(
-            (v) => live && setContent(v),
-          );
-    load
-      .catch((e) => live && setError(String(e)))
-      .finally(() => live && setBusy(false));
+        ? native<string[]>("project_files", { root }).then((v) => live && setList(v))
+        : native<string>("git_diff", { root }).then((v) => live && setContent(v));
+    load.catch((e) => live && setError(String(e))).finally(() => live && setBusy(false));
     return () => {
       live = false;
     };
@@ -166,10 +156,7 @@ export function Inspector({
             : "Project"}
         </b>
         {tab !== "home" && tab !== "browser" && root && (
-          <IconButton
-            onClick={() => setRefresh((n) => n + 1)}
-            label="Refresh project"
-          >
+          <IconButton onClick={() => setRefresh((n) => n + 1)} label="Refresh project">
             <RefreshCw />
           </IconButton>
         )}
@@ -265,14 +252,25 @@ export function Inspector({
           )}
           {cardMenu && setHiddenCards && (
             <>
-              <div className="card-menu-scrim" onClick={() => setCardMenu(null)} onContextMenu={(e) => (e.preventDefault(), setCardMenu(null))} />
-              <div className="card-menu" role="menu" aria-label="Rail cards" style={{ left: cardMenu.x, top: cardMenu.y }}>
+              <div
+                className="card-menu-scrim"
+                onClick={() => setCardMenu(null)}
+                onContextMenu={(e) => (e.preventDefault(), setCardMenu(null))}
+              />
+              <div
+                className="card-menu"
+                role="menu"
+                aria-label="Rail cards"
+                style={{ left: cardMenu.x, top: cardMenu.y }}
+              >
                 {cards.map(([id, name]) => (
                   <button
                     key={id}
                     role="menuitemcheckbox"
                     aria-checked={shows(id)}
-                    onClick={() => setHiddenCards(shows(id) ? [...hiddenCards, id] : hiddenCards.filter((x) => x !== id))}
+                    onClick={() =>
+                      setHiddenCards(shows(id) ? [...hiddenCards, id] : hiddenCards.filter((x) => x !== id))
+                    }
                   >
                     <span className="check">{shows(id) ? "✓" : ""}</span>
                     {name}
@@ -310,17 +308,11 @@ export function Inspector({
       )}
       {!claudeLayout && (
         <div className="tabs">
-          <button
-            className={tab === "files" ? "current" : ""}
-            onClick={() => setTab("files")}
-          >
+          <button className={tab === "files" ? "current" : ""} onClick={() => setTab("files")}>
             <Files />
             Files
           </button>
-          <button
-            className={tab === "diff" ? "current" : ""}
-            onClick={() => setTab("diff")}
-          >
+          <button className={tab === "diff" ? "current" : ""} onClick={() => setTab("diff")}>
             <GitPullRequest />
             Changes
           </button>
@@ -337,11 +329,7 @@ export function Inspector({
         <>
           <label className="searchmini">
             <Search />
-            <input
-              placeholder="Find file"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+            <input placeholder="Find file" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
           <div className="filelist">
             {list
@@ -370,10 +358,7 @@ export function Inspector({
         </>
       )}
       {root && (path || tab === "diff") && !error && !busy && (
-        <pre className="filetext">
-          {content ||
-            (tab === "diff" ? "Working tree is clean." : "Empty file.")}
-        </pre>
+        <pre className="filetext">{content || (tab === "diff" ? "Working tree is clean." : "Empty file.")}</pre>
       )}
     </aside>
   );
@@ -438,11 +423,7 @@ export function Review({
     }
   };
   return (
-    <Modal
-      title={write ? "Review file edit" : "Review file read"}
-      close={close}
-      wide
-    >
+    <Modal title={write ? "Review file edit" : "Review file read"} close={close} wide>
       <div className="form">
         <strong>{path}</strong>
         <small>
@@ -455,10 +436,7 @@ export function Review({
           (write ? (
             <pre className="diff">
               {diffLines(before || "", after || "").map((part, i) => (
-                <span
-                  key={i}
-                  className={part.added ? "add" : part.removed ? "remove" : ""}
-                >
+                <span key={i} className={part.added ? "add" : part.removed ? "remove" : ""}>
                   {part.value}
                 </span>
               ))}
@@ -467,17 +445,10 @@ export function Review({
             <pre>{before}</pre>
           ))}
         <div className="actions">
-          <button
-            disabled={busy}
-            onClick={() => finish("User declined this request.")}
-          >
+          <button disabled={busy} onClick={() => finish("User declined this request.")}>
             Decline
           </button>
-          <button
-            disabled={!ready || busy}
-            className="primary"
-            onClick={approve}
-          >
+          <button disabled={!ready || busy} className="primary" onClick={approve}>
             {write ? "Apply edit" : "Allow read"}
           </button>
         </div>
