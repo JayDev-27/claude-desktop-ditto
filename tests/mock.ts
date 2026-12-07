@@ -344,6 +344,17 @@ export async function workspace(page: Page) {
             throw Error("Connection reset");
           } else if (String(a.body.messages.at(-1).content).startsWith("Your previous reply was cut off")) {
             push({ choices: [{ delta: { content: "and the second half." } }] });
+          } else if (a.body.messages.at(-1).content === "Draw the flow") {
+            push({
+              choices: [
+                {
+                  delta: {
+                    content:
+                      "Your key sk-or-v1-abcdefghijklmnopqrstuvwx1234 is set.\n\n```mermaid\nflowchart LR\n  Ask --> Plan --> Ship\n```\n\n```bash\nexport KEY=sk-or-v1-abcdefghijklmnopqrstuvwx1234\necho done\n```",
+                  },
+                },
+              ],
+            });
           } else if (a.body.messages.at(-1).content === "Stream slowly") {
             // Two big chunks far apart, like a bursty network.
             push({ choices: [{ delta: { content: "Alpha ".repeat(40) } }] });

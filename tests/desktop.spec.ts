@@ -1633,3 +1633,34 @@ test("Ditto Code runs on the selected provider with Claude-style permission card
   expect(turn.permissionMode).toBe("manual");
   expect(await page.evaluate(() => (window as any).dittoDecision?.allow)).toBe(true);
 });
+
+test("Mermaid blocks draw as diagrams, keys are masked and triple-click selects a code block", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Draw the flow");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  // The flowchart renders as an SVG diagram, with a toggle back to its source.
+  const diagram = page.getByRole("img", { name: "Mermaid diagram" });
+  await expect(diagram.locator("svg")).toBeVisible({ timeout: 15000 });
+  await expect(diagram).toContainText("Plan");
+  const view = page.getByRole("group", { name: "Diagram view" });
+  await view.getByRole("button", { name: "Code" }).click();
+  await expect(page.locator(".code-block pre").first()).toContainText("Ask --> Plan --> Ship");
+  await view.getByRole("button", { name: "Diagram" }).click();
+  await expect(diagram).toBeVisible();
+  // Keys are masked in prose and in code until the eye is pressed.
+  const full = "sk-or-v1-abcdefghijklmnopqrstuvwx1234";
+  await expect(page.locator(".messages")).not.toContainText(full);
+  await expect(page.locator(".secret")).toContainText("sk-••••");
+  await page.getByRole("button", { name: "Show secret", exact: true }).click();
+  await expect(page.locator(".secret")).toContainText(full);
+  const bash = page.locator(".code-block", { hasText: "echo done" });
+  await expect(bash.locator("pre")).not.toContainText(full);
+  await bash.getByRole("button", { name: "Show secrets" }).click();
+  await expect(bash.locator("pre")).toContainText(full);
+  // Triple-click selects the whole block, both lines.
+  await bash.locator("pre").click({ clickCount: 3 });
+  const selected = await page.evaluate(() => getSelection()?.toString() ?? "");
+  expect(selected).toContain("export KEY=");
+  expect(selected).toContain("echo done");
+});

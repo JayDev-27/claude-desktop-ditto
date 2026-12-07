@@ -3849,6 +3849,68 @@ body.resizing-row * {
   width: 13px;
   height: 13px;
 }
+.code-block-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.code-block-head .segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--field);
+  border: 1px solid var(--line);
+}
+.code-block-head .segmented button {
+  padding: 2px 8px;
+  border-radius: 5px;
+}
+.code-block-head .segmented button[aria-pressed="true"] {
+  background: var(--float, var(--side));
+  color: var(--text);
+}
+.mermaid-diagram {
+  display: flex;
+  justify-content: center;
+  padding: 16px;
+  overflow-x: auto;
+}
+.mermaid-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+.diagram-error {
+  margin: 0;
+  padding: 6px 12px 10px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.secret {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: baseline;
+}
+.secret button {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--quiet);
+  cursor: pointer;
+}
+.secret button:hover {
+  background: var(--line);
+  color: var(--text);
+}
+.secret svg {
+  width: 13px;
+  height: 13px;
+}
 .message-text .code-block pre {
   margin: 0;
   border: 0;

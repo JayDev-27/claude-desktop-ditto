@@ -3,6 +3,7 @@ import { shortcutGroups } from "./shortcuts";
 import { History } from "./History";
 import { SplitPane } from "./SplitPane";
 import { FindBar } from "./FindBar";
+import { Secret, hasSecret, maskSecrets, rehypeSecrets, useMermaid } from "./richText";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
@@ -83,6 +84,7 @@ import {
   Globe,
   Lightbulb,
   Eye,
+  EyeOff,
   ArrowDown,
   PenLine,
   GraduationCap,
@@ -313,32 +315,77 @@ const chatStyles = {
   },
 } as const;
 
-/** A fenced code block with its language and a Copy button, like Claude's. */
+/** A fenced code block with its language and a Copy button, like Claude's.
+ * Mermaid blocks render as diagrams, secrets are masked until revealed, and a
+ * triple-click selects the whole block. */
 function CodeBlock({ children }: { children?: React.ReactNode }) {
   const [copied, setCopied] = useState(false);
   const code = React.Children.toArray(children)[0] as React.ReactElement<{ className?: string; children?: React.ReactNode }> | undefined;
   const language = /language-([\w+#-]+)/.exec(code?.props?.className ?? "")?.[1] ?? "";
   const text = String(code?.props?.children ?? "").replace(/\n$/, "");
+  const isMermaid = language === "mermaid";
+  const [view, setView] = useState<"diagram" | "code">("diagram");
+  const diagram = useMermaid(text, isMermaid);
+  const secret = hasSecret(text);
+  const [shown, setShown] = useState(false);
+  const showDiagram = isMermaid && view === "diagram" && !!diagram.svg;
   return (
-    <div className="code-block">
+    <div className={"code-block" + (showDiagram ? " is-diagram" : "")}>
       <div className="code-block-head">
         <span>{language || "text"}</span>
-        <button
-          type="button"
-          aria-label={copied ? "Copied" : "Copy code"}
-          title="Copy code"
-          onClick={() => {
-            void navigator.clipboard.writeText(text).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1600);
-            });
+        <div className="code-block-actions">
+          {isMermaid && diagram.svg && (
+            <div className="segmented" role="group" aria-label="Diagram view">
+              <button type="button" aria-pressed={view === "diagram"} onClick={() => setView("diagram")}>Diagram</button>
+              <button type="button" aria-pressed={view === "code"} onClick={() => setView("code")}>Code</button>
+            </div>
+          )}
+          {secret && (
+            <button
+              type="button"
+              aria-label={shown ? "Hide secrets" : "Show secrets"}
+              title={shown ? "Hide secrets" : "Show secrets"}
+              onClick={() => setShown((v) => !v)}
+            >
+              {shown ? <EyeOff /> : <Eye />}
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={copied ? "Copied" : "Copy code"}
+            title="Copy code"
+            onClick={() => {
+              void navigator.clipboard.writeText(text).then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1600);
+              });
+            }}
+          >
+            {copied ? <Check /> : <Copy />}
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+      </div>
+      {showDiagram ? (
+        <div className="mermaid-diagram" role="img" aria-label="Mermaid diagram" dangerouslySetInnerHTML={{ __html: diagram.svg! }} />
+      ) : (
+        <pre
+          onClick={(e) => {
+            // Triple-click selects the whole block, not just one line.
+            if (e.detail !== 3) return;
+            const range = document.createRange();
+            range.selectNodeContents(e.currentTarget);
+            const sel = getSelection();
+            sel?.removeAllRanges();
+            sel?.addRange(range);
           }}
         >
-          {copied ? <Check /> : <Copy />}
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre>{children}</pre>
+          {secret && !shown ? <code className={code?.props?.className}>{maskSecrets(text)}</code> : children}
+        </pre>
+      )}
+      {isMermaid && diagram.error && view === "diagram" && (
+        <p className="diagram-error">Couldn't draw this diagram: {diagram.error}</p>
+      )}
     </div>
   );
 }
@@ -2634,8 +2681,13 @@ export function App({
   const markdown = (text: string) => (
     <Markdown
       remarkPlugins={[remarkGfm]}
+      rehypePlugins={[rehypeSecrets]}
       components={{
         pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+        span: ({ node: _n, ...props }) => {
+          const value = (props as Record<string, unknown>)["data-secret"];
+          return typeof value === "string" ? <Secret value={value} /> : <span {...props} />;
+        },
         a: ({ children, href }) => (
           <a
             href={/^https?:\/\//.test(href || "") ? href : undefined}
