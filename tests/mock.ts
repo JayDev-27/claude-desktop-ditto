@@ -47,6 +47,10 @@ export async function workspace(page: Page) {
           w.stopTurn = undefined;
           return;
         }
+        if (cmd === "set_menu_bar") {
+          (w.menuBar ||= []).push(a.on);
+          return a.on;
+        }
         if (cmd === "launch_at_login") return !!w.atLogin;
         if (cmd === "set_launch_at_login") {
           w.atLogin = a.on;

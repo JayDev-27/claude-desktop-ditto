@@ -205,6 +205,44 @@ fn toggle_quick_entry(app: &tauri::AppHandle) {
         let _ = w.set_focus();
     }
 }
+/// Claude's "Show in menu bar": an icon with Open, New Session, Quick Entry and Quit.
+#[tauri::command]
+fn set_menu_bar(app: tauri::AppHandle, on: bool) -> Result<bool, String> {
+    const ID: &str = "ditto-menu-bar";
+    if !on {
+        app.remove_tray_by_id(ID);
+        return Ok(false);
+    }
+    if app.tray_by_id(ID).is_some() {
+        return Ok(true);
+    }
+    let item = |id: &str, label: &str| MenuItemBuilder::with_id(id, label).build(&app);
+    let menu = Menu::with_items(
+        &app,
+        &[
+            &item("tray-open", "Open Ditto").map_err(|e| e.to_string())?,
+            &item("tray-new", "New Session").map_err(|e| e.to_string())?,
+            &item("tray-quick", "Quick Entry").map_err(|e| e.to_string())?,
+            &tauri::menu::PredefinedMenuItem::separator(&app).map_err(|e| e.to_string())?,
+            &item("tray-quit", "Quit Ditto").map_err(|e| e.to_string())?,
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    tauri::tray::TrayIconBuilder::with_id(ID)
+        .icon_templated(tauri::include_image!("icons/tray.png"))
+        .tooltip("Ditto")
+        .menu(&menu)
+        .build(&app)
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.unminimize();
+        let _ = main.show();
+        let _ = main.set_focus();
+    }
+}
 /// Quick entry's Enter: hand the prompt to the main window as a new chat.
 #[tauri::command]
 fn quick_entry_send(app: tauri::AppHandle, text: String) -> Result<(), String> {
@@ -465,6 +503,20 @@ fn main() {
             Ok(())
         })
         .on_menu_event(|app, event| {
+            match event.id().as_ref() {
+                "tray-open" => return show_main(app),
+                "tray-new" => {
+                    show_main(app);
+                    let _ = app.emit(
+                        "menu-action",
+                        serde_json::json!({ "id": "new", "to": "main" }),
+                    );
+                    return;
+                }
+                "tray-quick" => return toggle_quick_entry(app),
+                "tray-quit" => return app.exit(0),
+                _ => {}
+            }
             // Menu shortcuts act on the window in front, not every session window.
             let windows = app.webview_windows();
             let target = windows
@@ -492,6 +544,7 @@ fn main() {
             reveal_path,
             notify_done,
             set_keep_awake,
+            set_menu_bar,
             login::launch_at_login,
             login::set_launch_at_login,
             open_session_window,

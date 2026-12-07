@@ -861,6 +861,11 @@ export function App({
     if (!desktop || windowSession) return;
     native("set_keep_awake", { on: keepAwake }).catch(() => {});
   }, [keepAwake, windowSession]);
+  const menuBar = !!s.settings.menuBar;
+  useEffect(() => {
+    if (!desktop || windowSession) return;
+    native("set_menu_bar", { on: menuBar }).catch(() => {});
+  }, [menuBar, windowSession]);
   // A reload inside the save delay would drop the last change; write it now.
   useEffect(() => {
     const flush = () => {

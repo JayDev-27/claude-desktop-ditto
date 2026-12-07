@@ -268,6 +268,9 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ca
                   <Toggle label="Open at login" value={atLogin} onChange={toggleLogin} />
                 </Row>
               )}
+              <Row name="Menu bar" help="Show Ditto in the menu bar, with New Session and Quick Entry a click away.">
+                <Toggle label="Show in menu bar" value={!!prefs.menuBar} onChange={(menuBar) => patch({ menuBar })} />
+              </Row>
               <Row name="Keep awake" help="Stop your Mac from sleeping while a session is running.">
                 <Toggle
                   label="Keep awake while a session runs"

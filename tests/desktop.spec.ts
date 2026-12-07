@@ -2459,3 +2459,17 @@ test("Open at login reads and writes the login item", async ({ page }) => {
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   expect(await page.evaluate(() => (window as any).atLogin)).toBe(false);
 });
+
+test("Show in menu bar adds and removes the menu bar icon", async ({ page }) => {
+  await workspace(page);
+  const calls = () => page.evaluate(() => (window as any).menuBar ?? []);
+  // Off by default: the app removes any icon at start.
+  await expect.poll(async () => (await calls()).at(-1)).toBe(false);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  const toggle = page.getByRole("switch", { name: "Show in menu bar" });
+  await toggle.click();
+  await expect.poll(async () => (await calls()).at(-1)).toBe(true);
+  await toggle.click();
+  await expect.poll(async () => (await calls()).at(-1)).toBe(false);
+});
