@@ -4774,3 +4774,143 @@ button.sectionlabel.section-toggle:hover {
     --line: #29252140;
   }
 }
+
+/* Syntax colours. Settings → Appearance → Code colours picks the palette. */
+:root {
+  --hl-keyword: #e59a74;
+  --hl-string: #b5c97a;
+  --hl-number: #d7a65f;
+  --hl-comment: #8a857e;
+  --hl-title: #8fb8e8;
+  --hl-type: #d2a8e0;
+  --hl-attr: #e8c07d;
+  --hl-meta: #9fb0a6;
+  --hl-add: #9fcf8a;
+  --hl-del: #ee8f86;
+}
+:root[data-theme="light"] {
+  --hl-keyword: #a8462a;
+  --hl-string: #4f6d1c;
+  --hl-number: #9a5b0e;
+  --hl-comment: #7c776f;
+  --hl-title: #2b5f9e;
+  --hl-type: #7a3f93;
+  --hl-attr: #8a5a0b;
+  --hl-meta: #4c6358;
+  --hl-add: #2f7a2a;
+  --hl-del: #b3372c;
+}
+:root[data-code-theme="github"] {
+  --hl-keyword: #ff7b72;
+  --hl-string: #a5d6ff;
+  --hl-number: #79c0ff;
+  --hl-comment: #8b949e;
+  --hl-title: #d2a8ff;
+  --hl-type: #ffa657;
+  --hl-attr: #79c0ff;
+  --hl-meta: #8b949e;
+  --hl-add: #7ee787;
+  --hl-del: #ffa198;
+}
+:root[data-code-theme="github"][data-theme="light"] {
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-comment: #6e7781;
+  --hl-title: #8250df;
+  --hl-type: #953800;
+  --hl-attr: #0550ae;
+  --hl-meta: #6e7781;
+  --hl-add: #116329;
+  --hl-del: #82071e;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --hl-keyword: #a8462a;
+    --hl-string: #4f6d1c;
+    --hl-number: #9a5b0e;
+    --hl-comment: #7c776f;
+    --hl-title: #2b5f9e;
+    --hl-type: #7a3f93;
+    --hl-attr: #8a5a0b;
+    --hl-meta: #4c6358;
+    --hl-add: #2f7a2a;
+    --hl-del: #b3372c;
+  }
+  :root[data-code-theme="github"][data-theme="system"] {
+    --hl-keyword: #cf222e;
+    --hl-string: #0a3069;
+    --hl-number: #0550ae;
+    --hl-comment: #6e7781;
+    --hl-title: #8250df;
+    --hl-type: #953800;
+    --hl-attr: #0550ae;
+    --hl-meta: #6e7781;
+    --hl-add: #116329;
+    --hl-del: #82071e;
+  }
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag {
+  color: var(--hl-keyword);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-template-tag,
+.hljs-char\.escape_ {
+  color: var(--hl-string);
+}
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--hl-number);
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-selector-id {
+  color: var(--hl-title);
+}
+.hljs-type,
+.hljs-built_in,
+.hljs-class,
+.hljs-title\.class_ {
+  color: var(--hl-type);
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-selector-class,
+.hljs-selector-attr {
+  color: var(--hl-attr);
+}
+.hljs-meta,
+.hljs-meta .hljs-keyword {
+  color: var(--hl-meta);
+}
+.hljs-addition {
+  color: var(--hl-add);
+}
+.hljs-deletion {
+  color: var(--hl-del);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 600;
+}
+/* Plain: no syntax colours. */
+:root[data-code-theme="plain"] .hljs * {
+  color: inherit;
+  font-style: inherit;
+}

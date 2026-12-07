@@ -350,6 +350,17 @@ export function Settings({ s, patch, close, initial, restore, remove, notify, ca
                   <option value="courier">Courier New</option>
                 </select>
               </Row>
+              <Row name="Code colours">
+                <select
+                  aria-label="Code colours"
+                  value={prefs.codeTheme ?? "ditto"}
+                  onChange={(e) => patch({ codeTheme: e.target.value as Prefs["codeTheme"] })}
+                >
+                  <option value="ditto">Ditto</option>
+                  <option value="github">GitHub</option>
+                  <option value="plain">Plain</option>
+                </select>
+              </Row>
               <Row name="Increase contrast">
                 <Toggle
                   label="Increase contrast"

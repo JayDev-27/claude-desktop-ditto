@@ -4,6 +4,7 @@ import { History } from "./History";
 import { SplitPane } from "./SplitPane";
 import { FindBar } from "./FindBar";
 import { ImageMarkup } from "./ImageMarkup";
+import { highlightCode } from "./highlight";
 import { Secret, hasSecret, maskSecrets, rehypeSecrets, useMermaid } from "./richText";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
@@ -305,6 +306,11 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
   const secret = hasSecret(text);
   const [shown, setShown] = useState(false);
   const showDiagram = isMermaid && view === "diagram" && !!diagram.svg;
+  const visible = secret && !shown ? maskSecrets(text) : text;
+  const html = useMemo(
+    () => (isMermaid ? undefined : highlightCode(visible, language.toLowerCase())),
+    [visible, language, isMermaid],
+  );
   return (
     <div className={"code-block" + (showDiagram ? " is-diagram" : "")}>
       <div className="code-block-head">
@@ -365,7 +371,13 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
             sel?.addRange(range);
           }}
         >
-          {secret && !shown ? <code className={code?.props?.className}>{maskSecrets(text)}</code> : children}
+          {html !== undefined ? (
+            <code className={(code?.props?.className ?? "") + " hljs"} dangerouslySetInnerHTML={{ __html: html }} />
+          ) : secret && !shown ? (
+            <code className={code?.props?.className}>{maskSecrets(text)}</code>
+          ) : (
+            children
+          )}
         </pre>
       )}
       {isMermaid && diagram.error && view === "diagram" && (
@@ -890,6 +902,7 @@ export function App({
       responseFont: s.settings.responseFont,
       contrast: s.settings.contrast ?? "standard",
       codeFont: s.settings.codeFont ?? "default",
+      codeTheme: s.settings.codeTheme ?? "ditto",
       transcriptWidth: s.settings.transcriptWidth,
       motion: s.settings.reduceMotion ? "reduce" : "system",
     });

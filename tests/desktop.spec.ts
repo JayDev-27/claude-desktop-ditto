@@ -2333,3 +2333,55 @@ test("Appearance has a code font, Increase contrast and scroll-on-send", async (
   await expect(page.getByRole("button", { name: "Scroll to bottom" })).toBeVisible();
   expect(await scroller.evaluate((el) => el.scrollTop)).toBeLessThan(50);
 });
+
+test("code blocks are syntax highlighted, with a Code colours setting", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const reply =
+      "Here you go:\n\n```ts\n// greet someone\nexport function greet(name: string): string {\n  return `Hi ${name}`;\n}\nconst n = 42;\n```\n\n```zzlang\nplain stays plain\n```";
+    const threads = [
+      {
+        id: "hl",
+        title: "Highlight",
+        mode: "chat",
+        root: "",
+        at: Date.now(),
+        messages: [
+          { id: "h1", role: "user", content: "write greet" },
+          { id: "h2", role: "assistant", content: reply },
+        ],
+      },
+    ];
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, mode: "chat", active: "hl", threads, settings: {} }),
+    );
+  });
+  await workspace(page);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const ts = page.locator(".code-block").first();
+  const keyword = ts.locator(".hljs-keyword").first();
+  await expect(keyword).toHaveText("export");
+  await expect(ts.locator(".hljs-comment")).toHaveText("// greet someone");
+  await expect(ts.locator(".hljs-number")).toHaveText("42");
+  await expect(page.locator(".code-block").nth(1).locator("[class^=hljs-]")).toHaveCount(0);
+  const colour = () => keyword.evaluate((el) => getComputedStyle(el).color);
+  const text = await ts.locator("pre").evaluate((el) => getComputedStyle(el).color);
+  const ditto = await colour();
+  expect(ditto).not.toBe(text);
+
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await page.getByRole("combobox", { name: "Code colours" }).selectOption("github");
+  await expect(page.locator("html")).toHaveAttribute("data-code-theme", "github");
+  const github = await colour();
+  expect(github).not.toBe(ditto);
+  await page.getByRole("combobox", { name: "Code colours" }).selectOption("plain");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  expect(await colour()).toBe(text);
+
+  await ts.getByRole("button", { name: "Copy code" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    "export function greet(name: string): string {",
+  );
+});

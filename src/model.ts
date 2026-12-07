@@ -143,6 +143,8 @@ export type Settings = {
   contrast?: "standard" | "high";
   /** Typeface for code blocks and inline code. */
   codeFont?: "default" | "menlo" | "monaco" | "courier";
+  /** Syntax colours for code blocks. */
+  codeTheme?: "ditto" | "github" | "plain";
   /** Jump to the newest message when you send (on unless turned off). */
   scrollOnSend?: boolean;
   fontRev?: number;
