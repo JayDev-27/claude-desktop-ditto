@@ -3201,6 +3201,8 @@ test("Open links in sends chat links to the chosen browser", async ({ page }) =>
 });
 
 test("Break reminder suggests a break after active time, and can snooze", async ({ page }) => {
+  // About an hour of simulated use; GitHub's runners need more than the default 30 s.
+  test.setTimeout(90_000);
   await page.clock.install();
   await workspace(page);
   await page.evaluate(() => (document.hasFocus = () => true));
@@ -3209,11 +3211,12 @@ test("Break reminder suggests a break after active time, and can snooze", async 
   await page.getByRole("combobox", { name: "Break reminder" }).selectOption("30");
   await page.getByRole("button", { name: "Close dialog" }).click();
   const reminder = page.getByText("You've been working for 30 minutes. Time for a short break?");
-  // Active use: some input every few minutes.
+  // Active use: some input every few minutes (a minute counts if there was input in the last 5).
+  // fastForward fires the once-a-minute tick without running every animation frame in between.
   const work = async (minutes: number) => {
     for (let m = 0; m < minutes; m++) {
-      await page.mouse.move(100 + (m % 7), 200);
-      await page.clock.runFor(60_000);
+      if (m % 4 === 0) await page.mouse.move(100 + (m % 7), 200);
+      await page.clock.fastForward(60_000);
     }
   };
 
@@ -3230,7 +3233,7 @@ test("Break reminder suggests a break after active time, and can snooze", async 
   await page.getByRole("button", { name: "Snooze 10 min" }).click();
 
   // Fifteen idle minutes count as a break, so the next reminder needs 30 active minutes again.
-  await page.clock.runFor(16 * 60_000);
+  await page.clock.fastForward(16 * 60_000);
   await work(20);
   await expect(reminder).toHaveCount(0);
 });
