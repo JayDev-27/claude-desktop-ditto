@@ -26,7 +26,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: blob:; connect-src 'self' ipc: http://ipc.localhost; frame-src 'self' blob: ditto-preview: http://ditto-preview.localhost; object-src 'none'; base-uri 'self'"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: blob: https://github.com https://avatars.githubusercontent.com https://www.google.com https://*.gstatic.com; connect-src 'self' ipc: http://ipc.localhost; frame-src 'self' blob: ditto-preview: http://ditto-preview.localhost; object-src 'none'; base-uri 'self'"
     },
     "macOSPrivateApi": true
   },

@@ -3891,3 +3891,21 @@ test("Sending a new chat's first message glides the composer down instead of jum
   await expect(page.locator(".message.user")).toHaveCount(1);
   expect(await page.evaluate(() => document.querySelector(".composer")!.getAnimations().length)).toBe(0);
 });
+
+test("The app's security policy lets plugin and connector logos load", async () => {
+  // Browser tests run without Tauri's CSP, so check the real one: every host
+  // PluginLogo loads from (and where it redirects) must be allowed for images.
+  const { readFileSync } = await import("node:fs");
+  const csp: string = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")).app.security.csp;
+  const img = csp.split(";").find((d) => d.trim().startsWith("img-src"))!;
+  for (const host of [
+    "https://github.com",
+    "https://avatars.githubusercontent.com",
+    "https://www.google.com",
+    "https://*.gstatic.com",
+  ])
+    expect(img).toContain(host);
+  const logo = readFileSync("src/PluginLogo.tsx", "utf8");
+  for (const url of logo.match(/https:\/\/[a-z0-9.-]+/gi) ?? [])
+    expect(img, url + " is used by PluginLogo").toContain(url.replace(/\/\/[^.]+\.gstatic/, "//*.gstatic"));
+});
