@@ -4276,3 +4276,18 @@ test("Artifact cards show a picture of each artifact and when it was edited, lik
     "const a = 1;",
   );
 });
+
+test("Settings has Capabilities, like Claude's, and it shares switches with the + menu", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Capabilities", exact: true }).click();
+  const web = page.getByRole("switch", { name: "Web search" });
+  await expect(web).toHaveAttribute("aria-checked", "false");
+  await web.click();
+  await expect(web).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("switch", { name: "Use memory" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Add context" }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: "Web search" })).toHaveAttribute("aria-checked", "true");
+});

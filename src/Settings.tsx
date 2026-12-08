@@ -1,6 +1,7 @@
 import { shortcutGroups } from "./shortcuts";
 import { useEffect, useState } from "react";
 import {
+  Sparkles,
   Archive,
   Box,
   Check,
@@ -46,6 +47,7 @@ export type SettingTab =
   | "Code"
   | "Providers"
   | "Personalization"
+  | "Capabilities"
   | "Wellbeing"
   | "Mini & Pets"
   | "Keyboard shortcuts"
@@ -58,6 +60,7 @@ const groups = [
   ["Code", Code2],
   ["Providers", Plug],
   ["Personalization", NotebookPen],
+  ["Capabilities", Sparkles],
   ["Wellbeing", HeartPulse],
   ["Mini & Pets", PawPrint],
   ["Keyboard shortcuts", Keyboard],
@@ -748,6 +751,34 @@ export function Settings({
             </label>
           )}
           {tab === "Personalization" && <Memory prefs={prefs} patch={patch} />}
+          {tab === "Capabilities" && (
+            // Claude's Capabilities: what chats can do. The composer's + menu flips the same switches.
+            <>
+              <Row name="Web search" help="Ditto can search the web and read pages to answer, citing what it used.">
+                <Toggle label="Web search" value={!!prefs.webSearch} onChange={(webSearch) => patch({ webSearch })} />
+              </Row>
+              <Row
+                name="Extended thinking"
+                help="The model thinks before answering hard questions. Slower, often better."
+              >
+                <Toggle
+                  label="Extended thinking"
+                  value={!!prefs.extendedThinking}
+                  onChange={(extendedThinking) => patch({ extendedThinking })}
+                />
+              </Row>
+              <Row name="Research" help="Searches widely over several steps and writes a cited report.">
+                <Toggle label="Research" value={!!prefs.research} onChange={(research) => patch({ research })} />
+              </Row>
+              <Row name="Memory" help="Ditto uses what it remembers about you across chats.">
+                <Toggle
+                  label="Use memory"
+                  value={prefs.useMemory !== false}
+                  onChange={(useMemory) => patch({ useMemory })}
+                />
+              </Row>
+            </>
+          )}
           {tab === "Wellbeing" && (
             <>
               <Reflect threads={s.threads} />
