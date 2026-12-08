@@ -39,7 +39,7 @@ const dataUrl = (blob: Blob) =>
   });
 export async function saveArt(blob: Blob, name: string) {
   if (!["image/png", "image/webp"].includes(blob.type) || blob.size > 20 * 1024 * 1024)
-    throw Error("Choose a PNG or WebP sprite sheet under 20 MiB.");
+    throw Error("Choose a PNG or WebP sprite sheet under 20 MB.");
   const rows = await atlasRows(blob);
   const record = {
     id: "custom-" + crypto.randomUUID(),

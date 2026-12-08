@@ -1000,7 +1000,9 @@ export function Settings({
                   </Row>
                 ))
             ) : (
-              <p className="muted">No archived chats.</p>
+              <p className="muted">
+                No archived chats. Archive one from its right-click menu to tuck it away without deleting it.
+              </p>
             ))}
           {tab === "Device storage" && (
             <>
@@ -1012,7 +1014,7 @@ export function Settings({
                 <span>{s.projects.length}</span>
               </Row>
               <Row name="Workspace data">
-                <span>{(new Blob([JSON.stringify(s)]).size / 1024).toFixed(1)} KiB</span>
+                <span>{size(new Blob([JSON.stringify(s)]).size)}</span>
               </Row>
               <Row name="Export conversations" help="Save your local chat history as JSON.">
                 <button

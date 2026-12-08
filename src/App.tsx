@@ -1356,13 +1356,13 @@ export function App({
     for (const f of list) {
       try {
         if (images.includes(f.type)) {
-          if (f.size > 4 * 1024 * 1024) throw new Error(f.name + " is over 4 MiB.");
+          if (f.size > 4 * 1024 * 1024) throw new Error(f.name + " is over 4 MB.");
           const bytes = new Uint8Array(await f.arrayBuffer());
           let bin = "";
           for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
           out.push({ name: f.name || "pasted-image.png", mime: f.type, content: btoa(bin) });
         } else {
-          if (f.size > 1024 * 1024) throw new Error(f.name + " is over 1 MiB.");
+          if (f.size > 1024 * 1024) throw new Error(f.name + " is over 1 MB.");
           const text = await f.text();
           if (text.includes("\u0000")) throw new Error(f.name + " isn't a text file.");
           out.push({ name: f.name, content: text });
