@@ -153,6 +153,27 @@ fn secret(account: &str) -> Result<Option<String>, String> {
     Ok(None)
 }
 
+/// The Brave Search API key for web search, kept with the provider keys.
+pub(crate) fn search_key() -> Option<String> {
+    secret("search:brave")
+        .ok()
+        .flatten()
+        .filter(|k| !k.trim().is_empty())
+}
+#[tauri::command]
+pub fn set_search_key(key: String) -> Result<(), String> {
+    let mut map = read_credentials();
+    if key.trim().is_empty() {
+        map.remove("search:brave");
+    } else {
+        map.insert("search:brave".into(), Value::String(key.trim().to_owned()));
+    }
+    write_credentials(&map)
+}
+#[tauri::command]
+pub fn has_search_key() -> bool {
+    search_key().is_some()
+}
 #[tauri::command]
 pub fn set_key(provider: Provider, key: String) -> Result<(), String> {
     let account = provider.credential_id()?;

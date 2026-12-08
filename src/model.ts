@@ -185,6 +185,8 @@ export type Settings = {
   /** Wellbeing: minutes of active use before a break reminder; 0 or unset is off. */
   breakReminder?: number;
   /** Read aloud: which of the Mac's voices, how fast, and whether replies are read when they finish. */
+  /** Research: many web searches in a row, then a report with citations. */
+  research?: boolean;
   voice?: "female" | "male";
   /** Which natural voice reads aloud, once they're downloaded (e.g. "bf_emma"). */
   naturalVoice?: string;
@@ -443,6 +445,30 @@ export function artifacts(threads: Thread[]): Artifact[] {
     return groups;
   });
 }
+/** Web tools Ditto runs itself (no approval needed: they only read public pages). */
+export const webTools = [
+  {
+    type: "function",
+    function: {
+      name: "web_search",
+      description: "Search the web. Returns titles, URLs and snippets. Use short, specific queries.",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "fetch_page",
+      description: "Read a web page as text, to check details or quote it. Use URLs from search results.",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+    },
+  },
+];
+export const isWebCall = (c: ToolCall) => c.function.name === "web_search" || c.function.name === "fetch_page";
+export const webPrompt = (research: boolean, today: string) =>
+  research
+    ? `Research mode is on. Today is ${today}. Investigate the question thoroughly before answering: run several web_search queries from different angles, read the most relevant pages with fetch_page, and keep going until you can answer with confidence (you have up to 20 tool steps). Then write a well-organised report in Markdown: a short summary first, then sections with the details. Cite sources inline as [n] and end with a numbered Sources list of titles and URLs. Say where sources disagree or information is uncertain.`
+    : `You can search the web with web_search and read pages with fetch_page (up to 5 steps). Today is ${today}. Search when the answer depends on recent or specific facts. Cite the pages you used as Markdown links.`;
 export const codeTools = [
   {
     type: "function",
@@ -470,7 +496,14 @@ export const codeTools = [
   },
 ];
 export function wireMessages(messages: Message[], provider?: string) {
+  // A web search stopped partway leaves a call with no result; providers reject that.
+  const answered = new Set(messages.map((m) => m.callId).filter(Boolean));
   return messages
+    .map((m) =>
+      m.calls?.some((c) => isWebCall(c) && !answered.has(c.id))
+        ? { ...m, calls: m.calls.filter((c) => !isWebCall(c) || answered.has(c.id)) }
+        : m,
+    )
     .filter((m) => m.content || m.files?.length || m.calls?.length || m.role === "tool")
     .map((m) => {
       const content = [

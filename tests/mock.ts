@@ -404,6 +404,19 @@ export async function workspace(page: Page) {
           return;
         }
         if (cmd === "terminal_resize" || cmd === "close_terminal") return;
+        if (cmd === "web_search") {
+          (w.webCalls ||= []).push(["search", a.query]);
+          return [{ title: "Kokoro news", url: "https://kokoro.example/news", snippet: "British voices arrive." }];
+        }
+        if (cmd === "fetch_page") {
+          (w.webCalls ||= []).push(["fetch", a.url]);
+          return { url: a.url, title: "Kokoro news", text: "This year Kokoro added British English voices." };
+        }
+        if (cmd === "has_search_key") return !!w.searchKey;
+        if (cmd === "set_search_key") {
+          w.searchKey = a.key;
+          return null;
+        }
         if (cmd === "git_info") {
           if (w.gitError) throw w.gitError;
           return (w.git ||= {
@@ -622,6 +635,48 @@ export async function workspace(page: Page) {
                 },
               ],
             });
+          } else if (
+            a.body.tools?.some((t: any) => t.function.name === "web_search") &&
+            a.body.messages.findLast((m: any) => m.role === "user")?.content === "What changed in Kokoro this year?"
+          ) {
+            // Search, then read the top result, then answer with a citation.
+            const steps = a.body.messages.filter((m: any) => m.role === "tool").length;
+            if (steps === 0)
+              push({
+                choices: [
+                  {
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: "s1",
+                          function: { name: "web_search", arguments: '{"query":"Kokoro TTS 2026"}' },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              });
+            else if (steps === 1)
+              push({
+                choices: [
+                  {
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: "f1",
+                          function: { name: "fetch_page", arguments: '{"url":"https://kokoro.example/news"}' },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              });
+            else
+              push({
+                choices: [{ delta: { content: "Kokoro added British voices [1].\n\nSources\n1. Kokoro news" } }],
+              });
           } else if (a.body.messages.at(-1).content === "Cut off midway") {
             push({ choices: [{ delta: { content: "The first half of the answer, " } }] });
             throw Error("Connection reset");

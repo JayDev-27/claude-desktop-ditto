@@ -81,6 +81,7 @@ import {
   ThumbsUp,
   ThumbsDown,
   Globe,
+  Telescope,
   Lightbulb,
   Eye,
   EyeOff,
@@ -100,6 +101,9 @@ import {
   stripMemory,
   artifacts,
   codeTools,
+  webTools,
+  isWebCall,
+  webPrompt,
   greeting,
   leaf,
   titleFrom,
@@ -852,7 +856,9 @@ export function App({
     sidebarRecent = modeRecent.filter((t) => !t.done && !inSection(t)),
     doneRecent = modeRecent.filter((t) => t.done);
   const pending = (t?: Thread) =>
-    t?.messages.flatMap((m) => m.calls || []).filter((c) => !t.messages.some((m) => m.callId === c.id)) || [];
+    t?.messages
+      .flatMap((m) => m.calls || [])
+      .filter((c) => !isWebCall(c) && !t.messages.some((m) => m.callId === c.id)) || [];
   const requests = pending(thread);
   const engine: Engine =
     mode === "chat" ? "direct" : mode === "cowork" ? "claude" : (thread?.engine ?? s.settings.engine);
@@ -1480,6 +1486,8 @@ export function App({
       : "";
     // Time the thinking phase so the transcript can say "Thought for 6s", like Claude.
     const started = Date.now();
+    /** Set when web tool results came back: the model continues after this turn. */
+    let follow: Thread | null = null;
     let reasoned = false,
       answered = false;
     const change = (data: Partial<Message>) => {
@@ -1656,6 +1664,12 @@ export function App({
         );
       }
       const autoMem = a.settings.useMemory !== false && !!a.settings.autoMemory;
+      const openRouter = ["openrouter", "free"].includes(provider.id);
+      const localWeb = t.mode === "chat" && (!!a.settings.research || (!!a.settings.webSearch && !openRouter));
+      // Tool steps since your last message; Research may take many more.
+      const lastUser = t.messages.map((m) => m.role).lastIndexOf("user");
+      const webSteps = t.messages.slice(lastUser + 1).filter((m) => m.role === "tool").length;
+      const webCap = a.settings.research ? 20 : 5;
       let raw = "";
       const system = [
         "You are Ditto, a desktop assistant. Respond clearly and use Markdown where helpful.",
@@ -1663,6 +1677,7 @@ export function App({
         guidance(a.settings),
         autoMem ? autoMemoryPrompt : "",
         t.mode === "chat" ? chatStyles[a.settings.chatStyle ?? "normal"].prompt : "",
+        localWeb ? webPrompt(!!a.settings.research, new Date().toDateString()) : "",
         projectInfo,
       ]
         .filter(Boolean)
@@ -1680,15 +1695,16 @@ export function App({
             : []),
         ],
         stream: true,
-        ...(tools ? { tools: codeTools } : {}),
+        ...(tools ? { tools: codeTools } : localWeb && webSteps < webCap ? { tools: webTools } : {}),
         // Extended thinking: OpenRouter's unified field, otherwise OpenAI's reasoning_effort.
         ...(t.mode === "chat" && a.settings.extendedThinking
           ? ["openrouter", "free"].includes(provider.id)
             ? { reasoning: { effort: "high" } }
             : { reasoning_effort: "high" }
           : {}),
-        // Web search: OpenRouter's web plugin fetches live results for the reply.
-        ...(t.mode === "chat" && a.settings.webSearch && ["openrouter", "free"].includes(provider.id)
+        // Web search: OpenRouter's web plugin fetches live results for the reply;
+        // otherwise (and always for Research) Ditto runs web_search itself.
+        ...(t.mode === "chat" && a.settings.webSearch && !a.settings.research && openRouter
           ? { plugins: [{ id: "web" }] }
           : {}),
       };
@@ -1698,23 +1714,78 @@ export function App({
       });
       change({ error: undefined });
       if (autoMem) rememberAll(memoriesIn(raw));
-      setFinished(true);
-      autoRead(t.id, mid);
+      // Web tool calls run here, then the model continues with the results.
+      const reply = ref.current.threads.find((v) => v.id === t.id)?.messages.find((m) => m.id === mid);
+      const webCalls = reply?.calls?.filter(isWebCall) ?? [];
+      if (localWeb && webCalls.length && webCalls.length === reply?.calls?.length) {
+        const results: Message[] = [];
+        const steps: string[] = [];
+        for (const c of webCalls) {
+          let args: { query?: string; url?: string } = {};
+          try {
+            args = JSON.parse(c.function.arguments || "{}");
+          } catch {
+            /* Reported to the model below. */
+          }
+          let content: string;
+          try {
+            if (c.function.name === "web_search") {
+              steps.push(`Searched “${args.query ?? ""}”`);
+              change({ activity: [...steps] });
+              const hits = await native<{ title: string; url: string; snippet: string }[]>("web_search", {
+                query: args.query ?? "",
+              });
+              content = hits.length
+                ? hits.map((h, n) => `${n + 1}. ${h.title}\n${h.url}\n${h.snippet}`).join("\n\n")
+                : "No results.";
+            } else {
+              steps.push(
+                `Read ${(() => {
+                  try {
+                    return new URL(args.url ?? "").hostname;
+                  } catch {
+                    return args.url ?? "a page";
+                  }
+                })()}`,
+              );
+              change({ activity: [...steps] });
+              const page = await native<{ url: string; title: string; text: string }>("fetch_page", {
+                url: args.url ?? "",
+              });
+              content = `${page.title}\n${page.url}\n\n${page.text}`;
+            }
+          } catch (e) {
+            content = "Error: " + String(e);
+          }
+          results.push({ id: uid(), role: "tool", callId: c.id, content });
+        }
+        if (jobs.current[t.id] === rid) {
+          const latest = ref.current.threads.find((v) => v.id === t.id);
+          if (latest) follow = { ...latest, messages: [...latest.messages, ...results] };
+          if (follow) modifyThread(t.id, () => follow!);
+        }
+      }
+      if (!follow) {
+        setFinished(true);
+        autoRead(t.id, mid);
+      }
     } catch (e) {
       change({ error: String(e).replace(/^Error: /, "") });
     } finally {
       if (reasoned && !answered) change({ thoughtMs: Date.now() - started });
       delete jobs.current[t.id];
       setRunning({ ...jobs.current });
-      // Like Claude, a session that finishes while you look elsewhere gets an unread dot.
-      if (ref.current.active !== t.id || document.hidden) modifyThread(t.id, (v) => ({ ...v, unread: true }));
-      {
+      // A web step continues below; otherwise the turn is over.
+      if (!follow) {
+        // Like Claude, a session that finishes while you look elsewhere gets an unread dot.
+        if (ref.current.active !== t.id || document.hidden) modifyThread(t.id, (v) => ({ ...v, unread: true }));
         const last = ref.current.threads.find((v) => v.id === t.id)?.messages.at(-1);
         if (last?.error) systemNotice("error", t.title, "Stopped: " + last.error);
         else systemNotice("done", t.title, (last?.content || "Claude finished.").replace(/\s+/g, " ").slice(0, 160));
+        setPermissions((v) => ({ ...v, [t.id]: [] }));
       }
-      setPermissions((v) => ({ ...v, [t.id]: [] }));
     }
+    if (follow) void generate(follow, providerId, selected);
   };
   // /btw: a side question answered from the session's context in a card that
   // never joins the transcript, like Claude Code.
@@ -3757,12 +3828,16 @@ export function App({
                         {
                           label: "Web search",
                           icon: <Globe />,
-                          description: ["openrouter", "free"].includes(p.id)
-                            ? "Search the web for current answers"
-                            : "Available with OpenRouter",
-                          disabled: !["openrouter", "free"].includes(p.id),
-                          checked: !!s.settings.webSearch && ["openrouter", "free"].includes(p.id),
+                          description: "Search the web for current answers",
+                          checked: !!s.settings.webSearch,
                           onSelect: () => patch({ webSearch: !s.settings.webSearch }),
+                        },
+                        {
+                          label: "Research",
+                          icon: <Telescope />,
+                          description: "Search many sources, then write a report with citations",
+                          checked: !!s.settings.research,
+                          onSelect: () => patch({ research: !s.settings.research }),
                         },
                         {
                           label: "Use style",
@@ -3814,7 +3889,20 @@ export function App({
           >
             <Plus />
           </button>
-          {mode === "chat" && s.settings.webSearch && ["openrouter", "free"].includes(p.id) && (
+          {mode === "chat" && s.settings.research && (
+            <button
+              type="button"
+              className="style-chip"
+              title="Research is on. Click to turn it off."
+              aria-label="Research on. Turn off"
+              onClick={() => patch({ research: false })}
+            >
+              <Telescope />
+              Research
+              <X />
+            </button>
+          )}
+          {mode === "chat" && s.settings.webSearch && !s.settings.research && (
             <button
               type="button"
               className="style-chip"
@@ -4658,18 +4746,20 @@ export function App({
                                 {f.name}
                               </span>
                             ))}
-                            {m.calls?.map((c) => (
-                              <button
-                                className="tool-request"
-                                key={c.id}
-                                disabled={!requests.some((r) => r.id === c.id)}
-                                onClick={() => setReview(c)}
-                              >
-                                <FileCode2 />
-                                {c.function.name === "propose_file" ? "Review proposed edit" : "Review file request"}
-                                <ChevronRight />
-                              </button>
-                            ))}
+                            {m.calls
+                              ?.filter((c) => !isWebCall(c))
+                              .map((c) => (
+                                <button
+                                  className="tool-request"
+                                  key={c.id}
+                                  disabled={!requests.some((r) => r.id === c.id)}
+                                  onClick={() => setReview(c)}
+                                >
+                                  <FileCode2 />
+                                  {c.function.name === "propose_file" ? "Review proposed edit" : "Review file request"}
+                                  <ChevronRight />
+                                </button>
+                              ))}
                             {m.activity?.length && (!m.steps || s.settings.transcriptView === "verbose") && (
                               <details
                                 className="activity-log"

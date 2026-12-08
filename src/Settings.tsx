@@ -393,6 +393,7 @@ export function Settings({
                 </div>
               )}
               <EmailNotices prefs={prefs} patch={patch} notify={notify} />
+              <WebSearchKey notify={notify} />
               <ChromeControl
                 notify={notify}
                 added={s.servers.some((v) => v.args[0] === "--chrome-mcp")}
@@ -1329,6 +1330,54 @@ function EmailNotices({
         </div>
       )}
     </>
+  );
+}
+
+/** Settings → General → Web search: DuckDuckGo needs no key; a Brave Search key is steadier. */
+function WebSearchKey({ notify }: { notify: (s: string) => void }) {
+  const [has, setHas] = useState<boolean | null>(null),
+    [key, setKey] = useState("");
+  useEffect(() => {
+    if (desktop) native<boolean>("has_search_key").then(setHas, () => setHas(false));
+  }, []);
+  if (!desktop || has === null) return null;
+  const save = (value: string) =>
+    native("set_search_key", { key: value }).then(
+      () => {
+        setHas(!!value.trim());
+        setKey("");
+        notify(value.trim() ? "Brave Search key saved" : "Brave Search key removed");
+      },
+      (e) => notify(String(e)),
+    );
+  return (
+    <Row
+      name="Web search"
+      help={
+        has
+          ? "Web search and Research use Brave Search with your key."
+          : "Web search and Research use DuckDuckGo, which needs no key but sometimes limits searches. A Brave Search API key (free tier available) is steadier."
+      }
+    >
+      {has ? (
+        <button type="button" onClick={() => save("")}>
+          Remove key
+        </button>
+      ) : (
+        <>
+          <input
+            type="password"
+            aria-label="Brave Search API key"
+            placeholder="Brave Search API key"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+          />
+          <button type="button" aria-label="Save search key" disabled={!key.trim()} onClick={() => save(key)}>
+            Save
+          </button>
+        </>
+      )}
+    </Row>
   );
 }
 

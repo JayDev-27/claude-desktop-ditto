@@ -14,6 +14,7 @@ mod provider;
 mod terminal;
 mod tts;
 mod voice;
+mod web;
 mod workspace;
 use tauri::{
     menu::{Menu, MenuItemBuilder, SubmenuBuilder},
@@ -694,6 +695,10 @@ fn main() {
             git::git_push,
             git::git_create_pr,
             git::git_pr_feedback,
+            web::web_search,
+            web::fetch_page,
+            provider::set_search_key,
+            provider::has_search_key,
             tts::tts_model_ready,
             tts::download_tts_model,
             tts::tts_speak,

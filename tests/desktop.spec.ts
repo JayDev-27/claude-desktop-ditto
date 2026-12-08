@@ -546,6 +546,43 @@ test("Auto-fix sends a pull request's failing checks to its session once", async
   await expect.poll(autoFix).toBeUndefined();
 });
 
+test("Research searches the web, reads pages and answers with sources", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Add context" }).click();
+  await page.getByRole("menuitem", { name: /^Research/ }).click();
+  await expect(page.getByRole("button", { name: "Research on. Turn off" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("What changed in Kokoro this year?");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Kokoro added British voices [1].")).toBeVisible();
+  // Ditto ran the search and the page read itself, then the model answered.
+  expect(await page.evaluate(() => (window as any).webCalls)).toEqual([
+    ["search", "Kokoro TTS 2026"],
+    ["fetch", "https://kokoro.example/news"],
+  ]);
+  const bodies = await page.evaluate(() => (window as any).chatBodies);
+  expect(bodies).toHaveLength(3);
+  expect(bodies[0].messages[0].content).toContain("Research mode is on");
+  expect(
+    bodies[2].messages
+      .filter((m: any) => m.role === "tool")
+      .map((m: any) => m.content)
+      .join(),
+  ).toContain("This year Kokoro added British English voices.");
+  await expect(page.getByText("Searched “Kokoro TTS 2026”").first()).toBeAttached();
+  // No review buttons for web steps, and the composer is free.
+  await expect(page.getByRole("button", { name: /Review/ })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeEnabled();
+
+  // A Brave Search key can be saved in Settings.
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("textbox", { name: "Brave Search API key" }).fill("brave-test-key");
+  await page.getByRole("button", { name: "Save search key" }).click();
+  await expect(page.getByText("Web search and Research use Brave Search with your key.")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).searchKey)).toBe("brave-test-key");
+});
+
 test("hold to record inserts local transcription into the draft before sending", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
@@ -1738,7 +1775,7 @@ test("replies take thumbs feedback and Extended thinking asks the model to reaso
   await expect(chip).toHaveCount(0);
 });
 
-test("Quick entry hands its prompt to a new chat and Web search needs OpenRouter", async ({ page }) => {
+test("Quick entry hands its prompt to a new chat and Web search works with any provider", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Code", exact: true }).click();
   // ⌥Space's floating prompt sends its text to the main window as a new chat.
@@ -1748,11 +1785,18 @@ test("Quick entry hands its prompt to a new chat and Web search needs OpenRouter
   expect(await page.evaluate(() => (window as any).chats.length)).toBe(1);
   await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveClass(/selected/);
 
-  // Web search is offered in Chat but only works through OpenRouter.
+  // Web search works with any provider: Ditto runs the searches itself.
   await page.getByRole("button", { name: "Add context" }).click();
   const web = page.getByRole("menuitem", { name: /^Web search/ });
-  await expect(web).toBeDisabled();
-  await expect(web).toContainText("Available with OpenRouter");
+  await expect(web).toBeEnabled();
+  await web.click();
+  await expect(page.getByRole("button", { name: "Web search on. Turn off" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).chatBodies.length)).toBe(2);
+  const body = await page.evaluate(() => (window as any).chatBodies.at(-1));
+  expect(body.tools.map((t: any) => t.function.name)).toEqual(["web_search", "fetch_page"]);
+  expect(body.plugins).toBeUndefined();
 });
 
 test("the Quick entry window sends on Enter", async ({ page }) => {
