@@ -5,6 +5,9 @@ import { uid, type Store, type Skill, type Attachment, type Server } from "./mod
 import { Modal, IconButton, Toggle } from "./UI";
 import { kindLabel, type ClaudeCatalog, type CodexCatalog } from "./ClaudeCode";
 import PluginLogo from "./PluginLogo";
+
+/** "1 skill", "2 skills". */
+const count = (n: number, word: string) => n + " " + word + (n === 1 ? "" : "s");
 type Tool = { name: string; description?: string; inputSchema?: unknown };
 type Props = {
   s: Store;
@@ -95,7 +98,7 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
             ...added.map((v) => ({ ...v, id: uid() })),
           ],
         }));
-        notify("Imported " + added.length + " skills");
+        notify("Imported " + count(added.length, "skill"));
       }
     } catch (e) {
       notify(String(e));
@@ -170,10 +173,10 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
                     v.description,
                     v.version && "v" + v.version,
                     v.marketplace,
-                    v.skills && v.skills + " skills",
-                    v.commands && v.commands + " commands",
+                    v.skills && count(v.skills, "skill"),
+                    v.commands && count(v.commands, "command"),
                     v.agents && v.agents + " agents",
-                    v.mcpServers.length && v.mcpServers.length + " MCP servers",
+                    v.mcpServers.length && count(v.mcpServers.length, "MCP server"),
                     v.hooks && "hooks",
                   ]
                     .filter(Boolean)
@@ -256,8 +259,8 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
                     v.description,
                     v.developer && "by " + v.developer,
                     v.version && "v" + v.version,
-                    v.skills && v.skills + " skills",
-                    v.mcpServers && v.mcpServers + " MCP servers",
+                    v.skills && count(v.skills, "skill"),
+                    v.mcpServers && count(v.mcpServers, "MCP server"),
                   ]
                     .filter(Boolean)
                     .join(" · ")}

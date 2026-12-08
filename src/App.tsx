@@ -2614,6 +2614,7 @@ export function App({
     setDialog(null);
     notify(leaf(path) + " removed" + (sessions === "archive" ? "; its sessions are in Archived" : ""));
   };
+  const chatCount = (n: number) => n + (n === 1 ? " chat" : " chats");
   const transcriptNames = { normal: "Normal", thinking: "Thinking", verbose: "Verbose" };
   const sessionItems = (t: Thread): MenuItem[] => [
     {
@@ -5080,7 +5081,7 @@ export function App({
                         <Folder />
                         <h3>{leaf(v)}</h3>
                         <p>{v}</p>
-                        <small>{s.threads.filter((t) => t.root === v).length} chats</small>
+                        <small>{chatCount(s.threads.filter((t) => t.root === v).length)}</small>
                       </button>
                     ))}
                   </div>
@@ -5175,7 +5176,11 @@ export function App({
                     <section className="project-panel" aria-label="Files">
                       <div className="project-panel-head">
                         <h2>Files</h2>
-                        <small>{projectInfo.files ? projectInfo.files.length + " files" : ""}</small>
+                        <small>
+                          {projectInfo.files
+                            ? projectInfo.files.length + (projectInfo.files.length === 1 ? " file" : " files")
+                            : ""}
+                        </small>
                       </div>
                       {projectInfo.files === null ? (
                         <p className="muted">Reading files…</p>
