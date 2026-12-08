@@ -6726,3 +6726,36 @@ button.sectionlabel.section-toggle:hover {
 .plugin-remote img.loaded {
   opacity: 1;
 }
+
+/* Artifact code: a line-number gutter beside the coloured code. */
+.artifact-code {
+  display: flex;
+  max-height: min(62vh, 640px);
+  overflow: auto;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.artifact-code pre {
+  margin: 0;
+  padding: 12px 14px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font: 12.5px/1.6 var(--font-mono);
+  white-space: pre;
+  overflow: visible;
+}
+.artifact-code pre:last-child {
+  flex: 1;
+}
+.artifact-code .artifact-gutter {
+  position: sticky;
+  left: 0;
+  padding-right: 10px;
+  text-align: right;
+  color: var(--quiet);
+  background: var(--field);
+  border-right: 1px solid var(--border);
+  user-select: none;
+}

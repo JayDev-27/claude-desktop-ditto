@@ -67,7 +67,7 @@ test("skills, artifacts, appearance and pets are accessible from the workspace",
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
   await page.getByRole("button", { name: /python/i }).click();
-  await expect(page.getByRole("dialog").locator("pre")).toContainText("Hello, Ditto!");
+  await expect(page.getByRole("dialog").locator(".artifact-code code")).toContainText("Hello, Ditto!");
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Open settings" }).click();
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
@@ -209,8 +209,8 @@ test("artifacts keep their versions and preview HTML and SVG live", async ({ pag
   await expect.poll(async () => (await previews()).at(-1)).not.toContain("Clicks");
   await expect(dialog.getByRole("button", { name: "Previous version" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Code" }).click();
-  await expect(dialog.locator("pre")).toContainText("<button id=b>Count</button>");
-  await expect(dialog.locator("pre")).not.toContainText("Clicks");
+  await expect(dialog.locator(".artifact-code code")).toContainText("<button id=b>Count</button>");
+  await expect(dialog.locator(".artifact-code code")).not.toContainText("Clicks");
   await dialog.getByRole("button", { name: "Close dialog" }).click();
 
   // SVG previews in a page of its own; code without a preview opens as code.
@@ -221,7 +221,7 @@ test("artifacts keep their versions and preview HTML and SVG live", async ({ pag
   await dialog.getByRole("button", { name: "Close dialog" }).click();
   await page.locator(".card.artifact", { hasText: "python" }).click();
   await expect(dialog.getByRole("group", { name: "Artifact view" })).toHaveCount(0);
-  await expect(dialog.locator("pre")).toHaveText("print(1)\n");
+  await expect(dialog.locator(".artifact-code code")).toHaveText("print(1)\n");
 });
 
 test("a project opens its own page with chats, instructions and files", async ({ page }) => {

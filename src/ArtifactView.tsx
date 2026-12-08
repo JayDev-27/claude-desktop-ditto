@@ -5,6 +5,7 @@ import { ArrowDownToLine, ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import { desktop, native } from "./bridge";
 import type { Artifact } from "./model";
 import { Modal } from "./UI";
+import { highlightCode } from "./highlight";
 
 const extension: Record<string, string> = {
   javascript: "js",
@@ -168,7 +169,7 @@ export function ArtifactView({
         {showing === "preview" && (kind === "web" || kind === "svg") && (
           <LivePage html={kind === "svg" ? svgPage(content) : content} title={art.title} />
         )}
-        {showing === "code" && <pre>{content}</pre>}
+        {showing === "code" && <ArtifactCode content={content} language={art.language} />}
         <div className="actions">
           <button onClick={() => copy(content)}>
             <Copy />
@@ -192,5 +193,25 @@ export function ArtifactView({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** The code view, like Claude's: coloured like the chat's code blocks, with line numbers in a gutter. */
+function ArtifactCode({ content, language }: { content: string; language: string }) {
+  const html = highlightCode(content, language.toLowerCase());
+  const lines = content.replace(/\n$/, "").split("\n").length;
+  return (
+    <div className="artifact-code">
+      <pre className="artifact-gutter" aria-hidden="true">
+        {Array.from({ length: lines }, (_, i) => i + 1).join("\n")}
+      </pre>
+      <pre>
+        {html !== undefined ? (
+          <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />
+        ) : (
+          <code>{content}</code>
+        )}
+      </pre>
+    </div>
   );
 }
