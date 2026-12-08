@@ -1,5 +1,5 @@
 import { shortcutGroups } from "./shortcuts";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   BriefcaseBusiness,
   Archive,
@@ -57,16 +57,18 @@ const groups = [
   ["Account", UserRound],
   ["General", SlidersHorizontal],
   ["Appearance", Palette],
-  ["Code", Code2],
-  ["Providers", Plug],
   ["Personalization", NotebookPen],
   ["Capabilities", BriefcaseBusiness],
   ["Wellbeing", HeartPulse],
   ["Mini & Pets", PawPrint],
+  ["Providers", Plug],
+  ["Code", Code2],
   ["Keyboard shortcuts", Keyboard],
   ["Archived chats", Archive],
   ["Device storage", Database],
 ] as const;
+/** Sections that start a new group in the nav. */
+const breaks = new Set<SettingTab>(["Appearance", "Providers", "Keyboard shortcuts"]);
 type Props = {
   s: Store;
   patch: (p: Partial<Prefs>) => void;
@@ -169,20 +171,51 @@ export function Settings({
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <small>App</small>
           {groups
             .filter(([t]) => t.toLowerCase().includes(query.toLowerCase()))
             .map(([t, I]) => (
-              <button key={t} className={tab === t ? "selected" : ""} onClick={() => setTab(t)}>
-                <I />
-                {t}
-              </button>
+              <Fragment key={t}>
+                {/* Claude splits its sections with thin rules, not headings. */}
+                {!query && breaks.has(t) && <hr />}
+                <button className={tab === t ? "selected" : ""} onClick={() => setTab(t)}>
+                  <I />
+                  {t}
+                </button>
+              </Fragment>
             ))}
         </aside>
         <section className="settings-body">
           <h2>{tab}</h2>
           {tab === "Code" && (
             <>
+              {/* Claude's Code page opens with "Your setup": what every session starts from. */}
+              <h3 className="settings-subhead">Your setup</h3>
+              <Row name="Personal instructions" badge="Local only" help="Applies to every chat and session.">
+                <button onClick={() => setTab("Personalization")}>Edit</button>
+              </Row>
+              <Row
+                name="Auto memory"
+                badge="Local only"
+                help="Ditto saves and uses notes about you across chats and sessions."
+              >
+                <Toggle
+                  label="Auto memory"
+                  value={prefs.useMemory !== false}
+                  onChange={(useMemory) => patch({ useMemory })}
+                />
+              </Row>
+              <Row
+                name="settings.json"
+                badge="Local only"
+                help="Your Claude Code settings on this computer, such as permissions, environment variables and hooks. The terminal uses them too."
+              >
+                <button
+                  onClick={() => native("open_claude_settings").catch((e) => notify(String(e).replace(/^Error: /, "")))}
+                >
+                  Edit
+                </button>
+              </Row>
+              <h3 className="settings-subhead">Sessions</h3>
               <HarnessSetup />
               <div className="harness-picker">
                 <strong>Coding harness</strong>
@@ -275,6 +308,29 @@ export function Settings({
                   placeholder="ditto/"
                   onChange={(e) => patch({ branchPrefix: e.target.value.replace(/[^\w./-]/g, "") })}
                 />
+              </Row>
+              <Row name="Default transcript view" help="How much detail new sessions show.">
+                <div className="segmented settings-segmented" role="group" aria-label="Default transcript view">
+                  {(
+                    [
+                      ["normal", "Normal"],
+                      ["thinking", "Thinking"],
+                      ["verbose", "Verbose"],
+                    ] as const
+                  ).map(([id, name]) => (
+                    <button
+                      key={id}
+                      className="plain"
+                      aria-pressed={prefs.transcriptView === id}
+                      onClick={() => patch({ transcriptView: id })}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              </Row>
+              <Row name="Code theme and font" help="Change how code looks in files, diffs and the terminal.">
+                <button onClick={() => setTab("Appearance")}>Open Appearance</button>
               </Row>
               <Row
                 name="Inference"

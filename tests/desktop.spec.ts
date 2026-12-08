@@ -4478,3 +4478,30 @@ test("Settings opens as a centred panel in Code too, like Claude's, never the wh
   expect(box.y + box.height).toBeLessThan(880);
   expect(box.width).toBeGreaterThan(900);
 });
+
+test("Settings → Code starts with Claude's Your setup rows and sets the default transcript view", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).last().click();
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await expect(dialog.getByRole("heading", { name: "Your setup" })).toBeVisible();
+  await expect(dialog.locator(".row-badge", { hasText: "Local only" })).toHaveCount(3);
+  // settings.json opens in the Mac's editor.
+  await dialog.locator(".row", { hasText: "settings.json" }).getByRole("button", { name: "Edit" }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { openedSettings?: number }).openedSettings))
+    .toBe(1);
+  // The transcript view is a segmented control, like Claude's.
+  const view = dialog.getByRole("group", { name: "Default transcript view" });
+  await expect(view.getByRole("button", { name: "Normal" })).toHaveAttribute("aria-pressed", "true");
+  await view.getByRole("button", { name: "Verbose" }).click();
+  await expect(view.getByRole("button", { name: "Verbose" })).toHaveAttribute("aria-pressed", "true");
+  // Code theme and font goes to Appearance; Personal instructions to Personalization.
+  await dialog.getByRole("button", { name: "Open Appearance" }).click();
+  await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeVisible();
+  await page.getByRole("button", { name: "Code", exact: true }).last().click();
+  await dialog.locator(".row", { hasText: "Personal instructions" }).getByRole("button", { name: "Edit" }).click();
+  await expect(dialog.getByRole("heading", { name: "Personalization", level: 2 })).toBeVisible();
+  // The nav groups sections with rules instead of an "App" heading.
+  await expect(dialog.locator(".settings-nav hr")).toHaveCount(3);
+});

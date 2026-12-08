@@ -997,6 +997,39 @@ button.subtle {
   overflow: auto;
   border-right: 1px solid var(--line);
 }
+.settings-nav hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 8px 7px;
+}
+.row-badge {
+  margin-left: 7px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 450;
+  vertical-align: 1px;
+}
+.settings-segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--field);
+  border: 1px solid var(--line);
+}
+.settings-segmented button {
+  padding: 4px 11px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.settings-segmented button[aria-pressed="true"] {
+  background: var(--float);
+  color: var(--text);
+  box-shadow: 0 1px 2px #0000001f;
+}
 .settings-nav small {
   padding: 14px 7px 4px;
   font-size: 10px;
@@ -5637,8 +5670,12 @@ button.sectionlabel.section-toggle:hover {
   margin-top: 4px;
 }
 .settings-subhead {
-  font-size: 13px;
-  margin: 6px 0 4px;
+  font-size: 14.5px;
+  font-weight: 600;
+  margin: 22px 0 2px;
+}
+.settings-body h2 + .settings-subhead {
+  margin-top: 4px;
 }
 .quiet-range {
   display: inline-flex;

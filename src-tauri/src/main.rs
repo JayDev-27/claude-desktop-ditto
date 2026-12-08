@@ -246,6 +246,25 @@ fn reveal_path(path: String, app: String) -> Result<(), String> {
     cmd.spawn().map_err(|e| e.to_string())?;
     Ok(())
 }
+/// Settings → Code → settings.json: open Claude Code's user settings in the
+/// Mac's text editor, starting an empty one if there isn't one yet. Ditto
+/// never reads the file; it may hold environment variables.
+#[tauri::command]
+fn open_claude_settings() -> Result<(), String> {
+    let home = std::env::var_os("HOME").ok_or("No home folder.")?;
+    let dir = std::path::PathBuf::from(home).join(".claude");
+    let file = dir.join("settings.json");
+    if !file.exists() {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::write(&file, "{}\n").map_err(|e| e.to_string())?;
+    }
+    std::process::Command::new("/usr/bin/open")
+        .arg("-t")
+        .arg(&file)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
 #[tauri::command]
 fn pet_request(app: tauri::AppHandle, prompt: String) -> Result<(), String> {
     let win = app
@@ -716,6 +735,7 @@ fn main() {
             tts::delete_tts_model,
             browsers,
             reveal_path,
+            open_claude_settings,
             notify_done,
             set_keep_awake,
             set_menu_bar,

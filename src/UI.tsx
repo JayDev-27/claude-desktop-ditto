@@ -257,11 +257,25 @@ export function Toggle({ value, onChange, label }: { value: boolean; onChange: (
     </button>
   );
 }
-export function Row({ name, help, children }: { name: string; help?: string; children: ReactNode }) {
+export function Row({
+  name,
+  help,
+  badge,
+  children,
+}: {
+  name: string;
+  help?: string;
+  /** A small tag after the name, like Claude's "Local only". */
+  badge?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="row">
       <div>
-        <strong>{name}</strong>
+        <strong>
+          {name}
+          {badge && <span className="row-badge">{badge}</span>}
+        </strong>
         {help && <small>{help}</small>}
       </div>
       <div className="row-end">{children}</div>

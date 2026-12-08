@@ -47,6 +47,10 @@ export async function workspace(page: Page) {
           w.stopTurn = undefined;
           return;
         }
+        if (cmd === "open_claude_settings") {
+          w.openedSettings = (w.openedSettings ?? 0) + 1;
+          return;
+        }
         if (cmd === "reveal_path") {
           w.revealed = a;
           return;
