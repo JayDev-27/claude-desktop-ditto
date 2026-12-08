@@ -2994,8 +2994,8 @@ export function App({
       label: "Copy",
       icon: <Copy />,
       items: [
-        { label: "Session ID", onSelect: () => void copy(t.harnessSession ?? t.id) },
-        { label: "Transcript", onSelect: () => void copy(transcript(t)) },
+        ...(t.mode === "chat" ? [] : [{ label: "Session ID", onSelect: () => void copy(t.harnessSession ?? t.id) }]),
+        { label: t.mode === "chat" ? "Chat as Markdown" : "Transcript", onSelect: () => void copy(transcript(t)) },
         ...(t.root ? [{ label: "Project path", onSelect: () => void copy(t.root) }] : []),
       ],
     },

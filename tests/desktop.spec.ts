@@ -4237,6 +4237,12 @@ test("Share in a chat's header copies or saves the chat, which stays on this Mac
   await expect(menu.getByRole("menuitem", { name: "Copy chat as Markdown" })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Save as Markdown…" }).click();
   await expect.poll(() => page.evaluate(() => (window as any).saveDialogs?.at(-1))).toMatch(/\.md$/);
+  // A chat's Copy menu has the chat, not a Code session ID.
+  await page.locator(".thread-row", { hasText: "Show a greeting" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Copy", exact: true }).hover();
+  const copyMenu = page.getByRole("menu", { name: "Copy" });
+  await expect(copyMenu.getByRole("menuitem", { name: "Chat as Markdown" })).toBeVisible();
+  await expect(copyMenu.getByRole("menuitem", { name: "Session ID" })).toHaveCount(0);
 });
 
 test("Artifact cards show a picture of each artifact and when it was edited, like Claude's library", async ({
