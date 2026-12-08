@@ -4347,3 +4347,27 @@ test("A narrow window tucks the sidebar away and widening brings it back, like C
   await page.setViewportSize({ width: 1200, height: 780 });
   await expect(page.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
 });
+test("The Workspace menu's shortcuts (⌘N, ⌘K, ⌘B, ⌘, and ⌘/) do what they say", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const menu = (id: string) => page.evaluate((v) => (window as any).fire("menu-action", { id: v, to: "main" }), id);
+  await menu("search");
+  await expect(page.getByPlaceholder("Search titles and messages")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await menu("sidebar");
+  await expect(page.getByRole("button", { name: "Show sidebar" }).first()).toBeVisible();
+  await menu("sidebar");
+  await expect(page.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
+  await menu("settings");
+  await expect(page.getByRole("heading", { name: "General" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await menu("shortcuts");
+  await expect(page.getByRole("dialog")).toContainText(/shortcuts/i);
+  await page.keyboard.press("Escape");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  await menu("new");
+  await expect(page.getByText("Here is the greeting.")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+});
