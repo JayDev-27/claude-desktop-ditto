@@ -1,7 +1,7 @@
 import { shortcutGroups } from "./shortcuts";
 import { useEffect, useState } from "react";
 import {
-  Sparkles,
+  BriefcaseBusiness,
   Archive,
   Box,
   Check,
@@ -60,7 +60,7 @@ const groups = [
   ["Code", Code2],
   ["Providers", Plug],
   ["Personalization", NotebookPen],
-  ["Capabilities", Sparkles],
+  ["Capabilities", BriefcaseBusiness],
   ["Wellbeing", HeartPulse],
   ["Mini & Pets", PawPrint],
   ["Keyboard shortcuts", Keyboard],
@@ -157,7 +157,7 @@ export function Settings({
     return "Provider settings saved.";
   };
   return (
-    <Modal title="Settings" close={close} wide full={s.mode === "code"}>
+    <Modal title="Settings" close={close} wide>
       <div className="settings">
         <aside className="settings-nav">
           <label className="searchmini">

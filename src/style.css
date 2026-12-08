@@ -908,20 +908,15 @@ kbd {
 .modal.wide {
   width: min(940px, 90vw);
 }
-.modal.full {
-  width: 100vw;
-  height: calc(100dvh - 38px);
-  max-width: none;
+/* Settings, like Claude's: a large centred panel, never the whole window,
+   with a fixed height so switching sections doesn't resize it. */
+.modal:has(.settings) {
+  width: min(1100px, 76vw);
+  min-width: min(720px, 96vw);
   max-height: none;
-  top: 38px;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  background: var(--bg);
 }
-.modal.full .settings {
-  height: calc(100dvh - 87px);
-  max-height: none;
+.modal .settings {
+  height: min(820px, calc(88dvh - 50px));
 }
 .modal::backdrop {
   background: #0007;

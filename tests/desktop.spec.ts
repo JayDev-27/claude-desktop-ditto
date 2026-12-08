@@ -4465,3 +4465,16 @@ test("An empty Chats page says what goes there and starts a chat, like Claude's"
   await page.getByRole("button", { name: "Start a chat" }).click();
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
 });
+
+test("Settings opens as a centred panel in Code too, like Claude's, never the whole window", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).first().click();
+  await page.getByRole("button", { name: "Open settings" }).click();
+  const box = (await page.getByRole("dialog", { name: "Settings" }).boundingBox())!;
+  expect(box.x).toBeGreaterThan(40);
+  expect(box.y).toBeGreaterThan(20);
+  expect(box.x + box.width).toBeLessThan(1400);
+  expect(box.y + box.height).toBeLessThan(880);
+  expect(box.width).toBeGreaterThan(900);
+});
