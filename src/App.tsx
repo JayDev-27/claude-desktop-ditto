@@ -5132,8 +5132,8 @@ export function App({
                           .reverse()
                           .map((x) => (
                             <button key={x.id} onClick={() => setArt(x)}>
-                              <FileCode2 />
-                              {x.title}
+                              <ArtifactThumb art={x} />
+                              <span>{x.title}</span>
                             </button>
                           ))}
                       </div>
