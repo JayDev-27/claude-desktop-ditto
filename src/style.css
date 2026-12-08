@@ -5037,6 +5037,8 @@ button.sectionlabel.section-toggle:hover {
   margin-left: 6px;
   font-size: 11px;
   color: var(--quiet);
+  white-space: nowrap;
+  flex: none;
   opacity: 0;
   transition: opacity 0.12s;
 }
