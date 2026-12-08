@@ -875,9 +875,14 @@ test("pets follow the Codex atlas rows for each workspace state", async ({ page 
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   const pet = page.locator(".workspace-pet .pet");
   await expect(pet).toHaveAttribute("data-state", "idle");
-  await pet.dispatchEvent("click");
-  await expect(pet).toHaveAttribute("data-state", "jumping");
-  await expect(pet).toHaveAttribute("data-state", "idle", { timeout: 3000 });
+  // It blinks on its own, and each tap starts the next pastime.
+  await page.waitForSelector('.workspace-pet .pet[data-eyes="blink"]', { timeout: 15000 });
+  for (const pastime of ["cooking", "browsing", "reading", "coding", "cooking"]) {
+    await pet.dispatchEvent("click");
+    await expect(pet).toHaveAttribute("data-state", pastime);
+  }
+  await expect(pet).toHaveAttribute("data-eyes", "happy");
+  await expect(pet).toHaveAttribute("data-state", "idle", { timeout: 9000 });
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Hello");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(pet).toHaveAttribute("data-state", "reading");

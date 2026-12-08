@@ -31,6 +31,7 @@ export const petRows: Record<PetState, { row: number; frames: number; ms: number
   // Built-in companions draw these scenes; imported sheets use the nearest row.
   coding: { row: 7, frames: 6, ms: 120 },
   cooking: { row: 7, frames: 6, ms: 120 },
+  browsing: { row: 7, frames: 6, ms: 120 },
   reading: { row: 8, frames: 6, ms: 170 },
   sleeping: { row: 0, frames: 6, ms: 260 },
 };
@@ -50,22 +51,49 @@ export const stateFor = (status: string, mode = "chat"): PetState =>
   )[status] ?? "idle";
 const SLEEP_AFTER = 90_000;
 
+/**
+ * The body, without the parts that move: ears, eyes, paws and tail are drawn
+ * on top each frame so the pet can blink, look around, twitch, wag and step.
+ */
 const rows = [
-  "    oo       oo    ",
-  "    occo   occo    ",
-  "    occco occco    ",
+  "",
+  "",
+  "",
   "   occccccccccco   ",
   "  occccccccccccco  ",
-  "  occpcccccpcccco  ",
-  "  occdcccccdcccco  ",
+  "  occccccccccccco  ",
+  "  occccccccccccco  ",
   "   ocwwcpdcwwcco   ",
   "    owwwwwwwwwo    ",
   "   occcwwwwwccco   ",
-  "  occccwwwwwccccoo ",
-  "  occccwwwwwcccccoc",
-  "   occccwwwccccooc ",
-  "    ooooccooooo    ",
+  "  occccwwwwwcccco  ",
+  "  occccwwwwwcccco  ",
+  "   occccwwwcccco   ",
 ];
+/** Tail positions, from raised to low: a line with a fluffy tip. */
+const tails: [number, number][][] = [
+  [
+    [16, 11],
+    [17, 10],
+    [18, 9],
+    [18, 8],
+  ],
+  [
+    [16, 11],
+    [17, 11],
+    [18, 10],
+    [19, 9],
+  ],
+  [
+    [16, 12],
+    [17, 12],
+    [18, 11],
+    [19, 11],
+  ],
+];
+/** Tapping plays the next activity for a while. */
+const playOrder = ["cooking", "browsing", "reading", "coding"] as const;
+const PLAY_MS = 6500;
 const reducedMotion = () =>
   document.documentElement.dataset.motion === "reduce" ||
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -101,6 +129,59 @@ function useFrame(state: PetState, timing: { frames: number; ms: number }, done?
   return frame;
 }
 
+type Life = { blink: boolean; look: number; wag: number; twitch: "" | "left" | "right" };
+const still: Life = { blink: false, look: 0, wag: 1, twitch: "" };
+/** Small signs of life on their own clocks: blinks, glances, ear twitches and tail wags. */
+function useLife(on: boolean, eager: boolean): Life {
+  const [life, setLife] = useState<Life>(still);
+  useEffect(() => {
+    if (!on || reducedMotion()) {
+      setLife(still);
+      return;
+    }
+    const rand = (a: number, b: number) => a + Math.floor(Math.random() * (b - a));
+    let t = 0,
+      nextBlink = rand(12, 30),
+      blinkEnd = -1,
+      nextLook = rand(30, 60),
+      lookEnd = -1,
+      look = 0,
+      nextTwitch = rand(40, 90),
+      twitchEnd = -1,
+      side: Life["twitch"] = "left",
+      wagUntil = rand(6, 20);
+    const id = window.setInterval(() => {
+      t++;
+      if (t >= nextBlink) {
+        blinkEnd = t + 1;
+        // Now and then a quick double blink.
+        nextBlink = Math.random() < 0.2 ? t + 4 : t + rand(25, 55);
+      }
+      if (t >= nextLook) {
+        look = Math.random() < 0.5 ? -1 : 1;
+        lookEnd = t + rand(8, 18);
+        nextLook = t + rand(40, 80);
+      }
+      if (t >= lookEnd) look = 0;
+      if (t >= nextTwitch) {
+        side = Math.random() < 0.5 ? "left" : "right";
+        twitchEnd = t + 2;
+        nextTwitch = t + rand(50, 110);
+      }
+      if (t >= wagUntil + (eager ? 6 : 40)) wagUntil = t + rand(10, 22);
+      const wagging = t < wagUntil;
+      setLife({
+        blink: t <= blinkEnd,
+        look,
+        wag: wagging ? [0, 1, 2, 1][Math.floor(t / 2) % 4] : 1,
+        twitch: t <= twitchEnd ? side : "",
+      });
+    }, 110);
+    return () => clearInterval(id);
+  }, [on, eager]);
+  return life;
+}
+
 export function Pet({
   kind = "miso",
   busy = false,
@@ -127,10 +208,26 @@ export function Pet({
   }, [requested]);
   const base: PetState = requested === "idle" && asleep ? "sleeping" : requested;
   const [burst, setBurst] = useState<PetState | null>(null);
-  const shown = oneShot.includes(base) ? base : (burst ?? base);
+  // What a tap started: cooking, browsing, reading or coding, for a while.
+  const [play, setPlay] = useState<Activity | null>(null);
+  const [happy, setHappy] = useState(false);
+  const timers = useRef<number[]>([]);
+  useEffect(() => setPlay(null), [base]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const shown = oneShot.includes(base) ? base : (burst ?? play ?? base);
   const [art, setArt] = useState<PetArt>();
   const scene = !art && shown in scenes ? scenes[shown as Activity] : undefined;
   const frame = useFrame(shown, scene ?? petRows[shown], () => setBurst(null));
+  const life = useLife(!art && shown !== "sleeping", shown !== "idle");
+  const tap = () => {
+    if (!interactive) return;
+    const at = playOrder.indexOf(play as (typeof playOrder)[number]);
+    timers.current.forEach(clearTimeout);
+    setBurst(null);
+    setPlay(playOrder[(at + 1) % playOrder.length]);
+    setHappy(true);
+    timers.current = [window.setTimeout(() => setHappy(false), 800), window.setTimeout(() => setPlay(null), PLAY_MS)];
+  };
   useEffect(() => {
     let alive = true;
     setArt(undefined);
@@ -154,26 +251,94 @@ export function Pet({
   const box = scene?.box ?? [0, 0, 20, 15];
   const unit = (size ?? 50) / 20;
   const body = colors.c;
-  const eyes: Px[] =
-    scene?.eyes === "closed"
+  const o = colors.o;
+  // Eyes: open, looking down at a book or laptop, blinking, asleep, or happy (^ ^) after a tap.
+  const sleeping = scene?.eyes === "closed";
+  const eyeState = sleeping
+    ? "asleep"
+    : happy
+      ? "happy"
+      : life.blink
+        ? "blink"
+        : scene?.eyes === "down"
+          ? "down"
+          : "open";
+  const look = scene || shown !== "idle" ? 0 : life.look;
+  const eye = (x: number): Px[] =>
+    eyeState === "asleep"
       ? [
-          [5, 5, 1, 1, body],
-          [11, 5, 1, 1, body],
-          [5, 6, 1, 1, body],
-          [11, 6, 1, 1, body],
-          [4, 6, 1, 1, colors.o],
-          [5, 7, 1, 1, colors.o],
-          [6, 6, 1, 1, colors.o],
-          [10, 6, 1, 1, colors.o],
-          [11, 7, 1, 1, colors.o],
-          [12, 6, 1, 1, colors.o],
+          [x - 1, 6, 1, 1, o],
+          [x, 7, 1, 1, o],
+          [x + 1, 6, 1, 1, o],
         ]
-      : scene?.eyes === "down"
+      : eyeState === "happy"
         ? [
-            [5, 5, 1, 1, body],
-            [11, 5, 1, 1, body],
+            [x - 1, 6, 1, 1, o],
+            [x, 5, 1, 1, o],
+            [x + 1, 6, 1, 1, o],
           ]
-        : [];
+        : eyeState === "blink"
+          ? [[x - 1, 6, 3, 1, o]]
+          : eyeState === "down"
+            ? [[x, 6, 1, 1, colors.d]]
+            : [
+                [x, 5, 1, 1, colors.p],
+                [x, 6, 1, 1, colors.d],
+              ];
+  const eyes = [...eye(5 + look), ...eye(11 + look)];
+  // Ears: one folds for a moment now and then.
+  const ear = (left: boolean): Px[] => {
+    const flat = life.twitch === (left ? "left" : "right");
+    return left
+      ? [
+          ...((flat
+            ? [[4, 1, 4, 1, o]]
+            : [
+                [4, 0, 2, 1, o],
+                [4, 1, 1, 1, o],
+                [5, 1, 2, 1, body],
+                [7, 1, 1, 1, o],
+              ]) as Px[]),
+          [4, 2, 1, 1, o],
+          [5, 2, 3, 1, body],
+          [6, 2, 1, 1, colors.p],
+          [8, 2, 1, 1, o],
+        ]
+      : [
+          ...((flat
+            ? [[11, 1, 4, 1, o]]
+            : [
+                [13, 0, 2, 1, o],
+                [11, 1, 1, 1, o],
+                [12, 1, 2, 1, body],
+                [14, 1, 1, 1, o],
+              ]) as Px[]),
+          [10, 2, 1, 1, o],
+          [11, 2, 3, 1, body],
+          [12, 2, 1, 1, colors.p],
+          [14, 2, 1, 1, o],
+        ];
+  };
+  // Paws step in turn while it moves, and both tuck up in a hop.
+  const walking = shown === "running" || shown === "running-left" || shown === "running-right";
+  const lifted = walking ? (frame % 2 ? "left" : "right") : shown === "jumping" ? "both" : "";
+  const paw = (x: number, up: boolean): Px[] =>
+    up
+      ? [[x, 13, 4, 1, o]]
+      : [
+          [x, 13, 1, 1, o],
+          [x + 1, 13, 2, 1, body],
+          [x + 3, 13, 1, 1, o],
+          [x, 14, 4, 1, o],
+        ];
+  const paws: Px[] = [
+    [8, 13, 2, 1, o],
+    ...paw(4, lifted === "left" || lifted === "both"),
+    ...paw(10, lifted === "right" || lifted === "both"),
+  ];
+  // The tail perks up when happy, droops when something failed, and wags otherwise.
+  const tailAt = happy || shown === "jumping" || shown === "waving" ? 0 : shown === "failed" ? 2 : life.wag;
+  const tail: Px[] = tails[tailAt].map(([x, y], i, all) => [x, y, 1, 1, i === all.length - 1 ? body : o]);
   const draw = (px: Px[], prefix: string) =>
     px.map(([x, y, w, h, fill], i) => <rect key={prefix + i} x={x} y={y} width={w} height={h} fill={fill} />);
   return (
@@ -182,6 +347,7 @@ export function Pet({
       className={"pet state-" + shown + (art ? " sprite" : "") + (scene ? " scene" : "")}
       data-state={shown}
       data-frame={frame}
+      data-eyes={art ? undefined : eyeState}
       style={
         art
           ? size
@@ -193,7 +359,7 @@ export function Pet({
       tabIndex={interactive ? 0 : -1}
       onPointerDown={onPointerDown}
       onMouseEnter={() => interactive && !burst && base === "idle" && setBurst("waving")}
-      onClick={() => interactive && setBurst("jumping")}
+      onClick={tap}
     >
       {art ? (
         <span
@@ -212,6 +378,10 @@ export function Pet({
               colors[c] ? <rect key={x + "," + y} x={x} y={y} width="1" height="1" fill={colors[c]} /> : null,
             ),
           )}
+          {draw(ear(true), "l")}
+          {draw(ear(false), "r")}
+          {draw(tail, "t")}
+          {draw(paws, "p")}
           {draw(eyes, "e")}
           {scene && draw(scene.front(frame, body), "f")}
         </svg>
