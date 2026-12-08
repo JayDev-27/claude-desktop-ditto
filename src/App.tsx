@@ -3003,7 +3003,7 @@ export function App({
       })),
     },
     "separator",
-    { label: "Fork session", icon: <GitFork />, onSelect: () => forkThread(t) },
+    { label: t.mode === "chat" ? "Fork chat" : "Fork session", icon: <GitFork />, onSelect: () => forkThread(t) },
     {
       label: "Copy",
       icon: <Copy />,
@@ -4229,19 +4229,15 @@ export function App({
                         { label: "Project files", icon: <Folder />, onSelect: () => setInspector("files") },
                       ] as MenuItem[])
                     : []),
-                  ...(mode !== "chat" || claudeEngine
-                    ? ([
-                        {
-                          label: "Slash commands",
-                          icon: <Slash />,
-                          onSelect: () => {
-                            setSlashClosed("");
-                            setDraft("/");
-                            focusDraft(30);
-                          },
-                        },
-                      ] as MenuItem[])
-                    : []),
+                  {
+                    label: "Slash commands",
+                    icon: <Slash />,
+                    onSelect: () => {
+                      setSlashClosed("");
+                      setDraft("/");
+                      focusDraft(30);
+                    },
+                  },
                   "separator",
                   ...(mode === "chat"
                     ? ([
@@ -6840,11 +6836,11 @@ export function App({
         </Modal>
       )}
       {dialog === "delete-thread" && picked && (
-        <Modal title="Delete session?" close={() => setDialog(null)}>
+        <Modal title={picked.mode === "chat" ? "Delete chat?" : "Delete session?"} close={() => setDialog(null)}>
           <div className="form">
             <p className="confirm-text">
               <strong>{picked.title}</strong> and its messages will be permanently deleted from Ditto. This can't be
-              undone. Files it changed in your project stay as they are.
+              undone.{picked.mode === "chat" ? "" : " Files it changed in your project stay as they are."}
             </p>
             <div className="actions end">
               <button onClick={() => setDialog(null)}>Cancel</button>

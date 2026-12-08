@@ -987,7 +987,7 @@ test("session menu renames, marks unread, forks and deletes like Claude", async 
     "Star",
     "Rename",
     "Mark as unread",
-    "Fork session",
+    "Fork chat",
     "Copy",
     "Export transcript",
     "Archive",
@@ -1020,7 +1020,7 @@ test("session menu renames, marks unread, forks and deletes like Claude", async 
 
   // Fork copies the conversation into a new session.
   await page.getByRole("button", { name: "Options for Greeting ideas" }).click();
-  await page.getByRole("menuitem", { name: "Fork session" }).click();
+  await page.getByRole("menuitem", { name: "Fork chat" }).click();
   const fork = page.locator(".thread-row", { hasText: "Greeting ideas (fork)" });
   await expect(fork).toBeVisible();
   await expect(page.getByText("Here is the greeting.")).toBeVisible();
@@ -1032,13 +1032,13 @@ test("session menu renames, marks unread, forks and deletes like Claude", async 
   // Delete asks first, then removes the session for good.
   await fork.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete" }).click();
-  const confirm = page.getByRole("dialog", { name: "Delete session?" });
+  const confirm = page.getByRole("dialog", { name: "Delete chat?" });
   await expect(confirm).toContainText("can't be undone");
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(fork).toBeVisible();
   await fork.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete" }).click();
-  await page.getByRole("dialog", { name: "Delete session?" }).getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog", { name: "Delete chat?" }).getByRole("button", { name: "Delete" }).click();
   await expect(fork).toHaveCount(0);
   await expect
     .poll(() =>
@@ -2602,7 +2602,7 @@ test("sidebar sessions work from the keyboard: arrows, F2 and Delete", async ({ 
 
   await main("Third").focus();
   await page.keyboard.press("Delete");
-  const one = page.getByRole("dialog", { name: "Delete session?" });
+  const one = page.getByRole("dialog", { name: "Delete chat?" });
   await expect(one).toContainText("Third");
   await one.getByRole("button", { name: "Delete" }).click();
   await expect(page.locator(".thread-row")).toHaveCount(3);
