@@ -5255,7 +5255,9 @@ export function App({
                   Recurring prompts run while Ditto is open, using the model selected when you create the task.
                 </p>
                 {!s.schedules.length ? (
-                  <Empty icon={<Clock3 />} title="No scheduled tasks" />
+                  <Empty icon={<Clock3 />} title="No scheduled tasks">
+                    <p>Try a morning news digest, a weekly project summary or a daily inbox check.</p>
+                  </Empty>
                 ) : (
                   s.schedules.map((v) => (
                     <div className="listrow" key={v.id} id={"schedule-" + v.id} tabIndex={-1}>
