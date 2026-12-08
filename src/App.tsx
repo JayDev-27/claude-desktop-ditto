@@ -3551,6 +3551,43 @@ export function App({
       checked: s.settings.effort === v,
       onSelect: () => patch({ effort: v }),
     }));
+  /** Chat's model button, like Claude's: a short menu above it, with the full picker one click away. */
+  const chatModelMenu = (anchor: MenuAnchor) => {
+    const list = catalogs[p.id] ?? [];
+    if (!list.length) return chooseModel();
+    setMenu({
+      label: "Model",
+      anchor,
+      header: p.name,
+      items: [
+        ...list.slice(0, 8).map((v) => ({
+          label: modelLabel(v.id),
+          description: v.name !== v.id && modelLabel(v.id).toLowerCase() !== v.name.toLowerCase() ? v.name : undefined,
+          checked: v.id === model,
+          onSelect: () => patch({ models: { ...s.settings.models, [p.id]: v.id } }),
+        })),
+        "separator",
+        ...(list.length > 8 ? [{ label: "More models…", onSelect: () => chooseModel() }] : []),
+        ...(providers.length > 1
+          ? [
+              {
+                label: "Provider",
+                hint: p.name,
+                items: providers.map((v) => ({
+                  label: v.name,
+                  checked: v.id === p.id,
+                  onSelect: () => {
+                    patch({ provider: v.id });
+                    discover(v.id).catch((e) => notify(String(e)));
+                  },
+                })),
+              },
+            ]
+          : []),
+        { label: "Provider settings…", icon: <Settings2 />, onSelect: () => settings("Providers") },
+      ],
+    });
+  };
   /**
    * One model menu for both harnesses: the models of the signed-in Claude Code
    * or Codex account, then any custom model from Ditto's providers.
@@ -4511,7 +4548,12 @@ export function App({
           {mode === "chat" && (
             <>
               <span className="spacer" />
-              <button className="inline-model" aria-haspopup="dialog" title={model} onClick={chooseModel}>
+              <button
+                className="inline-model"
+                aria-haspopup="menu"
+                title={model}
+                onClick={(e) => chatModelMenu(anchorAbove(e.currentTarget))}
+              >
                 <span>{model ? modelLabel(model) : "Select model"}</span>
                 <ChevronDown />
               </button>

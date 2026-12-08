@@ -4405,3 +4405,14 @@ test("An artifact opened from its chat sits beside the chat, like Claude's", asy
   await page.locator(".card.artifact").first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
+test("Chat's model button opens a short menu above it, like Claude's", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(page.locator(".inline-model")).toContainText(/Fixture/i);
+  await page.locator(".inline-model").click();
+  const menu = page.getByRole("menu", { name: "Model" });
+  await expect(menu.getByRole("menuitem", { name: "Fixture Model" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await menu.getByRole("menuitem", { name: "Provider settings…" }).click();
+  await expect(page.getByRole("heading", { name: "Providers" })).toBeVisible();
+});
