@@ -631,7 +631,7 @@ test("Research searches the web, reads pages and answers with sources", async ({
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Add context" }).click();
-  await page.getByRole("menuitem", { name: /^Research/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /^Research/ }).click();
   await expect(page.getByRole("button", { name: "Research on. Turn off" })).toBeVisible();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("What changed in Kokoro this year?");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
@@ -1850,7 +1850,7 @@ test("replies take thumbs feedback and Extended thinking asks the model to reaso
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Add context" }).click();
-  await page.getByRole("menuitem", { name: /^Extended thinking/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /^Extended thinking/ }).click();
   const chip = page.getByRole("button", { name: "Extended thinking on. Turn off" });
   await expect(chip).toBeVisible();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
@@ -1891,7 +1891,7 @@ test("Quick entry hands its prompt to a new chat and Web search works with any p
 
   // Web search works with any provider: Ditto runs the searches itself.
   await page.getByRole("button", { name: "Add context" }).click();
-  const web = page.getByRole("menuitem", { name: /^Web search/ });
+  const web = page.getByRole("menuitemcheckbox", { name: /^Web search/ });
   await expect(web).toBeEnabled();
   await web.click();
   await expect(page.getByRole("button", { name: "Web search on. Turn off" })).toBeVisible();
@@ -1930,7 +1930,7 @@ test("Web search asks OpenRouter for live results", async ({ page }) => {
   await page.reload();
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Add context" }).click();
-  await page.getByRole("menuitem", { name: /^Web search/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /^Web search/ }).click();
   await expect(page.getByRole("button", { name: "Web search on. Turn off" })).toBeVisible();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
@@ -3791,7 +3791,33 @@ test("GitHub connects like Claude's connector and its tools work in chat after a
 
   // In a chat, GitHub's tools are offered; each call waits for approval.
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Who am I on GitHub?");
+  // "/" and "@" work in Chat too, like Claude's: chat commands and connector mentions.
+  const chatBox = page.getByRole("textbox", { name: "Message", exact: true });
+  await chatBox.fill("/");
+  const commands = page.getByRole("listbox", { name: "Commands" });
+  for (const c of ["/research", "/web", "/think", "/style", "/export"])
+    await expect(commands.getByRole("option", { name: new RegExp(c) })).toBeVisible();
+  await expect(commands.getByRole("option", { name: /\/permissions/ })).toHaveCount(0);
+  await chatBox.fill("/web");
+  await chatBox.press("Enter");
+  await expect(page.getByText("Web search on")).toBeVisible();
+  await expect(chatBox).toHaveValue("");
+  await chatBox.fill("/web");
+  await chatBox.press("Enter");
+  await expect(page.getByText("Web search off")).toBeVisible();
+  await chatBox.fill("/style concise");
+  await chatBox.press("Enter");
+  await expect(page.getByText("Style: Concise")).toBeVisible();
+  await chatBox.fill("/style normal");
+  await chatBox.press("Enter");
+  await expect(page.getByText("Style: Normal")).toBeVisible();
+  await chatBox.fill("Hi @Git");
+  const mentions = page.getByRole("listbox", { name: "Mentions" });
+  await expect(mentions.getByRole("option", { name: /@GitHub/ })).toBeVisible();
+  await expect(mentions.locator(".plugin-logo")).toBeVisible();
+  await chatBox.press("Enter");
+  await expect(chatBox).toHaveValue("Hi @GitHub ");
+  await chatBox.fill("Who am I on GitHub?");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   const card = page.locator(".approval-card");
   await expect(card).toContainText("Use Get me from GitHub?");
@@ -3826,10 +3852,26 @@ test("GitHub connects like Claude's connector and its tools work in chat after a
   await page.getByRole("button", { name: "Plugins", exact: true }).first().click();
   await page.getByRole("button", { name: "Connectors", exact: true }).click();
   await page.locator(".connector-row", { hasText: "GitHub" }).getByRole("button", { name: /Tools/ }).click();
-  const permission = page.getByLabel("Permission for get_me");
-  await expect(permission).toHaveValue("always");
-  await permission.selectOption("ask");
-  await expect(permission).toHaveValue("ask");
+  const panel = page.getByRole("dialog", { name: "Tool permissions" });
+  await expect(panel).toContainText("2 tools · 1 always allowed");
+  const permission = panel.getByRole("radiogroup", { name: "Permission for get_me" });
+  await expect(permission.getByRole("radio", { name: "Always allow" })).toHaveAttribute("aria-checked", "true");
+  // "Allow all" at the top sets every tool; "Needs approval" takes them all back.
+  const everyTool = panel.getByRole("radiogroup", { name: "Permission for all tools" });
+  await everyTool.getByRole("radio", { name: "Allow all" }).click();
+  await expect(panel).toContainText("all allowed");
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").servers?.[0]?.allowed?.length),
+    )
+    .toBe(2);
+  await everyTool.getByRole("radio", { name: "Needs approval" }).click();
+  await expect(panel).toContainText("all ask first");
+  await expect(permission.getByRole("radio", { name: "Needs approval" })).toHaveAttribute("aria-checked", "true");
+  await permission.getByRole("radio", { name: "Always allow" }).click();
+  await permission.getByRole("radio", { name: "Needs approval" }).click();
+  // Rows read like Claude's: a plain name, the tool id, a short description.
+  await expect(panel.locator(".tool-perm").first().locator("strong")).toHaveText("Get me");
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").servers?.[0]?.allowed))
     .toEqual([]);
@@ -3841,13 +3883,22 @@ test("GitHub connects like Claude's connector and its tools work in chat after a
   await card.getByRole("button", { name: "Allow once" }).click();
   await expect(page.getByText("You're signed in as octo-fixture.")).toHaveCount(3);
 
-  // Switched off in the composer menu, chats no longer get GitHub's tools.
+  // Switched off in the composer's Plugins list (search, logo, switch, like
+  // Claude's), chats no longer get GitHub's tools.
   await page.getByRole("button", { name: "Add context" }).click();
-  await page.getByRole("menuitem", { name: "Connectors" }).hover();
-  await page
-    .getByRole("menuitemcheckbox", { name: "GitHub" })
-    .or(page.getByRole("menuitem", { name: "GitHub" }))
-    .click();
+  await page.getByRole("menuitem", { name: "Plugins" }).hover();
+  const plugins = page.getByRole("menu", { name: "Plugins" });
+  await expect(plugins.getByRole("textbox", { name: "Search plugins" })).toBeVisible();
+  await plugins.getByRole("textbox", { name: "Search plugins" }).fill("zzz");
+  await expect(plugins).toContainText("No matches");
+  await plugins.getByRole("textbox", { name: "Search plugins" }).fill("git");
+  const github = plugins.getByRole("menuitemcheckbox", { name: "GitHub" });
+  await expect(github).toHaveAttribute("aria-checked", "true");
+  await expect(github.locator(".plugin-logo")).toBeVisible();
+  await github.click();
+  // The switch flips and the menu stays open, as in Claude.
+  await expect(github).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Escape");
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Hello");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect.poll(async () => (await page.evaluate(() => (window as any).chatBodies)).at(-1).tools ?? []).toEqual([]);

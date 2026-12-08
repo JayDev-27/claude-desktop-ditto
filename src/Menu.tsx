@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Check } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Check, Search } from "lucide-react";
 
 export type MenuItem =
   | "separator"
@@ -13,8 +13,14 @@ export type MenuItem =
       danger?: boolean;
       disabled?: boolean;
       checked?: boolean;
+      /** Shows a switch instead of a check, and the menu stays open when it flips, as in Claude's. */
+      toggle?: boolean;
+      /** Opens somewhere else (a page or the browser): shows ↗. */
+      external?: boolean;
       onSelect?: () => void;
       items?: MenuItem[];
+      /** For a submenu: a search box at its top with this placeholder. */
+      search?: string;
     };
 export type MenuAnchor = {
   x: number;
@@ -46,6 +52,7 @@ export function Menu({
   label = "Menu",
   nested = false,
   header,
+  search,
 }: {
   items: MenuItem[];
   anchor: MenuAnchor;
@@ -54,8 +61,20 @@ export function Menu({
   nested?: boolean;
   /** A quiet first line, like the account email in Claude's menu. */
   header?: string;
+  /** A search box at the top that filters the items, like Claude's plugin list. */
+  search?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState("");
+  // Switches flipped while the menu is open, by label.
+  const [flipped, setFlipped] = useState<Record<string, boolean>>({});
+  const q = query.trim().toLowerCase();
+  const all = items;
+  // Search covers the list above the first separator; the actions below it stay.
+  const listEnd = all.includes("separator") ? all.indexOf("separator") : all.length;
+  const hit = (v: MenuItem) => v !== "separator" && v.label.toLowerCase().includes(q);
+  const matches = all.slice(0, listEnd).filter(hit).length;
+  items = q ? all.filter((v, i) => v !== "separator" && (i >= listEnd || hit(v))) : all;
   const [active, setActive] = useState(-1);
   const [sub, setSub] = useState<{ index: number; anchor: MenuAnchor } | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -96,7 +115,7 @@ export function Menu({
 
   const openSub = (i: number) => {
     const row =
-      ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]")[
+      ref.current?.querySelectorAll<HTMLElement>(":scope > .menu-item")[
         items.slice(0, i).filter((v) => v !== "separator").length
       ];
     if (!row) return;
@@ -108,6 +127,11 @@ export function Menu({
     const v = items[i];
     if (v === "separator" || v.disabled) return;
     if (v.items) return openSub(i);
+    if (v.toggle) {
+      setFlipped((f) => ({ ...f, [v.label]: !(f[v.label] ?? v.checked) }));
+      v.onSelect?.();
+      return;
+    }
     close();
     v.onSelect?.();
   };
@@ -153,6 +177,26 @@ export function Menu({
         style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: -9999 }}
       >
         {header && <div className="menu-header">{header}</div>}
+        {search && (
+          <label className="menu-search">
+            <Search />
+            <input
+              autoFocus
+              aria-label={search}
+              placeholder={search}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActive(-1);
+              }}
+              onKeyDown={(e) => {
+                if (["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(e.key)) key(e);
+                e.stopPropagation();
+              }}
+            />
+          </label>
+        )}
+        {search && q && !matches && <div className="menu-empty">No matches</div>}
         {items.map((v, i) =>
           v === "separator" ? (
             <div key={i} className="menu-sep" role="separator" />
@@ -160,7 +204,8 @@ export function Menu({
             <button
               key={i}
               type="button"
-              role="menuitem"
+              role={v.toggle ? "menuitemcheckbox" : "menuitem"}
+              aria-checked={v.toggle ? (flipped[v.label] ?? !!v.checked) : undefined}
               aria-haspopup={v.items ? "menu" : undefined}
               aria-expanded={v.items ? sub?.index === i : undefined}
               className={"menu-item" + (i === active ? " active" : "") + (v.danger ? " danger" : "")}
@@ -172,7 +217,9 @@ export function Menu({
               }}
               onClick={() => pick(i)}
             >
-              <span className="menu-icon">{v.checked !== undefined ? v.checked ? <Check /> : null : v.icon}</span>
+              <span className="menu-icon">
+                {v.checked !== undefined && !v.toggle ? v.checked ? <Check /> : null : v.icon}
+              </span>
               <span className="menu-label">
                 {v.label}
                 {v.description && <small>{v.description}</small>}
@@ -180,6 +227,10 @@ export function Menu({
               {v.hint && <small className="menu-hint">{v.hint}</small>}
               {v.shortcut && <kbd>{v.shortcut}</kbd>}
               {v.items && <ChevronRight className="menu-more" />}
+              {v.external && <ArrowUpRight className="menu-more" />}
+              {v.toggle && (
+                <span className={"menu-switch" + ((flipped[v.label] ?? v.checked) ? " on" : "")} aria-hidden="true" />
+              )}
             </button>
           ),
         )}
@@ -190,6 +241,7 @@ export function Menu({
           items={subItem.items}
           anchor={sub.anchor}
           label={subItem.label}
+          search={subItem.search}
           close={() => {
             setSub(null);
             close();

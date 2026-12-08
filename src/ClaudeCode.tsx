@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -171,10 +171,12 @@ export function ToolSteps({ steps, live, open }: { steps: string[]; live: boolea
 
 export type SlashItem = {
   name: string;
-  kind: "builtin" | "skill" | "command" | "plugin-skill" | "plugin-command" | "ditto" | "file";
+  kind: "builtin" | "skill" | "command" | "plugin-skill" | "plugin-command" | "ditto" | "file" | "connector";
   source: string;
   description: string;
   argumentHint?: string | null;
+  /** A picture in place of the kind's icon, such as a connector's logo. */
+  logo?: ReactNode;
 };
 export type ClaudePlugin = {
   id: string;
@@ -261,6 +263,39 @@ export const dittoCommands: SlashItem[] = [
   local("usage", "Show usage and cost for this session"),
 ];
 
+/** Chat's own commands, like Claude's: they flip a chat setting or open a pane. */
+const chatCommand = (name: string, description: string, argumentHint?: string): SlashItem => ({
+  name,
+  kind: "ditto",
+  source: "Ditto",
+  description,
+  argumentHint,
+});
+const chatCommandList = [
+  chatCommand("research", "Turn Research on or off: Claude searches widely and writes a report"),
+  chatCommand("web", "Turn web search on or off"),
+  chatCommand("think", "Turn extended thinking on or off"),
+  chatCommand("style", "Choose how Claude writes", "[style]"),
+  chatCommand("connectors", "Manage connectors and their tools"),
+];
+const chatShared = [
+  "clear",
+  "config",
+  "copy",
+  "export",
+  "fork",
+  "help",
+  "rename",
+  "resume",
+  "skills",
+  "theme",
+  "usage",
+];
+export const chatCommands: SlashItem[] = [
+  ...chatCommandList,
+  ...dittoCommands.filter((v) => chatShared.includes(v.name)),
+].sort((a, b) => a.name.localeCompare(b.name));
+
 export const permissionModes = [
   ["manual", "Manual", "Claude asks before editing files or running commands."],
   ["acceptEdits", "Accept edits", "File edits are applied without asking. Commands still ask."],
@@ -288,6 +323,8 @@ const icon = (k: SlashItem["kind"]) =>
     <Command />
   ) : k === "builtin" ? (
     <Terminal />
+  ) : k === "connector" ? (
+    <Plug />
   ) : (
     <FileCode2 />
   );
@@ -300,6 +337,7 @@ export const kindLabel = (k: SlashItem["kind"]) =>
     file: "File",
     "plugin-command": "Plugin command",
     ditto: "Built-in",
+    connector: "Connector",
   })[k];
 
 const groupOf = (k: SlashItem["kind"]) =>
@@ -351,12 +389,20 @@ export function SlashMenu({
   useEffect(() => {
     list.current?.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
   }, [active]);
+  // Above a composer in the middle of a new chat there is less room: stay under the title bar.
+  useLayoutEffect(() => {
+    const el = list.current,
+      box = el?.parentElement?.parentElement;
+    if (!el || !box) return;
+    const room = box.getBoundingClientRect().top - 8 - 52 - 34;
+    el.style.maxHeight = Math.max(140, Math.min(340, room, window.innerHeight * 0.46)) + "px";
+  }, [items.length]);
   return (
     <div className="slash-menu">
       <div
         className="slash-list"
         role="listbox"
-        aria-label={items[0]?.kind === "file" ? "Files" : "Commands"}
+        aria-label={items[0]?.kind === "file" ? "Files" : items[0]?.kind === "connector" ? "Mentions" : "Commands"}
         ref={list}
       >
         {items.length ? (
@@ -377,9 +423,9 @@ export function SlashMenu({
                   choose(v);
                 }}
               >
-                {icon(v.kind)}
+                {v.logo ?? icon(v.kind)}
                 <span className="slash-name">
-                  {v.kind === "file" ? "@" : "/"}
+                  {v.kind === "file" || v.kind === "connector" ? "@" : "/"}
                   {v.name}
                   {v.argumentHint && <em> {v.argumentHint}</em>}
                 </span>
@@ -444,7 +490,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** A permission request from the harness, shown like Claude Desktop's cards. */
 /** get_me → "Get me", searchIssues → "Search issues". */
-const toolLabel = (tool: string) => {
+export const toolLabel = (tool: string) => {
   const words = tool
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/[_-]+/g, " ")

@@ -75,7 +75,6 @@ import {
   CheckCircle2,
   FolderInput,
   PinOff,
-  ImagePlus,
   Slash,
   RotateCcw,
   ThumbsUp,
@@ -141,6 +140,7 @@ import {
   ToolSteps,
   claudeModels,
   dittoCommands,
+  chatCommands,
   efforts,
   kindLabel,
   modeName,
@@ -1024,7 +1024,13 @@ export function App({
   /** The harness runs on its own account or models, so no Ditto provider is needed. */
   const harnessAccount = accountInference || codexAccountMode || opencodeAccountMode;
   const slashItems: SlashItem[] = (() => {
-    if (mode === "chat") return [];
+    if (mode === "chat")
+      return [
+        ...chatCommands,
+        ...s.skills
+          .map((v): SlashItem => ({ name: v.id, kind: "skill", source: "Ditto", description: v.name }))
+          .filter((v) => !chatCommands.some((c) => c.name === v.name)),
+      ];
     const builtIn = new Set(dittoCommands.map((v) => v.name));
     const known = engine === "claude" ? (catalog?.commands ?? []).filter((v) => !builtIn.has(v.name)) : [];
     const names = new Set([...builtIn, ...known.map((v) => v.name)]);
@@ -1043,7 +1049,8 @@ export function App({
   })();
   // "@" mentions project files in Code, like Claude Code.
   const [projectFiles, setProjectFiles] = useState<string[]>([]);
-  const mentionQuery = code && root ? /(?:^|\s)@([^\s@]*)$/.exec(draft)?.[1] : undefined;
+  // Chat mentions connectors too, like Claude's "@GitHub".
+  const mentionQuery = (code && root) || mode === "chat" ? /(?:^|\s)@([^\s@]*)$/.exec(draft)?.[1] : undefined;
   useEffect(() => {
     if (mentionQuery === undefined || !root) return;
     let alive = true;
@@ -1054,20 +1061,34 @@ export function App({
       alive = false;
     };
   }, [root, mentionQuery !== undefined]);
+  const mentionConnectors: SlashItem[] =
+    mentionQuery === undefined || mode !== "chat"
+      ? []
+      : s.servers
+          .filter((v) => v.name.toLowerCase().includes(mentionQuery.toLowerCase()))
+          .map((v) => ({
+            name: v.name,
+            kind: "connector",
+            source: v.enabled === false ? "Off" : "Connector",
+            description: v.enabled === false ? "Turn on and use in this chat" : "Use in this chat",
+            logo: <ConnectorLogo server={v} size={16} />,
+          }));
   const mention: SlashItem[] | null =
     mentionQuery === undefined
       ? null
-      : projectFiles
-          .filter((f) => f.toLowerCase().includes(mentionQuery.toLowerCase()))
-          .sort(
-            (a, b) =>
-              Number(!leaf(a).toLowerCase().startsWith(mentionQuery.toLowerCase())) -
-                Number(!leaf(b).toLowerCase().startsWith(mentionQuery.toLowerCase())) ||
-              a.split("/").length - b.split("/").length ||
-              a.localeCompare(b),
-          )
-          .slice(0, 12)
-          .map((f) => ({ name: f, kind: "file", source: "", description: "" }));
+      : mentionConnectors.concat(
+          (root ? projectFiles : [])
+            .filter((f) => f.toLowerCase().includes(mentionQuery.toLowerCase()))
+            .sort(
+              (a, b) =>
+                Number(!leaf(a).toLowerCase().startsWith(mentionQuery.toLowerCase())) -
+                  Number(!leaf(b).toLowerCase().startsWith(mentionQuery.toLowerCase())) ||
+                a.split("/").length - b.split("/").length ||
+                a.localeCompare(b),
+            )
+            .slice(0, 12)
+            .map((f): SlashItem => ({ name: f, kind: "file", source: "", description: "" })),
+        );
   const slash = slashClosed === draft ? null : (slashMatches(draft, slashItems) ?? (mention?.length ? mention : null));
   const settings = (t: SettingTab = "General") => {
     setDialog("settings");
@@ -2077,14 +2098,45 @@ export function App({
     const m = /^\/([\w-]+)(?:\s+([\s\S]*))?$/.exec(text);
     const name = m?.[1],
       arg = m?.[2]?.trim() ?? "";
-    if (!dittoCommands.some((v) => v.name === name)) return false;
+    const own = mode === "chat" ? chatCommands : dittoCommands;
+    if (!own.some((v) => v.name === name)) return false;
     if (name === "btw" && !arg) {
       notify("Type a question after /btw");
       return true;
     }
     clearComposer();
     const lastReply = thread?.messages.filter((v) => v.role === "assistant" && v.content).at(-1);
+    const flip = (key: "research" | "webSearch" | "extendedThinking", label: string) => {
+      const on = !s.settings[key];
+      update((a) => ({ ...a, settings: { ...a.settings, [key]: !a.settings[key] } }));
+      notify(`${label} ${on ? "on" : "off"}`);
+    };
     switch (name) {
+      case "research":
+        flip("research", "Research");
+        break;
+      case "web":
+        flip("webSearch", "Web search");
+        break;
+      case "think":
+        flip("extendedThinking", "Extended thinking");
+        break;
+      case "connectors":
+        openPlugins("servers");
+        break;
+      case "style": {
+        const styles = [
+          ...Object.entries(chatStyles).map(([id, v]) => ({ id, name: v.label as string })),
+          ...(s.settings.customStyles ?? []),
+        ];
+        const hit = arg && styles.find((v) => v.name.toLowerCase() === arg.toLowerCase() || v.id === arg);
+        if (hit) {
+          patch({ chatStyle: hit.id });
+          notify(`Style: ${hit.name}`);
+        } else if (arg) notify(`No style named “${arg}”`);
+        else setStyleEditor({ name: "", prompt: "" });
+        break;
+      }
       case "btw":
         void askBtw(arg);
         break;
@@ -2180,8 +2232,13 @@ export function App({
   };
   const chooseSlash = (v: SlashItem) => {
     setSlashIndex(0);
-    if (v.kind === "file") {
+    if (v.kind === "file" || v.kind === "connector") {
       setDraft((d) => d.replace(/@[^\s@]*$/, "@" + v.name + " "));
+      if (v.kind === "connector")
+        update((a) => ({
+          ...a,
+          servers: a.servers.map((x) => (x.name === v.name ? { ...x, enabled: true } : x)),
+        }));
       focusDraft(0);
       return;
     }
@@ -2613,6 +2670,7 @@ export function App({
       if (windowSession) void getCurrentWindow().close();
       else if (thread) newChat(thread.mode, thread.root);
     } else if (v === "shortcuts") setDialog("shortcuts");
+    else if (v === "attach") void upload();
     else if (v === "close-split") setSplit(null);
     else if (v === "transcript-view") {
       const order = ["normal", "thinking", "verbose"] as const;
@@ -2689,29 +2747,32 @@ export function App({
                 ? e.shiftKey
                   ? "previous-session"
                   : "next-session"
-                : mod && e.shiftKey && k === "m"
-                  ? "permission-menu"
-                  : mod && e.shiftKey && k === "i"
-                    ? "model-menu"
-                    : mod && e.shiftKey && k === "e"
-                      ? "effort-menu"
-                      : mod && e.shiftKey && k === "d"
-                        ? "changes"
-                        : mod && e.shiftKey && k === "b"
-                          ? "browser"
-                          : e.ctrlKey && e.code === "Backquote"
-                            ? "terminal"
-                            : e.ctrlKey && !e.metaKey && k === "o"
-                              ? "transcript-view"
-                              : mod && e.key === "\\"
-                                ? "close-pane"
-                                : e.metaKey && e.ctrlKey && k === "w"
-                                  ? "close-split"
-                                  : !desktop && mod && !e.shiftKey && k === "w"
-                                    ? "close-session"
-                                    : e.key === "Escape" && !document.querySelector("dialog[open], .menu, .slash-menu")
-                                      ? "stop"
-                                      : "";
+                : mod && !e.shiftKey && k === "u"
+                  ? "attach"
+                  : mod && e.shiftKey && k === "m"
+                    ? "permission-menu"
+                    : mod && e.shiftKey && k === "i"
+                      ? "model-menu"
+                      : mod && e.shiftKey && k === "e"
+                        ? "effort-menu"
+                        : mod && e.shiftKey && k === "d"
+                          ? "changes"
+                          : mod && e.shiftKey && k === "b"
+                            ? "browser"
+                            : e.ctrlKey && e.code === "Backquote"
+                              ? "terminal"
+                              : e.ctrlKey && !e.metaKey && k === "o"
+                                ? "transcript-view"
+                                : mod && e.key === "\\"
+                                  ? "close-pane"
+                                  : e.metaKey && e.ctrlKey && k === "w"
+                                    ? "close-split"
+                                    : !desktop && mod && !e.shiftKey && k === "w"
+                                      ? "close-session"
+                                      : e.key === "Escape" &&
+                                          !document.querySelector("dialog[open], .menu, .slash-menu")
+                                        ? "stop"
+                                        : "";
       // Ctrl+Tab has its own switch in Settings, apart from ⌘⇧[ and ⌘⇧].
       const id = e.ctrlKey && e.key === "Tab" ? "cycle-sessions" : action;
       if (action && !ref.current.settings.disabledShortcuts?.includes(id)) {
@@ -4040,7 +4101,13 @@ export function App({
                 label: "Add context",
                 anchor: anchorAbove(e.currentTarget),
                 items: [
-                  { label: "Add files or photos", icon: <ImagePlus />, onSelect: () => void upload() },
+                  // Like Claude's: a few ways to add context first, then tools and plugins.
+                  {
+                    label: "Add files or photos",
+                    icon: <Paperclip />,
+                    shortcut: isMac ? "⌘U" : "Ctrl U",
+                    onSelect: () => void upload(),
+                  },
                   ...(isMac && desktop
                     ? ([
                         { label: "Take a screenshot", icon: <Camera />, onSelect: () => void screenshot() },
@@ -4054,56 +4121,56 @@ export function App({
                     : []),
                   ...(root
                     ? ([
+                        { label: "Project files", icon: <Folder />, onSelect: () => setInspector("files") },
+                      ] as MenuItem[])
+                    : []),
+                  ...(mode !== "chat" || claudeEngine
+                    ? ([
                         {
-                          label: "Project files",
-                          icon: <Folder />,
-                          onSelect: () => setInspector("files"),
+                          label: "Slash commands",
+                          icon: <Slash />,
+                          onSelect: () => {
+                            setSlashClosed("");
+                            setDraft("/");
+                            focusDraft(30);
+                          },
                         },
                       ] as MenuItem[])
                     : []),
                   "separator",
-                  {
-                    label: "Skills",
-                    icon: <BookOpen />,
-                    items: s.skills.length
-                      ? [
-                          ...s.skills.slice(0, 12).map((v) => ({
-                            label: v.name,
-                            checked: skill?.id === v.id,
-                            onSelect: () => selectSkill(v),
-                          })),
-                          ...(s.skills.length > 12
-                            ? ([{ label: "All skills…", onSelect: () => setDialog("skill") }] as MenuItem[])
-                            : []),
-                        ]
-                      : [{ label: "Manage skills", onSelect: () => openPlugins("skills") }],
-                  },
                   ...(mode === "chat"
                     ? ([
                         {
                           label: "Extended thinking",
                           icon: <Lightbulb />,
-                          description: "Think longer for complex tasks",
+                          toggle: true,
                           checked: !!s.settings.extendedThinking,
-                          onSelect: () => patch({ extendedThinking: !s.settings.extendedThinking }),
+                          onSelect: () =>
+                            update((a) => ({
+                              ...a,
+                              settings: { ...a.settings, extendedThinking: !a.settings.extendedThinking },
+                            })),
                         },
                         {
                           label: "Web search",
                           icon: <Globe />,
-                          description: "Search the web for current answers",
+                          toggle: true,
                           checked: !!s.settings.webSearch,
-                          onSelect: () => patch({ webSearch: !s.settings.webSearch }),
+                          onSelect: () =>
+                            update((a) => ({ ...a, settings: { ...a.settings, webSearch: !a.settings.webSearch } })),
                         },
                         {
                           label: "Research",
                           icon: <Telescope />,
-                          description: "Search many sources, then write a report with citations",
+                          toggle: true,
                           checked: !!s.settings.research,
-                          onSelect: () => patch({ research: !s.settings.research }),
+                          onSelect: () =>
+                            update((a) => ({ ...a, settings: { ...a.settings, research: !a.settings.research } })),
                         },
                         {
                           label: "Use style",
                           icon: <PenLine />,
+                          hint: styleOf(s.settings).label,
                           items: [
                             ...[
                               ...(Object.keys(chatStyles) as (keyof typeof chatStyles)[]).map((id) => ({
@@ -4134,21 +4201,31 @@ export function App({
                       ] as MenuItem[])
                     : []),
                   {
-                    label: "Plugins",
-                    icon: <Plug />,
-                    items: [
-                      { label: "Browse plugins", onSelect: () => openPlugins("browse") },
-                      { label: "Manage plugins", onSelect: () => openPlugins("claude") },
-                    ],
+                    label: "Skills",
+                    icon: <BookOpen />,
+                    items: s.skills.length
+                      ? [
+                          ...s.skills.slice(0, 12).map((v) => ({
+                            label: v.name,
+                            checked: skill?.id === v.id,
+                            onSelect: () => selectSkill(v),
+                          })),
+                          ...(s.skills.length > 12
+                            ? ([{ label: "All skills…", onSelect: () => setDialog("skill") }] as MenuItem[])
+                            : []),
+                        ]
+                      : [{ label: "Manage skills", onSelect: () => openPlugins("skills") }],
                   },
                   {
-                    label: "Connectors",
-                    icon: <Box />,
+                    // Claude's Plugins list: search, each connector with its logo and a switch.
+                    label: "Plugins",
+                    icon: <Plug />,
+                    search: "Search plugins",
                     items: [
-                      // Like Claude's: a check per connector switches it on or off for chats.
-                      ...s.servers.slice(0, 8).map((v) => ({
+                      ...s.servers.map((v) => ({
                         label: v.name,
                         icon: <ConnectorLogo server={v} size={16} />,
+                        toggle: true,
                         checked: v.enabled !== false,
                         onSelect: () =>
                           update((a) => ({
@@ -4160,22 +4237,15 @@ export function App({
                       ...(!s.servers.some((v) => v.url === GITHUB_MCP)
                         ? [{ label: "Connect GitHub", icon: <Plus />, onSelect: () => openPlugins("servers") }]
                         : []),
-                      { label: "Manage connectors", onSelect: () => openPlugins("servers") },
+                      { label: "Browse plugins", icon: <Search />, onSelect: () => openPlugins("browse") },
+                      {
+                        label: "Manage plugins",
+                        icon: <Plug />,
+                        external: true,
+                        onSelect: () => openPlugins(s.servers.length ? "servers" : "claude"),
+                      },
                     ],
                   },
-                  ...(mode !== "chat" || claudeEngine
-                    ? ([
-                        {
-                          label: "Slash commands",
-                          icon: <Slash />,
-                          onSelect: () => {
-                            setSlashClosed("");
-                            setDraft("/");
-                            focusDraft(30);
-                          },
-                        },
-                      ] as MenuItem[])
-                    : []),
                 ],
               })
             }

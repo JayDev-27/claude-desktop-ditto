@@ -200,6 +200,60 @@ pub(crate) fn logo(dir: &Path, rel: Option<&str>) -> Option<String> {
     ))
 }
 
+/// A plugin's logo: the one its manifest names, or else an icon file it ships
+/// in a usual place (ECC keeps `assets/ecc-icon.svg` without naming it).
+pub(crate) fn plugin_logo(dir: &Path, named: Option<&str>, name: &str) -> Option<String> {
+    logo(dir, named).or_else(|| {
+        let name = name.to_ascii_lowercase();
+        [
+            format!("assets/{name}-icon.svg"),
+            format!("assets/{name}-icon.png"),
+            format!("assets/{name}-logo.svg"),
+            format!("assets/{name}-logo.png"),
+            "assets/icon.svg".into(),
+            "assets/icon.png".into(),
+            "assets/logo.svg".into(),
+            "assets/logo.png".into(),
+            "icon.svg".into(),
+            "icon.png".into(),
+            "logo.svg".into(),
+            "logo.png".into(),
+        ]
+        .iter()
+        .find_map(|rel| logo(dir, Some(rel)))
+    })
+}
+
+/// An author link that only points at a social profile (X, LinkedIn…) says
+/// nothing about the plugin's look; the homepage or repository is better.
+pub(crate) fn author_link(manifest: &Value) -> Option<&str> {
+    let social = |u: &str| {
+        let host = u
+            .split("//")
+            .nth(1)
+            .unwrap_or(u)
+            .split('/')
+            .next()
+            .unwrap_or("")
+            .trim_start_matches("www.");
+        [
+            "x.com",
+            "twitter.com",
+            "linkedin.com",
+            "instagram.com",
+            "facebook.com",
+            "youtube.com",
+            "threads.net",
+            "bsky.app",
+        ]
+        .contains(&host)
+    };
+    let author = manifest["author"]["url"].as_str().filter(|u| !social(u));
+    author
+        .or(manifest["homepage"].as_str())
+        .or(manifest["repository"].as_str())
+}
+
 /// A 128-pixel PNG copy of a large image, made with macOS's own `sips`.
 fn shrink(p: &Path) -> Option<Vec<u8>> {
     use std::hash::{Hash, Hasher};
@@ -286,9 +340,9 @@ pub fn codex_catalog() -> Result<Value> {
             "version": manifest["version"].as_str().unwrap_or(""),
             "description": ui["shortDescription"].as_str().or(manifest["description"].as_str()).unwrap_or(""),
             "developer": ui["developerName"].as_str().or(manifest["author"]["name"].as_str()).unwrap_or(""),
-            "authorUrl": manifest["author"]["url"].as_str().or(manifest["homepage"].as_str()),
+            "authorUrl": author_link(&manifest),
             "brandColor": ui["brandColor"],
-            "logo": logo(&dir, ui["logo"].as_str().or(ui["composerIcon"].as_str())),
+            "logo": plugin_logo(&dir, ui["logo"].as_str().or(ui["composerIcon"].as_str()), name),
             "enabled": enabled,
             "skills": own.len(),
             "mcpServers": read_json(&dir.join(".mcp.json"))["mcpServers"].as_object().map(|m| m.len()).unwrap_or(0),
@@ -392,8 +446,12 @@ pub fn catalog(home: &Path, root: Option<&Path>) -> Value {
                 "mcpServers": mcp["mcpServers"].as_object().map(|m| m.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),
                 "hooks": path.join("hooks/hooks.json").is_file(),
                 "developer": manifest["author"]["name"].as_str().unwrap_or(""),
-                "authorUrl": manifest["author"]["url"].as_str().or(manifest["homepage"].as_str()).or(manifest["repository"].as_str()),
-                "logo": logo(&path, manifest["icon"].as_str().or(manifest["logo"].as_str())),
+                "authorUrl": author_link(&manifest),
+                "logo": plugin_logo(
+                    &path,
+                    manifest["icon"].as_str().or(manifest["logo"].as_str()),
+                    manifest["name"].as_str().unwrap_or(""),
+                ),
             }));
             if enabled {
                 for mut v in own {
@@ -665,6 +723,26 @@ pub fn set_claude_plugin(id: String, enabled: bool) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn finds_a_shipped_logo_and_skips_social_author_links() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("assets")).unwrap();
+        std::fs::write(
+            dir.path().join("assets/ecc-icon.svg"),
+            "<svg xmlns='http://www.w3.org/2000/svg'/>",
+        )
+        .unwrap();
+        let logo = super::plugin_logo(dir.path(), None, "ecc").unwrap();
+        assert!(logo.starts_with("data:image/svg+xml;base64,"));
+        assert_eq!(super::plugin_logo(dir.path(), None, "other"), None);
+        let m = serde_json::json!({
+            "author": { "url": "https://x.com/someone" },
+            "homepage": "https://ecc.tools",
+        });
+        assert_eq!(super::author_link(&m), Some("https://ecc.tools"));
+        let m = serde_json::json!({ "author": { "url": "https://github.com/acme" } });
+        assert_eq!(super::author_link(&m), Some("https://github.com/acme"));
+    }
     use super::*;
     #[test]
     fn discovers_skills_commands_and_enabled_plugins() {

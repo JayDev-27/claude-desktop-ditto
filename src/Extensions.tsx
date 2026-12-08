@@ -1,12 +1,25 @@
 import { useEffect, useState } from "react";
-import { BookOpen, ChevronRight, Package, Download, FolderInput, Play, Plug, Plus, Trash2 } from "lucide-react";
+import {
+  BookOpen,
+  ChevronRight,
+  Package,
+  Download,
+  FolderInput,
+  Play,
+  Plug,
+  Plus,
+  Trash2,
+  Check,
+  Hand,
+  Search,
+} from "lucide-react";
 import { native } from "./bridge";
 import { uid, type Store, type Skill, type Attachment, type Server } from "./model";
 import { Modal, IconButton, Toggle } from "./UI";
-import { kindLabel, type ClaudeCatalog, type CodexCatalog } from "./ClaudeCode";
+import { kindLabel, toolLabel, type ClaudeCatalog, type CodexCatalog } from "./ClaudeCode";
 import PluginLogo from "./PluginLogo";
 import { Marketplace } from "./Marketplace";
-import { Connectors } from "./Connectors";
+import { Connectors, ConnectorLogo } from "./Connectors";
 
 /** "1 skill", "2 skills". */
 const count = (n: number, word: string) => n + " " + word + (n === 1 ? "" : "s");
@@ -396,61 +409,29 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
       )}
       {active && (
         <Modal
-          title={active.name}
+          title={tool ? active.name : "Tool permissions"}
           close={() => {
             if (!busy) setActive(null);
           }}
         >
           <div className="form">
-            {busy && <p>Waiting for server…</p>}
             {!tool ? (
-              tools.map((t) => {
-                // Like Claude's connector settings: each tool asks first unless
-                // you chose "Always allow" (here or on its approval card).
-                const allowed = (s.servers.find((v) => v.id === active.id)?.allowed ?? []).includes(t.name);
-                return (
-                  <div className="tool-row" key={t.name}>
-                    <button
-                      className="listrow"
-                      onClick={() => {
-                        setTool(t);
-                        setInput("{}");
-                        setResult("");
-                      }}
-                    >
-                      <Play />
-                      <div>
-                        <strong>{t.name}</strong>
-                        <small>{t.description}</small>
-                      </div>
-                      <ChevronRight />
-                    </button>
-                    <select
-                      aria-label={"Permission for " + t.name}
-                      value={allowed ? "always" : "ask"}
-                      onChange={(e) =>
-                        update((a) => ({
-                          ...a,
-                          servers: a.servers.map((v) =>
-                            v.id === active.id
-                              ? {
-                                  ...v,
-                                  allowed:
-                                    e.target.value === "always"
-                                      ? [...new Set([...(v.allowed ?? []), t.name])]
-                                      : (v.allowed ?? []).filter((x) => x !== t.name),
-                                }
-                              : v,
-                          ),
-                        }))
-                      }
-                    >
-                      <option value="ask">Needs approval</option>
-                      <option value="always">Always allow</option>
-                    </select>
-                  </div>
-                );
-              })
+              <ToolPermissions
+                server={s.servers.find((v) => v.id === active.id) ?? active}
+                tools={tools}
+                busy={busy}
+                open={(t) => {
+                  setTool(t);
+                  setInput("{}");
+                  setResult("");
+                }}
+                setAllowed={(allowed) =>
+                  update((a) => ({
+                    ...a,
+                    servers: a.servers.map((v) => (v.id === active.id ? { ...v, allowed } : v)),
+                  }))
+                }
+              />
             ) : (
               <>
                 <h3>{tool.name}</h3>
@@ -495,6 +476,103 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
           </div>
         </Modal>
       )}
+    </div>
+  );
+}
+
+/**
+ * A connector's tools and who decides each call, like Claude's connector
+ * settings: one control at the top sets every tool, each row can differ.
+ */
+function ToolPermissions({
+  server,
+  tools,
+  busy,
+  open,
+  setAllowed,
+}: {
+  server: Server;
+  tools: Tool[];
+  busy: boolean;
+  open: (t: Tool) => void;
+  setAllowed: (allowed: string[]) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const allowed = new Set(server.allowed ?? []);
+  const count = tools.filter((t) => allowed.has(t.name)).length;
+  const all = tools.length > 0 && count === tools.length;
+  const none = count === 0;
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? tools.filter((t) => (t.name + " " + toolLabel(t.name) + " " + (t.description ?? "")).toLowerCase().includes(q))
+    : tools;
+  const choice = (label: string, value: "always" | "ask", on: boolean, pick: () => void, small = false) => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      aria-label={small ? label : undefined}
+      title={small ? label : undefined}
+      className={"plain" + (on ? " on" : "")}
+      onClick={pick}
+      data-value={value}
+    >
+      {value === "always" ? <Check /> : <Hand />}
+      {!small && label}
+    </button>
+  );
+  return (
+    <div className="tool-perms">
+      <header className="tool-perms-head">
+        <ConnectorLogo server={server} size={28} />
+        <div>
+          <strong>{server.name}</strong>
+          <small>
+            {busy ? "Loading tools…" : `${tools.length} ${tools.length === 1 ? "tool" : "tools"}`}
+            {!busy &&
+              tools.length > 0 &&
+              ` · ${all ? "all allowed" : none ? "all ask first" : `${count} always allowed`}`}
+          </small>
+        </div>
+        <div className="seg" role="radiogroup" aria-label="Permission for all tools">
+          {choice("Allow all", "always", all, () => setAllowed(tools.map((t) => t.name)))}
+          {choice("Needs approval", "ask", none, () => setAllowed([]))}
+        </div>
+      </header>
+      {tools.length > 6 && (
+        <label className="tool-perms-search">
+          <Search />
+          <input
+            aria-label="Search tools"
+            placeholder="Search tools"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+      )}
+      <div className="tool-perms-list">
+        {busy && !tools.length && <div className="tool-perms-empty">Waiting for {server.name}…</div>}
+        {!busy && !tools.length && <div className="tool-perms-empty">This connector has no tools.</div>}
+        {!!tools.length && !shown.length && <div className="tool-perms-empty">No tools match</div>}
+        {shown.map((t) => {
+          const on = allowed.has(t.name);
+          const set = (always: boolean) =>
+            setAllowed(always ? [...allowed, t.name] : [...allowed].filter((x) => x !== t.name));
+          return (
+            <div className="tool-perm" key={t.name}>
+              <button type="button" className="tool-perm-main plain" onClick={() => open(t)} title="Try this tool">
+                <strong>{toolLabel(t.name)}</strong>
+                <code>{t.name}</code>
+                {t.description && <small>{t.description}</small>}
+              </button>
+              <div className="seg compact" role="radiogroup" aria-label={"Permission for " + t.name}>
+                {choice("Always allow", "always", on, () => set(true), true)}
+                {choice("Needs approval", "ask", !on, () => set(false), true)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
