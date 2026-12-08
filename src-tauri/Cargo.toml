@@ -37,6 +37,8 @@ url = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
+# Remote Control's pairing code.
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
 

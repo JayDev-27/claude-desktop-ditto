@@ -4643,3 +4643,101 @@ test("Create a pet explains a reply that isn't a design", async ({ page }) => {
   await expect(maker.getByRole("alert")).toContainText("wasn't a pet design");
   await expect(maker.getByRole("button", { name: "Save pet" })).toBeDisabled();
 });
+
+test("Remote Control shares a session with your phone: pair by code, read along, reply and turn it off", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Hello");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator(".message.assistant").first()).toBeVisible();
+  const w = () =>
+    page.evaluate(() => ({ remoteStarts: (window as any).remoteStarts, remoteStops: (window as any).remoteStops }));
+  const last = () => page.evaluate(() => (window as any).remoteSnapshots?.at(-1));
+
+  // Nothing is served until a session is shared.
+  expect((await w()).remoteStarts).toBeUndefined();
+  await expect(page.locator(".header-remote")).toHaveCount(0);
+
+  // The session menu turns it on and shows the pairing code.
+  await page.locator("header .header-title").click();
+  await page.getByRole("menuitem", { name: "Remote Control" }).click();
+  const dialog = page.getByRole("dialog", { name: "Remote Control" });
+  await expect(dialog.getByRole("img", { name: "Pairing code" }).locator("svg")).toBeAttached();
+  // The secret part of the link isn't shown, only copied.
+  await expect(dialog.locator(".remote-link code")).toHaveText("http://192.168.1.20:47630/");
+  await expect(dialog.getByRole("status")).toHaveText("Waiting for your phone…");
+  await expect.poll(async () => (await w()).remoteStarts).toBe(1);
+
+  // The phone sees the session and its messages.
+  await expect.poll(async () => (await last())?.sessions?.[0]?.messages?.[0]?.text).toBe("Hello");
+  const id: string = (await last()).sessions[0].id;
+  await page.evaluate(() => (window as any).fire("remote-clients", 1));
+  await expect(dialog.getByRole("status")).toHaveText("A phone is connected");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: "Remote Control: phone connected" })).toBeVisible();
+
+  // A message typed on the phone runs in the session.
+  await page.evaluate(
+    (id) => (window as any).fire("remote-action", { kind: "send", thread: id, text: "From my phone" }),
+    id,
+  );
+  await expect(page.locator(".message.user", { hasText: "From my phone" })).toBeVisible();
+  await expect(page.locator(".message.assistant")).toHaveCount(2);
+  await expect.poll(async () => (await last()).sessions[0].messages.map((m: any) => m.text)).toContain("From my phone");
+
+  // Sessions that aren't shared can't be steered.
+  await page.evaluate(() =>
+    (window as any).fire("remote-action", { kind: "send", thread: "someone-else", text: "Sneaky" }),
+  );
+  await page.waitForTimeout(300);
+  await expect(page.getByText("Sneaky")).toHaveCount(0);
+
+  // A new link signs out the old phones.
+  await page.getByRole("button", { name: "Remote Control: phone connected" }).click();
+  await dialog.getByRole("button", { name: "New link" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Waiting for your phone…");
+  await expect.poll(async () => (await w()).remoteStarts).toBe(2);
+
+  // Turning it off stops serving. (Ditto also stops at launch, in case a reload left a server running.)
+  const stops = (await w()).remoteStops ?? 0;
+  await dialog.getByRole("button", { name: "Turn off for this session" }).click();
+  await expect(page.locator(".header-remote")).toHaveCount(0);
+  await expect.poll(async () => (await w()).remoteStops).toBe(stops + 1);
+
+  // Or share every session from Settings.
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("switch", { name: "Remote Control for all sessions" }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await expect(page.locator(".header-remote")).toBeVisible();
+  await expect.poll(async () => (await w()).remoteStarts).toBe(3);
+});
+
+test("Remote Control: approve a tool and stop a session from the phone", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+  await setEngine(page, "codex");
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("switch", { name: "Remote Control for all sessions" }).click();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Inspect the project");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Allow Project access?")).toBeVisible();
+  const last = () => page.evaluate(() => (window as any).remoteSnapshots?.at(-1));
+  await expect.poll(async () => (await last())?.sessions?.[0]?.approvals?.length).toBe(1);
+  const s = (await last()).sessions[0];
+  expect(s.busy).toBe(true);
+  expect(s.approvals[0].title).toMatch(/^Allow /);
+  await page.evaluate(
+    ([thread, request]) => (window as any).fire("remote-action", { kind: "decide", thread, request, allow: true }),
+    [s.id, s.approvals[0].id],
+  );
+  await expect(page.getByText("Codex finished.")).toBeVisible();
+  await expect.poll(async () => (await last()).sessions[0].approvals.length).toBe(0);
+  expect((await page.evaluate(() => (window as any).decision)).allow).toBe(true);
+});

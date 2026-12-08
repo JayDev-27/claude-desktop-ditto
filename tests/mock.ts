@@ -47,6 +47,24 @@ export async function workspace(page: Page) {
           w.stopTurn = undefined;
           return;
         }
+        if (cmd === "remote_start") {
+          w.remoteStarts = (w.remoteStarts ?? 0) + 1;
+          const t = a.fresh ? "fresh" + w.remoteStarts : "abc123";
+          return {
+            url: "http://192.168.1.20:47630/#t=" + t,
+            host: "192.168.1.20",
+            port: 47630,
+            qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="1" height="1"/></svg>',
+          };
+        }
+        if (cmd === "remote_stop") {
+          w.remoteStops = (w.remoteStops ?? 0) + 1;
+          return;
+        }
+        if (cmd === "remote_publish") {
+          (w.remoteSnapshots ||= []).push(JSON.parse(a.snapshot));
+          return;
+        }
         if (cmd === "open_claude_settings") {
           w.openedSettings = (w.openedSettings ?? 0) + 1;
           return;

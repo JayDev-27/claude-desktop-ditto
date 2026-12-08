@@ -415,6 +415,16 @@ export function Settings({
                 </select>
               </Row>
               <ReadAloud prefs={prefs} patch={patch} />
+              <Row
+                name="Remote Control"
+                help="Follow and steer every session from your phone over Wi-Fi. To share one session, use Remote Control in its menu."
+              >
+                <Toggle
+                  label="Remote Control for all sessions"
+                  value={!!prefs.remoteAll}
+                  onChange={(remoteAll) => patch({ remoteAll })}
+                />
+              </Row>
               <Row name="Keep awake" help="Stop your Mac from sleeping while a session is running.">
                 <Toggle
                   label="Keep awake while a session runs"

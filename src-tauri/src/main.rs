@@ -14,6 +14,7 @@ mod opencode;
 mod pets;
 mod preview;
 mod provider;
+mod remote;
 mod terminal;
 mod tts;
 mod voice;
@@ -639,6 +640,7 @@ fn main() {
         .manage(tts::TtsState::default())
         .manage(harness::Agents::default())
         .manage(KeepAwake::default())
+        .manage(remote::RemoteState::default())
         .setup(|app| {
             app.manage(workspace::restore(app.handle()));
             app.manage(chrome::ChromeState(chrome::start(app.handle())));
@@ -740,6 +742,9 @@ fn main() {
             browsers,
             reveal_path,
             open_claude_settings,
+            remote::remote_start,
+            remote::remote_stop,
+            remote::remote_publish,
             notify_done,
             set_keep_awake,
             set_menu_bar,

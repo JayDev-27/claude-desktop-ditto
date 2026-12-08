@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Ditto" />
+    <meta name="theme-color" content="#262624" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Ditto Remote Control</title>
+    <style>
+      :root {
+        --bg: #faf9f5;
+        --panel: #ffffff;
+        --text: #1f1e1d;
+        --muted: #73726c;
+        --line: #e8e6dc;
+        --user: #f0eee6;
+        --accent: #c96442;
+        --ok: #2f7d4f;
+        --danger: #b3261e;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #262624;
+          --panel: #30302e;
+          --text: #f5f4ee;
+          --muted: #a6a39a;
+          --line: #3e3e3a;
+          --user: #141413;
+          --accent: #d97757;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+      body {
+        font: 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+        -webkit-text-size-adjust: 100%;
+      }
+      button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+        min-height: 54px;
+      }
+      header h1 { font-size: 16px; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+      .back { font-size: 22px; line-height: 1; padding: 2px 6px 2px 0; }
+      .status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+      .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block; }
+      .status.on i { background: var(--ok); }
+      main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+      .list { padding: 8px; }
+      .session {
+        display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left;
+        padding: 12px 12px; border-radius: 12px;
+      }
+      .session:active { background: var(--panel); }
+      .session strong { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .session small { color: var(--muted); font-size: 12.5px; display: flex; gap: 8px; align-items: center; }
+      .badge { background: var(--accent); color: #fff; border-radius: 6px; padding: 0 6px; font-size: 11px; font-weight: 600; }
+      .empty { padding: 48px 28px; text-align: center; color: var(--muted); }
+      .empty strong { display: block; color: var(--text); font-size: 17px; margin-bottom: 6px; }
+      .messages { padding: 16px 16px 8px; display: flex; flex-direction: column; gap: 14px; }
+      .msg { max-width: 100%; overflow-wrap: anywhere; }
+      .msg.user { align-self: flex-end; background: var(--user); padding: 9px 13px; border-radius: 16px; max-width: 85%; white-space: pre-wrap; }
+      .msg.assistant p { margin: 0 0 8px; }
+      .msg.assistant p:last-child { margin-bottom: 0; }
+      .msg pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; overflow-x: auto; font-size: 12.5px; margin: 6px 0; }
+      .msg code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
+      .msg :not(pre) > code { background: var(--panel); padding: 1px 4px; border-radius: 4px; }
+      .steps { color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+      .working { color: var(--muted); font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+      .working::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+      @keyframes pulse { 50% { transform: scale(0.6); opacity: 0.5; } }
+      .approval { border: 1px solid var(--line); background: var(--panel); border-radius: 14px; padding: 12px 14px; }
+      .approval strong { display: block; margin-bottom: 4px; }
+      .approval pre { margin: 6px 0 10px; font-size: 12px; white-space: pre-wrap; max-height: 160px; overflow: auto; color: var(--muted); }
+      .approval .row { display: flex; gap: 8px; justify-content: flex-end; }
+      .approval button { padding: 8px 16px; border-radius: 10px; font-weight: 550; }
+      .allow { background: var(--text); color: var(--bg); }
+      .deny { border: 1px solid var(--line) !important; }
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+        background: var(--bg);
+      }
+      form { display: flex; gap: 8px; align-items: flex-end; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 6px 6px 6px 14px; }
+      textarea { flex: 1; border: 0; background: none; color: inherit; font: inherit; resize: none; outline: none; max-height: 140px; padding: 6px 0; }
+      .send { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 18px; flex: none; }
+      .send:disabled { opacity: 0.4; }
+      .stop { width: 34px; height: 34px; border-radius: 50%; background: var(--text); flex: none; position: relative; }
+      .stop::after { content: ""; position: absolute; inset: 11px; background: var(--bg); border-radius: 2px; }
+      .error { color: var(--danger); font-size: 13px; padding: 0 4px 6px; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <button class="back" id="back" aria-label="All sessions" hidden>‹</button>
+      <h1 id="title">Ditto</h1>
+      <span class="status" id="status"><i></i><span>Connecting…</span></span>
+    </header>
+    <main id="main"></main>
+    <footer id="footer" hidden>
+      <div class="error" id="error" role="alert" hidden></div>
+      <form id="composer">
+        <textarea id="text" rows="1" placeholder="Reply to Ditto…" aria-label="Message"></textarea>
+        <button class="stop" id="stop" type="button" aria-label="Stop" hidden></button>
+        <button class="send" id="sendBtn" type="submit" aria-label="Send" disabled>↑</button>
+      </form>
+    </footer>
+    <script>
+      "use strict";
+      // The token comes in the link's #fragment; keep it so the home-screen app still works.
+      const fromHash = new URLSearchParams(location.hash.slice(1)).get("t");
+      if (fromHash) {
+        localStorage.setItem("ditto.remote", fromHash);
+        history.replaceState(null, "", location.pathname);
+      }
+      const token = localStorage.getItem("ditto.remote") || "";
+      const $ = (id) => document.getElementById(id);
+      let state = { sessions: [] };
+      let open = sessionStorage.getItem("ditto.open") || "";
+      let expired = !token;
+      let atBottom = true;
+
+      const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      // Just enough Markdown for a phone: code blocks, inline code, bold and paragraphs.
+      function md(text) {
+        return String(text)
+          .split(/```/)
+          .map((part, i) => {
+            if (i % 2) return "<pre><code>" + esc(part.replace(/^[^\n]*\n/, "")) + "</code></pre>";
+            return part
+              .split(/\n{2,}/)
+              .filter((p) => p.trim())
+              .map((p) => "<p>" + esc(p).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>") + "</p>")
+              .join("");
+          })
+          .join("");
+      }
+      const api = (path, body) =>
+        fetch(path, {
+          method: body ? "POST" : "GET",
+          headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+          cache: "no-store",
+        });
+
+      function setStatus(on, text) {
+        $("status").className = "status" + (on ? " on" : "");
+        $("status").lastElementChild.textContent = text;
+      }
+      function render() {
+        const main = $("main");
+        const s = state.sessions.find((v) => v.id === open);
+        $("back").hidden = !s;
+        $("footer").hidden = !s || expired;
+        if (expired) {
+          $("title").textContent = "Ditto";
+          main.innerHTML = '<div class="empty"><strong>Pair with Ditto</strong>This link has expired or is incomplete. In Ditto, open Remote Control and scan the code with your camera.</div>';
+          return;
+        }
+        if (!s) {
+          $("title").textContent = "Ditto";
+          main.innerHTML = state.sessions.length
+            ? '<div class="list">' +
+              state.sessions
+                .map(
+                  (v) =>
+                    '<button class="session" data-id="' + esc(v.id) + '"><strong>' + esc(v.title || "Untitled") + "</strong><small>" +
+                    (v.approvals && v.approvals.length ? '<span class="badge">Needs you</span>' : "") +
+                    esc(v.busy ? "Working…" : v.mode === "code" ? "Code session" : v.mode === "cowork" ? "Cowork" : "Chat") +
+                    (v.host ? " · " + esc(v.host) : "") +
+                    "</small></button>",
+                )
+                .join("") +
+              "</div>"
+            : '<div class="empty"><strong>Nothing shared yet</strong>In Ditto, open a session’s menu and turn on Remote Control.</div>';
+          return;
+        }
+        $("title").textContent = s.title || "Untitled";
+        const html = (s.messages || [])
+          .map((m) =>
+            m.role === "user"
+              ? '<div class="msg user">' + esc(m.text) + "</div>"
+              : '<div class="msg assistant">' +
+                (m.steps && m.steps.length ? '<div class="steps">' + m.steps.map((x) => "<span>" + esc(x) + "</span>").join("") + "</div>" : "") +
+                md(m.text || "") +
+                "</div>",
+          )
+          .join("");
+        const asks = (s.approvals || [])
+          .map(
+            (a) =>
+              '<div class="approval"><strong>' + esc(a.title || "Allow " + a.name + "?") + "</strong>" +
+              (a.detail ? "<pre>" + esc(a.detail) + "</pre>" : "") +
+              '<div class="row"><button class="deny" data-deny="' + esc(a.id) + '">Deny</button><button class="allow" data-allow="' + esc(a.id) + '">Allow</button></div></div>',
+          )
+          .join("");
+        main.innerHTML = '<div class="messages">' + html + asks + (s.busy && !asks ? '<div class="working">Working…</div>' : "") + "</div>";
+        $("stop").hidden = !s.busy;
+        if (atBottom) main.scrollTop = main.scrollHeight;
+      }
+
+      $("main").addEventListener("scroll", () => {
+        const m = $("main");
+        atBottom = m.scrollHeight - m.scrollTop - m.clientHeight < 80;
+      });
+      $("main").addEventListener("click", async (e) => {
+        const t = e.target.closest("button");
+        if (!t) return;
+        if (t.dataset.id) {
+          open = t.dataset.id;
+          sessionStorage.setItem("ditto.open", open);
+          atBottom = true;
+          render();
+        } else if (t.dataset.allow || t.dataset.deny) {
+          t.disabled = true;
+          await act("/api/decide", { thread: open, request: t.dataset.allow || t.dataset.deny, allow: !!t.dataset.allow });
+        }
+      });
+      $("back").addEventListener("click", () => {
+        open = "";
+        sessionStorage.removeItem("ditto.open");
+        render();
+      });
+      $("text").addEventListener("input", (e) => {
+        e.target.style.height = "auto";
+        e.target.style.height = e.target.scrollHeight + "px";
+        $("sendBtn").disabled = !e.target.value.trim();
+      });
+      $("stop").addEventListener("click", () => act("/api/stop", { thread: open }));
+      $("composer").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const text = $("text").value.trim();
+        if (!text) return;
+        if (await act("/api/send", { thread: open, text })) {
+          $("text").value = "";
+          $("text").style.height = "auto";
+          $("sendBtn").disabled = true;
+          atBottom = true;
+        }
+      });
+      async function act(path, body) {
+        $("error").hidden = true;
+        try {
+          const r = await api(path, body);
+          if (r.ok) return true;
+          const v = await r.json().catch(() => ({}));
+          if (r.status === 401) expired = true;
+          $("error").textContent = v.error || "Ditto couldn’t do that.";
+          $("error").hidden = false;
+          render();
+        } catch {
+          $("error").textContent = "Can’t reach Ditto. Is your Mac awake and on this Wi-Fi?";
+          $("error").hidden = false;
+        }
+        return false;
+      }
+
+      // Live updates: a streamed event feed (fetch, so it can carry the token), polling as a fallback.
+      async function follow() {
+        if (expired) return render();
+        try {
+          const r = await api("/api/events");
+          if (r.status === 401) {
+            expired = true;
+            setStatus(false, "Not paired");
+            return render();
+          }
+          if (!r.ok || !r.body) throw new Error("no stream");
+          setStatus(true, "Connected");
+          const reader = r.body.getReader();
+          const decoder = new TextDecoder();
+          let buf = "";
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            let at;
+            while ((at = buf.indexOf("\n\n")) >= 0) {
+              const chunk = buf.slice(0, at);
+              buf = buf.slice(at + 2);
+              const data = chunk.split("\n").filter((l) => l.startsWith("data: ")).map((l) => l.slice(6)).join("\n");
+              if (data) {
+                try {
+                  state = JSON.parse(data);
+                  render();
+                } catch {}
+              }
+            }
+          }
+        } catch {}
+        setStatus(false, "Reconnecting…");
+        setTimeout(follow, 1500);
+      }
+      render();
+      follow();
+    </script>
+  </body>
+</html>

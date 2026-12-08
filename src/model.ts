@@ -121,6 +121,8 @@ export type Thread = {
   autoFix?: { on: boolean; tries: number; last?: string; comments?: number };
   /** A sidebar section you made; the session is listed there. */
   section?: string;
+  /** Remote Control: follow and steer this session from your phone. */
+  remote?: boolean;
 };
 export type Server = {
   id: string;
@@ -237,6 +239,8 @@ export type Settings = {
   customStyles?: { id: string; name: string; prompt: string }[];
   /** Project folders starred in Chat; they sit under Starred in the sidebar, like Claude's. */
   starredProjects?: string[];
+  /** Remote Control for every session, not only the ones you turn it on for. */
+  remoteAll?: boolean;
   /** Interface zoom, like ⌘+ / ⌘− in Claude Desktop (1 = 100%). */
   zoom?: number;
   claudeModel: string;

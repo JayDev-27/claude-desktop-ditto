@@ -60,6 +60,7 @@ import {
   PanelRight,
   Paperclip,
   PawPrint,
+  Smartphone,
   Pin,
   Star,
   StarOff,
@@ -138,6 +139,7 @@ import { Extensions, type PluginTab } from "./Extensions";
 import { ConnectorLogo, GITHUB_MCP } from "./Connectors";
 type ConnectorTool = { name: string; description?: string; inputSchema?: unknown };
 import { Inspector, Review } from "./Inspector";
+import { RemoteDialog, useRemoteControl } from "./RemoteControl";
 import { Pet, floatPet, stateFor } from "./Pet";
 import { Choice, Empty, IconButton, Elapsed, LiveMark, Mark, Modal, Smooth, Toggle, Verb } from "./UI";
 import {
@@ -2628,6 +2630,26 @@ export function App({
         native("stop_agent", { id: running[thread.id] }),
       ]).catch((e) => notify(String(e)));
   };
+  const [remoteFor, setRemoteFor] = useState<string | null>(null);
+  const phone = useRemoteControl({
+    threads: s.threads,
+    all: !!s.settings.remoteAll,
+    running,
+    permissions,
+    notify,
+    act: (a) => {
+      if (a.kind === "send")
+        // Joins the session's queue, which sends it as soon as the session is free.
+        setQueued((q) => ({
+          ...q,
+          [a.thread]: [...(q[a.thread] ?? []), { id: uid(), role: "user", content: a.text, at: Date.now() }],
+        }));
+      else if (a.kind === "decide") {
+        const req = (permissions[a.thread] ?? []).find((v) => v.id === a.request);
+        if (req) void decideFor(a.thread, req, a.allow);
+      } else stopThread(a.thread);
+    },
+  });
   const runSchedule = (sc: Schedule) => {
     const t: Thread = {
       id: uid(),
@@ -3047,6 +3069,16 @@ export function App({
         shortcut: v === "normal" ? "⌃ O" : undefined,
         onSelect: () => patch({ transcriptView: v }),
       })),
+    },
+    {
+      label: "Remote Control",
+      icon: <Smartphone />,
+      checked: !!t.remote || (!!s.settings.remoteAll && !t.incognito),
+      onSelect: () => {
+        if (t.incognito) return notify("Incognito chats stay on this Mac.");
+        if (!t.remote && !s.settings.remoteAll) modifyThread(t.id, (v) => ({ ...v, remote: true }));
+        setRemoteFor(t.id);
+      },
     },
     "separator",
     { label: t.mode === "chat" ? "Fork chat" : "Fork session", icon: <GitFork />, onSelect: () => forkThread(t) },
@@ -5023,6 +5055,17 @@ export function App({
                 <ChevronDown />
               </button>
             ))}
+          {page === "home" && thread && phone.shared.some((v) => v.id === thread.id) && (
+            <button
+              type="button"
+              className={"header-remote" + (phone.phones ? " live" : "")}
+              aria-label={phone.phones ? "Remote Control: phone connected" : "Remote Control is on"}
+              title="Remote Control"
+              onClick={() => setRemoteFor(thread.id)}
+            >
+              <Smartphone />
+            </button>
+          )}
           <span className="spacer" data-tauri-drag-region />
           {page === "home" && mode === "chat" && thread && thread.messages.length > 0 && (
             // Claude's Share; Ditto keeps chats on this Mac, so it copies or saves the chat instead of a link.
@@ -7128,6 +7171,27 @@ export function App({
                 </div>
               </div>
             </Modal>
+          );
+        })()}
+      {remoteFor &&
+        (() => {
+          const t = s.threads.find((v) => v.id === remoteFor);
+          return (
+            <RemoteDialog
+              pairing={phone.pairing}
+              phones={phone.phones}
+              thread={t}
+              close={() => setRemoteFor(null)}
+              newLink={() => void phone.newLink()}
+              turnOff={
+                t?.remote && !s.settings.remoteAll
+                  ? () => {
+                      modifyThread(t.id, (v) => ({ ...v, remote: false }));
+                      setRemoteFor(null);
+                    }
+                  : undefined
+              }
+            />
           );
         })()}
       {dialog === "shortcuts" && (
