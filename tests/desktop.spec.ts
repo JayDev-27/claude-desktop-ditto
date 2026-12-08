@@ -425,7 +425,7 @@ test("Add files puts documents into a project's knowledge, like Claude's project
 test("an artifact template opens in the Code composer for editing before sending", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
-  await page.getByRole("button", { name: "Templates" }).click();
+  await page.getByRole("button", { name: "Templates", exact: true }).click();
   await page.getByRole("button", { name: "Project brief" }).click();
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(/Write a project brief/);
   await expect(page.locator(".engine-picker")).toHaveCount(0);
@@ -4317,4 +4317,21 @@ test("A starred project sits under Starred in Chat's sidebar, like Claude's", as
   await page.getByRole("menuitem", { name: "Unstar" }).click();
   await expect(sidebar.locator(".starred-project")).toHaveCount(0);
   await expect(sidebar.getByText("Starred", { exact: true })).toHaveCount(0);
+});
+test("Empty Scheduled and Artifacts pages offer starting points, like Claude's", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Scheduled", exact: true }).click();
+  await page.getByRole("button", { name: "Weekly project summary" }).click();
+  const form = page.getByRole("dialog", { name: "Schedule a task" });
+  await expect(form.getByRole("textbox", { name: "Task name" })).toHaveValue("Weekly project summary");
+  await expect(form.getByRole("textbox", { name: "Prompt" })).toHaveValue(/Summarise what changed/);
+  await expect(form.getByRole("combobox", { name: "Repeat every" })).toHaveValue("10080");
+  await form.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Artifacts", exact: true }).click();
+  await page.getByRole("button", { name: "Browse templates" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Start a chat" }).click();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused();
 });

@@ -6608,3 +6608,31 @@ button.sectionlabel.section-toggle:hover {
   color: var(--accent);
   fill: currentColor;
 }
+
+/* Clickable starting points in an empty page, like Claude's. */
+.empty-starters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.empty-starters > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+}
+.empty-starters > button:hover {
+  background: var(--hover);
+}
+.empty-starters svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}

@@ -96,6 +96,9 @@ import {
   Dices,
   Brain,
   Volume2,
+  Newspaper,
+  Inbox,
+  CalendarDays,
 } from "lucide-react";
 import {
   activeProvider,
@@ -2935,6 +2938,39 @@ export function App({
     });
     setDialog(null);
     notify(leaf(path) + " removed" + (sessions === "archive" ? "; its sessions are in Archived" : ""));
+  };
+  // Claude's scheduled page offers ready-made tasks; one click fills in the form.
+  const scheduleStarters = [
+    {
+      name: "Morning news digest",
+      prompt: "Give me a short digest of today's most important news, with one line on why each story matters.",
+      interval: "1440",
+      icon: <Newspaper />,
+    },
+    {
+      name: "Weekly project summary",
+      prompt: "Summarise what changed in my projects this week and list anything that still needs my attention.",
+      interval: "10080",
+      icon: <CalendarDays />,
+    },
+    {
+      name: "Daily inbox check",
+      prompt: "Check my inbox and list the messages that need a reply today, most urgent first.",
+      interval: "1440",
+      icon: <Inbox />,
+    },
+  ];
+  const openSchedule = (v?: { name: string; prompt: string; interval: string }) => {
+    if (!model) {
+      settings("Providers");
+      return;
+    }
+    if (v) {
+      setSchedName(v.name);
+      setSchedPrompt(v.prompt);
+      setIntervalM(v.interval);
+    }
+    setDialog("schedule");
   };
   const chatCount = (n: number) => n + (n === 1 ? " chat" : " chats");
   const transcriptNames = { normal: "Normal", thinking: "Thinking", verbose: "Verbose" };
@@ -5861,6 +5897,16 @@ export function App({
                 {!library.length ? (
                   <Empty icon={<FileCode2 />} title="No artifacts yet">
                     <p>Code blocks from your conversations appear here.</p>
+                    <div className="empty-starters">
+                      <button onClick={() => newChat("chat")}>
+                        <Plus />
+                        Start a chat
+                      </button>
+                      <button onClick={() => setDialog("templates")}>
+                        <LayoutGrid />
+                        Browse templates
+                      </button>
+                    </div>
                   </Empty>
                 ) : (
                   <div className="cards project-cards">
@@ -5913,15 +5959,7 @@ export function App({
                 </div>
                 <div className="page-title">
                   <h1>Scheduled</h1>
-                  <button
-                    onClick={() => {
-                      if (!model) {
-                        settings("Providers");
-                        return;
-                      }
-                      setDialog("schedule");
-                    }}
-                  >
+                  <button onClick={() => openSchedule()}>
                     <Plus />
                     Schedule task
                   </button>
@@ -5931,7 +5969,15 @@ export function App({
                 </p>
                 {!s.schedules.length ? (
                   <Empty icon={<Clock3 />} title="No scheduled tasks">
-                    <p>Try a morning news digest, a weekly project summary or a daily inbox check.</p>
+                    <p>Start from one of these, or write your own.</p>
+                    <div className="empty-starters">
+                      {scheduleStarters.map((v) => (
+                        <button key={v.name} onClick={() => openSchedule(v)}>
+                          {v.icon}
+                          {v.name}
+                        </button>
+                      ))}
+                    </div>
                   </Empty>
                 ) : (
                   s.schedules.map((v) => (
