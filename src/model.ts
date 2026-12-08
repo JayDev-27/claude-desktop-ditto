@@ -216,8 +216,8 @@ export type Settings = {
   quietHours?: boolean;
   quietFrom?: string;
   quietTo?: string;
-  /** Transcript view: Normal hides steps, Thinking shows reasoning, Verbose shows everything. */
-  transcriptView: "normal" | "thinking" | "verbose";
+  /** Transcript view: Normal hides steps, Focus shows only the words, Thinking shows reasoning, Verbose shows everything. */
+  transcriptView: "normal" | "focus" | "thinking" | "verbose";
   /** Settings → Code: prefix for new worktree branches. */
   branchPrefix: string;
   claudeInference: "auto" | "account" | "provider";

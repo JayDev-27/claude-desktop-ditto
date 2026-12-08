@@ -2,6 +2,7 @@ import { shortcutGroups } from "./shortcuts";
 import { Fragment, useEffect, useState } from "react";
 import {
   BriefcaseBusiness,
+  Bell,
   Archive,
   Box,
   Check,
@@ -48,6 +49,7 @@ export type SettingTab =
   | "Providers"
   | "Personalization"
   | "Capabilities"
+  | "Notifications"
   | "Wellbeing"
   | "Mini & Pets"
   | "Keyboard shortcuts"
@@ -59,6 +61,7 @@ const groups = [
   ["Appearance", Palette],
   ["Personalization", NotebookPen],
   ["Capabilities", BriefcaseBusiness],
+  ["Notifications", Bell],
   ["Wellbeing", HeartPulse],
   ["Mini & Pets", PawPrint],
   ["Providers", Plug],
@@ -314,6 +317,7 @@ export function Settings({
                   {(
                     [
                       ["normal", "Normal"],
+                      ["focus", "Focus"],
                       ["thinking", "Thinking"],
                       ["verbose", "Verbose"],
                     ] as const
@@ -369,16 +373,6 @@ export function Settings({
                   onChange={(menuBar) => patch({ menuBar })}
                 />
               </Row>
-              <Row
-                name="Bounce Dock icon"
-                help="Bounce Ditto's Dock icon when a session needs your approval while you're in another app."
-              >
-                <Toggle
-                  label="Bounce Dock icon for approvals"
-                  value={!!prefs.bounceDock}
-                  onChange={(bounceDock) => patch({ bounceDock })}
-                />
-              </Row>
               <Row name="Downloads" help="Where exported chats, transcripts and artifacts are saved.">
                 <select
                   aria-label="Downloads"
@@ -425,36 +419,6 @@ export function Settings({
                   onChange={(keepAwake) => patch({ keepAwake })}
                 />
               </Row>
-              <Row
-                name="Notifications"
-                help="Get a macOS notification about sessions while Ditto is in the background."
-              >
-                <Toggle
-                  label="Notifications"
-                  value={prefs.notifications}
-                  onChange={(notifications) => patch({ notifications })}
-                />
-              </Row>
-              {prefs.notifications && (
-                <div className="sub-rows" role="group" aria-label="Notify me when a session">
-                  {(
-                    [
-                      ["done", "Finishes"],
-                      ["error", "Stops with an error"],
-                      ["approval", "Needs your approval"],
-                    ] as const
-                  ).map(([kind, name]) => (
-                    <Row key={kind} name={name}>
-                      <Toggle
-                        label={"Notify when a session " + name.toLowerCase()}
-                        value={prefs.notifyOn?.[kind] !== false}
-                        onChange={(on) => patch({ notifyOn: { ...prefs.notifyOn, [kind]: on } })}
-                      />
-                    </Row>
-                  ))}
-                </div>
-              )}
-              <EmailNotices prefs={prefs} patch={patch} notify={notify} />
               <WebSearchKey notify={notify} />
               <ChromeControl
                 notify={notify}
@@ -831,6 +795,51 @@ export function Settings({
                   label="Use memory"
                   value={prefs.useMemory !== false}
                   onChange={(useMemory) => patch({ useMemory })}
+                />
+              </Row>
+            </>
+          )}
+          {tab === "Notifications" && (
+            // Claude keeps these in their own section.
+            <>
+              <Row
+                name="Notifications"
+                help="Get a macOS notification about sessions while Ditto is in the background."
+              >
+                <Toggle
+                  label="Notifications"
+                  value={prefs.notifications}
+                  onChange={(notifications) => patch({ notifications })}
+                />
+              </Row>
+              {prefs.notifications && (
+                <div className="sub-rows" role="group" aria-label="Notify me when a session">
+                  {(
+                    [
+                      ["done", "Finishes"],
+                      ["error", "Stops with an error"],
+                      ["approval", "Needs your approval"],
+                    ] as const
+                  ).map(([kind, name]) => (
+                    <Row key={kind} name={name}>
+                      <Toggle
+                        label={"Notify when a session " + name.toLowerCase()}
+                        value={prefs.notifyOn?.[kind] !== false}
+                        onChange={(on) => patch({ notifyOn: { ...prefs.notifyOn, [kind]: on } })}
+                      />
+                    </Row>
+                  ))}
+                </div>
+              )}
+              <EmailNotices prefs={prefs} patch={patch} notify={notify} />
+              <Row
+                name="Bounce Dock icon"
+                help="Bounce Ditto's Dock icon when a session needs your approval while you're in another app."
+              >
+                <Toggle
+                  label="Bounce Dock icon for approvals"
+                  value={!!prefs.bounceDock}
+                  onChange={(bounceDock) => patch({ bounceDock })}
                 />
               </Row>
             </>

@@ -6942,3 +6942,12 @@ button.sectionlabel.section-toggle:hover {
 .attachments .image-card > button + button:focus-visible {
   opacity: 1;
 }
+
+/* Focus transcript view, like Claude Code's: only what was said. Thinking
+   stays while it is live, so you can still see work happening. */
+.messages.focus .thinking-block:not(.active),
+.messages.focus .tool-steps,
+.messages.focus .activity-log,
+.messages.focus .message.steps-only {
+  display: none;
+}

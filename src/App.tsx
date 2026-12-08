@@ -2694,7 +2694,7 @@ export function App({
     else if (v === "attach") void upload();
     else if (v === "close-split") setSplit(null);
     else if (v === "transcript-view") {
-      const order = ["normal", "thinking", "verbose"] as const;
+      const order = ["normal", "focus", "thinking", "verbose"] as const;
       const next = order[(order.indexOf(s.settings.transcriptView) + 1) % order.length];
       patch({ transcriptView: next });
       notify("Transcript view: " + next[0].toUpperCase() + next.slice(1));
@@ -2983,7 +2983,7 @@ export function App({
     return () => q.removeEventListener("change", change);
   }, [windowSession]);
   const chatCount = (n: number) => n + (n === 1 ? " chat" : " chats");
-  const transcriptNames = { normal: "Normal", thinking: "Thinking", verbose: "Verbose" };
+  const transcriptNames = { normal: "Normal", focus: "Focus", thinking: "Thinking", verbose: "Verbose" };
   const sessionItems = (t: Thread): MenuItem[] => [
     {
       // Claude's chats are starred; its Code sessions are pinned.
@@ -3041,7 +3041,7 @@ export function App({
       label: "Transcript view",
       icon: <Eye />,
       hint: transcriptNames[s.settings.transcriptView],
-      items: (["normal", "thinking", "verbose"] as const).map((v) => ({
+      items: (["normal", "focus", "thinking", "verbose"] as const).map((v) => ({
         label: transcriptNames[v],
         checked: s.settings.transcriptView === v,
         shortcut: v === "normal" ? "⌃ O" : undefined,
@@ -5271,7 +5271,7 @@ export function App({
                 <>
                   {find > 0 && <FindBar key={find} root={findRoot} close={() => setFind(0)} />}
                   <div
-                    className="messages"
+                    className={"messages" + (s.settings.transcriptView === "focus" ? " focus" : "")}
                     ref={scrollBox}
                     onScroll={(e) => {
                       const el = e.currentTarget;
@@ -5366,7 +5366,10 @@ export function App({
                                     text={m.reasoning}
                                     ms={m.thoughtMs}
                                     active={busy && i === thread.messages.length - 1 && !m.content}
-                                    open={s.settings.transcriptView !== "normal"}
+                                    open={
+                                      s.settings.transcriptView === "thinking" ||
+                                      s.settings.transcriptView === "verbose"
+                                    }
                                   />
                                 )}
                                 <div className="message-text">

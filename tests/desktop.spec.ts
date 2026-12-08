@@ -1217,6 +1217,10 @@ test("thought process collapses in Normal view and Ctrl+O cycles transcript view
   await expect(page.locator(".assistant-label")).toHaveCount(0);
   await expect(page.locator(".message.assistant .msg-mark")).toBeVisible();
   await expect(page.getByText("Ditto can make mistakes. Please double-check responses.")).toBeVisible();
+  // Focus, like Claude Code's: only the words, no thinking or steps.
+  await page.keyboard.press("Control+o");
+  await expect(thinking).toBeHidden();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
   await page.keyboard.press("Control+o");
   await expect(thinking.getByText("Weighing a short greeting.")).toBeVisible();
   await page.locator("header .header-title").click();
@@ -2915,7 +2919,7 @@ test("notifications can be chosen per event: finished, error and approval", asyn
   await setEngine(page, "codex");
 
   await page.getByRole("button", { name: "Open settings" }).click();
-  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("button", { name: "Notifications", exact: true }).click();
   const events = page.getByRole("group", { name: "Notify me when a session" });
   await expect(events.getByRole("switch")).toHaveCount(3);
   const main = page.getByRole("switch", { name: "Notifications", exact: true });
@@ -2964,7 +2968,7 @@ test("email notifications go through Mail once you've been away", async ({ page 
   await page.waitForTimeout(300);
   await setEngine(page, "codex");
   await page.getByRole("button", { name: "Open settings" }).click();
-  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("button", { name: "Notifications", exact: true }).click();
   await page.getByRole("switch", { name: "Email notifications" }).click();
   const address = page.getByRole("textbox", { name: "Email address" });
   await address.fill("not an address");
@@ -3101,7 +3105,7 @@ test("Bounce Dock icon asks for attention on approvals only when turned on", asy
   await expect(page.getByText("Codex finished.")).toBeVisible();
 
   await page.getByRole("button", { name: "Open settings" }).click();
-  await page.getByRole("button", { name: "General", exact: true }).click();
+  await page.getByRole("button", { name: "Notifications", exact: true }).click();
   await page.getByRole("switch", { name: "Bounce Dock icon for approvals" }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
 
@@ -4502,6 +4506,8 @@ test("Settings → Code starts with Claude's Your setup rows and sets the defaul
   await page.getByRole("button", { name: "Code", exact: true }).last().click();
   await dialog.locator(".row", { hasText: "Personal instructions" }).getByRole("button", { name: "Edit" }).click();
   await expect(dialog.getByRole("heading", { name: "Personalization", level: 2 })).toBeVisible();
+  // Notifications have their own section, like Claude's.
+  await expect(dialog.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
   // The nav groups sections with rules instead of an "App" heading.
   await expect(dialog.locator(".settings-nav hr")).toHaveCount(3);
 });
