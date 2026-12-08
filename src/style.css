@@ -6002,6 +6002,9 @@ button.sectionlabel.section-toggle:hover {
 }
 .connector-directory {
   margin-top: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 .connector-directory h2 {
   font-size: 15px;
