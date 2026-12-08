@@ -1702,7 +1702,9 @@ button.subtle {
   opacity: 0;
   pointer-events: none;
 }
-input[type="range"] {
+input[type="range"],
+input[type="checkbox"],
+input[type="radio"] {
   accent-color: var(--accent);
 }
 .switcher button {
@@ -3424,9 +3426,16 @@ button.cowork-file {
   padding: 13px 10px;
   border-radius: 8px;
 }
-.history-row > button:hover,
-.history-row.picked > button {
+.history-row > button:hover {
   background: var(--hover);
+}
+/* A picked row is highlighted whole, checkbox included. */
+.history-row.picked {
+  background: var(--hover);
+  border-radius: 8px;
+}
+.history-row.picked > button:hover {
+  background: transparent;
 }
 .history-row strong {
   display: block;

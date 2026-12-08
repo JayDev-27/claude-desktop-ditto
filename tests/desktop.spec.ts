@@ -4422,3 +4422,29 @@ test("Chat's model button opens a short menu above it, like Claude's", async ({ 
   await menu.getByRole("menuitem", { name: "Provider settings…" }).click();
   await expect(page.getByRole("heading", { name: "Providers" })).toBeVisible();
 });
+
+test("Picking some chats on the Chats page shows a dash in Select all and highlights each row", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const mk = (id: string, title: string) => ({
+      id,
+      title,
+      mode: "chat",
+      root: "",
+      at: Date.now() - 3600e3,
+      messages: [{ id: id + "u", role: "user", content: title }],
+    });
+    const threads = [mk("a", "Trip ideas"), mk("b", "Recipe for ramen")];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await workspace(page);
+  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Select Trip ideas" }).check();
+  const all = page.getByRole("checkbox", { name: "Select all" });
+  expect(await all.evaluate((el: HTMLInputElement) => el.indeterminate)).toBe(true);
+  await expect(page.locator(".history-row.picked")).toHaveCount(1);
+  await page.getByRole("checkbox", { name: "Select Recipe for ramen" }).check();
+  expect(await all.evaluate((el: HTMLInputElement) => el.indeterminate)).toBe(false);
+  await expect(all).toBeChecked();
+});

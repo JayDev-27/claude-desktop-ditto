@@ -107,6 +107,10 @@ export function History({
               <input
                 type="checkbox"
                 checked={all}
+                // Some but not all picked: the box shows a dash.
+                ref={(el) => {
+                  if (el) el.indeterminate = !all && picked.length > 0;
+                }}
                 aria-label="Select all"
                 onChange={() => setPicked(all ? [] : selectable.map((t) => t.id))}
               />
