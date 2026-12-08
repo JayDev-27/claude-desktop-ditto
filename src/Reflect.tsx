@@ -113,7 +113,8 @@ export function observations(r: Reflection, months: number): string[] {
       Math.round(perDay) === 1 ? "message" : "messages"
     } a day.`,
   );
-  if (r.code && r.code >= r.chats / 2) out.push("Most of your time went to code sessions.");
+  if (r.code && r.code > r.chats / 2) out.push("Most of your time went to code sessions.");
+  else if (r.code && r.code * 2 === r.chats) out.push("Your time was split evenly between chats and code sessions.");
   if (r.streak >= 5) out.push(`Your longest run was ${r.streak} days in a row.`);
   else if (r.activeDays && r.activeDays < months * 4) out.push("You dip in now and then rather than every day.");
   return out;

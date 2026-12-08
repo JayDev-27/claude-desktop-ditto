@@ -102,8 +102,11 @@ export function Settings({
     [busy, setBusy] = useState(false),
     [status, setStatus] = useState(""),
     [atLogin, setAtLogin] = useState<boolean>(),
-    [browsers, setBrowsers] = useState<string[]>([]);
+    [browsers, setBrowsers] = useState<string[]>([]),
+    [systemName, setSystemName] = useState("");
   useEffect(() => {
+    // The same name the sidebar shows when you haven't set one.
+    if (desktop) native<string>("user_name").then(setSystemName, () => {});
     if (desktop) native<boolean>("launch_at_login").then(setAtLogin, () => {});
     if (desktop) native<string[]>("browsers").then(setBrowsers, () => {});
   }, []);
@@ -656,7 +659,7 @@ export function Settings({
             <>
               <Row name="Profile photo" help="PNG, JPEG or WebP, up to 5 MB. Stays on this Mac.">
                 <div className="avatar-edit">
-                  <Avatar name={prefs.fullName || prefs.displayName} src={prefs.avatar} size={44} />
+                  <Avatar name={prefs.fullName || prefs.displayName || systemName} src={prefs.avatar} size={44} />
                   <label className="button">
                     <Camera size={14} /> {prefs.avatar ? "Change" : "Upload"}
                     <input
@@ -810,8 +813,8 @@ export function Settings({
                       }}
                     >
                       {prefs.customPets.find((v) => v.id === k)?.name || k}
-                      {prefs.pet === k && <Check size={13} />}
                     </button>
+                    {prefs.pet === k && <Check className="pet-check" size={13} aria-label="Selected" />}
                   </div>
                 ))}
               </div>
@@ -846,7 +849,12 @@ export function Settings({
               )}
               <label className="pet-import">
                 Import a custom sprite sheet
+                <span className="file-button" aria-hidden="true">
+                  Choose image…
+                </span>
                 <input
+                  className="file-hidden"
+                  aria-label="Import a custom sprite sheet"
                   type="file"
                   accept="image/png,image/webp"
                   onChange={async (e) => {
