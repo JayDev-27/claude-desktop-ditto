@@ -3346,6 +3346,26 @@ export function App({
       notify(String(e).replace(/^Error: /, ""));
     }
   };
+  const [projectDraft, setProjectDraft] = useState("");
+  /** The first line of each project's instructions, for its card. */
+  const [projectGoals, setProjectGoals] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (page !== "projects" || !s.projects.length) return;
+    let alive = true;
+    void Promise.all(
+      s.projects.map(async (v) => {
+        const text = await native<string | null>("read_file", { root: v, path: instructionsFile }).catch(() => null);
+        const line = (text ?? "")
+          .split("\n")
+          .map((l) => l.replace(/^[#>*\-\s]+/, "").trim())
+          .find(Boolean);
+        return [v, line ? line.slice(0, 140) : ""] as const;
+      }),
+    ).then((pairs) => alive && setProjectGoals(Object.fromEntries(pairs)));
+    return () => {
+      alive = false;
+    };
+  }, [page, s.projects.join("\n"), instructionsFile]);
   /** Bumped after Add files, to read the project again. */
   const [projectTick, setProjectTick] = useState(0);
   const addProjectFiles = async () => {
@@ -5515,15 +5535,23 @@ export function App({
                     <p>Keep chats, files and instructions together. Create one, or open a folder you already have.</p>
                   </Empty>
                 ) : (
-                  <div className="cards">
-                    {s.projects.map((v) => (
-                      <button className="card project-card" key={v} onClick={() => openProject(v)}>
-                        <Folder />
-                        <h3>{leaf(v)}</h3>
-                        <p>{v}</p>
-                        <small>{chatCount(s.threads.filter((t) => t.root === v).length)}</small>
-                      </button>
-                    ))}
+                  <div className="cards project-cards">
+                    {s.projects.map((v) => {
+                      // Like Claude's cards: what the project is for, and when it was last used.
+                      const chats = s.threads.filter((t) => t.root === v && !t.archived);
+                      const last = Math.max(0, ...chats.map((t) => t.at));
+                      return (
+                        <button className="card project-card" key={v} title={v} onClick={() => openProject(v)}>
+                          <Folder />
+                          <h3>{leaf(v)}</h3>
+                          <p>{projectGoals[v] || v}</p>
+                          <small>
+                            {chatCount(chats.length)}
+                            {last ? " · Updated " + ago(last) : ""}
+                          </small>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -5550,6 +5578,40 @@ export function App({
                     </button>
                   </div>
                 </div>
+                <form
+                  className="project-composer"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const text = projectDraft.trim();
+                    if (!text) return;
+                    setProjectDraft("");
+                    newChat("chat", s.root);
+                    setDraft(text);
+                    setQuickEntry(text);
+                  }}
+                >
+                  <textarea
+                    aria-label="Message this project"
+                    placeholder="How can I help you today?"
+                    rows={2}
+                    value={projectDraft}
+                    onChange={(e) => setProjectDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        e.currentTarget.form?.requestSubmit();
+                      }
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="send"
+                    aria-label="Start a chat in this project"
+                    disabled={!projectDraft.trim()}
+                  >
+                    <ArrowUp />
+                  </button>
+                </form>
                 {projectInfo.problem && (
                   <div className="project-problem" role="alert">
                     <span>Ditto can't read this folder right now. {projectInfo.problem}</span>

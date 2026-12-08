@@ -4186,4 +4186,18 @@ test("New project asks what it's for and makes the folder, like Claude's", async
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").projects))
     .toContain("/Documents/Ditto/Trip to Kyoto");
+  // The card says what the project is for, from its instructions.
+  await page.getByRole("button", { name: "All projects" }).click();
+  await expect(page.locator(".project-card", { hasText: "Trip to Kyoto" })).toContainText("Original");
+  // The project page starts a chat straight from its message box.
+  await page.locator(".project-card", { hasText: "Trip to Kyoto" }).click();
+  const box = page.getByRole("textbox", { name: "Message this project" });
+  await box.fill("Show a greeting");
+  await box.press("Enter");
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").threads?.[0]?.root))
+    .toBe("/Documents/Ditto/Trip to Kyoto");
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await expect(page.locator(".project-card", { hasText: "Trip to Kyoto" })).toContainText("1 chat · Updated just now");
 });
