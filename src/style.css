@@ -5954,3 +5954,12 @@ button.sectionlabel.section-toggle:hover {
   width: 14px;
   height: 14px;
 }
+.extension-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.extension-head small {
+  display: block;
+  color: var(--muted);
+}

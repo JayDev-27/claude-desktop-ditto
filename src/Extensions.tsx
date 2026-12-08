@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BookOpen, ChevronRight, Download, FolderInput, Play, Plug, Plus, Trash2 } from "lucide-react";
+import { BookOpen, ChevronRight, Package, Download, FolderInput, Play, Plug, Plus, Trash2 } from "lucide-react";
 import { native } from "./bridge";
 import { uid, type Store, type Skill, type Attachment, type Server } from "./model";
 import { Modal, IconButton, Toggle } from "./UI";
@@ -51,6 +51,7 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
   } | null>(null);
   const [tab, setTab] = useState<PluginTab>(initialTab),
     [form, setForm] = useState(false),
+    [installTick, setInstallTick] = useState(0),
     [active, setActive] = useState<Server | null>(null),
     [tools, setTools] = useState<Tool[]>([]),
     [tool, setTool] = useState<Tool | null>(null),
@@ -125,6 +126,12 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
             <Plug />
             Import plugin
           </button>
+          {tab === "servers" && (
+            <button onClick={() => setInstallTick((n) => n + 1)}>
+              <Package />
+              Install extension
+            </button>
+          )}
           <button onClick={() => (tab !== "servers" ? importSkills() : setForm(true))}>
             {tab !== "servers" ? <FolderInput /> : <Plus />}
             {tab !== "servers" ? "Import skills" : "Add custom connector"}
@@ -334,7 +341,15 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
         </div>
       )}
       {(tab === "all" || tab === "servers") && (
-        <Connectors s={s} update={update} notify={notify} openTools={open} adding={form} setAdding={setForm} />
+        <Connectors
+          s={s}
+          update={update}
+          notify={notify}
+          openTools={open}
+          adding={form}
+          setAdding={setForm}
+          installTick={installTick}
+        />
       )}
       {bundle && (
         <Modal title={"Import " + bundle.name} close={() => setBundle(null)}>

@@ -75,6 +75,32 @@ pub fn summary(m: &Value) -> Value {
     })
 }
 
+/// The bundle's icon as a small data URL, for the connector's row.
+pub fn icon(bundle: &Path, m: &Value) -> Option<String> {
+    use base64::Engine;
+    let rel = m["icon"].as_str()?.trim_start_matches("./");
+    if rel.contains("..") {
+        return None;
+    }
+    let mime = match rel.rsplit('.').next()?.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "svg" => "image/svg+xml",
+        "jpg" | "jpeg" => "image/jpeg",
+        _ => return None,
+    };
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(bundle).ok()?).ok()?;
+    let f = zip.by_name(rel).ok()?;
+    if f.size() > 150_000 {
+        return None;
+    }
+    let mut bytes = vec![];
+    f.take(150_000).read_to_end(&mut bytes).ok()?;
+    Some(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
 /// Unpacks every file, refusing entries that would land outside `dest`.
 pub fn unpack(bundle: &Path, dest: &Path) -> Result<()> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(bundle).map_err(err)?).map_err(err)?;
@@ -112,14 +138,8 @@ pub fn unpack(bundle: &Path, dest: &Path) -> Result<()> {
 /// `${user_config.x}` values; sensitive ones stay as placeholders.
 pub fn fill(s: &str, dir: &Path, values: &Map<String, Value>, secret: &[String]) -> String {
     let home = std::env::var("HOME").unwrap_or_default();
-    let mut out = s
-        .replace("${__dirname}", &dir.to_string_lossy())
-        .replace("${HOME}", &home)
-        .replace("${DESKTOP}", &format!("{home}/Desktop"))
-        .replace("${DOCUMENTS}", &format!("{home}/Documents"))
-        .replace("${DOWNLOADS}", &format!("{home}/Downloads"))
-        .replace("${pathSeparator}", "/")
-        .replace("${/}", "/");
+    // Settings first, so a default like `${HOME}/Notes` expands below.
+    let mut out = s.to_owned();
     for (k, v) in values {
         if secret.contains(k) {
             continue;
@@ -140,7 +160,13 @@ pub fn fill(s: &str, dir: &Path, values: &Map<String, Value>, secret: &[String])
         };
         out = out.replace(&format!("${{user_config.{k}}}"), &text);
     }
-    out
+    out.replace("${__dirname}", &dir.to_string_lossy())
+        .replace("${HOME}", &home)
+        .replace("${DESKTOP}", &format!("{home}/Desktop"))
+        .replace("${DOCUMENTS}", &format!("{home}/Documents"))
+        .replace("${DOWNLOADS}", &format!("{home}/Downloads"))
+        .replace("${pathSeparator}", "/")
+        .replace("${/}", "/")
 }
 
 /// The server Connectors keeps: an absolute command, args and env, with
@@ -159,6 +185,17 @@ pub fn server(m: &Value, dir: &Path, values: &Map<String, Value>) -> Result<Valu
         .filter(|(_, f)| f["sensitive"].as_bool().unwrap_or(false))
         .map(|(k, _)| k.clone())
         .collect();
+    // A setting left blank takes the manifest's default.
+    let mut values = values.clone();
+    for (key, f) in m["user_config"].as_object().into_iter().flatten() {
+        let blank = values
+            .get(key)
+            .is_none_or(|v| v.is_null() || v.as_str() == Some(""));
+        if blank && !f["default"].is_null() {
+            values.insert(key.clone(), f["default"].clone());
+        }
+    }
+    let values = &values;
     for (key, f) in m["user_config"].as_object().into_iter().flatten() {
         if f["required"].as_bool().unwrap_or(false)
             && values
@@ -226,6 +263,7 @@ pub async fn pick_extension(app: AppHandle) -> Result<Option<Value>> {
     let m = read_manifest(&path)?;
     let mut v = summary(&m);
     v["path"] = json!(path.to_string_lossy());
+    v["icon"] = json!(icon(&path, &m));
     Ok(Some(v))
 }
 
@@ -249,7 +287,9 @@ pub async fn install_extension(
     }
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::rename(&staging, &dir).map_err(err)?;
-    let server = server(&m, &dir, &values)?;
+    let mut server = server(&m, &dir, &values)?;
+    server["icon"] = json!(icon(&bundle, &m));
+    server["name"] = json!(m["display_name"].as_str().or(m["name"].as_str()));
     let secrets: Vec<(String, String)> = m["user_config"]
         .as_object()
         .into_iter()
@@ -343,6 +383,65 @@ mod tests {
         assert_eq!(v["env"]["WEATHER_KEY"], "${user_config.api_key}");
         assert!(v["env"]["DATA"].as_str().unwrap().ends_with("/w"));
         assert_eq!(v["extension"], "weather");
+    }
+
+    /// Like Claude Desktop: install a bundle, then its server runs with the
+    /// secret filled in only at start, and answers a tool call.
+    #[tokio::test]
+    async fn an_installed_extension_runs_with_its_secret() {
+        let t = tempfile::tempdir().unwrap();
+        let script = r#"
+import json, os, sys
+for line in sys.stdin:
+    r = json.loads(line)
+    if "id" not in r: continue
+    m = r["method"]
+    if m == "initialize": v = {"protocolVersion": "2025-06-18", "capabilities": {}}
+    elif m == "tools/list": v = {"tools": [{"name": "whoami", "inputSchema": {"type": "object"}}]}
+    else: v = {"content": [{"type": "text", "text": "key=" + os.environ["NOTES_KEY"] + " arg=" + sys.argv[1]}]}
+    print(json.dumps({"jsonrpc": "2.0", "id": r["id"], "result": v}), flush=True)
+"#;
+        let manifest = json!({
+            "manifest_version": "0.3", "name": "notes", "display_name": "Notes", "version": "1.0.0",
+            "icon": "icon.svg",
+            "server": {"type": "python", "entry_point": "server.py",
+                "mcp_config": {"command": "python3", "args": ["-u", "${__dirname}/server.py", "${user_config.folder}"],
+                    "env": {"NOTES_KEY": "${user_config.key}"}}},
+            "user_config": {
+                "key": {"type": "string", "title": "Key", "required": true, "sensitive": true},
+                "folder": {"type": "directory", "title": "Folder", "default": "${HOME}/Notes"}
+            }
+        });
+        let p = bundle(
+            t.path(),
+            &manifest,
+            &[
+                ("server.py", script),
+                ("icon.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>"),
+            ],
+        );
+        let m = read_manifest(&p).unwrap();
+        assert!(icon(&p, &m)
+            .unwrap()
+            .starts_with("data:image/svg+xml;base64,"));
+        let dest = t.path().join("notes");
+        unpack(&p, &dest).unwrap();
+        let mut values = Map::new();
+        values.insert("key".into(), json!("secret-42"));
+        let server = server(&m, &dest, &values).unwrap();
+        let name = format!("notes-test-{}", std::process::id());
+        crate::provider::set_extension_secrets(&name, &[("key".into(), "secret-42".into())])
+            .unwrap();
+        let mut saved = server.clone();
+        saved["extension"] = json!(name);
+        assert!(!saved.to_string().contains("secret-42"));
+        let s: crate::mcp::Server = serde_json::from_value(saved).unwrap();
+        let r = crate::mcp::mcp(s, Some("whoami".into()), json!({}))
+            .await
+            .unwrap();
+        let text = r["content"][0]["text"].as_str().unwrap();
+        assert!(text.starts_with("key=secret-42 arg="), "{text}");
+        assert!(text.ends_with("/Notes"), "{text}");
     }
 
     #[test]

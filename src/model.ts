@@ -137,6 +137,8 @@ export type Server = {
   auth?: "none" | "token" | "github" | "oauth";
   /** The company's site, for its icon. */
   site?: string;
+  /** A desktop extension's own icon (data URL). */
+  icon?: string;
   /** Offered to chats (default on). */
   enabled?: boolean;
   /** Tools you chose “Always allow” for. */

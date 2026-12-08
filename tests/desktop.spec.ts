@@ -1444,6 +1444,14 @@ test("fast typing in the composer keeps every character in order", async ({ page
 });
 
 test("Codex plugins show their real logos and Codex skills are listed", async ({ page }) => {
+  // Site icons and avatars come from local fixtures, so the test never waits on the network.
+  const icon = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAmElEQVR4nO3QMREAIBDAsJeGNKThDGRkoEP2Xmftc382OkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAO0BiFvySpwvu7kAAAAASUVORK5CYII=",
+    "base64",
+  );
+  await page.route(/google\.com\/s2\/favicons|github\.com\/[^/]+\.png/, (r) =>
+    r.fulfill({ contentType: "image/png", body: icon }),
+  );
   await workspace(page);
   await page.getByRole("button", { name: "Plugins", exact: true }).first().click();
   await page.getByRole("button", { name: "Codex", exact: true }).last().click();
@@ -3827,4 +3835,55 @@ test("The connector directory connects with a browser sign-in, like Claude's", a
   await directory.getByRole("button", { name: "Connect DeepWiki" }).click();
   await expect(page.locator(".connector-row", { hasText: "DeepWiki" })).toContainText("Connected · 2 tools");
   expect(await page.evaluate(() => (window as any).signIns)).toHaveLength(2);
+});
+
+test("A desktop extension (.mcpb) installs with its settings, like Claude Desktop", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Plugins", exact: true }).first().click();
+  await page.getByRole("button", { name: "Connectors", exact: true }).click();
+  await page.getByRole("button", { name: "Install extension" }).click();
+  const dialog = page.getByRole("dialog", { name: "Install Notes?" });
+  await expect(dialog).toContainText("by Ada · v1.0.0");
+  await expect(dialog.getByLabel("Folder (optional)")).toHaveValue("${HOME}/Notes");
+  const key = dialog.locator("input[type=password]");
+  await key.fill("sk-fixture");
+  await dialog.getByRole("button", { name: "Install" }).click();
+  const row = page.locator(".connector-row", { hasText: "Notes" });
+  await expect(row).toContainText("Connected · 2 tools");
+  await expect(row.locator("img.plugin-logo")).toHaveAttribute("src", /^data:image\/svg/);
+  const installs = await page.evaluate(() => (window as any).installs);
+  expect(installs[0]).toMatchObject({ path: "/fixture/notes.mcpb", values: { key: "sk-fixture" } });
+  // The key went to the backend's credentials store, never into saved settings.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("workspace") ?? "")).toContain("${user_config.key}");
+  expect(await page.evaluate(() => localStorage.getItem("workspace") ?? "")).not.toContain("sk-fixture");
+  // Reinstalling replaces it instead of adding a second row.
+  await page.getByRole("button", { name: "Install extension" }).click();
+  await dialog.locator("input[type=password]").fill("sk-2");
+  await dialog.getByRole("button", { name: "Install" }).click();
+  await expect(page.locator(".connector-row", { hasText: "Notes" })).toHaveCount(1);
+});
+
+test("Sending a new chat's first message glides the composer down instead of jumping", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  const before = (await page.locator(".composer").boundingBox())!.y;
+  await box.fill("solve it");
+  await box.press("Enter");
+  await expect(page.locator(".message.user")).toHaveCount(1);
+  const moving = await page.evaluate(() =>
+    document
+      .querySelector(".composer")!
+      .getAnimations()
+      .map((a) => (a.effect as KeyframeEffect).getKeyframes()[0].transform),
+  );
+  expect(moving[0]).toMatch(/^translateY\(-\d+/);
+  await expect.poll(async () => (await page.locator(".composer").boundingBox())!.y).toBeGreaterThan(before + 100);
+  // Reduce motion: no glide.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "New", exact: true }).first().click();
+  await box.fill("again");
+  await box.press("Enter");
+  await expect(page.locator(".message.user")).toHaveCount(1);
+  expect(await page.evaluate(() => document.querySelector(".composer")!.getAnimations().length)).toBe(0);
 });

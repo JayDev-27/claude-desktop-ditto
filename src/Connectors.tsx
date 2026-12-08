@@ -27,10 +27,11 @@ export function ConnectorLogo({
   server,
   size = 34,
 }: {
-  server: Pick<Server, "name" | "url" | "auth" | "site">;
+  server: Pick<Server, "name" | "url" | "auth" | "site" | "icon">;
   size?: number;
 }) {
   const github = server.auth === "github" || host(server.url).endsWith("githubcopilot.com");
+  if (server.icon) return <PluginLogo name={server.name} logo={server.icon} size={size} />;
   if (!server.url)
     return (
       <span className="plugin-logo plugin-mark" style={{ width: size, height: size }}>
@@ -55,6 +56,7 @@ export function Connectors({
   openTools,
   adding,
   setAdding,
+  installTick = 0,
 }: {
   s: Store;
   update: (fn: (s: Store) => Store) => void;
@@ -62,6 +64,8 @@ export function Connectors({
   openTools: (v: Server) => void;
   adding: boolean;
   setAdding: (v: boolean) => void;
+  /** Bumped by the page's Install extension button. */
+  installTick?: number;
 }) {
   const [status, setStatus] = useState<Record<string, Status>>(checked);
   const check = async (server: Server) => {
@@ -111,6 +115,16 @@ export function Connectors({
     notify("Removed " + v.name);
   };
   const hasGithub = s.servers.some((v) => v.url === GITHUB_MCP);
+  // Desktop extensions (.mcpb/.dxt), like Claude Desktop's Install Extension.
+  const [bundle, setBundle] = useState<Bundle | null>(null);
+  const pick = () =>
+    native<Bundle | null>("pick_extension")
+      .then((v) => v && setBundle(v))
+      .catch((e) => notify(String(e).replace(/^Error: /, "")));
+  useEffect(() => {
+    if (installTick) void pick();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [installTick]);
 
   return (
     <section className="connectors" aria-label="Connectors">
@@ -203,6 +217,18 @@ export function Connectors({
         }
       />
       {adding && <AddConnector close={() => setAdding(false)} add={add} />}
+      {bundle && (
+        <InstallExtension
+          bundle={bundle}
+          close={() => setBundle(null)}
+          installed={(v) => {
+            setBundle(null);
+            // Reinstalling replaces the same extension.
+            const old = s.servers.find((x) => x.extension && x.extension === v.extension);
+            void add({ ...v, id: old?.id ?? uid() });
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -379,5 +405,124 @@ function Directory({ added, connect }: { added: string[]; connect: (e: Directory
         {!list.length && <p className="muted">No connectors match.</p>}
       </div>
     </section>
+  );
+}
+
+type Field = {
+  key: string;
+  title: string;
+  description: string;
+  type: string;
+  required: boolean;
+  sensitive: boolean;
+  default: unknown;
+};
+type Bundle = {
+  path: string;
+  name: string;
+  displayName: string;
+  version: string;
+  description: string;
+  author: string;
+  icon?: string | null;
+  fields: Field[];
+};
+
+function InstallExtension({
+  bundle,
+  close,
+  installed,
+}: {
+  bundle: Bundle;
+  close: () => void;
+  installed: (v: Server) => void;
+}) {
+  const [values, setValues] = useState<Record<string, unknown>>(() =>
+    Object.fromEntries(bundle.fields.map((f) => [f.key, f.default ?? (f.type === "boolean" ? false : "")])),
+  );
+  const [issue, setIssue] = useState(""),
+    [busy, setBusy] = useState(false);
+  const install = async () => {
+    setBusy(true);
+    setIssue("");
+    try {
+      const v = await native<Omit<Server, "id">>("install_extension", { path: bundle.path, values });
+      installed({ ...v, id: "", icon: bundle.icon ?? undefined });
+    } catch (e) {
+      setIssue(String(e).replace(/^Error: /, ""));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={"Install " + bundle.displayName + "?"} close={close}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void install();
+        }}
+      >
+        <div className="extension-head">
+          <PluginLogo name={bundle.displayName} logo={bundle.icon} size={44} />
+          <div>
+            <strong>{bundle.displayName}</strong>
+            <small>
+              {[bundle.author && "by " + bundle.author, bundle.version && "v" + bundle.version]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          </div>
+        </div>
+        {bundle.description && <p>{bundle.description}</p>}
+        {bundle.fields.map((f) => (
+          <label key={f.key} className={f.type === "boolean" ? "check" : ""}>
+            {f.type === "boolean" ? (
+              <>
+                <input
+                  type="checkbox"
+                  checked={!!values[f.key]}
+                  onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.checked }))}
+                />
+                {f.title}
+              </>
+            ) : (
+              <>
+                {f.title}
+                {f.required ? "" : " (optional)"}
+                <input
+                  type={f.sensitive ? "password" : f.type === "number" ? "number" : "text"}
+                  autoComplete="off"
+                  required={f.required}
+                  placeholder={f.type === "directory" ? "/path/to/folder" : f.type === "file" ? "/path/to/file" : ""}
+                  value={String(values[f.key] ?? "")}
+                  onChange={(e) =>
+                    setValues((v) => ({
+                      ...v,
+                      [f.key]: f.type === "number" && e.target.value !== "" ? Number(e.target.value) : e.target.value,
+                    }))
+                  }
+                />
+              </>
+            )}
+            {f.description && <small>{f.description}</small>}
+          </label>
+        ))}
+        <small>
+          Extensions run on your Mac with your permissions. Install only ones you trust. Secret settings are kept in
+          Ditto's private credentials file.
+        </small>
+        {issue && <p className="notice">{issue}</p>}
+        <div className="actions">
+          <button type="button" onClick={close}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {busy ? <Loader2 className="spin" /> : <Plus />}
+            Install
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

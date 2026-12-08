@@ -709,6 +709,47 @@ export async function workspace(page: Page) {
             };
           return { content: [{ type: "text", text: JSON.stringify({ login: "octo-fixture" }) }] };
         }
+        if (cmd === "pick_extension")
+          return {
+            path: "/fixture/notes.mcpb",
+            name: "notes",
+            displayName: "Notes",
+            version: "1.0.0",
+            description: "Search your notes folder",
+            author: "Ada",
+            icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnLz4=",
+            fields: [
+              {
+                key: "key",
+                title: "API key",
+                description: "",
+                type: "string",
+                required: true,
+                sensitive: true,
+                default: null,
+              },
+              {
+                key: "folder",
+                title: "Folder",
+                description: "Where your notes are",
+                type: "directory",
+                required: false,
+                sensitive: false,
+                default: "${HOME}/Notes",
+              },
+            ],
+          };
+        if (cmd === "install_extension") {
+          (w.installs ||= []).push(a);
+          if (!a.values.key) throw Error("Fill in API key.");
+          return {
+            name: "Notes",
+            command: "/fixture/extensions/notes/server",
+            args: ["${user_config.folder}"],
+            env: { NOTES_KEY: "${user_config.key}" },
+            extension: "notes",
+          };
+        }
         if (cmd === "connector_sign_in") {
           (w.signIns ||= []).push(a.url);
           if (w.signInFail) throw Error(w.signInFail);

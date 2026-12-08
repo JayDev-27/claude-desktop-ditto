@@ -636,6 +636,7 @@ export function App({
   // Each connector's tools, listed once per launch (and again after a failure).
   const connectorTools = useRef<Record<string, ConnectorTool[]>>({});
   const [lightbox, setLightbox] = useState<string | null>(null);
+  const glide = useRef<{ top: number; at: number } | null>(null);
   const [permissions, setPermissions] = useState<Record<string, Approval[]>>({}),
     [bins, setBins] = useState<{ claude?: string; codex?: string; opencode?: string }>({});
   const [worktree, setWorktree] = useState(false),
@@ -1161,6 +1162,32 @@ export function App({
     });
   }, [s.settings]);
   useEffect(() => setAtBottom(true), [thread?.id]);
+  useLayoutEffect(() => {
+    const from = glide.current,
+      box = document.querySelector<HTMLElement>(".composer");
+    if (!from || !box || !thread?.messages.length) return;
+    glide.current = null;
+    const dy = from.top - box.getBoundingClientRect().top;
+    const still = s.settings.reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (Date.now() - from.at > 3000 || Math.abs(dy) < 4 || still) return;
+    box.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], {
+      duration: 360,
+      easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+    });
+    document.querySelector(".messages .message.user, .messages .user-files")?.animate(
+      [
+        { opacity: 0, transform: "translateY(10px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      {
+        duration: 280,
+        delay: 90,
+        easing: "ease-out",
+        fill: "backwards",
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [thread?.id, thread?.messages.length]);
   // Stay on the latest message while it grows (streaming, code highlighting,
   // images decoding) unless you scrolled up. Only the message list scrolls, so
   // the window never shifts.
@@ -2153,6 +2180,9 @@ export function App({
       return;
     }
     if (runLocal(draft.trim())) return;
+    // A new chat's composer glides from the middle to the bottom, like Claude's.
+    const box = document.querySelector(".composer");
+    if (box && !thread?.messages.length) glide.current = { top: box.getBoundingClientRect().top, at: Date.now() };
     let destination = root;
     if (worktree && !thread && root && mode === "code") {
       setStarting(true);
