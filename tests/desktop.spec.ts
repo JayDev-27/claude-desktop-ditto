@@ -3909,3 +3909,21 @@ test("The app's security policy lets plugin and connector logos load", async () 
   for (const url of logo.match(/https:\/\/[a-z0-9.-]+/gi) ?? [])
     expect(img, url + " is used by PluginLogo").toContain(url.replace(/\/\/[^.]+\.gstatic/, "//*.gstatic"));
 });
+
+test("Partner plugins in Anthropic's marketplace show the partner's logo, not the Claude mark", async ({ page }) => {
+  await page.route(/google\.com\/s2\/favicons/, (r) =>
+    r.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>',
+    }),
+  );
+  await workspace(page);
+  await page.getByRole("button", { name: "Plugins", exact: true }).click();
+  await page.getByRole("button", { name: "Browse plugins", exact: true }).click();
+  const market = page.getByRole("region", { name: "Plugin marketplace" });
+  // Anthropic's own plugin keeps the mark; GitHub's gets github.com's icon.
+  await expect(market.locator(".market-card", { hasText: "code-review" }).locator(".plugin-mark svg")).toBeVisible();
+  const github = market.locator(".market-card", { hasText: "Work with GitHub" });
+  await expect(github.locator("img.plugin-logo")).toHaveAttribute("src", /s2\/favicons\?sz=64&domain=github\.com$/);
+  await expect(github.locator(".plugin-mark")).toHaveCount(0);
+});

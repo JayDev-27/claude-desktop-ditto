@@ -28,11 +28,15 @@ export default function PluginLogo({
   const [broken, setBroken] = useState(false);
   const fail = () => setBroken(true);
   if (logo && !broken) return <img className="plugin-logo" style={box} src={logo} alt="" onError={fail} />;
-  const mark =
-    /anthropic/i.test(developer) || /^claude-plugins-official$|anthropic/i.test(marketplace)
-      ? /anthropic/i.test(developer)
-        ? anthropicMark
-        : claudeMark
+  // Anthropic's marketplace also carries partners' plugins (GitHub, Linear,
+  // Figma): those show the partner's logo, as Claude's directory does, and
+  // only Anthropic's own plugins get the Claude mark.
+  const external = /^https:\/\/github\.com\/anthropics\/[^/]+\/tree\/[^/]+\/external_plugins\//i.test(authorUrl ?? "");
+  const partner = (!!developer && !/anthropic/i.test(developer)) || external;
+  const mark = /anthropic/i.test(developer)
+    ? anthropicMark
+    : /^claude-plugins-official$|anthropic/i.test(marketplace) && !partner
+      ? claudeMark
       : /^openai\b/i.test(developer) || /^openai-bundled$/i.test(marketplace)
         ? openaiMark
         : null;
@@ -44,7 +48,8 @@ export default function PluginLogo({
         </svg>
       </span>
     );
-  const gh = authorUrl?.match(/^https:\/\/github\.com\/([A-Za-z0-9-]+)\/?/)?.[1];
+  const owner = authorUrl?.match(/^https:\/\/github\.com\/([A-Za-z0-9-]+)\/?/)?.[1];
+  const gh = owner && !/^anthropics$/i.test(owner) ? owner : undefined;
   if (gh && !broken)
     return (
       <img
@@ -58,7 +63,15 @@ export default function PluginLogo({
     );
   // A company's own site icon, as Claude's directory shows for partner plugins.
   // Google answers a missing icon with a 16-pixel globe, which counts as none.
-  const site = !gh && authorUrl?.match(/^https:\/\/([a-z0-9.-]+\.[a-z]{2,})(?:[/:?#]|$)/i)?.[1];
+  // With no site of their own, a partner's name is usually its domain
+  // (GitHub → github.com); an unknown one falls back to the letter.
+  const named = (developer || (external ? name : "")).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const site =
+    !gh &&
+    ((!owner && authorUrl?.match(/^https:\/\/([a-z0-9.-]+\.[a-z]{2,})(?:[/:?#]|$)/i)?.[1]) ||
+      ((external || /^claude-plugins-official$/i.test(marketplace)) && partner && named.length > 1 && named.length <= 20
+        ? named + ".com"
+        : ""));
   if (site && !broken)
     return (
       <img
