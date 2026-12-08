@@ -5810,7 +5810,7 @@ export function App({
                     <p>Code blocks from your conversations appear here.</p>
                   </Empty>
                 ) : (
-                  <div className="cards">
+                  <div className="cards project-cards">
                     {[...library].reverse().map((v) => (
                       <button className="card artifact" key={v.id} onClick={() => setArt(v)}>
                         <ArtifactThumb art={v} />
