@@ -1365,10 +1365,14 @@ test("Chat mode has Claude's incognito ghost, not the terminal, and incognito ch
   await expect(page.getByText("A secret question")).toHaveCount(0);
 });
 
-test("the interface uses the Claude-like sans and replies the serif", async ({ page }) => {
+test("the interface uses the system font by default, and Figtree loads when chosen", async ({ page }) => {
   await workspace(page);
-  const ui = await page.evaluate(() => getComputedStyle(document.documentElement).fontFamily);
-  expect(ui).toContain("Figtree");
+  const font = () => page.evaluate(() => getComputedStyle(document.documentElement).fontFamily);
+  expect(await font()).toMatch(/^ui-sans-serif/);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await page.getByLabel("Interface font").selectOption("figtree");
+  await expect.poll(font).toContain("Figtree");
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => document.fonts.check('16px "Figtree Variable"'))).toBe(true);
 });
