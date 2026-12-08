@@ -112,7 +112,13 @@ export function WorkspaceSearch({
               </div>
             </button>
           ))}
-          {!results.length && <p className="muted">No matching results.</p>}
+          {!results.length && (
+            <p className="muted">
+              {query.trim()
+                ? `Nothing matches “${query.trim()}”${type === "All" ? "" : " in " + type.toLowerCase()}.`
+                : "Nothing here yet. Your chats, sessions, artifacts, projects and scheduled tasks will show up here."}
+            </p>
+          )}
         </div>
       </div>
     </Modal>
