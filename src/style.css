@@ -2946,6 +2946,14 @@ html.companion #root {
   flex: none;
   color: var(--muted);
 }
+button.cowork-file {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  font-size: inherit;
+}
 .command-list {
   display: flex;
   flex-direction: column;

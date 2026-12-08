@@ -850,6 +850,9 @@ test("Cowork runs tasks on Claude Code and tracks progress and files", async ({ 
   const panel = page.getByRole("complementary", { name: "Task progress" });
   await expect(panel.getByText("Writing summary.md")).toBeVisible();
   await expect(panel.getByText("summary.md", { exact: true })).toBeVisible();
+  // A file it wrote opens from the panel, shown in Finder.
+  await panel.getByRole("button", { name: "summary.md" }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).revealed)).toMatchObject({ app: "finder" });
   await expect(panel.getByText("kit")).toBeVisible();
   expect(await page.evaluate(() => (window as any).agentTurn.engine)).toBe("claude");
 });

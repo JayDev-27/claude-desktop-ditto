@@ -4506,6 +4506,8 @@ export function App({
             </button>
           )}
           {!claudeCode && footerControls}
+          {/* Send sits at the right edge in every mode, as in Claude. */}
+          {mode !== "chat" && !claudeCode && <span className="spacer" />}
           {mode === "chat" && (
             <>
               <span className="spacer" />
@@ -6123,10 +6125,21 @@ export function App({
                   ];
                   return touched.length ? (
                     touched.map((f) => (
-                      <div key={f} className="cowork-file">
+                      // Like Claude's Cowork, a file it made opens from here (shown in Finder).
+                      <button
+                        key={f}
+                        className="cowork-file"
+                        title="Show in Finder"
+                        onClick={() =>
+                          native("reveal_path", {
+                            path: f.startsWith("/") || !thread.root ? f : thread.root.replace(/\/$/, "") + "/" + f,
+                            app: "finder",
+                          }).catch((e) => notify(String(e)))
+                        }
+                      >
                         <FileText size={13} />
                         {f}
-                      </div>
+                      </button>
                     ))
                   ) : (
                     <p className="muted">Files Claude creates or edits are listed here.</p>

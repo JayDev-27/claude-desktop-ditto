@@ -47,6 +47,10 @@ export async function workspace(page: Page) {
           w.stopTurn = undefined;
           return;
         }
+        if (cmd === "reveal_path") {
+          w.revealed = a;
+          return;
+        }
         if (cmd === "browsers") return ["Safari", "Google Chrome", "Firefox"];
         if (cmd === "open_link") {
           (w.links ||= []).push(a);
