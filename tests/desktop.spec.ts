@@ -3717,6 +3717,14 @@ test("GitHub connects like Claude's connector and its tools work in chat after a
   await expect(page.getByRole("button", { name: /Review/ })).toHaveCount(0);
   await card.getByRole("button", { name: "Always allow" }).click();
   await expect(page.getByText("You're signed in as octo-fixture.")).toBeVisible();
+  // Like Claude: one quiet step line above the reply, no "tool result" note,
+  // and the "Connected" toast clear of the composer's chips.
+  await expect(page.locator(".activity-log summary")).toHaveText("Used GitHub · get_me");
+  await expect(page.locator(".activity-log")).not.toHaveCSS("border-top-style", "solid");
+  await expect(page.getByText("Tool result added")).toHaveCount(0);
+  const toast = await page.locator(".toast").boundingBox();
+  const chip = await page.getByRole("button", { name: "Project or folder" }).boundingBox();
+  if (toast && chip) expect(toast.x >= chip.x + chip.width || toast.y + toast.height <= chip.y).toBe(true);
   const bodies = await page.evaluate(() => (window as any).chatBodies);
   expect(bodies[0].messages[0].content).toContain("Connected apps: GitHub");
   const calls = await page.evaluate(() => (window as any).mcpCalls);

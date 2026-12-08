@@ -898,7 +898,15 @@ export function App({
       .flatMap((m) => m.calls || [])
       .filter((c) => !isWebCall(c) && !t.messages.some((m) => m.callId === c.id)) || [];
   const requests = pending(thread);
-  const webCallIds = new Set(thread?.messages.flatMap((m) => (m.calls ?? []).filter(isWebCall).map((c) => c.id)) ?? []);
+  // Only a file the user approved gets a "Tool result added" note; web and
+  // connector results show as the step above the reply, as in Claude.
+  const fileCallIds = new Set(
+    thread?.messages.flatMap((m) =>
+      (m.calls ?? [])
+        .filter((c) => c.function.name === "read_project_file" || c.function.name === "propose_file")
+        .map((c) => c.id),
+    ) ?? [],
+  );
   const engine: Engine =
     mode === "chat" ? "direct" : mode === "cowork" ? "claude" : (thread?.engine ?? s.settings.engine);
   // Which harness CLIs are installed, for the model menu's empty state.
@@ -1853,8 +1861,7 @@ export function App({
               const label = link.server.name + " · " + link.tool;
               let allow = link.server.allowed?.includes(link.tool) ?? false;
               if (!allow) {
-                steps.push("Waiting for approval: " + label);
-                change({ activity: [...steps] });
+                // The approval card says what is waiting; no step line repeats it.
                 const d = await new Promise<{ allow: boolean; always?: boolean; stopped?: boolean }>((resolve) => {
                   connectorWaits.current[c.id] = { tid: t.id, resolve };
                   setPermissions((v) => ({
@@ -1862,7 +1869,6 @@ export function App({
                     [t.id]: [...(v[t.id] || []), { id: c.id, name: c.function.name, input: args, always: true }],
                   }));
                 });
-                steps.pop();
                 if (d.stopped) throw new Error("Stopped");
                 allow = d.allow;
                 if (d.always)
@@ -4897,8 +4903,8 @@ export function App({
                         </button>
                       )}
                       {thread.messages.map((m, i) =>
-                        i < firstShown ? null : m.role === "tool" && webCallIds.has(m.callId ?? "") ? null : m.role ===
-                          "tool" ? (
+                        i < firstShown ? null : m.role === "tool" &&
+                          !fileCallIds.has(m.callId ?? "") ? null : m.role === "tool" ? (
                           <div className="tool-note" key={m.id}>
                             <Check size={14} /> Tool result added
                           </div>
@@ -5047,7 +5053,8 @@ export function App({
                                     open={s.settings.transcriptView === "verbose"}
                                   >
                                     <summary>
-                                      {m.activity.length === 1 ? "1 step" : m.activity.length + " steps"}
+                                      <ChevronRight size={14} className="activity-chev" />
+                                      {m.activity.length === 1 ? m.activity[0] : m.activity.length + " steps"}
                                     </summary>
                                     {m.activity.map((v, i) => (
                                       <div key={i}>

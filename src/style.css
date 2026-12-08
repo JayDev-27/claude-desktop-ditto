@@ -1196,12 +1196,12 @@ button.subtle {
 .choice > span {
   min-width: 0;
 }
+/* Bottom right, clear of the composer and its chips. */
 .toast {
   position: fixed;
   z-index: 4;
   bottom: 18px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 18px;
   background: var(--float);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -1628,14 +1628,17 @@ input[type="range"] {
   color: var(--muted);
   font-size: 11px;
 }
-.approval-card,
-.activity-log {
+.approval-card {
   padding: 10px 12px;
   background: var(--float);
   border: 1px solid var(--border);
   border-radius: 9px;
   margin: 8px 0;
-  font-size: 12px;
+}
+/* Steps read as one quiet line above the reply, as in Claude; open, they list each step. */
+.activity-log {
+  margin: 4px 0 8px;
+  font-size: 13px;
 }
 .approval-card pre {
   max-height: 240px;
@@ -1645,6 +1648,30 @@ input[type="range"] {
 .activity-log summary {
   cursor: pointer;
   color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  list-style: none;
+  padding: 3px 6px 3px 2px;
+  border-radius: 6px;
+}
+.activity-log summary::-webkit-details-marker {
+  display: none;
+}
+.activity-log summary:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.activity-log .activity-chev {
+  transition: transform 0.15s;
+}
+.activity-log[open] .activity-chev {
+  transform: rotate(90deg);
+}
+.activity-log > div {
+  color: var(--muted);
+  font-size: 12px;
+  margin-left: 18px;
 }
 .activity-log > div {
   display: flex;
