@@ -970,9 +970,14 @@ button.subtle {
   border-radius: 7px;
   padding: 0 9px;
   background: var(--hover);
+  border: 1px solid var(--line);
   color: var(--muted);
 }
+.searchmini:focus-within {
+  border-color: var(--muted);
+}
 .searchmini input {
+  color: var(--text);
   background: transparent;
   border: 0;
   outline: none;
