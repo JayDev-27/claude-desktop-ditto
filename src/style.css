@@ -6759,3 +6759,37 @@ button.sectionlabel.section-toggle:hover {
   border-right: 1px solid var(--border);
   user-select: none;
 }
+
+/* An artifact beside its chat, like Claude's artifact panel. */
+.artifact-panel {
+  flex: 0 0 min(48%, 720px);
+  min-width: 340px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--bg);
+  overflow: hidden;
+}
+.artifact-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.artifact-panel > header strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.artifact-panel .artifact-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 16px;
+}
+.artifact-panel .artifact-code {
+  max-height: none;
+}

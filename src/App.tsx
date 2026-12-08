@@ -3127,6 +3127,8 @@ export function App({
   const openWindow = (t: Thread) =>
     native("open_session_window", { id: t.id, title: t.title }).catch((e) => notify(String(e)));
   const splitThread = s.threads.find((t) => t.id === split && t.id !== thread?.id && !t.archived);
+  // Like Claude, an artifact opened from its own chat sits beside the chat; from anywhere else it opens on top.
+  const artDocked = !!art && page === "home" && !!thread && art.thread === thread.id && !splitThread;
   const openPlugins = (t: typeof pluginTab) => {
     setPluginTab(t);
     nav("plugins");
@@ -6148,6 +6150,17 @@ export function App({
               </section>
             </aside>
           )}
+          {art && artDocked && (
+            <ArtifactView
+              key={art.id}
+              docked
+              art={art}
+              close={() => setArt(null)}
+              copy={copy}
+              save={(name, content) => exportFile({ name, content }).catch((e) => notify(String(e)))}
+              openChat={() => undefined}
+            />
+          )}
           {(root || claudeCode) && inspector && page === "home" && (
             <Inspector
               root={root}
@@ -7106,7 +7119,7 @@ export function App({
         />
       )}
       {review && <Review root={root} call={review} close={() => setReview(null)} finish={finishReview} />}
-      {art && (
+      {art && !artDocked && (
         <ArtifactView
           key={art.id}
           art={art}

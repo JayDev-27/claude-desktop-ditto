@@ -3751,7 +3751,8 @@ test("An HTML code block in a reply opens a live preview, like an artifact", asy
   // Only the page gets Preview; plain code doesn't.
   await expect(page.getByRole("button", { name: "Preview", exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Preview", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("Landing page");
+  // It opens beside the chat, as Claude's artifacts do.
+  await expect(page.getByRole("complementary", { name: "Landing page" })).toBeVisible();
   await expect(page.getByTitle("Landing page preview")).toBeVisible();
   const previews: string[] = await page.evaluate(() => (window as any).previews);
   expect(previews.map((v) => v.trim())).toEqual(["<!doctype html><h1>Hello preview</h1>"]);
@@ -4370,4 +4371,34 @@ test("The Workspace menu's shortcuts (⌘N, ⌘K, ⌘B, ⌘, and ⌘/) do what t
   await menu("new");
   await expect(page.getByText("Here is the greeting.")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+});
+test("An artifact opened from its chat sits beside the chat, like Claude's", async ({ page }) => {
+  await page.addInitScript(() => {
+    const html = "<!doctype html>\n<title>Counter</title>\n<button id=b>Count</button>";
+    const messages = [
+      { id: "u1", role: "user", content: "Make a counter page" },
+      { id: "a1", role: "assistant", content: "Here:\n\n```html\n" + html + "\n```" },
+    ];
+    const threads = [{ id: "c", title: "Counter", mode: "chat", root: "", at: 1000, messages }];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
+  });
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await workspace(page);
+  await page.locator(".thread-row", { hasText: "Counter" }).click();
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Counter" });
+  await expect(panel).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The chat stays usable beside it.
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+  await expect(panel.locator("iframe.artifact-frame")).toBeVisible();
+  await panel.getByRole("button", { name: "Code" }).click();
+  await expect(panel.locator(".artifact-code code")).toContainText("<button id=b>Count</button>");
+  await expect(panel.getByRole("button", { name: "Open chat" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  // From the Artifacts page it still opens on top.
+  await page.getByRole("button", { name: "Artifacts", exact: true }).click();
+  await page.locator(".card.artifact").first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
 });

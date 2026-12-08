@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowDownToLine, ChevronLeft, ChevronRight, Copy } from "lucide-react";
+import { ArrowDownToLine, ChevronLeft, ChevronRight, Copy, X } from "lucide-react";
 import { desktop, native } from "./bridge";
 import type { Artifact } from "./model";
-import { Modal } from "./UI";
+import { IconButton, Modal } from "./UI";
 import { highlightCode } from "./highlight";
 
 const extension: Record<string, string> = {
@@ -102,12 +102,15 @@ export function ArtifactView({
   copy,
   save,
   openChat,
+  docked = false,
 }: {
   art: Artifact;
   close: () => void;
   copy: (text: string) => void;
   save: (name: string, content: string) => void;
   openChat: () => void;
+  /** Beside its chat, as Claude opens artifacts, instead of over everything. */
+  docked?: boolean;
 }) {
   const [version, setVersion] = useState(art.versions.length - 1);
   const content = art.versions[version] ?? art.content;
@@ -116,82 +119,101 @@ export function ArtifactView({
   const [tab, setTab] = useState<"preview" | "code">(canPreview ? "preview" : "code");
   const showing = canPreview ? tab : "code";
   const count = art.versions.length;
-  return (
-    <Modal title={art.title} close={close} wide>
-      <div className="form artifact-view">
-        <div className="artifact-bar">
-          <small>{art.language}</small>
-          {canPreview && (
-            <div className="segmented" role="group" aria-label="Artifact view">
-              <button aria-pressed={showing === "preview"} onClick={() => setTab("preview")}>
-                Preview
-              </button>
-              <button aria-pressed={showing === "code"} onClick={() => setTab("code")}>
-                Code
-              </button>
-            </div>
-          )}
-          {count > 1 && (
-            <div className="artifact-versions">
-              <button
-                aria-label="Previous version"
-                disabled={version === 0}
-                onClick={() => setVersion((v) => Math.max(0, v - 1))}
-              >
-                <ChevronLeft />
-              </button>
-              <span>
-                Version {version + 1} of {count}
-              </span>
-              <button
-                aria-label="Next version"
-                disabled={version === count - 1}
-                onClick={() => setVersion((v) => Math.min(count - 1, v + 1))}
-              >
-                <ChevronRight />
-              </button>
-            </div>
-          )}
-        </div>
-        {showing === "preview" && kind === "markdown" && (
-          <div className="message-text artifact-preview">
-            <Markdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                img: ({ alt }) => <span>{alt}</span>,
-                a: ({ children }) => <span>{children}</span>,
-              }}
-            >
-              {content}
-            </Markdown>
+  useEffect(() => {
+    if (!docked) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".modal, .menu") && close();
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [docked, close]);
+  const body = (
+    <div className="form artifact-view">
+      <div className="artifact-bar">
+        <small>{art.language}</small>
+        {canPreview && (
+          <div className="segmented" role="group" aria-label="Artifact view">
+            <button aria-pressed={showing === "preview"} onClick={() => setTab("preview")}>
+              Preview
+            </button>
+            <button aria-pressed={showing === "code"} onClick={() => setTab("code")}>
+              Code
+            </button>
           </div>
         )}
-        {showing === "preview" && (kind === "web" || kind === "svg") && (
-          <LivePage html={kind === "svg" ? svgPage(content) : content} title={art.title} />
+        {count > 1 && (
+          <div className="artifact-versions">
+            <button
+              aria-label="Previous version"
+              disabled={version === 0}
+              onClick={() => setVersion((v) => Math.max(0, v - 1))}
+            >
+              <ChevronLeft />
+            </button>
+            <span>
+              Version {version + 1} of {count}
+            </span>
+            <button
+              aria-label="Next version"
+              disabled={version === count - 1}
+              onClick={() => setVersion((v) => Math.min(count - 1, v + 1))}
+            >
+              <ChevronRight />
+            </button>
+          </div>
         )}
-        {showing === "code" && <ArtifactCode content={content} language={art.language} />}
-        <div className="actions">
-          <button onClick={() => copy(content)}>
-            <Copy />
-            Copy
-          </button>
-          <button
-            onClick={() =>
-              save(
-                "artifact." +
-                  (extension[art.language.toLowerCase()] ||
-                    art.language.replace(/[^a-z0-9]/gi, "").slice(0, 10) ||
-                    "txt"),
-                content,
-              )
-            }
-          >
-            <ArrowDownToLine />
-            Save file
-          </button>
-          <button onClick={openChat}>Open chat</button>
-        </div>
       </div>
+      {showing === "preview" && kind === "markdown" && (
+        <div className="message-text artifact-preview">
+          <Markdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              img: ({ alt }) => <span>{alt}</span>,
+              a: ({ children }) => <span>{children}</span>,
+            }}
+          >
+            {content}
+          </Markdown>
+        </div>
+      )}
+      {showing === "preview" && (kind === "web" || kind === "svg") && (
+        <LivePage html={kind === "svg" ? svgPage(content) : content} title={art.title} />
+      )}
+      {showing === "code" && <ArtifactCode content={content} language={art.language} />}
+      <div className="actions">
+        <button onClick={() => copy(content)}>
+          <Copy />
+          Copy
+        </button>
+        <button
+          onClick={() =>
+            save(
+              "artifact." +
+                (extension[art.language.toLowerCase()] ||
+                  art.language.replace(/[^a-z0-9]/gi, "").slice(0, 10) ||
+                  "txt"),
+              content,
+            )
+          }
+        >
+          <ArrowDownToLine />
+          Save file
+        </button>
+        {!docked && <button onClick={openChat}>Open chat</button>}
+      </div>
+    </div>
+  );
+  return docked ? (
+    <aside className="artifact-panel" aria-label={art.title}>
+      <header>
+        <strong>{art.title}</strong>
+        <IconButton label="Close artifact" onClick={close}>
+          <X />
+        </IconButton>
+      </header>
+      {body}
+    </aside>
+  ) : (
+    <Modal title={art.title} close={close} wide>
+      {body}
     </Modal>
   );
 }
