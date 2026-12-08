@@ -1362,6 +1362,19 @@ test("account menu opens from the sidebar and Account settings keep the profile"
   const menu = page.getByRole("menu", { name: "Account" });
   await expect(menu.getByRole("menuitem", { name: /^Settings/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /^Usage/ })).toBeVisible();
+  // Like Claude's: Get help opens the issue tracker; Learn more has About and release notes.
+  await menu.getByRole("menuitem", { name: "Learn more" }).hover();
+  const more = page.getByRole("menu", { name: "Learn more" });
+  await more.getByRole("menuitem", { name: "About Ditto" }).click();
+  const about = page.getByRole("dialog", { name: "About Ditto" });
+  await expect(about).toContainText(/Version \d+\.\d+\.\d+/);
+  await about.getByRole("button", { name: "Release notes" }).click();
+  expect((await page.evaluate(() => (window as any).links)).at(-1).url).toMatch(/claude-desktop-ditto\/releases$/);
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await menu.getByRole("menuitem", { name: "Get help" }).click();
+  expect((await page.evaluate(() => (window as any).links)).at(-1).url).toMatch(/claude-desktop-ditto\/issues$/);
+  await page.getByRole("button", { name: "Account menu" }).click();
   // A second click on the button closes it, and a third opens it again.
   await page.getByRole("button", { name: "Account menu" }).click();
   await expect(menu).toBeHidden();

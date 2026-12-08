@@ -51,6 +51,7 @@ import {
   Monitor,
   Gauge,
   CircleHelp,
+  Info,
   KeyRound,
   UserRound,
   PanelLeft,
@@ -218,6 +219,7 @@ type Dialog =
   | "skill"
   | "permissions"
   | "usage"
+  | "about"
   | "templates"
   | "project-order"
   | "more"
@@ -294,6 +296,9 @@ function Divider({
   );
 }
 /** Claude's response styles; each adds an instruction to Chat's system prompt. */
+const DITTO_REPO = "https://github.com/JayDev-27/claude-desktop-ditto";
+const DITTO_SITE = "https://jaydev-27.github.io/claude-desktop-ditto/";
+const DITTO_VERSION: string = import.meta.env.VITE_APP_VERSION ?? "";
 const chatStyles = {
   normal: { label: "Normal", description: "Default responses", prompt: "" },
   concise: {
@@ -3649,6 +3654,8 @@ export function App({
     </>
   );
   const profileName = s.settings.fullName || s.settings.displayName || systemName;
+  const openWeb = (url: string) =>
+    native("open_link", { url, browser: s.settings.browser || null }).catch((e) => notify(String(e)));
   /** Claude's account menu: who you are, then settings, usage and help. */
   const openAccountMenu = (el: HTMLElement) =>
     setMenu({
@@ -3660,11 +3667,20 @@ export function App({
         { label: "Account", icon: <UserRound />, onSelect: () => settings("Account") },
         { label: "Usage", icon: <Gauge />, onSelect: () => setDialog("usage") },
         {
-          label: "Help",
+          label: "Get help",
           icon: <CircleHelp />,
+          external: true,
+          onSelect: () => openWeb(DITTO_REPO + "/issues"),
+        },
+        {
+          label: "Learn more",
+          icon: <Info />,
           items: [
+            { label: "About Ditto", onSelect: () => setDialog("about") },
+            { label: "Release notes", external: true, onSelect: () => openWeb(DITTO_REPO + "/releases") },
             { label: "Keyboard shortcuts", shortcut: "⌘ /", onSelect: () => setDialog("shortcuts") },
             { label: "Slash commands", onSelect: () => setDialog("commands") },
+            { label: "Website", external: true, onSelect: () => openWeb(DITTO_SITE) },
           ],
         },
         "separator",
@@ -6127,6 +6143,24 @@ export function App({
                 </span>
               </Choice>
             ))}
+          </div>
+        </Modal>
+      )}
+      {dialog === "about" && (
+        <Modal title="About Ditto" close={() => setDialog(null)}>
+          <div className="about">
+            <Mark size={44} />
+            <strong>Ditto</strong>
+            <small>Version {DITTO_VERSION}</small>
+            <p>A desktop workspace for chat, Cowork and Code that runs on your own models and harnesses.</p>
+            <div className="actions">
+              <button type="button" onClick={() => openWeb(DITTO_REPO + "/releases")}>
+                Release notes
+              </button>
+              <button type="button" onClick={() => openWeb(DITTO_REPO)}>
+                Source on GitHub
+              </button>
+            </div>
           </div>
         </Modal>
       )}

@@ -6312,3 +6312,29 @@ button.sectionlabel.section-toggle:hover {
   height: 16px;
   border-radius: 4px;
 }
+
+/* About Ditto, like Claude's About window: mark, name, version, a line, links. */
+.about {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px 4px;
+  text-align: center;
+}
+.about strong {
+  margin-top: 8px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.about small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.about p {
+  margin: 10px 0 14px;
+  max-width: 34ch;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
