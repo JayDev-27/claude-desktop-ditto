@@ -2,6 +2,7 @@ mod browser_tab;
 mod chrome;
 mod claude;
 mod ditto_code;
+mod extension;
 mod gateway;
 mod git;
 mod harness;
@@ -701,6 +702,8 @@ fn main() {
             market::market_plugin,
             market::refresh_market,
             market::market_skill,
+            extension::pick_extension,
+            extension::install_extension,
             web::fetch_page,
             provider::set_search_key,
             provider::has_search_key,

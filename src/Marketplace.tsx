@@ -227,7 +227,9 @@ export function Marketplace({
                 <PluginLogo
                   name={p.name}
                   logo={p.logo}
-                  marketplace={/anthropic/i.test(p.developer) ? p.marketplace : ""}
+                  marketplace={
+                    /anthropic/i.test(p.developer) || p.marketplace === "openai-bundled" ? p.marketplace : ""
+                  }
                   developer={p.developer}
                   authorUrl={p.homepage}
                   brandColor={p.brandColor}

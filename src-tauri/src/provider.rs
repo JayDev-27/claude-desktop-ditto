@@ -501,6 +501,24 @@ pub async fn connect_free() -> Result<(), String> {
     Err("Key saved. The tested free routes did not return a text response.".into())
 }
 
+/// A desktop extension's sensitive setting (an API key, say), kept with the
+/// provider keys instead of in the workspace file.
+pub(crate) fn extension_secret(extension: &str, key: &str) -> Option<String> {
+    secret(&format!("ext:{extension}:{key}")).ok().flatten()
+}
+pub(crate) fn set_extension_secrets(
+    extension: &str,
+    values: &[(String, String)],
+) -> Result<(), String> {
+    let mut map = read_credentials();
+    let prefix = format!("ext:{extension}:");
+    map.retain(|k, _| !k.starts_with(&prefix));
+    for (k, v) in values {
+        map.insert(prefix.clone() + k, Value::String(v.clone()));
+    }
+    write_credentials(&map)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

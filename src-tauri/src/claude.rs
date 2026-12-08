@@ -173,8 +173,21 @@ pub(crate) fn logo(dir: &Path, rel: Option<&str>) -> Option<String> {
     if !p.starts_with(dir) || rel.contains("..") {
         return None;
     }
-    let bytes = std::fs::read(&p).ok().filter(|b| b.len() < 400_000)?;
-    let mime = match p.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+    let ext = p.extension()?.to_str()?.to_ascii_lowercase();
+    let mut bytes = std::fs::read(&p).ok()?;
+    if bytes.len() >= 100_000 {
+        // Some plugins ship a full-size app icon (Computer Use's is ~1 MB).
+        // Shrink a copy to icon size rather than showing a letter.
+        if ext == "svg" {
+            return None;
+        }
+        bytes = shrink(&p)?;
+        return Some(format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        ));
+    }
+    let mime = match ext.as_str() {
         "png" => "image/png",
         "svg" => "image/svg+xml",
         "jpg" | "jpeg" => "image/jpeg",
@@ -185,6 +198,32 @@ pub(crate) fn logo(dir: &Path, rel: Option<&str>) -> Option<String> {
         "data:{mime};base64,{}",
         base64::engine::general_purpose::STANDARD.encode(bytes)
     ))
+}
+
+/// A 128-pixel PNG copy of a large image, made with macOS's own `sips`.
+fn shrink(p: &Path) -> Option<Vec<u8>> {
+    use std::hash::{Hash, Hasher};
+    let meta = std::fs::metadata(p).ok()?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (p, meta.len(), meta.modified().ok()).hash(&mut h);
+    let dir = std::env::temp_dir().join("ditto-logos");
+    let out = dir.join(format!("{:x}.png", h.finish()));
+    if let Ok(b) = std::fs::read(&out) {
+        return Some(b);
+    }
+    std::fs::create_dir_all(&dir).ok()?;
+    let ok = std::process::Command::new("/usr/bin/sips")
+        .args(["-s", "format", "png", "-Z", "128"])
+        .arg(p)
+        .arg("--out")
+        .arg(&out)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .ok()?
+        .success();
+    let b = std::fs::read(&out).ok().filter(|_| ok)?;
+    (b.len() < 400_000).then_some(b)
 }
 
 /// The newest installed version folder of a cached plugin.

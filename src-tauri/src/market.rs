@@ -136,7 +136,8 @@ fn small_logo(dir: &Path, ui: &Value, manifest: &Value) -> Option<String> {
             continue;
         }
         if let Ok(m) = std::fs::metadata(dir.join(clean)) {
-            if m.len() < 60_000 && best.is_none_or(|(s, _)| m.len() < s) {
+            // The smallest; a big one is shrunk to icon size by `logo`.
+            if best.is_none_or(|(s, _)| m.len() < s) {
                 best = Some((m.len(), rel));
             }
         }

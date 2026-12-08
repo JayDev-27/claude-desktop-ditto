@@ -11,6 +11,13 @@ use tokio::{
 pub struct Server {
     command: String,
     args: Vec<String>,
+    /// Extra environment, e.g. from a desktop extension's settings.
+    #[serde(default)]
+    env: std::collections::HashMap<String, String>,
+    /// The desktop extension it came from, whose sensitive settings fill in
+    /// `${user_config.x}` placeholders at start.
+    #[serde(default)]
+    extension: Option<String>,
 }
 async fn send(w: &mut ChildStdin, v: Value) -> Result<(), String> {
     let mut bytes = serde_json::to_vec(&v).map_err(|e| e.to_string())?;
@@ -73,8 +80,20 @@ pub async fn mcp(server: Server, tool: Option<String>, arguments: Value) -> Resu
     if !Path::new(&server.command).is_absolute() {
         return Err("Enter the absolute path of the server executable.".into());
     }
-    let mut child = Command::new(server.command)
-        .args(server.args)
+    let fill = |v: String| match &server.extension {
+        Some(ext) => crate::extension::reveal(ext, &v),
+        None => v,
+    };
+    let args: Vec<String> = server.args.clone().into_iter().map(fill).collect();
+    let env: Vec<(String, String)> = server
+        .env
+        .clone()
+        .into_iter()
+        .map(|(k, v)| (k, fill(v)))
+        .collect();
+    let mut child = Command::new(&server.command)
+        .args(args)
+        .envs(env)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -122,6 +141,8 @@ for line in sys.stdin:
         let fixture = || Server {
             command: "/usr/bin/python3".into(),
             args: vec!["-u".into(), "-c".into(), script.into()],
+            env: Default::default(),
+            extension: None,
         };
         let list = mcp(fixture(), None, json!({})).await.unwrap();
         assert_eq!(list["tools"][0]["name"], "echo");

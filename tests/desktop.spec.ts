@@ -1451,6 +1451,13 @@ test("Codex plugins show their real logos and Codex skills are listed", async ({
   await expect(chrome.locator("img.plugin-logo")).toHaveAttribute("src", /^data:image\/svg/);
   const iki = page.locator(".plugin-row", { hasText: "Iki" });
   await expect(iki.locator("img.plugin-logo")).toHaveAttribute("src", "https://github.com/zeikar.png?size=68");
+  // OpenAI's own bundled plugins ship no icon file; they get the OpenAI mark, not a letter.
+  const tools = page.locator(".plugin-row", { hasText: "codex-app-tools" });
+  await expect(tools.locator(".plugin-mark svg")).toBeVisible();
+  await expect(tools.locator(".plugin-letter")).toHaveCount(0);
+  // A partner's plugin with only a website shows that site's icon.
+  const canva = page.locator(".plugin-row", { hasText: "Canva" });
+  await expect(canva.locator("img.plugin-logo")).toHaveAttribute("src", /s2\/favicons\?sz=64&domain=canva\.com$/);
   await expect(page.getByText("frontend-library")).toBeVisible();
 });
 
