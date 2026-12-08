@@ -545,6 +545,9 @@ async function knowledgeFiles(root: string, paths: string[]): Promise<KnowledgeF
   return out;
 }
 
+const narrowQuery = "(max-width: 720px)";
+const narrowWindow = () => window.matchMedia(narrowQuery).matches;
+
 export function App({
   initial,
   windowSession = null,
@@ -606,7 +609,7 @@ export function App({
   const [page, setPage] = useState<Page>("home"),
     [dialog, setDialog] = useState<Dialog>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
-    [sidebar, setSidebar] = useState(!windowSession),
+    [sidebar, setSidebar] = useState(!windowSession && !narrowWindow()),
     [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | null>(null),
     [draft, setDraft] = useState(""),
     [files, setFiles] = useState<Attachment[]>([]),
@@ -2972,6 +2975,13 @@ export function App({
     }
     setDialog("schedule");
   };
+  // Like Claude, a narrow window tucks the sidebar away, and widening it again brings it back.
+  useEffect(() => {
+    const q = window.matchMedia(narrowQuery);
+    const change = () => setSidebar(!q.matches && !windowSession);
+    q.addEventListener("change", change);
+    return () => q.removeEventListener("change", change);
+  }, [windowSession]);
   const chatCount = (n: number) => n + (n === 1 ? " chat" : " chats");
   const transcriptNames = { normal: "Normal", thinking: "Thinking", verbose: "Verbose" };
   const sessionItems = (t: Thread): MenuItem[] => [

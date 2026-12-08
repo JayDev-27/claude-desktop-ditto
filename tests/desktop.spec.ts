@@ -4335,3 +4335,12 @@ test("Empty Scheduled and Artifacts pages offer starting points, like Claude's",
   await page.getByRole("button", { name: "Start a chat" }).click();
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused();
 });
+test("A narrow window tucks the sidebar away and widening brings it back, like Claude's", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 780 });
+  await workspace(page);
+  await expect(page.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
+  await page.setViewportSize({ width: 700, height: 700 });
+  await expect(page.getByRole("button", { name: "Show sidebar" })).toBeVisible();
+  await page.setViewportSize({ width: 1200, height: 780 });
+  await expect(page.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
+});
