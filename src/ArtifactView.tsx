@@ -131,10 +131,10 @@ export function ArtifactView({
         <small>{art.language}</small>
         {canPreview && (
           <div className="segmented" role="group" aria-label="Artifact view">
-            <button aria-pressed={showing === "preview"} onClick={() => setTab("preview")}>
+            <button className="plain" aria-pressed={showing === "preview"} onClick={() => setTab("preview")}>
               Preview
             </button>
-            <button aria-pressed={showing === "code"} onClick={() => setTab("code")}>
+            <button className="plain" aria-pressed={showing === "code"} onClick={() => setTab("code")}>
               Code
             </button>
           </div>
