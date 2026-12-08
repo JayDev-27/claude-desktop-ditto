@@ -5665,6 +5665,7 @@ export function App({
               <History
                 key={historyTab}
                 initialTab={historyTab}
+                onNew={() => newChat("chat")}
                 threads={s.threads.filter((t) => !t.incognito)}
                 running={running}
                 open={go}

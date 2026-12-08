@@ -6338,3 +6338,27 @@ button.sectionlabel.section-toggle:hover {
   font-size: 13px;
   line-height: 1.5;
 }
+
+/* Claude's Chats page: the title on the left, New chat on the right. */
+.history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.history-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 500;
+}
+.history-new svg {
+  width: 15px;
+  height: 15px;
+}

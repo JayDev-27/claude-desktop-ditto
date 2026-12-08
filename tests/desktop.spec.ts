@@ -1128,7 +1128,10 @@ test("View all lists chat history with search, select, archive and delete", asyn
   await chats.click();
   await expect(page.getByRole("heading", { name: "Your chat history" })).toBeVisible();
   await expect(chats).toHaveClass(/selected/);
-  await page.getByRole("button", { name: "New", exact: true }).click();
+  // New chat at the top of the page starts a chat, as in Claude.
+  await page.getByRole("main").getByRole("button", { name: "New chat" }).click();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Your chat history" })).toHaveCount(0);
   await page.getByRole("complementary").getByRole("button", { name: "View all" }).click();
   await expect(page.getByRole("heading", { name: "Your chat history" })).toBeVisible();
   await expect(page.getByText("You have 2 previous chats in Ditto")).toBeVisible();

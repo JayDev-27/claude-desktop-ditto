@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Archive, ArchiveRestore, Search, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, Plus, Search, Trash2, X } from "lucide-react";
 import type { Thread } from "./model";
 import { Modal } from "./UI";
 
@@ -22,6 +22,7 @@ export function History({
   setArchived,
   remove,
   initialTab = "recent",
+  onNew,
 }: {
   threads: Thread[];
   running: Record<string, string>;
@@ -29,6 +30,8 @@ export function History({
   setArchived: (ids: string[], archived: boolean) => void;
   remove: (ids: string[]) => void;
   initialTab?: "recent" | "archived";
+  /** Claude's Chats page has a New chat button at the top. */
+  onNew?: () => void;
 }) {
   const [tab, setTab] = useState(initialTab);
   const [query, setQuery] = useState("");
@@ -55,6 +58,12 @@ export function History({
     <div className="page history">
       <div className="history-head">
         <h1>{tab === "archived" ? "Archived" : "Your chat history"}</h1>
+        {onNew && (
+          <button type="button" className="history-new" onClick={onNew}>
+            <Plus />
+            New chat
+          </button>
+        )}
       </div>
       <div className="history-tabs" role="tablist">
         {(
