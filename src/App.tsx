@@ -10,7 +10,7 @@ import { highlightCode } from "./highlight";
 import { Secret, hasSecret, maskSecrets, rehypeSecrets, useMermaid } from "./richText";
 import { Chart, chartPrompt, parseChart } from "./Chart";
 import { speak } from "./speech";
-import { ArtifactView, previewKind } from "./ArtifactView";
+import { ArtifactThumb, ArtifactView, previewKind } from "./ArtifactView";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
@@ -5813,9 +5813,12 @@ export function App({
                   <div className="cards">
                     {[...library].reverse().map((v) => (
                       <button className="card artifact" key={v.id} onClick={() => setArt(v)}>
-                        <pre>{v.content.slice(0, 240)}</pre>
+                        <ArtifactThumb art={v} />
                         <h3>{v.title}</h3>
-                        <small>{v.language}</small>
+                        <small>
+                          {v.language}
+                          {v.versions.length > 1 ? ` · ${v.versions.length} versions` : ""} · Edited {ago(v.date)}
+                        </small>
                       </button>
                     ))}
                   </div>

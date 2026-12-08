@@ -53,6 +53,48 @@ function LivePage({ html, title }: { html: string; title: string }) {
   );
 }
 
+/**
+ * The picture on an artifact's card, like Claude's library: pages render small
+ * and inert, pictures show as pictures, everything else as a faded excerpt.
+ */
+export function ArtifactThumb({ art }: { art: Pick<Artifact, "language" | "content" | "title"> }) {
+  const kind = previewKind(art);
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (kind !== "web" || !desktop) return;
+    let live = true;
+    native<string>("preview_html", { html: art.content })
+      .then((id) => live && setSrc(previewUrl(id)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [kind, art.content]);
+  if (kind === "svg")
+    return (
+      <div className="art-thumb picture">
+        <img alt="" src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(art.content)} />
+      </div>
+    );
+  if (kind === "web" && src)
+    return (
+      <div className="art-thumb page" aria-hidden="true">
+        <iframe title={art.title + " thumbnail"} src={src} sandbox="allow-scripts" tabIndex={-1} />
+      </div>
+    );
+  if (kind === "markdown")
+    return (
+      <div className="art-thumb text" aria-hidden="true">
+        {art.content.replace(/[#*_`>]/g, "").slice(0, 320)}
+      </div>
+    );
+  return (
+    <div className="art-thumb code" aria-hidden="true">
+      <pre>{art.content.slice(0, 400)}</pre>
+    </div>
+  );
+}
+
 export function ArtifactView({
   art,
   close,

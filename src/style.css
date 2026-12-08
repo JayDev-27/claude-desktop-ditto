@@ -1312,13 +1312,64 @@ button.subtle {
 .card-foot .iconbutton {
   background: transparent;
 }
-.card.artifact pre {
-  font-size: 10px;
+/* Claude's artifact library: a picture of each artifact over its name. */
+.card.artifact {
+  padding-top: 8px;
+}
+.art-thumb {
+  position: relative;
+  align-self: stretch;
+  flex: none;
+  height: 150px;
+  margin: 0 -8px 12px;
+  border-radius: 10px;
   overflow: hidden;
-  max-height: 72px;
-  max-width: 100%;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
+}
+.art-thumb.picture {
+  display: grid;
+  place-items: center;
+  background: #fff;
+}
+.art-thumb.picture img {
+  max-width: 80%;
+  max-height: 120px;
+}
+.art-thumb.page {
+  background: #fff;
+}
+.art-thumb.page iframe {
+  width: 400%;
+  height: 400%;
+  border: 0;
+  transform: scale(0.25);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.art-thumb.code pre {
+  margin: 0;
+  height: 100%;
+}
+.art-thumb.code pre,
+.art-thumb.text {
+  padding: 12px 14px;
+  font-size: 10.5px;
+  line-height: 1.5;
   color: var(--muted);
   white-space: pre-wrap;
+  overflow: hidden;
+}
+.art-thumb.text {
+  font-size: 11.5px;
+}
+.art-thumb.code::after,
+.art-thumb.text::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 48px;
+  background: linear-gradient(transparent, var(--surface));
 }
 .empty {
   display: flex;

@@ -189,10 +189,14 @@ test("artifacts keep their versions and preview HTML and SVG live", async ({ pag
   await page.getByRole("button", { name: "Artifacts" }).first().click();
   // The revised page is one artifact, not two.
   await expect(page.locator(".card.artifact")).toHaveCount(3);
+  // The page's card shows the page itself, small and inert, in its own sandbox.
+  const thumb = page.locator(".card.artifact", { hasText: "html" }).locator(".art-thumb.page iframe");
+  await expect(thumb).toHaveAttribute("src", /^ditto-preview:\/\/localhost\/p\d+$/);
+  await expect(thumb).toHaveAttribute("sandbox", "allow-scripts");
   await page.locator(".card.artifact", { hasText: "html" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Version 2 of 2")).toBeVisible();
-  await expect(dialog.locator("iframe.artifact-frame")).toHaveAttribute("src", "ditto-preview://localhost/p1");
+  await expect(dialog.locator("iframe.artifact-frame")).toHaveAttribute("src", /^ditto-preview:\/\/localhost\/p\d+$/);
   await expect(dialog.locator("iframe.artifact-frame")).toHaveAttribute("sandbox", "allow-scripts allow-modals");
   const previews = () => page.evaluate(() => (window as any).previews as string[]);
   expect((await previews())[0]).toContain("Clicks: 0");
@@ -4233,4 +4237,36 @@ test("Share in a chat's header copies or saves the chat, which stays on this Mac
   await expect(menu.getByRole("menuitem", { name: "Copy chat as Markdown" })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Save as Markdown…" }).click();
   await expect.poll(() => page.evaluate(() => (window as any).saveDialogs?.at(-1))).toMatch(/\.md$/);
+});
+
+test("Artifact cards show a picture of each artifact and when it was edited, like Claude's library", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const reply =
+      "```svg\n<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><circle cx='5' cy='5' r='4'/></svg>\n```\n\n```ts\nconst a = 1;\n```";
+    const threads = [
+      {
+        id: "c1",
+        title: "Shapes",
+        mode: "chat",
+        root: "",
+        at: Date.now(),
+        messages: [
+          { id: "u1", role: "user", content: "Draw" },
+          { id: "a1", role: "assistant", content: reply, model: "fixture" },
+        ],
+      },
+    ];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", active: "c1", threads }));
+  });
+  await workspace(page);
+  await page.getByRole("button", { name: "Artifacts", exact: true }).click();
+  const svg = page.locator(".card.artifact", { hasText: "svg" });
+  await expect(svg.locator(".art-thumb.picture img")).toHaveAttribute("src", /^data:image\/svg\+xml/);
+  await expect(svg).toContainText("Edited just now");
+  await expect(page.locator(".card.artifact", { hasText: "ts ·" }).locator(".art-thumb.code")).toContainText(
+    "const a = 1;",
+  );
 });
