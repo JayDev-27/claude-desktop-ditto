@@ -6024,3 +6024,34 @@ button.sectionlabel.section-toggle:hover {
   display: block;
   color: var(--muted);
 }
+/* Your own response styles, like Claude's "Create & edit styles". */
+.style-list {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.style-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.style-list li > span {
+  flex: 1;
+  min-width: 0;
+}
+.style-list small {
+  display: block;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.style-editor > .form {
+  padding: 0;
+}

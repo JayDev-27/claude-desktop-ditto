@@ -311,6 +311,15 @@ const chatStyles = {
     prompt: "Style: be formal. Write in clear, precise, professional prose with a logical structure and no slang.",
   },
 } as const;
+/** The style Chat uses: a built-in one, or one you wrote. */
+const styleOf = (st: Prefs) => {
+  const id = st.chatStyle ?? "normal";
+  if (id in chatStyles) return chatStyles[id as keyof typeof chatStyles];
+  const c = st.customStyles?.find((x) => x.id === id);
+  return c
+    ? { label: c.name, description: c.prompt.slice(0, 60), prompt: `Style: ${c.name}. ${c.prompt}` }
+    : chatStyles.normal;
+};
 
 /** A fenced code block with its language and a Copy button, like Claude's.
  * Mermaid blocks render as diagrams, secrets are masked until revealed, and a
@@ -614,6 +623,8 @@ export function App({
     // The section dialog: a name, and either the section being renamed or the sessions to move into a new one.
     [sectionDraft, setSectionDraft] = useState<{ name: string; id?: string; move: string[] } | null>(null),
     [dropProject, setDropProject] = useState<string | null>(null),
+    /** The custom style being written, from the + menu's "Create & edit styles". */
+    [styleEditor, setStyleEditor] = useState<{ id?: string; name: string; prompt: string } | null>(null),
     /** The thumbs-down note being written. */
     [feedback, setFeedback] = useState<{ thread: string; message: string; note: string } | null>(null),
     [catalogs, setCatalogs] = useState<Record<string, Model[]>>({}),
@@ -1809,7 +1820,7 @@ export function App({
         chartPrompt,
         guidance(a.settings),
         autoMem ? autoMemoryPrompt : "",
-        t.mode === "chat" ? chatStyles[a.settings.chatStyle ?? "normal"].prompt : "",
+        t.mode === "chat" ? styleOf(a.settings).prompt : "",
         localWeb ? webPrompt(!!a.settings.research, new Date().toDateString()) : "",
         linked.length
           ? `Connected apps: ${linked.join(", ")}. Their tools are named mcp__<app>__<tool>. Use them when the request involves those apps; the user approves each call.`
@@ -4080,12 +4091,32 @@ export function App({
                         {
                           label: "Use style",
                           icon: <PenLine />,
-                          items: (Object.keys(chatStyles) as (keyof typeof chatStyles)[]).map((id) => ({
-                            label: chatStyles[id].label,
-                            description: chatStyles[id].description,
-                            checked: (s.settings.chatStyle ?? "normal") === id,
-                            onSelect: () => patch({ chatStyle: id }),
-                          })),
+                          items: [
+                            ...[
+                              ...(Object.keys(chatStyles) as (keyof typeof chatStyles)[]).map((id) => ({
+                                id: id as string,
+                                label: chatStyles[id].label as string,
+                                description: chatStyles[id].description as string,
+                              })),
+                              ...(s.settings.customStyles ?? []).map((c) => ({
+                                id: c.id,
+                                label: c.name,
+                                description: c.prompt.slice(0, 60),
+                              })),
+                            ].map((v) => ({
+                              label: v.label,
+                              description: v.description,
+                              checked:
+                                (styleOf(s.settings) === chatStyles.normal ? "normal" : s.settings.chatStyle) === v.id,
+                              onSelect: () => patch({ chatStyle: v.id }),
+                            })),
+                            "separator",
+                            {
+                              label: "Create & edit styles",
+                              icon: <Plus />,
+                              onSelect: () => setStyleEditor({ name: "", prompt: "" }),
+                            },
+                          ] as MenuItem[],
                         },
                       ] as MenuItem[])
                     : []),
@@ -4177,16 +4208,16 @@ export function App({
               <X />
             </button>
           )}
-          {mode === "chat" && (s.settings.chatStyle ?? "normal") !== "normal" && (
+          {mode === "chat" && styleOf(s.settings) !== chatStyles.normal && (
             <button
               type="button"
               className="style-chip"
               title="Response style. Click to go back to Normal."
-              aria-label={`Style: ${chatStyles[s.settings.chatStyle!].label}. Use Normal style`}
+              aria-label={`Style: ${styleOf(s.settings).label}. Use Normal style`}
               onClick={() => patch({ chatStyle: "normal" })}
             >
               <PenLine />
-              {chatStyles[s.settings.chatStyle!].label}
+              {styleOf(s.settings).label}
               <X />
             </button>
           )}
@@ -5730,6 +5761,88 @@ export function App({
           </div>
         )}
       </main>
+      {styleEditor && (
+        <Modal title="Styles" close={() => setStyleEditor(null)}>
+          <div className="form style-editor">
+            {(s.settings.customStyles ?? []).length > 0 && (
+              <ul className="style-list" aria-label="Your styles">
+                {(s.settings.customStyles ?? []).map((c) => (
+                  <li key={c.id}>
+                    <span>
+                      <strong>{c.name}</strong>
+                      <small>{c.prompt}</small>
+                    </span>
+                    <button type="button" className="button" onClick={() => setStyleEditor({ ...c })}>
+                      Edit
+                    </button>
+                    <IconButton
+                      label={"Delete " + c.name}
+                      onClick={() =>
+                        patch({
+                          customStyles: (s.settings.customStyles ?? []).filter((x) => x.id !== c.id),
+                          ...(s.settings.chatStyle === c.id ? { chatStyle: "normal" } : {}),
+                        })
+                      }
+                    >
+                      <Trash2 />
+                    </IconButton>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form
+              className="form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const name = styleEditor.name.trim();
+                const prompt = styleEditor.prompt.trim();
+                if (!name || !prompt) return;
+                const id = styleEditor.id ?? "style-" + uid();
+                const list = s.settings.customStyles ?? [];
+                patch({
+                  customStyles: list.some((x) => x.id === id)
+                    ? list.map((x) => (x.id === id ? { id, name, prompt } : x))
+                    : [...list, { id, name, prompt }],
+                  chatStyle: id,
+                });
+                setStyleEditor(null);
+                notify(`Using ${name} style`);
+              }}
+            >
+              <label>
+                Style name
+                <input
+                  autoFocus
+                  value={styleEditor.name}
+                  placeholder="Friendly teacher"
+                  onChange={(e) => setStyleEditor({ ...styleEditor, name: e.target.value })}
+                />
+              </label>
+              <label>
+                How should replies sound?
+                <textarea
+                  rows={5}
+                  value={styleEditor.prompt}
+                  placeholder="Warm and encouraging. Short paragraphs, plain words, one example per idea. Or paste a sample of writing to match."
+                  onChange={(e) => setStyleEditor({ ...styleEditor, prompt: e.target.value })}
+                />
+              </label>
+              <div className="actions">
+                <button type="button" className="button" onClick={() => setStyleEditor(null)}>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="button primary"
+                  disabled={!styleEditor.name.trim() || !styleEditor.prompt.trim()}
+                >
+                  {styleEditor.id ? "Save style" : "Create style"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </Modal>
+      )}
       {feedback && (
         <Modal title="Give feedback" close={() => setFeedback(null)}>
           <form

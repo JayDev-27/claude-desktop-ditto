@@ -3974,3 +3974,43 @@ test("Partner plugins in Anthropic's marketplace show the partner's logo, not th
   await expect(github.locator("img.plugin-logo")).toHaveAttribute("src", /s2\/favicons\?sz=64&domain=github\.com$/);
   await expect(github.locator(".plugin-mark")).toHaveCount(0);
 });
+
+test("You can create, use, edit and delete your own chat styles, like Claude's", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const styles = async () => {
+    await page.getByRole("button", { name: "Add context" }).click();
+    await page.getByRole("menuitem", { name: /^Use style/ }).click();
+    return page.getByRole("menu", { name: "Use style" });
+  };
+  await (await styles()).getByRole("menuitem", { name: "Create & edit styles" }).click();
+  const dialog = page.getByRole("dialog", { name: "Styles" });
+  await expect(dialog.getByRole("button", { name: "Create style" })).toBeDisabled();
+  await dialog.getByLabel("Style name").fill("Pirate");
+  await dialog.getByLabel("How should replies sound?").fill("Talk like a friendly pirate.");
+  await dialog.getByRole("button", { name: "Create style" }).click();
+  // It's picked at once, shows as a chip, and its instructions reach the model.
+  const chip = page.getByRole("button", { name: "Style: Pirate. Use Normal style" });
+  await expect(chip).toBeVisible();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  const system: string = await page.evaluate(() => (window as any).chats.at(-1)[0]);
+  expect(system).toContain("Style: Pirate. Talk like a friendly pirate.");
+  // It's listed beside the built-in styles, checked.
+  const menu = await styles();
+  await expect(
+    menu.getByRole("menuitemcheckbox", { name: /^Pirate/ }).or(menu.getByRole("menuitem", { name: /^Pirate/ })),
+  ).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Create & edit styles" }).click();
+  // Edit renames it; delete removes it and goes back to Normal.
+  await dialog.getByRole("button", { name: "Edit" }).click();
+  await dialog.getByLabel("Style name").fill("Captain");
+  await dialog.getByRole("button", { name: "Save style" }).click();
+  await expect(page.getByRole("button", { name: "Style: Captain. Use Normal style" })).toBeVisible();
+  await (await styles()).getByRole("menuitem", { name: "Create & edit styles" }).click();
+  await dialog.getByRole("button", { name: "Delete Captain" }).click();
+  await expect(dialog.getByRole("list", { name: "Your styles" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator(".style-chip")).toHaveCount(0);
+});

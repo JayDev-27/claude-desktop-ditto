@@ -231,8 +231,10 @@ export type Settings = {
   /** Chat asks reasoning models to think longer before answering. */
   extendedThinking?: boolean;
   webSearch?: boolean;
-  /** Claude's response styles for Chat. */
-  chatStyle?: "normal" | "concise" | "explanatory" | "formal";
+  /** Claude's response styles for Chat: a built-in one or the id of a custom style. */
+  chatStyle?: string;
+  /** Styles you wrote, like Claude's "Create & edit styles". */
+  customStyles?: { id: string; name: string; prompt: string }[];
   /** Interface zoom, like ⌘+ / ⌘− in Claude Desktop (1 = 100%). */
   zoom?: number;
   claudeModel: string;
