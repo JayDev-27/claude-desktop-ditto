@@ -501,13 +501,22 @@ const knowledgeText =
   /\.(md|mdx|txt|html?|css|scss|less|js|jsx|mjs|cjs|ts|tsx|json|ya?ml|toml|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|sh|sql|vue|svelte|xml|csv|env\.example|gitignore)$/i;
 const knowledgeSkip =
   /(^|\/)(node_modules|\.git|dist|build|target|\.next|vendor)\/|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock)$/;
-/** A project's text files, the knowledge its chats can draw on (up to 400 files, 4 MB). */
+const knowledgeDoc = /\.(pdf|docx?|rtf|odt)$/i;
+/**
+ * A project's text files, PDFs and Office documents: the knowledge its chats
+ * can draw on, like a Claude project's (up to 400 files, 4 MB).
+ */
 async function knowledgeFiles(root: string, paths: string[]): Promise<KnowledgeFile[]> {
   const out: KnowledgeFile[] = [];
   let size = 0;
-  for (const path of paths.filter((p) => knowledgeText.test(p) && !knowledgeSkip.test(p)).slice(0, 400)) {
+  for (const path of paths
+    .filter((p) => (knowledgeText.test(p) || knowledgeDoc.test(p)) && !knowledgeSkip.test(p))
+    .slice(0, 400)) {
     if (size > 4_000_000) break;
-    const text = await native<string | null>("read_file", { root, path }).catch(() => null);
+    const text = await native<string | null>(knowledgeDoc.test(path) ? "read_document" : "read_file", {
+      root,
+      path,
+    }).catch(() => null);
     if (!text) continue;
     size += text.length;
     out.push({ path, text });

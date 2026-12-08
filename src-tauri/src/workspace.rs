@@ -5,6 +5,7 @@ use std::{
     fs,
     io::Write,
     path::{Component, Path, PathBuf},
+    process::Command,
     sync::Mutex,
 };
 use tauri::{AppHandle, Manager, State};
@@ -231,6 +232,52 @@ pub fn read_file(root: String, path: String, ws: State<Workspaces>) -> Result<Op
         return Ok(None);
     }
     read_text(&p).map(Some)
+}
+/// The text of a PDF or Office document in the project, for project knowledge
+/// like Claude's: Office files through macOS `textutil`, PDFs through PDFKit.
+#[tauri::command]
+pub async fn read_document(
+    root: String,
+    path: String,
+    ws: State<'_, Workspaces>,
+) -> Result<Option<String>> {
+    let p = resolve(&ws.root(&root)?, &path)?;
+    if !p.is_file() {
+        return Ok(None);
+    }
+    tauri::async_runtime::spawn_blocking(move || document_text(&p))
+        .await
+        .map_err(err)?
+}
+
+pub(crate) fn document_text(p: &Path) -> Result<Option<String>> {
+    if p.metadata().map_err(err)?.len() > 50 * 1024 * 1024 {
+        return Ok(None);
+    }
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let out = match ext.as_str() {
+        "docx" | "doc" | "rtf" | "odt" => Command::new("/usr/bin/textutil")
+            .args(["-convert", "txt", "-stdout"])
+            .arg(p)
+            .output(),
+        "pdf" => Command::new("/usr/bin/osascript")
+            .args([
+                "-l",
+                "JavaScript",
+                "-e",
+                "ObjC.import('PDFKit'); function run(a) { const d = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(a[0])); return d.isNil() || d.string.isNil() ? '' : d.string.js }",
+            ])
+            .arg(p)
+            .output(),
+        _ => return Ok(None),
+    }
+    .map_err(err)?;
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    Ok((out.status.success() && !text.is_empty()).then(|| text.chars().take(2_000_000).collect()))
 }
 #[tauri::command]
 pub fn apply_edit(
@@ -469,6 +516,33 @@ pub async fn import_skills(app: AppHandle) -> Result<Vec<Skill>> {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_office_and_pdf_documents() {
+        let dir = tempfile::tempdir().unwrap();
+        let txt = dir.path().join("plan.txt");
+        std::fs::write(&txt, "Quarterly plan\nShip connectors by Friday.\n").unwrap();
+        let docx = dir.path().join("plan.docx");
+        let ok = std::process::Command::new("/usr/bin/textutil")
+            .args(["-convert", "docx"])
+            .arg(&txt)
+            .arg("-output")
+            .arg(&docx)
+            .status()
+            .unwrap();
+        assert!(ok.success());
+        let text = super::document_text(&docx).unwrap().unwrap();
+        assert!(text.contains("Ship connectors by Friday."), "{text}");
+        let pdf = std::process::Command::new("/usr/sbin/cupsfilter")
+            .arg(&txt)
+            .output()
+            .unwrap();
+        let pdf_path = dir.path().join("plan.pdf");
+        std::fs::write(&pdf_path, pdf.stdout).unwrap();
+        let text = super::document_text(&pdf_path).unwrap().unwrap();
+        assert!(text.contains("Ship connectors by Friday."), "{text}");
+        // Plain text and unknown files are not documents.
+        assert_eq!(super::document_text(&txt).unwrap(), None);
+    }
     use super::*;
     #[test]
     fn rejects_escaping_and_hidden_paths() {

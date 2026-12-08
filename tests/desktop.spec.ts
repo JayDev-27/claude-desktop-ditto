@@ -335,6 +335,44 @@ test("a large project's chats get the files that match the question", async ({ p
   expect(system).toContain("docs/careers.md");
 });
 
+test("A project's PDFs and Word documents are knowledge for its chats, like Claude's", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, mode: "chat", threads: [], projects: ["/Users/ada/shop"], settings: {} }),
+    );
+  });
+  await workspace(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    w.documents = [];
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (cmd: string, a: any) => {
+      if (cmd === "project_files") return ["notes.md", "contracts/lease.pdf", "plans/roadmap.docx", "logo.png"];
+      if (cmd === "read_file") return a.path === "notes.md" ? "Opening hours are 9 to 5." : null;
+      if (cmd === "read_document") {
+        w.documents.push(a.path);
+        return a.path.endsWith(".pdf") ? "The lease ends in March 2028." : "Launch the shop app in June.";
+      }
+      return invoke(cmd, a);
+    };
+  });
+  await page.getByRole("button", { name: "Projects" }).first().click();
+  await page.locator(".project-card", { hasText: "shop" }).click();
+  await expect(page.getByLabel("Project knowledge")).toContainText("Chats use all");
+  await page.getByRole("button", { name: "New chat", exact: true }).last().click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("When does the lease end?");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).chatBodies?.length ?? 0)).toBeGreaterThan(0);
+  const system = await page.evaluate(() => (window as any).chatBodies.at(-1).messages[0].content as string);
+  expect(system).toContain("The lease ends in March 2028.");
+  expect(system).toContain("Launch the shop app in June.");
+  expect(system).toContain("Opening hours are 9 to 5.");
+  // Images aren't sent to the document reader.
+  expect(await page.evaluate(() => (window as any).documents)).not.toContain("logo.png");
+});
+
 test("an artifact template opens in the Code composer for editing before sending", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();
