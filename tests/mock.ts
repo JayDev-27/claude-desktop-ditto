@@ -880,6 +880,33 @@ export async function workspace(page: Page) {
                   },
                 ],
               });
+          } else if (String(a.body.messages[0].content).startsWith("You design tiny pixel-art pets")) {
+            // Settings → Create a pet: answer with a design (wrapped in prose, as models do).
+            const content = a.body.messages.at(-1).content;
+            const text = typeof content === "string" ? content : content[0].text;
+            (w.petRequests ||= []).push({ text, image: Array.isArray(content) });
+            if (text.includes("nonsense")) push({ choices: [{ delta: { content: "I can't draw that, sorry." } }] });
+            else {
+              const changed = text.includes("Change this") && text.includes("crown");
+              const design = {
+                name: "Pip",
+                body: changed ? "#e08a3c" : "#8e8e9a",
+                belly: "#e6e3ea",
+                marking: "#5b5b66",
+                accent: "#c98b9a",
+                eye: "#222222",
+                outline: "#33333d",
+                ears: "round",
+                tail: "fluffy",
+                markings: "stripes",
+                accessory: changed ? "crown" : "glasses",
+                accessoryColor: changed ? "#f2c94c" : "#2f6f4f",
+                extra: "ignored",
+              };
+              push({
+                choices: [{ delta: { content: "Here's your pet!\n```json\n" + JSON.stringify(design) + "\n```" } }],
+              });
+            }
           } else if (a.body.messages.at(-1).content === "Cut off midway") {
             push({ choices: [{ delta: { content: "The first half of the answer, " } }] });
             throw Error("Connection reset");

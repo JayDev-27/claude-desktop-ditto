@@ -5,6 +5,7 @@ import { native } from "./bridge";
 import { getArt, type PetArt } from "./petArt";
 import { X, ArrowUp } from "lucide-react";
 import { scenes, type Activity, type Px } from "./petScenes";
+import { getDesign, type PetDesign } from "./petDesign";
 
 /** Codex pet atlas contract: 192×208 cells, 8 columns, rows in this order. */
 export type PetState =
@@ -189,7 +190,10 @@ export function Pet({
   size,
   onPointerDown,
   interactive = true,
+  design: given,
 }: {
+  /** Draw this design instead of looking `kind` up (the pet maker's live preview). */
+  design?: PetDesign;
   kind?: string;
   busy?: boolean;
   state?: PetState;
@@ -239,13 +243,28 @@ export function Pet({
       alive = false;
     };
   }, [kind]);
-  const colors: Record<string, string> = {
-    o: "#453334",
-    c: kind === "ember" ? "#d27a52" : kind === "moon" ? "#a7a0c4" : "#d9ac75",
-    w: "#f8e3c0",
-    d: "#292729",
-    p: "#865550",
-  };
+  // Pets made in Settings: redraw when one is saved or changed in another window.
+  const [designRev, setDesignRev] = useState(0);
+  useEffect(() => {
+    if (given || !kind.startsWith("made-")) return;
+    const bump = () => setDesignRev((n) => n + 1);
+    window.addEventListener("pet-designs", bump);
+    window.addEventListener("storage", bump);
+    return () => {
+      window.removeEventListener("pet-designs", bump);
+      window.removeEventListener("storage", bump);
+    };
+  }, [given, kind]);
+  const design = given ?? (kind.startsWith("made-") && designRev >= 0 ? getDesign(kind) : undefined);
+  const colors: Record<string, string> = design
+    ? { o: design.outline, c: design.body, w: design.belly, d: design.eye, p: design.accent }
+    : {
+        o: "#453334",
+        c: kind === "ember" ? "#d27a52" : kind === "moon" ? "#a7a0c4" : "#d9ac75",
+        w: "#f8e3c0",
+        d: "#292729",
+        p: "#865550",
+      };
   const { row } = petRows[shown];
   const total = art?.rows ?? 9;
   const box = scene?.box ?? [0, 0, 20, 15];
@@ -287,8 +306,45 @@ export function Pet({
               ];
   const eyes = [...eye(5 + look), ...eye(11 + look)];
   // Ears: one folds for a moment now and then.
+  const earKind = design?.ears ?? "pointy";
   const ear = (left: boolean): Px[] => {
     const flat = life.twitch === (left ? "left" : "right");
+    // Mirror a left-side shape onto the right.
+    const side = (px: Px[]): Px[] => (left ? px : px.map(([x, y, w, h, c]) => [19 - x - w, y, w, h, c] as Px));
+    if (earKind === "none") return [];
+    if (earKind === "round")
+      return side(
+        flat
+          ? [[4, 2, 4, 1, o]]
+          : [
+              [5, 1, 2, 1, o],
+              [4, 2, 1, 1, o],
+              [5, 2, 2, 1, colors.p],
+              [7, 2, 1, 1, o],
+            ],
+      );
+    if (earKind === "floppy")
+      // Dog ears hang at the sides of the head and lift a little on a twitch.
+      return side([
+        [1, flat ? 3 : 4, 1, 4, o],
+        [2, flat ? 3 : 3, 2, 1, o],
+        [2, flat ? 4 : 4, 2, 4, design?.marking ?? body],
+        [2, flat ? 8 : 8, 2, 1, o],
+      ]);
+    if (earKind === "bunny")
+      return side(
+        flat
+          ? [
+              [3, 2, 5, 1, o],
+              [4, 1, 3, 1, o],
+            ]
+          : [
+              [5, 0, 1, 3, o],
+              [6, 0, 1, 3, colors.p],
+              [7, 0, 1, 3, o],
+              [6, 0, 1, 1, o],
+            ],
+      );
     return left
       ? [
           ...((flat
@@ -338,7 +394,120 @@ export function Pet({
   ];
   // The tail perks up when happy, droops when something failed, and wags otherwise.
   const tailAt = happy || shown === "jumping" || shown === "waving" ? 0 : shown === "failed" ? 2 : life.wag;
-  const tail: Px[] = tails[tailAt].map(([x, y], i, all) => [x, y, 1, 1, i === all.length - 1 ? body : o]);
+  const tailKind = design?.tail ?? "cat";
+  const tail: Px[] =
+    tailKind === "none"
+      ? []
+      : tailKind === "stub"
+        ? [
+            [16, 11 - (tailAt === 0 ? 1 : 0), 2, 2, o],
+            [16, 11 - (tailAt === 0 ? 1 : 0), 1, 1, body],
+          ]
+        : tails[tailAt].flatMap(([x, y], i, all): Px[] =>
+            i < all.length - 1
+              ? [[x, y, 1, 1, o]]
+              : tailKind === "fluffy"
+                ? [
+                    [x - 1, y - 1, 2, 2, o],
+                    [x - 1, y - 1, 1, 1, body],
+                    [x, y - 1, 1, 1, colors.w],
+                  ]
+                : [[x, y, 1, 1, body]],
+          );
+  // Markings sit on the fur, under the face; the accessory goes on top of everything but props.
+  const mark = design?.marking ?? body;
+  const markings: Px[] =
+    design?.markings === "stripes"
+      ? [
+          [7, 3, 1, 2, mark],
+          [9, 3, 1, 1, mark],
+          [11, 3, 1, 2, mark],
+          [3, 10, 2, 1, mark],
+          [15, 10, 2, 1, mark],
+          [3, 5, 1, 1, mark],
+          [15, 5, 1, 1, mark],
+        ]
+      : design?.markings === "spots"
+        ? [
+            [4, 4, 2, 1, mark],
+            [13, 3, 2, 2, mark],
+            [3, 10, 2, 2, mark],
+            [15, 11, 1, 1, mark],
+          ]
+        : design?.markings === "patch"
+          ? [[9, 3, 6, 4, mark]]
+          : design?.markings === "mask"
+            ? [
+                [3, 5, 5, 2, mark],
+                [11, 5, 5, 2, mark],
+              ]
+            : [];
+  const a = design?.accessoryColor ?? "#d6544f";
+  const accessory: Px[] = (() => {
+    switch (design?.accessory) {
+      case "bow":
+        return [
+          [14, 3, 1, 3, a],
+          [15, 4, 1, 1, o],
+          [16, 3, 1, 3, a],
+        ];
+      case "glasses":
+        return [
+          [4, 4, 3, 1, a],
+          [4, 7, 3, 1, a],
+          [3, 5, 1, 2, a],
+          [7, 5, 1, 2, a],
+          [10, 4, 3, 1, a],
+          [10, 7, 3, 1, a],
+          [9, 5, 1, 2, a],
+          [13, 5, 1, 2, a],
+          [8, 5, 1, 1, a],
+        ];
+      case "scarf":
+        return [
+          [4, 8, 11, 1, a],
+          [11, 9, 2, 3, a],
+          [11, 12, 2, 1, o],
+        ];
+      case "hat":
+        return [
+          [9, 0, 1, 1, colors.w],
+          [8, 1, 3, 1, a],
+          [7, 2, 5, 1, a],
+          [6, 3, 7, 1, o],
+        ];
+      case "crown":
+        return [
+          [7, 1, 1, 1, a],
+          [9, 0, 1, 1, a],
+          [11, 1, 1, 1, a],
+          [7, 2, 5, 1, a],
+          [9, 2, 1, 1, "#e0565b"],
+        ];
+      case "headphones":
+        return [
+          [4, 2, 11, 1, o],
+          [3, 3, 1, 1, o],
+          [15, 3, 1, 1, o],
+          [2, 4, 2, 3, a],
+          [15, 4, 2, 3, a],
+        ];
+      case "flower":
+        return [
+          [13, 2, 3, 1, a],
+          [14, 1, 1, 3, a],
+          [14, 2, 1, 1, "#f7d154"],
+        ];
+      case "sprout":
+        return [
+          [9, 1, 1, 2, "#5fa35a"],
+          [7, 0, 2, 1, "#7cc46f"],
+          [10, 0, 2, 1, "#7cc46f"],
+        ];
+      default:
+        return [];
+    }
+  })();
   const draw = (px: Px[], prefix: string) =>
     px.map(([x, y, w, h, fill], i) => <rect key={prefix + i} x={x} y={y} width={w} height={h} fill={fill} />);
   return (
@@ -355,7 +524,7 @@ export function Pet({
             : undefined
           : { width: box[2] * unit, height: box[3] * unit }
       }
-      aria-label={"Play with " + (art?.name || kind)}
+      aria-label={"Play with " + (art?.name || design?.name || kind)}
       tabIndex={interactive ? 0 : -1}
       onPointerDown={onPointerDown}
       onMouseEnter={() => interactive && !burst && base === "idle" && setBurst("waving")}
@@ -378,11 +547,13 @@ export function Pet({
               colors[c] ? <rect key={x + "," + y} x={x} y={y} width="1" height="1" fill={colors[c]} /> : null,
             ),
           )}
+          {draw(markings, "m")}
           {draw(ear(true), "l")}
           {draw(ear(false), "r")}
           {draw(tail, "t")}
           {draw(paws, "p")}
           {draw(eyes, "e")}
+          {draw(accessory, "a")}
           {scene && draw(scene.front(frame, body), "f")}
         </svg>
       )}

@@ -280,6 +280,10 @@ fn float_pet(app: tauri::AppHandle, kind: String) -> Result<(), String> {
         && !kind
             .strip_prefix("custom-")
             .is_some_and(|v| v.len() == 36 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))
+        // Pets made in Settings: "made-" and eight lowercase letters or digits.
+        && !kind
+            .strip_prefix("made-")
+            .is_some_and(|v| v.len() == 8 && v.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
     {
         return Err("Unknown pet.".into());
     }

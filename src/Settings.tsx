@@ -40,6 +40,8 @@ import { Choice, Modal, Row, Toggle } from "./UI";
 import { Reflect } from "./Reflect";
 import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
+import { PetMaker } from "./PetMaker";
+import { deleteDesign, getDesign, saveDesign, type PetDesign } from "./petDesign";
 import { Pet, floatPet, type PetState } from "./Pet";
 export type SettingTab =
   | "Account"
@@ -99,6 +101,7 @@ export function Settings({
   addServer,
 }: Props) {
   const [confirmDelete, setConfirmDelete] = useState("");
+  const [maker, setMaker] = useState<"new" | PetDesign | null>(null);
   const [tab, setTab] = useState<SettingTab>(initial),
     [query, setQuery] = useState(""),
     [preview, setPreview] = useState<PetState>("coding");
@@ -955,6 +958,46 @@ export function Settings({
                     ))}
                   </div>
                 </div>
+              )}
+              {maker ? (
+                <PetMaker
+                  key={maker === "new" ? "new" : maker.id}
+                  s={s}
+                  editing={maker === "new" ? undefined : maker}
+                  close={() => setMaker(null)}
+                  save={(d) => {
+                    saveDesign(d);
+                    patch({
+                      customPets: prefs.customPets.some((v) => v.id === d.id)
+                        ? prefs.customPets.map((v) => (v.id === d.id ? { ...v, name: d.name } : v))
+                        : [...prefs.customPets, { id: d.id, name: d.name }],
+                      pet: d.id,
+                    });
+                    setMaker(null);
+                    setStatus(d.name + " is your pet now.");
+                  }}
+                  remove={(d) => {
+                    deleteDesign(d.id);
+                    patch({
+                      customPets: prefs.customPets.filter((v) => v.id !== d.id),
+                      ...(prefs.pet === d.id ? { pet: "miso", floatingPet: false } : {}),
+                    });
+                    setMaker(null);
+                    setStatus("Deleted " + d.name + ".");
+                  }}
+                />
+              ) : (
+                <Row
+                  name="Create a pet"
+                  help="Describe a pet, add a reference picture if you like, and your chat model designs it. Tweak it before you save."
+                >
+                  {prefs.pet.startsWith("made-") && getDesign(prefs.pet) && (
+                    <button onClick={() => setMaker(getDesign(prefs.pet)!)}>Edit pet</button>
+                  )}
+                  <button onClick={() => setMaker("new")}>
+                    Create a pet <ChevronRight size={13} />
+                  </button>
+                </Row>
               )}
               <label className="pet-import">
                 Import a custom sprite sheet

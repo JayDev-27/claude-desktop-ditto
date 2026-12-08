@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import zlib from "node:zlib";
 import { onEngine, setEngine, workspace } from "./mock";
 
 // Exercise the renderer through its normal controls. Native provider, filesystem,
@@ -4510,4 +4511,135 @@ test("Settings → Code starts with Claude's Your setup rows and sets the defaul
   await expect(dialog.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
   // The nav groups sections with rules instead of an "App" heading.
   await expect(dialog.locator(".settings-nav hr")).toHaveCount(3);
+});
+
+/** A small solid-colour PNG, for reference-image uploads. */
+function solidPng(r: number, g: number, b: number, size = 8) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf: Buffer) => {
+    let c = 0xffffffff;
+    for (const x of buf) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(body));
+    return Buffer.concat([len, body, sum]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: size }, () => [r, g, b]).flat())]);
+  const raw = Buffer.concat(Array.from({ length: size }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+test("Create a pet: the chat model designs it from a description and reference image, then you tweak, save, edit and delete it", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
+  await page.getByRole("button", { name: "Create a pet" }).click();
+  const maker = page.getByRole("region", { name: "Create a pet" });
+  await expect(maker.locator(".pet-maker-egg")).toBeVisible();
+
+  // Nothing to go on yet.
+  await maker.getByRole("button", { name: "Create pet" }).click();
+  await expect(maker.getByRole("alert")).toHaveText("Describe your pet, or add a reference image.");
+
+  // A description and a reference picture; its colours show as swatches and go to the model.
+  await maker.getByRole("textbox", { name: "Describe your pet" }).fill("A sleepy grey cat with glasses");
+  await maker.getByLabel("Reference image").setInputFiles({
+    name: "ref.png",
+    mimeType: "image/png",
+    buffer: solidPng(200, 60, 40),
+  });
+  await expect(maker.getByRole("img", { name: "Reference: ref.png" })).toBeVisible();
+  await expect(maker.locator(".pet-maker-swatches span")).toHaveCount(1);
+  await maker.getByRole("button", { name: "Create pet" }).click();
+  await expect(maker.getByRole("textbox", { name: "Name" })).toHaveValue("Pip");
+  const requests = () => page.evaluate(() => (window as any).petRequests as { text: string; image: boolean }[]);
+  const first = (await requests())[0];
+  expect(first.image).toBe(true);
+  expect(first.text).toContain("A sleepy grey cat with glasses");
+  expect(first.text).toMatch(/Main colours of the reference picture.*#c[0-9a-f]{5}/);
+  await expect(maker.getByRole("combobox", { name: "Ears" })).toHaveValue("round");
+  await expect(maker.getByRole("combobox", { name: "Accessory" })).toHaveValue("glasses");
+  await expect(maker.getByLabel("Fur colour")).toHaveValue("#8e8e9a");
+
+  // The preview animates every pastime with the new look.
+  const pet = maker.locator(".pet-maker-pet .pet");
+  await expect(pet).toHaveAttribute("aria-label", "Play with Pip");
+  await maker.getByRole("button", { name: "Reading", exact: true }).click();
+  await expect(pet).toHaveAttribute("data-state", "reading");
+  // It keeps its glasses on while it reads.
+  await expect(pet.locator("rect[fill='#2f6f4f']").first()).toBeAttached();
+  await maker.getByRole("button", { name: "Idle", exact: true }).click();
+  await expect(pet).toHaveAttribute("data-state", "idle");
+
+  // Ask for changes: the current design goes along, and only the change comes back.
+  await maker.getByRole("textbox", { name: "Ask for changes" }).fill("make it orange with a crown");
+  await maker.getByRole("button", { name: "Update" }).click();
+  await expect(maker.getByRole("combobox", { name: "Accessory" })).toHaveValue("crown");
+  await expect(maker.getByLabel("Fur colour")).toHaveValue("#e08a3c");
+  const second = (await requests())[1];
+  expect(second.text).toContain("Here is the current design");
+  expect(second.text).toContain("Change this: make it orange with a crown");
+
+  // Tweak by hand, rename and save.
+  await maker.getByRole("combobox", { name: "Tail" }).selectOption("none");
+  await maker.getByLabel("Fur colour").fill("#112233");
+  await maker.getByRole("textbox", { name: "Name" }).fill("Pippa");
+  await maker.getByRole("button", { name: "Save pet" }).click();
+  await expect(maker).toHaveCount(0);
+  await expect(page.locator(".pet-options .picked")).toContainText("Pippa");
+  const saved = await page.evaluate(
+    () => Object.values(JSON.parse(localStorage.getItem("ditto.petDesigns")!))[0] as any,
+  );
+  expect(saved).toMatchObject({ name: "Pippa", body: "#112233", tail: "none", accessory: "crown" });
+  expect(saved.id).toMatch(/^made-[a-z0-9]{8}$/);
+  await expect(page.locator(".pet-preview .pet rect[fill='#112233']").first()).toBeAttached();
+
+  // It lives in the workspace too.
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(page.locator(".workspace-pet .pet")).toHaveAttribute("aria-label", "Play with Pippa");
+
+  // Edit it again, then delete it.
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
+  await page.getByRole("button", { name: "Edit pet" }).click();
+  const edit = page.getByRole("region", { name: "Edit pet" });
+  await expect(edit.getByRole("textbox", { name: "Name" })).toHaveValue("Pippa");
+  await edit.getByRole("button", { name: "Delete pet" }).click();
+  await expect(page.locator(".pet-options")).not.toContainText("Pippa");
+  await expect(page.locator(".pet-options .picked")).toContainText("miso");
+  expect(await page.evaluate(() => localStorage.getItem("ditto.petDesigns"))).toBe("{}");
+});
+
+test("Create a pet explains a reply that isn't a design", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
+  await page.getByRole("button", { name: "Create a pet" }).click();
+  const maker = page.getByRole("region", { name: "Create a pet" });
+  await maker.getByRole("textbox", { name: "Describe your pet" }).fill("nonsense");
+  await maker.getByRole("button", { name: "Create pet" }).click();
+  await expect(maker.getByRole("alert")).toContainText("wasn't a pet design");
+  await expect(maker.getByRole("button", { name: "Save pet" })).toBeDisabled();
 });

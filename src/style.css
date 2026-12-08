@@ -6951,3 +6951,194 @@ button.sectionlabel.section-toggle:hover {
 .messages.focus .message.steps-only {
   display: none;
 }
+
+/* Settings → Mini & Pets → Create a pet. */
+.pet-maker {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--field);
+  padding: 12px 14px;
+  margin: 10px 0;
+}
+.pet-maker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.pet-maker-grid {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  gap: 16px;
+}
+.pet-maker-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pet-maker-pet {
+  height: 170px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 70%, var(--hover), transparent 70%), var(--bg);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+}
+.pet-maker-egg {
+  width: 56px;
+  height: 70px;
+  border-radius: 50% 50% 46% 46% / 60% 60% 40% 40%;
+  border: 1px dashed var(--muted);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+.pet-maker-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pet-maker-previews button {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--hover);
+}
+.pet-maker-previews button[aria-pressed="true"] {
+  background: var(--float);
+  color: var(--text);
+  box-shadow: 0 1px 2px #0000001f;
+}
+.pet-maker-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.pet-maker-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pet-maker-form textarea,
+.pet-maker-form input:not([type="color"]):not(.file-hidden) {
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+}
+.pet-maker-ref {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+.pet-maker-ref img {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.pet-maker-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+  cursor: pointer;
+  color: var(--muted);
+}
+.pet-maker-add:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.pet-maker-swatches {
+  display: flex;
+  gap: 3px;
+}
+.pet-maker-swatches span {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid #0000002a;
+}
+.pet-maker-link {
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: underline;
+}
+.pet-maker-go {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pet-maker-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger, #e5484d);
+}
+.pet-maker-change {
+  display: flex;
+  gap: 6px;
+}
+.pet-maker-change input {
+  flex: 1;
+}
+.pet-maker-tweaks summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.pet-maker-colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 6px 10px;
+  margin-bottom: 10px;
+}
+.pet-maker-colors label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.pet-maker-colors input[type="color"] {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+.pet-maker-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px 10px;
+}
+.pet-maker-parts label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pet-maker-foot {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pet-maker-foot .danger-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--danger, #e5484d);
+  font-size: 12.5px;
+}
