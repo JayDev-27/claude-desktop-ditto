@@ -535,3 +535,36 @@ mod live {
         assert!(n("plugins") > 0);
     }
 }
+
+#[cfg(test)]
+mod live_install {
+    /// Runs the real CLIs against throwaway homes:
+    /// `CLAUDE_CONFIG_DIR=… DITTO_MARKET_ID=name@market cargo test live_install -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore]
+    async fn live_install() {
+        let id = std::env::var("DITTO_MARKET_ID").unwrap();
+        let tool = std::env::var("DITTO_MARKET_TOOL").unwrap_or("claude".into());
+        let state = || {
+            let v = super::read_market(
+                &super::claude_home().unwrap(),
+                &super::codex_home().unwrap(),
+            );
+            v["plugins"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["id"] == id.as_str())
+                .map(|p| p["installed"].as_bool().unwrap())
+        };
+        eprintln!("before: {:?}", state());
+        super::market_plugin(tool.clone(), id.clone(), false)
+            .await
+            .unwrap();
+        eprintln!("after remove: {:?}", state());
+        assert_eq!(state(), Some(false));
+        super::market_plugin(tool, id.clone(), true).await.unwrap();
+        eprintln!("after install: {:?}", state());
+        assert_eq!(state(), Some(true));
+    }
+}
