@@ -58,6 +58,8 @@ import {
   Paperclip,
   PawPrint,
   Pin,
+  Star,
+  StarOff,
   Plug,
   Plus,
   Search,
@@ -2897,8 +2899,9 @@ export function App({
   const transcriptNames = { normal: "Normal", thinking: "Thinking", verbose: "Verbose" };
   const sessionItems = (t: Thread): MenuItem[] => [
     {
-      label: t.pinned ? "Unpin" : "Pin",
-      icon: t.pinned ? <PinOff /> : <Pin />,
+      // Claude's chats are starred; its Code sessions are pinned.
+      label: t.mode === "chat" ? (t.pinned ? "Unstar" : "Star") : t.pinned ? "Unpin" : "Pin",
+      icon: t.mode === "chat" ? t.pinned ? <StarOff /> : <Star /> : t.pinned ? <PinOff /> : <Pin />,
       onSelect: () => modifyThread(t.id, (v) => ({ ...v, pinned: !v.pinned })),
     },
     { label: "Rename", icon: <Pencil />, onSelect: () => startRename(t.id, "row") },
@@ -3106,7 +3109,9 @@ export function App({
       update((a) => ({ ...a, threads: a.threads.map((t) => (ids.includes(t.id) ? fn(t) : t)) }));
     return [
       {
-        label: (allPinned ? "Unpin " : "Pin ") + n,
+        label:
+          (list.every((t) => t.mode === "chat") ? (allPinned ? "Unstar " : "Star ") : allPinned ? "Unpin " : "Pin ") +
+          n,
         icon: allPinned ? <PinOff /> : <Pin />,
         onSelect: () => (change((t) => ({ ...t, pinned: !allPinned })), setChosen([])),
       },
@@ -4540,8 +4545,8 @@ export function App({
             {sidebarRecent.some((t) => t.pinned) && (
               <>
                 <div className="sectionlabel">
-                  <Pin />
-                  Pinned
+                  {mode === "chat" ? <Star /> : <Pin />}
+                  {mode === "chat" ? "Starred" : "Pinned"}
                 </div>
                 {sidebarRecent.filter((t) => t.pinned).map(threadRow)}
               </>

@@ -11,8 +11,9 @@ test("conversation survives restart, can be found, pinned, archived and restored
   await expect(page.getByText("Here is the greeting.")).toBeVisible();
   // Right-click opens the same session menu as the options button.
   await page.locator(".thread-row", { hasText: "Show a greeting" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
-  await expect(page.getByText("Pinned", { exact: true })).toBeVisible();
+  // Chats are starred, as in Claude.
+  await page.getByRole("menuitem", { name: "Star", exact: true }).click();
+  await expect(page.getByText("Starred", { exact: true })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").threads?.[0]?.pinned))
     .toBe(true);
@@ -979,7 +980,7 @@ test("session menu renames, marks unread, forks and deletes like Claude", async 
   await row.click({ button: "right" });
   const menu = page.getByRole("menu", { name: /Session options/ });
   await expect(menu.getByRole("menuitem")).toContainText([
-    "Pin",
+    "Star",
     "Rename",
     "Mark as unread",
     "Fork session",
