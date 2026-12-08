@@ -51,6 +51,7 @@ import {
   Monitor,
   Gauge,
   CircleHelp,
+  MessagesSquare,
   Info,
   KeyRound,
   UserRound,
@@ -4531,6 +4532,21 @@ export function App({
                 {code && !claudeCode ? <SquarePen /> : <Plus />}
                 {code && !claudeCode ? "New chat" : "New"}
               </button>
+              {mode === "chat" && (
+                // Claude's Chats page: every chat, searchable, with Select and Archived.
+                <div className="navitem">
+                  <button
+                    className={page === "archive" ? "selected" : ""}
+                    onClick={() => {
+                      setHistoryTab("recent");
+                      nav("archive");
+                    }}
+                  >
+                    <MessagesSquare />
+                    Chats
+                  </button>
+                </div>
+              )}
               {navItems
                 .filter(([key]) => !claudeCode || key !== "scheduled")
                 .map(([key, label, I]) => (

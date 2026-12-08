@@ -1123,7 +1123,13 @@ test("View all lists chat history with search, select, archive and delete", asyn
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(page.locator(".message.assistant")).toHaveCount(1);
   }
-  await page.getByRole("button", { name: "View all" }).click();
+  // The sidebar's Chats item opens the same page, like Claude's.
+  const chats = page.locator(".sidebar nav").getByRole("button", { name: "Chats", exact: true });
+  await chats.click();
+  await expect(page.getByRole("heading", { name: "Your chat history" })).toBeVisible();
+  await expect(chats).toHaveClass(/selected/);
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("complementary").getByRole("button", { name: "View all" }).click();
   await expect(page.getByRole("heading", { name: "Your chat history" })).toBeVisible();
   await expect(page.getByText("You have 2 previous chats in Ditto")).toBeVisible();
   await page.getByRole("textbox", { name: "Search your chats" }).fill("trip");
