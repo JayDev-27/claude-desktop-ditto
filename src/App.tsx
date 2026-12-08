@@ -2636,6 +2636,37 @@ export function App({
       },
     },
     { label: "Move to section", icon: <FolderInput />, items: moveItems([t.id], t.section) },
+    // A chat can join a project later and then reads its files; code sessions keep the folder they started in.
+    ...(t.mode === "chat" && s.projects.length
+      ? [
+          {
+            label: t.root ? "Change project" : "Add to project",
+            icon: <Folder />,
+            items: [
+              ...s.projects.map((p) => ({
+                label: leaf(p),
+                checked: t.root === p,
+                onSelect: () => {
+                  modifyThread(t.id, (v) => ({ ...v, root: p }));
+                  notify("Added to " + leaf(p));
+                },
+              })),
+              ...(t.root
+                ? [
+                    "separator" as const,
+                    {
+                      label: "Remove from project",
+                      onSelect: () => {
+                        modifyThread(t.id, (v) => ({ ...v, root: "" }));
+                        notify("Removed from " + leaf(t.root));
+                      },
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
     {
       label: "Transcript view",
       icon: <Eye />,

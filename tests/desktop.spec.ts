@@ -3560,3 +3560,35 @@ test("Voice conversation sends dictation on release and reads the reply aloud", 
   await expect(page.getByText("Here is the greeting.")).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as any).spoken)).toContain("Here is the greeting.");
 });
+
+test("A chat can be added to a project from its menu, and removed again", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const threads = [
+      {
+        id: "c1",
+        title: "Plan a cache",
+        mode: "chat",
+        root: "",
+        at: Date.now(),
+        messages: [{ id: "u1", role: "user", content: "Hi" }],
+      },
+    ];
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, mode: "chat", active: "c1", threads, projects: ["/Users/ada/notes"] }),
+    );
+  });
+  await workspace(page);
+  const row = page.locator(".thread-row", { hasText: "Plan a cache" });
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add to project" }).click();
+  await page.getByRole("menuitem", { name: "notes" }).click();
+  await expect(page.getByText("Added to notes")).toBeVisible();
+  await expect(page.locator(".composer-meta, .project-chip").getByText("notes").first()).toBeVisible();
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Change project" }).click();
+  await page.getByRole("menuitem", { name: "Remove from project" }).click();
+  await expect(page.getByText("Removed from notes")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Project or folder/ })).toBeVisible();
+});
