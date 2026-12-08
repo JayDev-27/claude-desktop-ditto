@@ -381,10 +381,26 @@ export function Inspector({
         </>
       )}
       {root && (path || tab === "diff") && !error && !busy && (
-        <pre className="filetext">{content || (tab === "diff" ? "Working tree is clean." : "Empty file.")}</pre>
+        <pre className={"filetext" + (tab === "diff" && content ? " git-diff" : "")}>
+          {tab === "diff" && content
+            ? content.split("\n").map((line, i) => (
+                <span key={i} className={diffClass(line)}>
+                  {line || " "}
+                </span>
+              ))
+            : content || (tab === "diff" ? "Working tree is clean." : "Empty file.")}
+        </pre>
       )}
     </aside>
   );
+}
+/** How a line of `git status` + `git diff` output is coloured in Changes. */
+function diffClass(line: string) {
+  if (/^(diff --git|index |--- |\+\+\+ )/.test(line)) return "meta";
+  if (line.startsWith("@@")) return "hunk";
+  if (line.startsWith("+")) return "add";
+  if (line.startsWith("-")) return "remove";
+  return "";
 }
 export function Review({
   root,

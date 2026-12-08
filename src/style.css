@@ -1371,9 +1371,34 @@ button.subtle {
   min-height: 40px;
   margin: 0;
 }
-.diff span {
+.diff span,
+.git-diff span {
   display: block;
 }
+.git-diff {
+  white-space: pre;
+  overflow-wrap: normal;
+  padding: 10px 0;
+}
+.git-diff span {
+  padding: 0 13px;
+  min-width: max-content;
+}
+.git-diff .add {
+  background: #51b47a26;
+  color: #4fa673;
+}
+.git-diff .remove {
+  background: #dd7e7026;
+  color: #d0685a;
+}
+.git-diff .meta {
+  color: var(--muted);
+}
+.git-diff .hunk {
+  color: #6f8fc9;
+}
+
 .diff .add {
   background: #51b47a26;
   color: #79b994;
@@ -1774,12 +1799,22 @@ body.resizing * {
   grid-row: 1;
 }
 .claude-code .environment {
-  flex-wrap: wrap;
   gap: 2px;
   padding: 4px 0;
+  min-width: 0;
+}
+.claude-code .environment > * {
+  flex-shrink: 0;
 }
 .claude-code .environment button {
   margin-left: 0;
+  white-space: nowrap;
+}
+/* With the side panel open the row gets narrow: the project name gives way first. */
+.claude-code .environment > button:nth-child(2) {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 .claude-code .environment .modelbtn {
   max-width: 170px;
