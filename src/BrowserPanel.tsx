@@ -26,6 +26,7 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
   const viewport = useRef<HTMLDivElement>(null),
     tabsRef = useRef(tabs),
     selected = tabs[active];
+  const blank = !selected.address;
   tabsRef.current = tabs;
   const sync = (value?: State) => {
     if (!value) return;
@@ -65,6 +66,11 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
     const layout = () => {
       const rect = viewport.current?.getBoundingClientRect();
       if (!visible || !rect || !selected) {
+        return;
+      }
+      // A new tab shows Ditto's own start page until you go somewhere.
+      if (blank) {
+        void native("browser_control", { tabId: selected.id, operation: "hide" }).catch(() => {});
         return;
       }
       void native<State>("browser_control", {
@@ -117,7 +123,7 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
         operation: "hide",
       }).catch(() => {});
     };
-  }, [selected.id, visible, active]);
+  }, [selected.id, visible, active, blank]);
   useEffect(() => {
     setAddress(selected.address);
   }, [selected.id]);
@@ -220,7 +226,20 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
           </button>
         </div>
       ) : null}
-      <div ref={viewport} className="browser-viewport" data-browser-tab-id={selected.id} aria-label={selected.title} />
+      <div
+        ref={viewport}
+        className={"browser-viewport" + (blank ? " blank" : "")}
+        data-browser-tab-id={selected.id}
+        aria-label={selected.title}
+      >
+        {blank && (
+          <div className="browser-start">
+            <Globe />
+            <strong>New tab</strong>
+            <span>Type an address above to open a page here, beside your session.</span>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { anthropicMark, claudeMark } from "./brandMarks";
 
 /**
@@ -22,7 +23,10 @@ export default function PluginLogo({
   size?: number;
 }) {
   const box = { width: size, height: size };
-  if (logo) return <img className="plugin-logo" style={box} src={logo} alt="" />;
+  // An image that doesn't load (offline, moved) falls back to the letter.
+  const [broken, setBroken] = useState(false);
+  const fail = () => setBroken(true);
+  if (logo && !broken) return <img className="plugin-logo" style={box} src={logo} alt="" onError={fail} />;
   const mark =
     /anthropic/i.test(developer) || /^claude-plugins-official$|anthropic/i.test(marketplace)
       ? /anthropic/i.test(developer)
@@ -38,7 +42,7 @@ export default function PluginLogo({
       </span>
     );
   const gh = authorUrl?.match(/^https:\/\/github\.com\/([A-Za-z0-9-]+)\/?/)?.[1];
-  if (gh)
+  if (gh && !broken)
     return (
       <img
         className="plugin-logo"
@@ -46,6 +50,7 @@ export default function PluginLogo({
         src={"https://github.com/" + gh + ".png?size=" + size * 2}
         alt=""
         referrerPolicy="no-referrer"
+        onError={fail}
       />
     );
   return (

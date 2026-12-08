@@ -1818,10 +1818,17 @@ body.resizing * {
 }
 .claude-code .environment .modelbtn {
   max-width: 170px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.modelbtn-label {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  display: block;
-  overflow: hidden;
+}
+.modelbtn svg {
+  flex-shrink: 0;
 }
 .claude-code .environment .engine-picker {
   max-width: 135px;
@@ -2073,6 +2080,31 @@ body.resizing * {
   border-radius: 7px;
   overflow: hidden;
   background: #fff;
+}
+.browser-viewport.blank {
+  background: var(--field);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+}
+.browser-start {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-width: 220px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.browser-start svg {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 4px;
+}
+.browser-start strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
 }
 .browser-notice {
   display: grid;

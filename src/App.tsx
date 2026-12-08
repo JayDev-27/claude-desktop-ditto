@@ -3274,7 +3274,7 @@ export function App({
                         label: engine === "opencode" || engine === "deepseek" ? "Build" : "Workspace edits",
                         description:
                           engine === "opencode" || engine === "deepseek"
-                            ? "The harness's default agent: edits files and runs commands"
+                            ? "Edits files and runs commands in the project"
                             : "Edit the project; asks before anything outside it",
                         checked: !s.settings.planOnly,
                         onSelect: () => patch({ planOnly: false }),
@@ -3311,7 +3311,9 @@ export function App({
           aria-haspopup={engine !== "direct" ? "menu" : undefined}
           onClick={(e) => (engine !== "direct" ? modelMenu(anchorAbove(e.currentTarget)) : chooseModel())}
         >
-          {harnessModelLabel + (s.settings.effort ? " · " + effortName(s.settings.effort) : "")}
+          <span className="modelbtn-label">
+            {harnessModelLabel + (s.settings.effort ? " · " + effortName(s.settings.effort) : "")}
+          </span>
           <ChevronDown />
         </button>
       )}
@@ -3475,7 +3477,9 @@ export function App({
             data-menu="model"
             onClick={(e) => (engine !== "direct" ? modelMenu(anchorBelow(e.currentTarget, "end")) : chooseModel())}
           >
-            {harnessModelLabel + (s.settings.effort ? " · " + effortName(s.settings.effort) : "")}
+            <span className="modelbtn-label">
+              {harnessModelLabel + (s.settings.effort ? " · " + effortName(s.settings.effort) : "")}
+            </span>
             <ChevronDown />
           </button>
         </div>
@@ -5609,7 +5613,7 @@ export function App({
                   <small>
                     {v
                       ? "Investigate files and propose a plan."
-                      : "Let the harness edit the selected project and request additional permissions."}
+                      : "Edit the selected project, and ask before anything outside it."}
                   </small>
                 </span>
               </Choice>
@@ -5694,7 +5698,7 @@ export function App({
                 </dl>
               </>
             ) : (
-              <p>Usage appears when the harness reports token counts for this session.</p>
+              <p>Usage shows here after this session's first reply.</p>
             )}
           </div>
         </Modal>
