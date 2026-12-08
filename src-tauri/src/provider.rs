@@ -89,6 +89,9 @@ fn credentials_path() -> Result<std::path::PathBuf, String> {
     Ok(std::path::PathBuf::from(home)
         .join("Library/Application Support/dev.ditto.workspace/credentials.json"))
 }
+/// Held while the credentials file is read, changed and written back, so two
+/// saves at once (a connector sign-in and a key, say) never lose either one.
+static CREDENTIALS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn read_credentials() -> serde_json::Map<String, Value> {
     credentials_path()
         .ok()
@@ -125,6 +128,7 @@ fn write_credentials(map: &serde_json::Map<String, Value>) -> Result<(), String>
 static MIGRATED: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
     std::sync::Mutex::new(None);
 fn secret(account: &str) -> Result<Option<String>, String> {
+    let _lock = CREDENTIALS.lock().unwrap_or_else(|e| e.into_inner());
     let mut map = read_credentials();
     if let Some(v) = map.get(account).and_then(Value::as_str) {
         return Ok(Some(v.to_owned()));
@@ -169,6 +173,7 @@ pub(crate) fn search_key() -> Option<String> {
 }
 #[tauri::command]
 pub fn set_search_key(key: String) -> Result<(), String> {
+    let _lock = CREDENTIALS.lock().unwrap_or_else(|e| e.into_inner());
     let mut map = read_credentials();
     if key.trim().is_empty() {
         map.remove("search:brave");
@@ -184,6 +189,7 @@ pub fn has_search_key() -> bool {
 #[tauri::command]
 pub fn set_key(provider: Provider, key: String) -> Result<(), String> {
     let account = provider.credential_id()?;
+    let _lock = CREDENTIALS.lock().unwrap_or_else(|e| e.into_inner());
     let mut map = read_credentials();
     if key.trim().is_empty() {
         map.remove(&account);
@@ -517,6 +523,7 @@ pub(crate) fn set_extension_secrets(
     extension: &str,
     values: &[(String, String)],
 ) -> Result<(), String> {
+    let _lock = CREDENTIALS.lock().unwrap_or_else(|e| e.into_inner());
     let mut map = read_credentials();
     let prefix = format!("ext:{extension}:");
     map.retain(|k, _| !k.starts_with(&prefix));
@@ -539,6 +546,7 @@ pub fn set_connector_token(id: String, token: String) -> Result<(), String> {
     if id.is_empty() || id.len() > 100 {
         return Err("Invalid connector.".into());
     }
+    let _lock = CREDENTIALS.lock().unwrap_or_else(|e| e.into_inner());
     let mut map = read_credentials();
     let account = format!("connector:{id}");
     if token.trim().is_empty() {
@@ -556,6 +564,7 @@ pub(crate) fn credential(account: &str) -> Option<Value> {
 }
 /// Save or (with `None`) forget a credential record.
 pub(crate) fn set_credential(account: &str, value: Option<Value>) -> Result<(), String> {
+    let _lock = CREDENTIALS.lock().unwrap_or_else(|e| e.into_inner());
     let mut map = read_credentials();
     match value {
         Some(v) => map.insert(account.to_owned(), v),
