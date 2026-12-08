@@ -1,5 +1,5 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import { defaults, type Store, type Provider, type ToolCall, type TokenUsage } from "./model";
+import { defaults, type Server, type Store, type Provider, type ToolCall, type TokenUsage } from "./model";
 export const desktop = isTauri();
 export async function native<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
   if (!desktop) throw new Error("Open the Ditto app to use this Mac feature.");
@@ -120,7 +120,14 @@ export async function stream(
 }
 
 /** `always`: offer “Always allow” (connector tools in chats). */
-export type Approval = { id: string; name: string; input: unknown; always?: boolean };
+export type Approval = {
+  id: string;
+  name: string;
+  input: unknown;
+  always?: boolean;
+  /** A chat connector's tool: the card shows its logo and a readable name, like Claude's. */
+  connector?: { server: Server; tool: string };
+};
 export type AgentEvent = {
   usage?: TokenUsage;
   text?: string;

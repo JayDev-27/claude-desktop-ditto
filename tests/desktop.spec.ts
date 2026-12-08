@@ -3713,7 +3713,8 @@ test("GitHub connects like Claude's connector and its tools work in chat after a
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Who am I on GitHub?");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   const card = page.locator(".approval-card");
-  await expect(card).toContainText("Use GitHub · get_me?");
+  await expect(card).toContainText("Use Get me from GitHub?");
+  await expect(card.locator(".plugin-logo")).toBeVisible();
   await expect(page.getByRole("button", { name: /Review/ })).toHaveCount(0);
   await card.getByRole("button", { name: "Always allow" }).click();
   await expect(page.getByText("You're signed in as octo-fixture.")).toBeVisible();

@@ -21,6 +21,7 @@ import {
   Terminal,
 } from "lucide-react";
 import type { Approval } from "./bridge";
+import { ConnectorLogo } from "./Connectors";
 
 /**
  * Claude's thinking row: "Thinking" shimmers with a running timer, then
@@ -442,6 +443,16 @@ type Question = {
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** A permission request from the harness, shown like Claude Desktop's cards. */
+/** get_me → "Get me", searchIssues → "Search issues". */
+const toolLabel = (tool: string) => {
+  const words = tool
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
 export function ApprovalCard({
   req,
   decide,
@@ -555,11 +566,13 @@ export function ApprovalCard({
         ? (req.name === "Write" ? "Create " : "Edit ") +
           (str(input.file_path) || str(input.notebook_path)).split("/").pop() +
           "?"
-        : req.name.startsWith("mcp__")
-          ? "Use " + req.name.split("__").slice(1).join(" · ") + "?"
-          : req.name.includes("/")
-            ? "Codex · " + req.name.split("/").slice(1, -1).join(" ")
-            : "Allow " + req.name + "?";
+        : req.connector
+          ? "Use " + toolLabel(req.connector.tool) + " from " + req.connector.server.name + "?"
+          : req.name.startsWith("mcp__")
+            ? "Use " + req.name.split("__").slice(1).join(" · ") + "?"
+            : req.name.includes("/")
+              ? "Codex · " + req.name.split("/").slice(1, -1).join(" ")
+              : "Allow " + req.name + "?";
   const body =
     req.name === "Bash" ? (
       <>
@@ -592,7 +605,9 @@ export function ApprovalCard({
   return (
     <div className="approval-card">
       <strong>
-        {req.name.startsWith("mcp__") ? (
+        {req.connector ? (
+          <ConnectorLogo server={req.connector.server} size={18} />
+        ) : req.name.startsWith("mcp__") ? (
           <Puzzle size={14} />
         ) : req.name === "Task" ? (
           <Bot size={14} />

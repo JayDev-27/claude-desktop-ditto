@@ -1866,7 +1866,10 @@ export function App({
                   connectorWaits.current[c.id] = { tid: t.id, resolve };
                   setPermissions((v) => ({
                     ...v,
-                    [t.id]: [...(v[t.id] || []), { id: c.id, name: c.function.name, input: args, always: true }],
+                    [t.id]: [
+                      ...(v[t.id] || []),
+                      { id: c.id, name: c.function.name, input: args, always: true, connector: link },
+                    ],
                   }));
                 });
                 if (d.stopped) throw new Error("Stopped");
