@@ -134,7 +134,9 @@ export type Server = {
   /** A remote connector's Streamable HTTP address. */
   url?: string;
   /** How a remote connector signs in. */
-  auth?: "none" | "token" | "github";
+  auth?: "none" | "token" | "github" | "oauth";
+  /** The company's site, for its icon. */
+  site?: string;
   /** Offered to chats (default on). */
   enabled?: boolean;
   /** Tools you chose “Always allow” for. */

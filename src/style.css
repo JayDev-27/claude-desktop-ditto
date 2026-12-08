@@ -28,8 +28,7 @@
   --font-sans:
     "Figtree Variable", Figtree, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   --font-system: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
-  /* Claude answers in Anthropic Serif, which is proprietary; Source Serif 4 is
-     the closest open match (bundled, optical sizes). */
+  /* Source Serif 4 is the bundled face for serif headings and replies. */
   --font-serif: "Source Serif 4 Variable", "Source Serif 4", "Iowan Old Style", Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   font-family: var(--font-sans);
@@ -702,6 +701,12 @@ header .spacer {
   letter-spacing: -0.002em;
   font-optical-sizing: auto;
   font-feature-settings: "kern", "liga";
+}
+:root[data-response-font="default"] .chat .assistant .message-text {
+  font-family: inherit;
+  font-size: var(--message-size);
+  line-height: 1.5;
+  letter-spacing: normal;
 }
 .chat .assistant .message-text :is(strong, b, h1, h2, h3, h4) {
   font-weight: 600;
@@ -5778,7 +5783,8 @@ button.sectionlabel.section-toggle:hover {
   background: var(--hover);
   color: var(--text);
 }
-.market-card-foot button {
+.market-card-foot button,
+.connector-featured > button {
   padding: 6px 11px;
   font-size: 12px;
   font-weight: 500;
@@ -5935,4 +5941,16 @@ button.sectionlabel.section-toggle:hover {
   max-height: 88vh;
   border-radius: 10px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.connector-directory {
+  margin-top: 30px;
+}
+.connector-directory h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-right: auto;
+}
+.connector-featured > button svg {
+  width: 14px;
+  height: 14px;
 }

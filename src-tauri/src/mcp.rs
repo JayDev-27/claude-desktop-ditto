@@ -20,7 +20,8 @@ pub struct Server {
     #[serde(default)]
     url: Option<String>,
     /// How a remote connector signs in: "github" uses the GitHub CLI's
-    /// sign-in, "token" a saved access token, anything else none.
+    /// sign-in, "token" a saved access token, "oauth" a browser sign-in,
+    /// anything else none.
     #[serde(default)]
     auth: Option<String>,
     /// Extra environment, e.g. from a desktop extension's settings.
@@ -152,7 +153,7 @@ impl Remote {
             200..=299 => Ok(resp),
             401 | 403 => Err(match self.bearer {
                 Some(_) => "The connector refused the sign-in. Check the account or token.".into(),
-                None => "This connector needs you to sign in. Add an access token.".into(),
+                None => "This connector needs you to sign in.".into(),
             }),
             404 if self.session.is_some() => Err("The connector ended the session.".into()),
             code => Err(format!("The connector answered HTTP {code}.")),
@@ -243,6 +244,23 @@ async fn remote(
     tool: Option<String>,
     arguments: Value,
 ) -> Result<Value, String> {
+    let first = remote_once(server, url, tool.clone(), arguments.clone()).await;
+    // An expired browser sign-in refreshes once, then tries again.
+    match first {
+        Err(e) if server.auth.as_deref() == Some("oauth") && e.contains("refused the sign-in") => {
+            crate::oauth::token(&server.id, true).await?;
+            remote_once(server, url, tool, arguments).await
+        }
+        other => other,
+    }
+}
+
+async fn remote_once(
+    server: &Server,
+    url: &str,
+    tool: Option<String>,
+    arguments: Value,
+) -> Result<Value, String> {
     let parsed =
         reqwest::Url::parse(url).map_err(|_| "Enter the connector's full https:// address.")?;
     let local = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
@@ -258,6 +276,9 @@ async fn remote(
             crate::provider::connector_token(&server.id)
                 .ok_or("Add an access token for this connector.")?,
         ),
+        // Signed in: its token (refreshed when due). Not yet: try without, and
+        // the server says if it needs a sign-in.
+        Some("oauth") => crate::oauth::token(&server.id, false).await.ok(),
         _ => None,
     };
     let client = reqwest::Client::builder()

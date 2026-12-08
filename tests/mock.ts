@@ -694,6 +694,8 @@ export async function workspace(page: Page) {
         if (cmd === "mcp") {
           (w.mcpCalls ||= []).push({ url: a.server.url, auth: a.server.auth, tool: a.tool, arguments: a.arguments });
           if (a.server.url && w.mcpFail) throw Error(w.mcpFail);
+          if (a.server.auth === "oauth" && !(w.signedIn ?? []).includes(a.server.id))
+            throw Error("This connector needs you to sign in.");
           if (!a.tool)
             return {
               tools: [
@@ -706,6 +708,12 @@ export async function workspace(page: Page) {
               ],
             };
           return { content: [{ type: "text", text: JSON.stringify({ login: "octo-fixture" }) }] };
+        }
+        if (cmd === "connector_sign_in") {
+          (w.signIns ||= []).push(a.url);
+          if (w.signInFail) throw Error(w.signInFail);
+          (w.signedIn ||= []).push(a.id);
+          return;
         }
         if (cmd === "set_connector_token") {
           (w.tokens ||= []).push(a);

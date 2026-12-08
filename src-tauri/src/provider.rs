@@ -78,6 +78,13 @@ impl Provider {
 /// password after every rebuild because the app's signature changes, so a key
 /// still in the Keychain is moved to the file the first time it is read.
 fn credentials_path() -> Result<std::path::PathBuf, String> {
+    // Tests never touch your real credentials.
+    #[cfg(test)]
+    return Ok(std::env::temp_dir().join(format!(
+        "ditto-test-credentials-{}.json",
+        std::process::id()
+    )));
+    #[cfg_attr(test, allow(unreachable_code))]
     let home = std::env::var_os("HOME").ok_or("HOME is not set.")?;
     Ok(std::path::PathBuf::from(home)
         .join("Library/Application Support/dev.ditto.workspace/credentials.json"))
@@ -536,9 +543,24 @@ pub fn set_connector_token(id: String, token: String) -> Result<(), String> {
     let account = format!("connector:{id}");
     if token.trim().is_empty() {
         map.remove(&account);
+        map.remove(&format!("connector-oauth:{id}"));
     } else {
         map.insert(account, Value::String(token.trim().to_owned()));
     }
+    write_credentials(&map)
+}
+
+/// A saved credential record (e.g. a connector's OAuth sign-in).
+pub(crate) fn credential(account: &str) -> Option<Value> {
+    read_credentials().get(account).cloned()
+}
+/// Save or (with `None`) forget a credential record.
+pub(crate) fn set_credential(account: &str, value: Option<Value>) -> Result<(), String> {
+    let mut map = read_credentials();
+    match value {
+        Some(v) => map.insert(account.to_owned(), v),
+        None => map.remove(account),
+    };
     write_credentials(&map)
 }
 

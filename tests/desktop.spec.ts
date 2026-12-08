@@ -3797,3 +3797,34 @@ test("A sent image sits above its message like Claude's, and the chat stays on t
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Image" })).toHaveCount(0);
 });
+
+test("The connector directory connects with a browser sign-in, like Claude's", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Plugins", exact: true }).first().click();
+  await page.getByRole("button", { name: "Connectors", exact: true }).click();
+  const directory = page.getByRole("region", { name: "Connector directory" });
+  await directory.getByRole("textbox", { name: "Search connectors" }).fill("issues");
+  await expect(directory.getByRole("heading", { name: "Linear" })).toBeVisible();
+  await expect(directory.getByRole("heading", { name: "Canva" })).toHaveCount(0);
+  await directory.getByRole("textbox", { name: "Search connectors" }).fill("");
+  await directory.getByRole("group", { name: "Connector categories" }).getByRole("button", { name: "Design" }).click();
+  await expect(directory.getByRole("heading", { name: "Figma" })).toBeVisible();
+  await expect(directory.getByRole("heading", { name: "Linear" })).toHaveCount(0);
+  await directory.getByRole("button", { name: "All", exact: true }).click();
+
+  // A cancelled sign-in leaves a Sign in button on the row.
+  await page.evaluate(() => ((window as any).signInFail = "Sign-in was cancelled (access_denied)."));
+  await directory.getByRole("button", { name: "Connect Linear" }).click();
+  const row = page.locator(".connector-row", { hasText: "Linear" });
+  await expect(row).toContainText("Sign-in was cancelled");
+  expect(await page.evaluate(() => (window as any).signIns)).toEqual(["https://mcp.linear.app/mcp"]);
+  await expect(directory.getByRole("heading", { name: "Linear" })).toHaveCount(0);
+  await page.evaluate(() => ((window as any).signInFail = ""));
+  await row.getByRole("button", { name: "Sign in" }).click();
+  await expect(row).toContainText("Connected · 2 tools");
+
+  // One that needs no sign-in connects straight away.
+  await directory.getByRole("button", { name: "Connect DeepWiki" }).click();
+  await expect(page.locator(".connector-row", { hasText: "DeepWiki" })).toContainText("Connected · 2 tools");
+  expect(await page.evaluate(() => (window as any).signIns)).toHaveLength(2);
+});

@@ -9,6 +9,7 @@ mod harness;
 mod login;
 mod market;
 mod mcp;
+mod oauth;
 mod opencode;
 mod pets;
 mod preview;
@@ -705,6 +706,7 @@ fn main() {
             extension::pick_extension,
             extension::install_extension,
             provider::set_connector_token,
+            oauth::connector_sign_in,
             web::fetch_page,
             provider::set_search_key,
             provider::has_search_key,

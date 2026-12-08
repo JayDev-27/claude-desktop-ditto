@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Cable, Check, Globe, Loader2, Plus, Terminal, Trash2, Wrench } from "lucide-react";
+import { Cable, Check, Globe, Loader2, Plus, Search, Terminal, Trash2, Wrench } from "lucide-react";
+import { connectorDirectory, type DirectoryEntry } from "./connectorDirectory";
 import { native } from "./bridge";
 import { uid, type Server, type Store } from "./model";
 import { IconButton, Modal, Toggle } from "./UI";
@@ -8,7 +9,8 @@ import PluginLogo from "./PluginLogo";
 export const GITHUB_MCP = "https://api.githubcopilot.com/mcp/";
 
 /** What a connection check found: its tools, or why it failed. */
-type Status = { busy?: boolean; tools?: number; error?: string };
+type Status = { busy?: boolean; signing?: boolean; tools?: number; error?: string };
+const needsSignIn = (e?: string) => !!e && /sign in|sign-in/i.test(e);
 // Checks are kept while Ditto is open, so the page doesn't reconnect each visit.
 const checked: Record<string, Status> = {};
 
@@ -21,7 +23,13 @@ const host = (url?: string) => {
 };
 
 /** The logo for a connector: GitHub's mark, or the connector site's icon. */
-export function ConnectorLogo({ server, size = 34 }: { server: Pick<Server, "name" | "url" | "auth">; size?: number }) {
+export function ConnectorLogo({
+  server,
+  size = 34,
+}: {
+  server: Pick<Server, "name" | "url" | "auth" | "site">;
+  size?: number;
+}) {
   const github = server.auth === "github" || host(server.url).endsWith("githubcopilot.com");
   if (!server.url)
     return (
@@ -29,12 +37,10 @@ export function ConnectorLogo({ server, size = 34 }: { server: Pick<Server, "nam
         <Terminal size={size * 0.5} />
       </span>
     );
+  // The company's own domain: mcp.linear.app → linear.app.
+  const site = server.site || host(server.url).split(":")[0].split(".").slice(-2).join(".");
   return (
-    <PluginLogo
-      name={server.name}
-      size={size}
-      authorUrl={github ? "https://github.com/github" : "https://" + host(server.url).replace(/^(mcp|api)\./, "")}
-    />
+    <PluginLogo name={server.name} size={size} authorUrl={github ? "https://github.com/github" : "https://" + site} />
   );
 }
 
@@ -77,14 +83,30 @@ export function Connectors({
     for (const v of s.servers) if (!checked[v.id] && v.url) void check(v);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** Browser sign-in, like Claude's Connect: Ditto opens the page and waits. */
+  const signIn = async (server: Server) => {
+    checked[server.id] = { busy: true, signing: true };
+    setStatus({ ...checked });
+    try {
+      await native("connector_sign_in", { id: server.id, url: server.url });
+    } catch (e) {
+      checked[server.id] = { error: String(e).replace(/^Error: /, "") };
+      setStatus({ ...checked });
+      return;
+    }
+    if (await check(server)) notify("Connected " + server.name);
+  };
   const add = async (server: Server, token?: string) => {
     if (token) await native("set_connector_token", { id: server.id, token });
     update((a) => ({ ...a, servers: [...a.servers.filter((v) => v.id !== server.id), server] }));
     if (await check(server)) notify("Connected " + server.name);
+    else if (server.auth === "oauth" && needsSignIn(checked[server.id]?.error)) await signIn(server);
   };
   const remove = (v: Server) => {
     update((a) => ({ ...a, servers: a.servers.filter((x) => x.id !== v.id) }));
-    if (v.auth === "token") native("set_connector_token", { id: v.id, token: "" }).catch(() => {});
+    // Forget its token or browser sign-in too.
+    if (v.auth === "token" || v.auth === "oauth")
+      native("set_connector_token", { id: v.id, token: "" }).catch(() => {});
     delete checked[v.id];
     notify("Removed " + v.name);
   };
@@ -105,6 +127,7 @@ export function Connectors({
               void add({ id: uid(), name: "GitHub", command: "", args: [], url: GITHUB_MCP, auth: "github" })
             }
           >
+            <Plus />
             Connect
           </button>
         </article>
@@ -122,7 +145,11 @@ export function Connectors({
             <div>
               <strong>{v.name}</strong>
               <small>
-                {st?.busy ? (
+                {st?.signing ? (
+                  <>
+                    <Loader2 className="spin" size={11} /> Finish signing in in your browser…
+                  </>
+                ) : st?.busy ? (
                   <>
                     <Loader2 className="spin" size={11} /> Connecting…
                   </>
@@ -140,11 +167,16 @@ export function Connectors({
                 )}
               </small>
             </div>
-            {st?.error && (
-              <button disabled={st.busy} onClick={() => void check(v)}>
-                Retry
-              </button>
-            )}
+            {st?.error &&
+              (v.auth === "oauth" && needsSignIn(st.error) ? (
+                <button className="primary" onClick={() => void signIn(v)}>
+                  Sign in
+                </button>
+              ) : (
+                <button disabled={st.busy} onClick={() => void check(v)}>
+                  Retry
+                </button>
+              ))}
             <IconButton label={"Tools of " + v.name} onClick={() => openTools(v)}>
               <Wrench />
             </IconButton>
@@ -164,6 +196,12 @@ export function Connectors({
           </div>
         );
       })}
+      <Directory
+        added={s.servers.map((v) => v.url ?? "")}
+        connect={(e) =>
+          void add({ id: uid(), name: e.name, command: "", args: [], url: e.url, auth: e.auth, site: e.site })
+        }
+      />
       {adding && <AddConnector close={() => setAdding(false)} add={add} />}
     </section>
   );
@@ -173,7 +211,7 @@ function AddConnector({ close, add }: { close: () => void; add: (v: Server, toke
   const [kind, setKind] = useState<"remote" | "local">("remote"),
     [name, setName] = useState(""),
     [url, setUrl] = useState(""),
-    [auth, setAuth] = useState<"none" | "token" | "github">("none"),
+    [auth, setAuth] = useState<"oauth" | "none" | "token" | "github">("oauth"),
     [token, setToken] = useState(""),
     [command, setCommand] = useState(""),
     [args, setArgs] = useState(""),
@@ -238,6 +276,7 @@ function AddConnector({ close, add }: { close: () => void; add: (v: Server, toke
             <label>
               Sign-in
               <select value={auth} onChange={(e) => setAuth(e.target.value as typeof auth)}>
+                <option value="oauth">Sign in with browser, if needed</option>
                 <option value="none">None</option>
                 <option value="token">Access token</option>
                 <option value="github">My GitHub CLI account</option>
@@ -281,5 +320,64 @@ function AddConnector({ close, add }: { close: () => void; add: (v: Server, toke
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Claude-style directory of remote connectors, searchable by name or kind. */
+function Directory({ added, connect }: { added: string[]; connect: (e: DirectoryEntry) => void }) {
+  const [query, setQuery] = useState(""),
+    [category, setCategory] = useState("");
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = connectorDirectory.filter(
+    (e) =>
+      !added.includes(e.url) &&
+      (!category || e.category === category) &&
+      words.every((w) => (e.name + " " + e.description + " " + e.category).toLowerCase().includes(w)),
+  );
+  const categories = [...new Set(connectorDirectory.map((e) => e.category))];
+  return (
+    <section className="connector-directory" aria-label="Connector directory">
+      <div className="market-bar">
+        <h2>Browse connectors</h2>
+        <label className="market-search">
+          <Search />
+          <input
+            aria-label="Search connectors"
+            placeholder="Search connectors"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+      </div>
+      <div className="market-chips" role="group" aria-label="Connector categories">
+        {["", ...categories].map((c) => (
+          <button key={c || "all"} aria-pressed={category === c} onClick={() => setCategory(c)}>
+            {c || "All"}
+          </button>
+        ))}
+      </div>
+      <div className="market-grid">
+        {list.map((e) => (
+          <article className="market-card" key={e.url}>
+            <div className="market-card-head">
+              <ConnectorLogo server={e} size={38} />
+              <div>
+                <h3>{e.name}</h3>
+                <small>{e.auth === "oauth" ? "Sign in with " + e.name : "No sign-in needed"}</small>
+              </div>
+            </div>
+            <p>{e.description}</p>
+            <div className="market-card-foot">
+              <small>{e.category}</small>
+              <button className="primary" aria-label={"Connect " + e.name} onClick={() => connect(e)}>
+                <Plus />
+                Connect
+              </button>
+            </div>
+          </article>
+        ))}
+        {!list.length && <p className="muted">No connectors match.</p>}
+      </div>
+    </section>
   );
 }
