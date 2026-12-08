@@ -6707,3 +6707,22 @@ button.sectionlabel.section-toggle:hover {
 .tool-request.declined svg {
   color: var(--muted);
 }
+
+/* A web logo sits over its letter and fades in once it has loaded. */
+.plugin-remote {
+  position: relative;
+  overflow: hidden;
+}
+.plugin-remote img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--surface);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.plugin-remote img.loaded {
+  opacity: 1;
+}

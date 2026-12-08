@@ -24,6 +24,23 @@ export default function PluginLogo({
   size?: number;
 }) {
   const box = { width: size, height: size };
+  const letter = (name.match(/[A-Za-z0-9]/)?.[0] ?? "?").toUpperCase();
+  // A logo fetched from the web: the letter shows until it arrives, so a slow network never leaves an empty box.
+  const remote = (src: string, check?: (img: HTMLImageElement) => boolean) => (
+    <span className="plugin-logo plugin-letter plugin-remote" style={{ ...box, background: brandColor || undefined }}>
+      {letter}
+      <img
+        src={src}
+        alt=""
+        referrerPolicy="no-referrer"
+        onLoad={(e) => {
+          if (check && !check(e.currentTarget)) return fail();
+          e.currentTarget.classList.add("loaded");
+        }}
+        onError={fail}
+      />
+    </span>
+  );
   // An image that doesn't load (offline, moved) falls back to the letter.
   const [broken, setBroken] = useState(false);
   const fail = () => setBroken(true);
@@ -50,17 +67,7 @@ export default function PluginLogo({
     );
   const owner = authorUrl?.match(/^https:\/\/github\.com\/([A-Za-z0-9-]+)\/?/)?.[1];
   const gh = owner && !/^anthropics$/i.test(owner) ? owner : undefined;
-  if (gh && !broken)
-    return (
-      <img
-        className="plugin-logo"
-        style={box}
-        src={"https://github.com/" + gh + ".png?size=" + size * 2}
-        alt=""
-        referrerPolicy="no-referrer"
-        onError={fail}
-      />
-    );
+  if (gh && !broken) return remote("https://github.com/" + gh + ".png?size=" + size * 2);
   // A company's own site icon, as Claude's directory shows for partner plugins.
   // Google answers a missing icon with a 16-pixel globe, which counts as none.
   // With no site of their own, a partner's name is usually its domain
@@ -73,20 +80,13 @@ export default function PluginLogo({
         ? named + ".com"
         : ""));
   if (site && !broken)
-    return (
-      <img
-        className="plugin-logo"
-        style={box}
-        src={"https://www.google.com/s2/favicons?sz=64&domain=" + site.replace(/^www\./, "")}
-        alt=""
-        referrerPolicy="no-referrer"
-        onLoad={(e) => e.currentTarget.naturalWidth <= 16 && fail()}
-        onError={fail}
-      />
+    return remote(
+      "https://www.google.com/s2/favicons?sz=64&domain=" + site.replace(/^www\./, ""),
+      (img) => img.naturalWidth > 16,
     );
   return (
     <span className="plugin-logo plugin-letter" style={{ ...box, background: brandColor || undefined }}>
-      {(name.match(/[A-Za-z0-9]/)?.[0] ?? "?").toUpperCase()}
+      {letter}
     </span>
   );
 }
