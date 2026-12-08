@@ -703,9 +703,8 @@ header .spacer {
   font-feature-settings: "kern", "liga";
 }
 :root[data-response-font="default"] .chat .assistant .message-text {
-  font-family: inherit;
   font-size: var(--message-size);
-  line-height: 1.5;
+  line-height: 1.4;
   letter-spacing: normal;
 }
 .chat .assistant .message-text :is(strong, b, h1, h2, h3, h4) {
@@ -1009,6 +1008,26 @@ button.subtle {
 }
 .settings-body > .actions {
   margin: 17px 0 12px;
+}
+.appearance-preview {
+  margin: 14px 0 4px;
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--field);
+}
+.appearance-preview figcaption {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.appearance-preview .message-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.settings-body .appearance-subhead {
+  margin-top: 24px;
 }
 .row {
   display: flex;
@@ -1855,21 +1874,33 @@ body.resizing * {
   gap: 10px;
   padding: 9px;
 }
-:root[data-interface-font="serif"] {
-  font-family: var(--font-serif);
-}
+:root[data-interface-font="system"],
 :root[data-interface-font="sans"] {
   --font-sans: var(--font-system);
-  font-family: var(--font-system);
+}
+:root[data-interface-font="serif"] {
+  --font-sans: var(--font-serif);
+}
+:root[data-interface-font="opendyslexic"] {
+  --font-sans: "OpenDyslexic", var(--font-system);
+}
+:root[data-interface-font="atkinson"] {
+  --font-sans: "Atkinson Hyperlegible Next Variable", var(--font-system);
+}
+:root[data-response-font="default"] .assistant .message-text {
+  font-family: var(--font-sans);
 }
 :root[data-response-font="sans"] .assistant .message-text {
-  font-family: var(--font-sans);
+  font-family: "Figtree Variable", Figtree, var(--font-system);
 }
 :root[data-response-font="serif"] .assistant .message-text {
   font-family: var(--font-serif);
 }
 :root[data-response-font="mono"] .assistant .message-text {
   font-family: var(--font-mono);
+}
+:root[data-response-font] .assistant .message-text :is(h1, h2, h3) {
+  font-family: inherit;
 }
 :root[data-transcript-width="narrow"] .message-inner {
   max-width: 590px;

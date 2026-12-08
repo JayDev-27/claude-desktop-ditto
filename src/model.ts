@@ -155,7 +155,7 @@ export type Schedule = {
   model: string;
 };
 export type Settings = {
-  interfaceFont: "system" | "sans" | "serif";
+  interfaceFont: "system" | "sans" | "figtree" | "serif" | "opendyslexic" | "atkinson";
   responseFont: "default" | "sans" | "serif" | "mono";
   /** Stronger text and borders, like macOS Increase contrast. */
   contrast?: "standard" | "high";

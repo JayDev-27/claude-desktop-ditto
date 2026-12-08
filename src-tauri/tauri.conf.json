@@ -47,7 +47,9 @@
     },
     "resources": {
       "voice": "voice",
-      "../chrome-extension": "chrome-extension"
+      "../chrome-extension": "chrome-extension",
+      "../node_modules/@fontsource-variable/atkinson-hyperlegible-next/LICENSE": "licenses/Atkinson-Hyperlegible-Next.txt",
+      "../node_modules/@fontsource/opendyslexic/LICENSE": "licenses/OpenDyslexic.txt"
     }
   }
 }

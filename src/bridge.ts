@@ -28,8 +28,7 @@ export async function loadStore(): Promise<Store> {
       // Ditto now matches Claude Desktop's layout: move saved Codex layouts over
       // once. The Codex layout stays available in Settings → Appearance.
       ...(data.settings?.layoutRev !== 1 ? { codeLayout: "claude", layoutRev: 1 } : {}),
-      // Code runs on Claude Code by default; Codex is the one alternative in Settings.
-      // Replies use the serif, like Claude. An older build saved "sans" here.
+      // Earlier builds saved a default as an explicit sans-serif choice.
       ...(data.settings?.fontRev !== 1 ? { responseFont: "default", fontRev: 1 } : {}),
       ...(data.settings?.engineRev !== 1
         ? {

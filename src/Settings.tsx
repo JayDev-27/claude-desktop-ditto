@@ -434,29 +434,21 @@ export function Settings({
                   </button>
                 ))}
               </div>
-              <Row name="Code layout">
-                <select
-                  aria-label="Code layout"
-                  value={prefs.codeLayout}
-                  onChange={(e) => patch({ codeLayout: e.target.value as "claude" | "codex" })}
-                >
-                  <option value="claude">Claude Desktop</option>
-                  <option value="codex">Codex Desktop</option>
-                </select>
-              </Row>
               <Row name="Interface font">
                 <select
                   aria-label="Interface font"
-                  value={prefs.interfaceFont}
+                  value={prefs.interfaceFont === "sans" ? "system" : prefs.interfaceFont}
                   onChange={(e) =>
                     patch({
                       interfaceFont: e.target.value as Prefs["interfaceFont"],
                     })
                   }
                 >
-                  <option value="system">Default</option>
-                  <option value="sans">System (SF Pro)</option>
-                  <option value="serif">Serif</option>
+                  <option value="system">System (default)</option>
+                  <option value="figtree">Figtree</option>
+                  <option value="opendyslexic">OpenDyslexic</option>
+                  <option value="atkinson">Atkinson Hyperlegible Next</option>
+                  <option value="serif">Source Serif 4</option>
                 </select>
               </Row>
               <Row name="Response font">
@@ -469,10 +461,85 @@ export function Settings({
                     })
                   }
                 >
-                  <option value="default">Default</option>
-                  <option value="serif">Serif</option>
-                  <option value="sans">Sans serif</option>
+                  <option value="default">Match interface</option>
+                  <option value="serif">Source Serif 4</option>
+                  <option value="sans">Figtree</option>
                   <option value="mono">Monospace</option>
+                </select>
+              </Row>
+              <figure className="chat appearance-preview">
+                <figcaption>Response preview</figcaption>
+                <div className="assistant">
+                  <p className="message-text">
+                    Run <code>npm test</code> to check your changes. Review any <strong>failed tests</strong> before you
+                    ship.
+                  </p>
+                </div>
+              </figure>
+              <Row name="Transcript width">
+                <select
+                  aria-label="Transcript width"
+                  value={prefs.transcriptWidth}
+                  onChange={(e) =>
+                    patch({
+                      transcriptWidth: e.target.value as Prefs["transcriptWidth"],
+                    })
+                  }
+                >
+                  <option value="narrow">Narrow</option>
+                  <option value="standard">Standard</option>
+                  <option value="wide">Wide</option>
+                </select>
+              </Row>
+              <Row name="Conversation text size">
+                <select
+                  aria-label="Conversation text size"
+                  value={prefs.size}
+                  onChange={(e) => patch({ size: e.target.value as Prefs["size"] })}
+                >
+                  <option value="compact">Compact</option>
+                  <option value="standard">Standard</option>
+                  <option value="large">Large</option>
+                </select>
+              </Row>
+              <h3 className="settings-subhead appearance-subhead">Accessibility</h3>
+              <Row name="Reduce motion">
+                <Toggle
+                  label="Reduce motion"
+                  value={prefs.reduceMotion}
+                  onChange={(reduceMotion) => patch({ reduceMotion })}
+                />
+              </Row>
+              <Row name="Increase contrast">
+                <Toggle
+                  label="Increase contrast"
+                  value={prefs.contrast === "high"}
+                  onChange={(on) => patch({ contrast: on ? "high" : "standard" })}
+                />
+              </Row>
+              <Row name="Keep notifications until dismissed">
+                <Toggle
+                  label="Keep notifications until dismissed"
+                  value={prefs.persistentPopups}
+                  onChange={(persistentPopups) => patch({ persistentPopups })}
+                />
+              </Row>
+              <Row name="Scroll to the newest message when sending">
+                <Toggle
+                  label="Scroll to the newest message when sending"
+                  value={prefs.scrollOnSend !== false}
+                  onChange={(scrollOnSend) => patch({ scrollOnSend })}
+                />
+              </Row>
+              <h3 className="settings-subhead appearance-subhead">Code</h3>
+              <Row name="Code layout">
+                <select
+                  aria-label="Code layout"
+                  value={prefs.codeLayout}
+                  onChange={(e) => patch({ codeLayout: e.target.value as "claude" | "codex" })}
+                >
+                  <option value="claude">Claude Desktop</option>
+                  <option value="codex">Codex Desktop</option>
                 </select>
               </Row>
               <Row name="Code font">
@@ -496,60 +563,6 @@ export function Settings({
                   <option value="ditto">Ditto</option>
                   <option value="github">GitHub</option>
                   <option value="plain">Plain</option>
-                </select>
-              </Row>
-              <Row name="Increase contrast">
-                <Toggle
-                  label="Increase contrast"
-                  value={prefs.contrast === "high"}
-                  onChange={(on) => patch({ contrast: on ? "high" : "standard" })}
-                />
-              </Row>
-              <Row name="Scroll to the newest message when sending">
-                <Toggle
-                  label="Scroll to the newest message when sending"
-                  value={prefs.scrollOnSend !== false}
-                  onChange={(scrollOnSend) => patch({ scrollOnSend })}
-                />
-              </Row>
-              <Row name="Transcript width">
-                <select
-                  aria-label="Transcript width"
-                  value={prefs.transcriptWidth}
-                  onChange={(e) =>
-                    patch({
-                      transcriptWidth: e.target.value as Prefs["transcriptWidth"],
-                    })
-                  }
-                >
-                  <option value="narrow">Narrow</option>
-                  <option value="standard">Standard</option>
-                  <option value="wide">Wide</option>
-                </select>
-              </Row>
-              <Row name="Reduce motion">
-                <Toggle
-                  label="Reduce motion"
-                  value={prefs.reduceMotion}
-                  onChange={(reduceMotion) => patch({ reduceMotion })}
-                />
-              </Row>
-              <Row name="Keep notifications until dismissed">
-                <Toggle
-                  label="Keep notifications until dismissed"
-                  value={prefs.persistentPopups}
-                  onChange={(persistentPopups) => patch({ persistentPopups })}
-                />
-              </Row>
-              <Row name="Conversation text size">
-                <select
-                  aria-label="Conversation text size"
-                  value={prefs.size}
-                  onChange={(e) => patch({ size: e.target.value as Prefs["size"] })}
-                >
-                  {["compact", "standard", "large"].map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
                 </select>
               </Row>
             </>
