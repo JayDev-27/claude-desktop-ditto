@@ -6059,3 +6059,18 @@ button.sectionlabel.section-toggle:hover {
 .style-editor > .form {
   padding: 0;
 }
+/* A connector tool and its permission, like Claude's connector settings. */
+.tool-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tool-row > .listrow {
+  flex: 1;
+  min-width: 0;
+}
+.tool-row > select {
+  flex: none;
+  width: auto;
+  font-size: 12px;
+}

@@ -404,24 +404,53 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
           <div className="form">
             {busy && <p>Waiting for server…</p>}
             {!tool ? (
-              tools.map((t) => (
-                <button
-                  className="listrow"
-                  key={t.name}
-                  onClick={() => {
-                    setTool(t);
-                    setInput("{}");
-                    setResult("");
-                  }}
-                >
-                  <Play />
-                  <div>
-                    <strong>{t.name}</strong>
-                    <small>{t.description}</small>
+              tools.map((t) => {
+                // Like Claude's connector settings: each tool asks first unless
+                // you chose "Always allow" (here or on its approval card).
+                const allowed = (s.servers.find((v) => v.id === active.id)?.allowed ?? []).includes(t.name);
+                return (
+                  <div className="tool-row" key={t.name}>
+                    <button
+                      className="listrow"
+                      onClick={() => {
+                        setTool(t);
+                        setInput("{}");
+                        setResult("");
+                      }}
+                    >
+                      <Play />
+                      <div>
+                        <strong>{t.name}</strong>
+                        <small>{t.description}</small>
+                      </div>
+                      <ChevronRight />
+                    </button>
+                    <select
+                      aria-label={"Permission for " + t.name}
+                      value={allowed ? "always" : "ask"}
+                      onChange={(e) =>
+                        update((a) => ({
+                          ...a,
+                          servers: a.servers.map((v) =>
+                            v.id === active.id
+                              ? {
+                                  ...v,
+                                  allowed:
+                                    e.target.value === "always"
+                                      ? [...new Set([...(v.allowed ?? []), t.name])]
+                                      : (v.allowed ?? []).filter((x) => x !== t.name),
+                                }
+                              : v,
+                          ),
+                        }))
+                      }
+                    >
+                      <option value="ask">Needs approval</option>
+                      <option value="always">Always allow</option>
+                    </select>
                   </div>
-                  <ChevronRight />
-                </button>
-              ))
+                );
+              })
             ) : (
               <>
                 <h3>{tool.name}</h3>

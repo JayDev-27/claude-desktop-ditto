@@ -3817,6 +3817,27 @@ test("GitHub connects like Claude's connector and its tools work in chat after a
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByText("You're signed in as octo-fixture.")).toHaveCount(2);
   await expect(card).toHaveCount(0);
+  // …and the tool really ran again, with no card.
+  expect((await page.evaluate(() => (window as any).mcpCalls)).filter((c: any) => c.tool === "get_me")).toHaveLength(2);
+
+  // The connector's Tools list shows that choice and can take it back, like Claude's settings.
+  await page.getByRole("button", { name: "Plugins", exact: true }).first().click();
+  await page.getByRole("button", { name: "Connectors", exact: true }).click();
+  await page.locator(".connector-row", { hasText: "GitHub" }).getByRole("button", { name: /Tools/ }).click();
+  const permission = page.getByLabel("Permission for get_me");
+  await expect(permission).toHaveValue("always");
+  await permission.selectOption("ask");
+  await expect(permission).toHaveValue("ask");
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").servers?.[0]?.allowed))
+    .toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Who am I on GitHub?");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(card).toContainText("Use Get me from GitHub?");
+  await card.getByRole("button", { name: "Allow once" }).click();
+  await expect(page.getByText("You're signed in as octo-fixture.")).toHaveCount(3);
 
   // Switched off in the composer menu, chats no longer get GitHub's tools.
   await page.getByRole("button", { name: "Add context" }).click();

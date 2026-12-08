@@ -847,7 +847,9 @@ export async function workspace(page: Page) {
             a.body.tools?.some((t: any) => t.function.name === "mcp__GitHub__get_me") &&
             a.body.messages.findLast((m: any) => m.role === "user")?.content === "Who am I on GitHub?"
           ) {
-            const result = a.body.messages.findLast((m: any) => m.role === "tool");
+            // Only a result for this question counts, not one from an earlier turn.
+            const lastUser = a.body.messages.findLastIndex((m: any) => m.role === "user");
+            const result = a.body.messages.slice(lastUser).findLast((m: any) => m.role === "tool");
             if (!result)
               push({
                 choices: [
