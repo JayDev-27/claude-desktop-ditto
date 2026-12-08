@@ -569,7 +569,11 @@ test("Research searches the web, reads pages and answers with sources", async ({
       .map((m: any) => m.content)
       .join(),
   ).toContain("This year Kokoro added British English voices.");
-  await expect(page.getByText("Searched “Kokoro TTS 2026”").first()).toBeAttached();
+  const steps = page.getByRole("list", { name: "Web steps" });
+  await expect(steps.first()).toContainText("Searched “Kokoro TTS 2026”");
+  await expect(steps.nth(1)).toContainText("Read kokoro.example");
+  await expect(page.getByText("Tool result added")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Kokoro news" })).toBeVisible();
   // No review buttons for web steps, and the composer is free.
   await expect(page.getByRole("button", { name: /Review/ })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeEnabled();

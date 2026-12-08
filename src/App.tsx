@@ -860,6 +860,7 @@ export function App({
       .flatMap((m) => m.calls || [])
       .filter((c) => !isWebCall(c) && !t.messages.some((m) => m.callId === c.id)) || [];
   const requests = pending(thread);
+  const webCallIds = new Set(thread?.messages.flatMap((m) => (m.calls ?? []).filter(isWebCall).map((c) => c.id)) ?? []);
   const engine: Engine =
     mode === "chat" ? "direct" : mode === "cowork" ? "claude" : (thread?.engine ?? s.settings.engine);
   // Which harness CLIs are installed, for the model menu's empty state.
@@ -4666,10 +4667,25 @@ export function App({
                         </button>
                       )}
                       {thread.messages.map((m, i) =>
-                        i < firstShown ? null : m.role === "tool" ? (
+                        i < firstShown ? null : m.role === "tool" && webCallIds.has(m.callId ?? "") ? null : m.role ===
+                          "tool" ? (
                           <div className="tool-note" key={m.id}>
                             <Check size={14} /> Tool result added
                           </div>
+                        ) : m.role === "assistant" &&
+                          !m.content.trim() &&
+                          !m.error &&
+                          m.calls?.length &&
+                          m.calls.every(isWebCall) ? (
+                          // Web steps read as one compact list, like Claude's research progress.
+                          <ul className="web-steps" key={m.id} aria-label="Web steps">
+                            {(m.activity ?? []).map((v, n) => (
+                              <li key={n}>
+                                {v.startsWith("Searched") ? <Search size={13} /> : <Globe size={13} />}
+                                {v}
+                              </li>
+                            ))}
+                          </ul>
                         ) : (
                           <article className={"message " + m.role} key={m.id}>
                             {m.role === "assistant" && m.reasoning?.trim() && (

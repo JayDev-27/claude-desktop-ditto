@@ -675,7 +675,14 @@ export async function workspace(page: Page) {
               });
             else
               push({
-                choices: [{ delta: { content: "Kokoro added British voices [1].\n\nSources\n1. Kokoro news" } }],
+                choices: [
+                  {
+                    delta: {
+                      content:
+                        "Kokoro added British voices [1].\n\n**Sources**\n\n1. [Kokoro news](https://kokoro.example/news)",
+                    },
+                  },
+                ],
               });
           } else if (a.body.messages.at(-1).content === "Cut off midway") {
             push({ choices: [{ delta: { content: "The first half of the answer, " } }] });

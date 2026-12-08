@@ -5479,3 +5479,23 @@ button.sectionlabel.section-toggle:hover {
   gap: 6px;
   font-size: 12px;
 }
+
+.web-steps {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.web-steps li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.web-steps li svg {
+  flex: none;
+  opacity: 0.8;
+}
