@@ -19,12 +19,13 @@ test("conversation survives restart, can be found, pinned, archived and restored
     .toBe(true);
   await page.reload();
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await page.getByRole("button", { name: "Sessions", exact: true }).click();
-  await page.getByPlaceholder("Search titles and messages").fill("Hello, Ditto!");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: /Show a greeting/ })
-    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Chats", exact: true }).click();
+  const find = page.getByPlaceholder("Search titles and messages");
+  await find.fill("Hello, Ditto!");
+  // Chats read as chats, with when they were last used; Enter opens the highlighted one, as in Claude.
+  await expect(page.getByRole("dialog").getByRole("button", { name: /Show a greeting/ })).toContainText("Chat · ");
+  await find.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Options for Show a greeting" }).first().click();
   await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
   await page.getByRole("button", { name: "Open settings" }).click();

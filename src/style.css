@@ -2107,8 +2107,33 @@ body.resizing * {
 .sidebar nav .navitem:focus-within > .iconbutton {
   opacity: 1;
 }
-.workspace-search .tabs {
-  flex-wrap: wrap;
+/* One row of quiet chips, like Claude's search filters; it scrolls sideways if the window is narrow. */
+.workspace-search .search-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  border: 0;
+  scrollbar-width: none;
+}
+.workspace-search .search-chips button {
+  flex: none;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.workspace-search .search-chips button:hover {
+  color: var(--text);
+}
+.workspace-search .search-chips button.current {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+.workspace-search .listrow.active {
+  background: var(--hover, rgba(255, 255, 255, 0.06));
 }
 /* Claude's title row: traffic lights, then sidebar, back, forward and mode icons. */
 .traffic-space.title-row {

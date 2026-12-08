@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { ago } from "./History";
 import { Box, Code2, Folder, MessageCircle, Clock3, Search } from "lucide-react";
 import { artifacts, leaf, type Thread, type Schedule } from "./model";
 import { Modal } from "./UI";
 
-const types = ["All", "Artifacts", "Sessions", "Code", "Projects", "Scheduled"] as const;
+// Chats covers every conversation (chat and code); Code narrows to code sessions.
+const types = ["All", "Chats", "Code", "Artifacts", "Projects", "Scheduled"] as const;
 type Artifact = ReturnType<typeof artifacts>[number];
 export function WorkspaceSearch({
   threads,
@@ -28,10 +30,11 @@ export function WorkspaceSearch({
 }) {
   const [type, setType] = useState<(typeof types)[number]>("All");
   const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
   const term = query.trim().toLocaleLowerCase();
   const matches = (text: string) => text.toLocaleLowerCase().includes(term);
   const results = [
-    ...(type === "All" || type === "Sessions" || type === "Code"
+    ...(type === "All" || type === "Chats" || type === "Code"
       ? threads
           .filter(
             (t) =>
@@ -41,7 +44,9 @@ export function WorkspaceSearch({
           .map((t) => ({
             id: t.id,
             title: t.title,
-            detail: t.root ? leaf(t.root) : "Session",
+            detail: [t.mode === "chat" ? "Chat" : "Code session", t.root && leaf(t.root), ago(t.at)]
+              .filter(Boolean)
+              .join(" · "),
             icon: t.mode === "code" ? Code2 : MessageCircle,
             open: () => openThread(t),
           }))
@@ -87,24 +92,47 @@ export function WorkspaceSearch({
             autoFocus
             placeholder="Search titles and messages"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search"
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
+            }}
+            onKeyDown={(e) => {
+              // Like Claude's search: arrows move through the results, Enter opens one.
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const n = results.length;
+                if (n) setActive((a) => (a + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
+              } else if (e.key === "Enter" && results[active]) {
+                e.preventDefault();
+                results[active].open();
+              }
+            }}
           />
         </label>
-        <div className="tabs" aria-label="Search type">
+        <div className="tabs search-chips" role="group" aria-label="Search type">
           {types.map((t) => (
             <button
               key={t}
-              className={type === t ? "current" : ""}
+              className={"plain" + (type === t ? " current" : "")}
               aria-pressed={type === t}
-              onClick={() => setType(t)}
+              onClick={() => {
+                setType(t);
+                setActive(0);
+              }}
             >
               {t}
             </button>
           ))}
         </div>
         <div className="choices">
-          {results.map(({ id, title, detail, icon: Icon, open }) => (
-            <button key={id} className="listrow" onClick={open}>
+          {results.map(({ id, title, detail, icon: Icon, open }, i) => (
+            <button
+              key={id}
+              className={"listrow" + (i === active ? " active" : "")}
+              onClick={open}
+              onPointerMove={() => setActive(i)}
+            >
               <Icon />
               <div>
                 <strong>{title}</strong>
