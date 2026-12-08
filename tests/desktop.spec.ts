@@ -358,7 +358,7 @@ test("workspace search opens a project and plugin filters switch between skills 
   await expect(page.locator(".environment")).toContainText("workspace");
   await button("Plugins").click();
   await button("Connectors").click();
-  await expect(page.getByRole("heading", { name: "Connect an MCP server" })).toBeVisible();
+  await expect(page.locator(".connector-featured")).toContainText("GitHub");
   await button("Skills").click();
   await expect(page.getByRole("heading", { name: "Writing partner" })).toBeVisible();
 });
@@ -2624,7 +2624,8 @@ test("a very long paste becomes a Pasted text attachment", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Remove Pasted text 2.txt" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Send message", exact: true }).click();
-  const sent = page.locator(".message.user").last();
+  // The attachment sits above the bubble, as a file card.
+  const sent = page.locator(".user-files").last();
   await expect(sent).toContainText("Pasted text.txt");
   await expect(sent).not.toContainText("Pasted text 2.txt");
   await expect(page.locator(".attachments")).toHaveCount(0);
@@ -3678,4 +3679,121 @@ test("The plugin marketplace browses, filters and installs plugins, and adds ski
   await expect(library.getByRole("button", { name: "Added check-diff" })).toBeDisabled();
   await button("Skills").click();
   await expect(page.locator(".card", { hasText: "check-diff" })).toContainText("Look for bugs");
+});
+
+test("GitHub connects like Claude's connector and its tools work in chat after approval", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Plugins", exact: true }).first().click();
+  await page.getByRole("button", { name: "Connectors", exact: true }).click();
+  const featured = page.locator(".connector-featured");
+  await expect(featured).toContainText("GitHub");
+  await featured.getByRole("button", { name: "Connect" }).click();
+  // Signs in with the GitHub CLI account against GitHub's remote MCP server.
+  const row = page.locator(".connector-row", { hasText: "GitHub" });
+  await expect(row).toContainText("Connected · 2 tools · your GitHub CLI account");
+  const first = (await page.evaluate(() => (window as any).mcpCalls))[0];
+  expect(first).toMatchObject({ url: "https://api.githubcopilot.com/mcp/", auth: "github", tool: null });
+  await expect(featured).toHaveCount(0);
+  await expect(row.getByRole("switch", { name: "Use GitHub in chats" })).toHaveAttribute("aria-checked", "true");
+
+  // In a chat, GitHub's tools are offered; each call waits for approval.
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Who am I on GitHub?");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const card = page.locator(".approval-card");
+  await expect(card).toContainText("Use GitHub · get_me?");
+  await expect(page.getByRole("button", { name: /Review/ })).toHaveCount(0);
+  await card.getByRole("button", { name: "Always allow" }).click();
+  await expect(page.getByText("You're signed in as octo-fixture.")).toBeVisible();
+  const bodies = await page.evaluate(() => (window as any).chatBodies);
+  expect(bodies[0].messages[0].content).toContain("Connected apps: GitHub");
+  const calls = await page.evaluate(() => (window as any).mcpCalls);
+  expect(calls.at(-1)).toMatchObject({ tool: "get_me", auth: "github" });
+
+  // “Always allow” remembers the tool: the next ask runs without a card.
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Who am I on GitHub?");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("You're signed in as octo-fixture.")).toHaveCount(2);
+  await expect(card).toHaveCount(0);
+
+  // Switched off in the composer menu, chats no longer get GitHub's tools.
+  await page.getByRole("button", { name: "Add context" }).click();
+  await page.getByRole("menuitem", { name: "Connectors" }).hover();
+  await page
+    .getByRole("menuitemcheckbox", { name: "GitHub" })
+    .or(page.getByRole("menuitem", { name: "GitHub" }))
+    .click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Hello");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect.poll(async () => (await page.evaluate(() => (window as any).chatBodies)).at(-1).tools ?? []).toEqual([]);
+});
+
+test("A custom remote connector saves its token privately and shows why it failed", async ({ page }) => {
+  await workspace(page);
+  await page.evaluate(() => ((window as any).mcpFail = "This connector needs you to sign in. Add an access token."));
+  await page.getByRole("button", { name: "Plugins", exact: true }).first().click();
+  await page.getByRole("button", { name: "Connectors", exact: true }).click();
+  await page.getByRole("button", { name: "Add custom connector" }).click();
+  await page.getByLabel("Name").fill("Tracker");
+  await page.getByLabel("Remote MCP server URL").fill("http://tracker.example/mcp");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText("Connectors must use https://.")).toBeVisible();
+  await page.getByLabel("Remote MCP server URL").fill("https://tracker.example/mcp");
+  await page.getByLabel("Sign-in").selectOption("token");
+  await page.locator("input[type=password]").fill("tok-fixture");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const row = page.locator(".connector-row", { hasText: "Tracker" });
+  await expect(row).toContainText("This connector needs you to sign in");
+  const tokens = await page.evaluate(() => (window as any).tokens);
+  expect(tokens[0].token).toBe("tok-fixture");
+  // The token never lands in saved settings.
+  expect(await page.evaluate(() => localStorage.getItem("workspace") ?? "")).not.toContain("tok-fixture");
+  await page.evaluate(() => ((window as any).mcpFail = ""));
+  await row.getByRole("button", { name: "Retry" }).click();
+  await expect(row).toContainText("Connected · 2 tools");
+});
+
+test("A sent image sits above its message like Claude's, and the chat stays on the latest reply", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  for (let i = 0; i < 4; i++) {
+    await box.fill("Message number " + i);
+    await box.press("Enter");
+    await expect(page.locator(".message.assistant")).toHaveCount(i + 1);
+  }
+  await box.focus();
+  await page.evaluate(async () => {
+    const c = new OffscreenCanvas(900, 520);
+    c.getContext("2d")!.fillRect(0, 0, 900, 520);
+    const data = new DataTransfer();
+    data.items.add(new File([await c.convertToBlob({ type: "image/png" })], "Screenshot.png", { type: "image/png" }));
+    document
+      .querySelector("textarea[aria-label=Message]")!
+      .dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await box.fill("solve it");
+  await box.press("Enter");
+  const files = page.locator(".user-files").last();
+  await expect(files.locator("img")).toBeVisible();
+  const bubble = page.locator(".message.user").last();
+  await expect(bubble).toContainText("solve it");
+  await expect(bubble).not.toContainText("Screenshot.png");
+  // The thumbnail is above the bubble, not inside it.
+  const [img, msg] = await Promise.all([files.boundingBox(), bubble.boundingBox()]);
+  expect(img!.y + img!.height).toBeLessThanOrEqual(msg!.y);
+  await expect(page.locator(".message.assistant")).toHaveCount(5);
+  // After the reply finishes (and its code is highlighted), the end is still in view.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const el = document.querySelector(".messages")!;
+        return el.scrollHeight - el.scrollTop - el.clientHeight;
+      }),
+    )
+    .toBeLessThan(2);
+  await files.getByRole("button", { name: "Open Screenshot.png" }).click();
+  await expect(page.getByRole("dialog", { name: "Image" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Image" })).toHaveCount(0);
 });

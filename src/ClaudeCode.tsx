@@ -447,16 +447,16 @@ export function ApprovalCard({
   decide,
 }: {
   req: Approval;
-  decide: (allow: boolean, input?: unknown) => Promise<void>;
+  decide: (allow: boolean, input?: unknown, always?: boolean) => Promise<void>;
 }) {
   const input = (req.input ?? {}) as Record<string, unknown>;
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [other, setOther] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
-  const act = async (allow: boolean, updated?: unknown) => {
+  const act = async (allow: boolean, updated?: unknown, always?: boolean) => {
     setSending(true);
     try {
-      await decide(allow, updated);
+      await decide(allow, updated, always);
     } finally {
       setSending(false);
     }
@@ -586,7 +586,7 @@ export function ApprovalCard({
           .map((l) => "+ " + l)
           .join("\n")}
       </pre>
-    ) : (
+    ) : req.input && typeof req.input === "object" && !Object.keys(req.input).length ? null : (
       <pre>{JSON.stringify(req.input, null, 2)}</pre>
     );
   return (
@@ -606,6 +606,11 @@ export function ApprovalCard({
         <button disabled={sending} onClick={() => act(false)}>
           Deny
         </button>
+        {req.always && (
+          <button disabled={sending} onClick={() => act(true, undefined, true)}>
+            Always allow
+          </button>
+        )}
         <button className="primary" disabled={sending} onClick={() => act(true)}>
           Allow once
         </button>

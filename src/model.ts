@@ -125,8 +125,20 @@ export type Thread = {
 export type Server = {
   id: string;
   name: string;
+  /** A local server's program; empty for a remote connector. */
   command: string;
   args: string[];
+  env?: Record<string, string>;
+  /** The desktop extension it came from. */
+  extension?: string;
+  /** A remote connector's Streamable HTTP address. */
+  url?: string;
+  /** How a remote connector signs in. */
+  auth?: "none" | "token" | "github";
+  /** Offered to chats (default on). */
+  enabled?: boolean;
+  /** Tools you chose “Always allow” for. */
+  allowed?: string[];
 };
 export type Schedule = {
   id: string;

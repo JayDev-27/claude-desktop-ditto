@@ -24,7 +24,7 @@ export function SplitPane({
   thread: Thread;
   busy: boolean;
   approvals: Approval[];
-  decide: (req: Approval, allow: boolean, input?: unknown) => Promise<void>;
+  decide: (req: Approval, allow: boolean, input?: unknown, always?: boolean) => Promise<void>;
   send: (text: string) => void;
   stop: () => void;
   close: () => void;
@@ -79,7 +79,11 @@ export function SplitPane({
               {m.error && <div className="notice">{m.error}</div>}
               {i === all.length - 1 &&
                 approvals.map((req) => (
-                  <ApprovalCard key={req.id} req={req} decide={(allow, input) => decide(req, allow, input)} />
+                  <ApprovalCard
+                    key={req.id}
+                    req={req}
+                    decide={(allow, input, always) => decide(req, allow, input, always)}
+                  />
                 ))}
             </article>
           ))}

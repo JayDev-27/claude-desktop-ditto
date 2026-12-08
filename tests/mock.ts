@@ -691,6 +691,26 @@ export async function workspace(page: Page) {
           cb({ index: 4, message: { complete: true } });
           return;
         }
+        if (cmd === "mcp") {
+          (w.mcpCalls ||= []).push({ url: a.server.url, auth: a.server.auth, tool: a.tool, arguments: a.arguments });
+          if (a.server.url && w.mcpFail) throw Error(w.mcpFail);
+          if (!a.tool)
+            return {
+              tools: [
+                { name: "get_me", description: "Your GitHub profile", inputSchema: { type: "object", properties: {} } },
+                {
+                  name: "search_issues",
+                  description: "Search issues",
+                  inputSchema: { type: "object", properties: {} },
+                },
+              ],
+            };
+          return { content: [{ type: "text", text: JSON.stringify({ login: "octo-fixture" }) }] };
+        }
+        if (cmd === "set_connector_token") {
+          (w.tokens ||= []).push(a);
+          return;
+        }
         if (cmd === "agent_decision") {
           w.decision = a;
           w.allowTool();
@@ -770,6 +790,33 @@ export async function workspace(page: Page) {
                     delta: {
                       content:
                         "Kokoro added British voices [1].\n\n**Sources**\n\n1. [Kokoro news](https://kokoro.example/news)",
+                    },
+                  },
+                ],
+              });
+          } else if (
+            a.body.tools?.some((t: any) => t.function.name === "mcp__GitHub__get_me") &&
+            a.body.messages.findLast((m: any) => m.role === "user")?.content === "Who am I on GitHub?"
+          ) {
+            const result = a.body.messages.findLast((m: any) => m.role === "tool");
+            if (!result)
+              push({
+                choices: [
+                  {
+                    delta: {
+                      tool_calls: [{ index: 0, id: "gh1", function: { name: "mcp__GitHub__get_me", arguments: "{}" } }],
+                    },
+                  },
+                ],
+              });
+            else
+              push({
+                choices: [
+                  {
+                    delta: {
+                      content: result.content.includes("octo-fixture")
+                        ? "You're signed in as octo-fixture."
+                        : "I couldn't check: " + result.content,
                     },
                   },
                 ],

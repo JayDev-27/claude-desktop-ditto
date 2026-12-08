@@ -5821,3 +5821,118 @@ button.sectionlabel.section-toggle:hover {
     transform: rotate(360deg);
   }
 }
+
+/* Connectors, like Claude's: a featured card, then rows with status and a chat switch. */
+.connectors {
+  display: grid;
+  gap: 2px;
+}
+.connector-featured {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  border: 0.5px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.connector-featured > div {
+  flex: 1;
+  min-width: 0;
+}
+.connector-featured small,
+.connectors-hint {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.connector-row small {
+  display: flex !important;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+.connector-row small svg {
+  flex: none;
+}
+.connector-error {
+  color: var(--danger, #e5534b);
+}
+.connector-row .plugin-mark svg {
+  color: var(--muted);
+}
+
+/* A sent message's attachments, above its bubble like Claude's. */
+.user-files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 0 8px auto;
+  max-width: 85%;
+}
+.user-files + .message.user {
+  margin-top: 0;
+}
+.user-image {
+  padding: 0;
+  border: 0.5px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+  cursor: zoom-in;
+}
+.user-image img {
+  display: block;
+  height: 120px;
+  max-width: 260px;
+  min-width: 60px;
+  object-fit: cover;
+}
+.user-file {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border: 0.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  max-width: 220px;
+  font-size: 12.5px;
+}
+.user-file svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+.user-file span {
+  display: grid;
+  min-width: 0;
+}
+.user-file b {
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-file small {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.78);
+  cursor: zoom-out;
+  outline: none;
+}
+.lightbox img {
+  max-width: 90vw;
+  max-height: 88vh;
+  border-radius: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}

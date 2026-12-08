@@ -1,4 +1,5 @@
-//! One user-initiated stdio MCP operation per child process.
+//! One MCP operation per connection: a local stdio server run as a child
+//! process, or a remote server over Streamable HTTP (like Claude's connectors).
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{path::Path, process::Stdio, time::Duration};
@@ -9,8 +10,19 @@ use tokio::{
 
 #[derive(Deserialize)]
 pub struct Server {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
     command: String,
+    #[serde(default)]
     args: Vec<String>,
+    /// A remote server's address, for Streamable HTTP connectors.
+    #[serde(default)]
+    url: Option<String>,
+    /// How a remote connector signs in: "github" uses the GitHub CLI's
+    /// sign-in, "token" a saved access token, anything else none.
+    #[serde(default)]
+    auth: Option<String>,
     /// Extra environment, e.g. from a desktop extension's settings.
     #[serde(default)]
     env: std::collections::HashMap<String, String>,
@@ -75,8 +87,239 @@ async fn request(
             .ok_or_else(|| "Missing MCP result.".into());
     }
 }
+/// The GitHub CLI's current sign-in, like Claude's GitHub connector uses your
+/// GitHub account. Never written anywhere; sent only to the connector.
+async fn github_token() -> Result<String, String> {
+    let gh = crate::harness::executable("gh").map_err(|_| {
+        "Install the GitHub CLI (gh) and run “gh auth login”, or use an access token.".to_string()
+    })?;
+    let out = Command::new(gh)
+        .args(["auth", "token"])
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    let token = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if !out.status.success() || token.is_empty() {
+        return Err("Sign in to GitHub first: run “gh auth login” in Terminal.".into());
+    }
+    Ok(token)
+}
+
+/// A Streamable HTTP MCP session.
+struct Remote {
+    client: reqwest::Client,
+    url: String,
+    bearer: Option<String>,
+    session: Option<String>,
+    protocol: Option<String>,
+    next: u32,
+}
+impl Remote {
+    fn post(&self, body: &Value) -> reqwest::RequestBuilder {
+        let mut req = self
+            .client
+            .post(&self.url)
+            .header("Accept", "application/json, text/event-stream")
+            .json(body);
+        if let Some(b) = &self.bearer {
+            req = req.bearer_auth(b);
+        }
+        if let Some(s) = &self.session {
+            req = req.header("Mcp-Session-Id", s);
+        }
+        if let Some(p) = &self.protocol {
+            req = req.header("MCP-Protocol-Version", p);
+        }
+        req
+    }
+    async fn send(&mut self, body: Value) -> Result<reqwest::Response, String> {
+        let resp = self.post(&body).send().await.map_err(|e| {
+            if e.is_timeout() {
+                "The connector didn't answer in time.".to_string()
+            } else {
+                format!("Couldn't reach the connector: {e}")
+            }
+        })?;
+        if let Some(s) = resp
+            .headers()
+            .get("mcp-session-id")
+            .and_then(|v| v.to_str().ok())
+        {
+            self.session = Some(s.to_owned());
+        }
+        match resp.status().as_u16() {
+            200..=299 => Ok(resp),
+            401 | 403 => Err(match self.bearer {
+                Some(_) => "The connector refused the sign-in. Check the account or token.".into(),
+                None => "This connector needs you to sign in. Add an access token.".into(),
+            }),
+            404 if self.session.is_some() => Err("The connector ended the session.".into()),
+            code => Err(format!("The connector answered HTTP {code}.")),
+        }
+    }
+    async fn notify(&mut self, method: &str) -> Result<(), String> {
+        self.send(json!({"jsonrpc":"2.0","method":method}))
+            .await
+            .map(drop)
+    }
+    async fn request(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.next += 1;
+        let id = self.next;
+        let mut resp = self
+            .send(json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
+            .await?;
+        let found = |msg: Value| -> Option<Result<Value, String>> {
+            let msg = match msg {
+                Value::Array(a) => a.into_iter().find(|m| m["id"] == id)?,
+                m if m["id"] == id => m,
+                _ => return None,
+            };
+            Some(match msg.get("error") {
+                Some(e) => Err(e["message"]
+                    .as_str()
+                    .unwrap_or("MCP request failed.")
+                    .into()),
+                None => msg
+                    .get("result")
+                    .cloned()
+                    .ok_or_else(|| "Missing MCP result.".into()),
+            })
+        };
+        let sse = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains("text/event-stream"));
+        if !sse {
+            let text = resp.text().await.map_err(|e| e.to_string())?;
+            let msg: Value = serde_json::from_str(&text)
+                .map_err(|_| "The connector sent an unreadable answer.")?;
+            return found(msg)
+                .unwrap_or_else(|| Err("The connector didn't answer the request.".into()));
+        }
+        // Server-sent events: read until the event carrying our answer.
+        let (mut bytes, mut data) = (Vec::new(), Vec::<String>::new());
+        loop {
+            let chunk = resp.chunk().await.map_err(|e| e.to_string())?;
+            let done = chunk.is_none();
+            if let Some(c) = chunk {
+                bytes.extend_from_slice(&c);
+            } else {
+                bytes.push(b'\n');
+            }
+            if bytes.len() > 8 * 1024 * 1024 {
+                return Err("MCP response exceeds 8 MiB.".into());
+            }
+            while let Some(end) = bytes.iter().position(|v| *v == b'\n') {
+                let row: Vec<u8> = bytes.drain(..=end).collect();
+                let line = String::from_utf8_lossy(&row);
+                let line = line.trim_end_matches(['\r', '\n']);
+                if let Some(v) = line.strip_prefix("data:") {
+                    data.push(v.trim_start().to_owned());
+                } else if line.is_empty() && !data.is_empty() {
+                    let payload = data.join("\n");
+                    data.clear();
+                    if let Some(r) = serde_json::from_str(&payload).ok().and_then(found) {
+                        return r;
+                    }
+                }
+            }
+            if done {
+                if !data.is_empty() {
+                    if let Some(r) = serde_json::from_str(&data.join("\n")).ok().and_then(found) {
+                        return r;
+                    }
+                }
+                return Err("The connector closed without answering.".into());
+            }
+        }
+    }
+}
+
+async fn remote(
+    server: &Server,
+    url: &str,
+    tool: Option<String>,
+    arguments: Value,
+) -> Result<Value, String> {
+    let parsed =
+        reqwest::Url::parse(url).map_err(|_| "Enter the connector's full https:// address.")?;
+    let local = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if parsed.scheme() != "https" && !(local && parsed.scheme() == "http") {
+        return Err("Connectors must use https://.".into());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("Put sign-in details in the token, not the address.".into());
+    }
+    let bearer = match server.auth.as_deref() {
+        Some("github") => Some(github_token().await?),
+        Some("token") => Some(
+            crate::provider::connector_token(&server.id)
+                .ok_or("Add an access token for this connector.")?,
+        ),
+        _ => None,
+    };
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut r = Remote {
+        client,
+        url: url.to_owned(),
+        bearer,
+        session: None,
+        protocol: None,
+        next: 0,
+    };
+    let init = r
+        .request(
+            "initialize",
+            json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"Ditto","version":env!("CARGO_PKG_VERSION")}}),
+        )
+        .await?;
+    r.protocol = init["protocolVersion"].as_str().map(str::to_owned);
+    r.notify("notifications/initialized").await?;
+    let result = if let Some(t) = tool {
+        r.request("tools/call", json!({"name":t,"arguments":arguments}))
+            .await
+    } else {
+        let mut all = Vec::new();
+        let mut params = json!({});
+        let mut out = Err("Tool catalog exceeds 100 pages.".to_string());
+        for _ in 0..100 {
+            let page = match r.request("tools/list", params).await {
+                Ok(p) => p,
+                Err(e) => {
+                    out = Err(e);
+                    break;
+                }
+            };
+            all.extend(page["tools"].as_array().cloned().unwrap_or_default());
+            let Some(next) = page["nextCursor"].as_str() else {
+                out = Ok(json!({"tools":all,"instructions":init["instructions"]}));
+                break;
+            };
+            params = json!({"cursor":next});
+        }
+        out
+    };
+    // End the session politely; a server that doesn't track them ignores it.
+    if let Some(s) = &r.session {
+        let mut req = r.client.delete(url).header("Mcp-Session-Id", s);
+        if let Some(b) = &r.bearer {
+            req = req.bearer_auth(b);
+        }
+        let _ = tokio::time::timeout(Duration::from_secs(5), req.send()).await;
+    }
+    result
+}
+
 #[tauri::command]
 pub async fn mcp(server: Server, tool: Option<String>, arguments: Value) -> Result<Value, String> {
+    if let Some(url) = server.url.clone().filter(|u| !u.trim().is_empty()) {
+        return remote(&server, url.trim(), tool, arguments).await;
+    }
     if !Path::new(&server.command).is_absolute() {
         return Err("Enter the absolute path of the server executable.".into());
     }
@@ -143,6 +386,9 @@ for line in sys.stdin:
             args: vec!["-u".into(), "-c".into(), script.into()],
             env: Default::default(),
             extension: None,
+            id: String::new(),
+            url: None,
+            auth: None,
         };
         let list = mcp(fixture(), None, json!({})).await.unwrap();
         assert_eq!(list["tools"][0]["name"], "echo");
@@ -150,5 +396,31 @@ for line in sys.stdin:
             .await
             .unwrap();
         assert_eq!(result["content"][0]["text"], "local tool");
+    }
+    /// Against GitHub's real remote server, signed in with the GitHub CLI:
+    /// `cargo test live_github -- --ignored`.
+    #[tokio::test]
+    #[ignore]
+    async fn live_github() {
+        let server = || Server {
+            id: "github".into(),
+            command: String::new(),
+            args: vec![],
+            env: Default::default(),
+            extension: None,
+            url: Some("https://api.githubcopilot.com/mcp/".into()),
+            auth: Some("github".into()),
+        };
+        let list = mcp(server(), None, json!({})).await.unwrap();
+        let tools = list["tools"].as_array().unwrap();
+        println!("{} tools", tools.len());
+        assert!(tools.iter().any(|t| t["name"] == "get_me"));
+        let me = mcp(server(), Some("get_me".into()), json!({}))
+            .await
+            .unwrap();
+        let text = me["content"][0]["text"].as_str().unwrap();
+        let v: Value = serde_json::from_str(text).unwrap();
+        println!("signed in as {}", v["login"]);
+        assert!(v["login"].is_string());
     }
 }

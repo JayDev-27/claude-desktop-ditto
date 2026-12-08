@@ -117,6 +117,7 @@ import {
   type Engine,
   type Page,
   type Schedule,
+  type Server,
   type Settings as Prefs,
   type Skill,
   type Store,
@@ -127,6 +128,8 @@ import {
 import { desktop, native, persist, stream, agentTurn, type Approval } from "./bridge";
 import { Avatar, Settings, duration, safeImage, usageToday, type SettingTab } from "./Settings";
 import { Extensions, type PluginTab } from "./Extensions";
+import { ConnectorLogo, GITHUB_MCP } from "./Connectors";
+type ConnectorTool = { name: string; description?: string; inputSchema?: unknown };
 import { Inspector, Review } from "./Inspector";
 import { Pet, floatPet, stateFor } from "./Pet";
 import { Choice, Empty, IconButton, Elapsed, LiveMark, Mark, Modal, Smooth, Toggle, Verb } from "./UI";
@@ -627,6 +630,12 @@ export function App({
     [art, setArt] = useState<ReturnType<typeof artifacts>[number] | null>(null),
     [collapsed, setCollapsed] = useState<string[]>([]),
     [finished, setFinished] = useState(false);
+  const connectorWaits = useRef<
+    Record<string, { tid: string; resolve: (v: { allow: boolean; always?: boolean; stopped?: boolean }) => void }>
+  >({});
+  // Each connector's tools, listed once per launch (and again after a failure).
+  const connectorTools = useRef<Record<string, ConnectorTool[]>>({});
+  const [lightbox, setLightbox] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<Record<string, Approval[]>>({}),
     [bins, setBins] = useState<{ claude?: string; codex?: string; opencode?: string }>({});
   const [worktree, setWorktree] = useState(false),
@@ -1152,9 +1161,24 @@ export function App({
     });
   }, [s.settings]);
   useEffect(() => setAtBottom(true), [thread?.id]);
+  // Stay on the latest message while it grows (streaming, code highlighting,
+  // images decoding) unless you scrolled up. Only the message list scrolls, so
+  // the window never shifts.
+  const pinBottom = () => {
+    const el = scrollBox.current;
+    if (el && follow.current && keepPlace.current === null) el.scrollTop = el.scrollHeight;
+  };
+  useEffect(pinBottom, [thread?.messages, thread?.id]);
   useEffect(() => {
-    if (follow.current) end.current?.scrollIntoView({ block: "end" });
-  }, [thread?.messages, thread?.id]);
+    const el = scrollBox.current,
+      inner = el?.firstElementChild;
+    if (!el || !inner) return;
+    const watch = new ResizeObserver(pinBottom);
+    watch.observe(inner);
+    watch.observe(el);
+    return () => watch.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [thread?.id, page, !!thread]);
   useEffect(() => {
     if (desktop && !windowSession) emit("pet-status", stateFor(petStatus.current, petMode.current)).catch(() => {});
   }, [running, s.threads, thread, permissions, finished]);
@@ -1698,7 +1722,43 @@ export function App({
       // Tool steps since your last message; Research may take many more.
       const lastUser = t.messages.map((m) => m.role).lastIndexOf("user");
       const webSteps = t.messages.slice(lastUser + 1).filter((m) => m.role === "tool").length;
-      const webCap = a.settings.research ? 20 : 5;
+      // Connectors switched on for chats, like Claude's: their tools join the turn.
+      const servers = t.mode === "chat" && !tools ? a.servers.filter((v) => v.enabled !== false) : [];
+      const connectorFns: { type: "function"; function: { name: string; description: string; parameters: unknown } }[] =
+        [];
+      const connectorMap: Record<string, { server: Server; tool: string }> = {};
+      if (servers.length) {
+        await Promise.all(
+          servers.map(async (v) => {
+            if (connectorTools.current[v.id]) return;
+            try {
+              const r = await native<{ tools: ConnectorTool[] }>("mcp", { server: v, tool: null, arguments: {} });
+              connectorTools.current[v.id] = r.tools;
+            } catch (e) {
+              notify(`Couldn't connect ${v.name}: ${String(e).replace(/^Error: /, "")}`);
+            }
+          }),
+        );
+        for (const v of servers)
+          for (const tool of connectorTools.current[v.id] ?? []) {
+            const name = ("mcp__" + v.name.replace(/[^A-Za-z0-9_-]/g, "_") + "__" + tool.name)
+              .replace(/[^A-Za-z0-9_-]/g, "_")
+              .slice(0, 64);
+            if (connectorMap[name]) continue;
+            connectorMap[name] = { server: v, tool: tool.name };
+            connectorFns.push({
+              type: "function",
+              function: {
+                name,
+                description: (tool.description ?? "").slice(0, 1000),
+                parameters: tool.inputSchema ?? { type: "object", properties: {} },
+              },
+            });
+          }
+      }
+      const linked = [...new Set(Object.values(connectorMap).map((v) => v.server.name))];
+      const webCap = a.settings.research ? 20 : linked.length ? 15 : 5;
+      const offered = webSteps < webCap ? [...(localWeb ? webTools : []), ...connectorFns] : [];
       let raw = "";
       const system = [
         "You are Ditto, a desktop assistant. Respond clearly and use Markdown where helpful.",
@@ -1707,6 +1767,9 @@ export function App({
         autoMem ? autoMemoryPrompt : "",
         t.mode === "chat" ? chatStyles[a.settings.chatStyle ?? "normal"].prompt : "",
         localWeb ? webPrompt(!!a.settings.research, new Date().toDateString()) : "",
+        linked.length
+          ? `Connected apps: ${linked.join(", ")}. Their tools are named mcp__<app>__<tool>. Use them when the request involves those apps; the user approves each call.`
+          : "",
         projectInfo,
       ]
         .filter(Boolean)
@@ -1724,7 +1787,7 @@ export function App({
             : []),
         ],
         stream: true,
-        ...(tools ? { tools: codeTools } : localWeb && webSteps < webCap ? { tools: webTools } : {}),
+        ...(tools ? { tools: codeTools } : offered.length ? { tools: offered } : {}),
         // Extended thinking: OpenRouter's unified field, otherwise OpenAI's reasoning_effort.
         ...(t.mode === "chat" && a.settings.extendedThinking
           ? ["openrouter", "free"].includes(provider.id)
@@ -1745,20 +1808,62 @@ export function App({
       if (autoMem) rememberAll(memoriesIn(raw));
       // Web tool calls run here, then the model continues with the results.
       const reply = ref.current.threads.find((v) => v.id === t.id)?.messages.find((m) => m.id === mid);
-      const webCalls = reply?.calls?.filter(isWebCall) ?? [];
-      if (localWeb && webCalls.length && webCalls.length === reply?.calls?.length) {
+      const webCalls = reply?.calls?.filter((c) => (localWeb && isWebCall(c)) || connectorMap[c.function.name]) ?? [];
+      if (webCalls.length && webCalls.length === reply?.calls?.length) {
         const results: Message[] = [];
         const steps: string[] = [];
         for (const c of webCalls) {
-          let args: { query?: string; url?: string } = {};
+          let args: { query?: string; url?: string; [k: string]: unknown } = {};
           try {
             args = JSON.parse(c.function.arguments || "{}");
           } catch {
             /* Reported to the model below. */
           }
           let content: string;
+          const link = connectorMap[c.function.name];
           try {
-            if (c.function.name === "web_search") {
+            if (link) {
+              const label = link.server.name + " · " + link.tool;
+              let allow = link.server.allowed?.includes(link.tool) ?? false;
+              if (!allow) {
+                steps.push("Waiting for approval: " + label);
+                change({ activity: [...steps] });
+                const d = await new Promise<{ allow: boolean; always?: boolean; stopped?: boolean }>((resolve) => {
+                  connectorWaits.current[c.id] = { tid: t.id, resolve };
+                  setPermissions((v) => ({
+                    ...v,
+                    [t.id]: [...(v[t.id] || []), { id: c.id, name: c.function.name, input: args, always: true }],
+                  }));
+                });
+                steps.pop();
+                if (d.stopped) throw new Error("Stopped");
+                allow = d.allow;
+                if (d.always)
+                  update((s0) => ({
+                    ...s0,
+                    servers: s0.servers.map((x) =>
+                      x.id === link.server.id ? { ...x, allowed: [...new Set([...(x.allowed ?? []), link.tool])] } : x,
+                    ),
+                  }));
+              }
+              if (!allow) {
+                steps.push("Declined " + label);
+                change({ activity: [...steps] });
+                content = "The user declined this tool call. Don't retry it; continue without it.";
+              } else {
+                steps.push("Used " + label);
+                change({ activity: [...steps] });
+                const r = await native<{ content?: { type: string; text?: string }[]; isError?: boolean }>("mcp", {
+                  server: link.server,
+                  tool: link.tool,
+                  arguments: args,
+                });
+                const text = (r.content ?? [])
+                  .map((p) => (p.type === "text" ? (p.text ?? "") : `[${p.type}]`))
+                  .join("\n");
+                content = (r.isError ? "Error: " : "") + (text || JSON.stringify(r)).slice(0, 40000);
+              }
+            } else if (c.function.name === "web_search") {
               steps.push(`Searched “${args.query ?? ""}”`);
               change({ activity: [...steps] });
               const hits = await native<{ title: string; url: string; snippet: string }[]>("web_search", {
@@ -1784,6 +1889,7 @@ export function App({
               content = `${page.title}\n${page.url}\n\n${page.text}`;
             }
           } catch (e) {
+            if (String(e).endsWith("Stopped")) throw e;
             content = "Error: " + String(e);
           }
           results.push({ id: uid(), role: "tool", callId: c.id, content });
@@ -2333,13 +2439,31 @@ export function App({
     modifyThread(t.id, () => next);
     void generate(next);
   };
+  /** Connector approvals still waiting in a chat that is being stopped. */
+  const denyWaiting = (tid: string) => {
+    for (const [id, w] of Object.entries(connectorWaits.current))
+      if (w.tid === tid) {
+        delete connectorWaits.current[id];
+        w.resolve({ allow: false, stopped: true });
+      }
+    setPermissions((v) => ({ ...v, [tid]: [] }));
+  };
   const stopThread = (id: string) => {
+    denyWaiting(id);
     if (running[id])
       Promise.all([native("stop_run", { id: running[id] }), native("stop_agent", { id: running[id] })]).catch((e) =>
         notify(String(e)),
       );
   };
-  const decideFor = async (tid: string, req: Approval, allow: boolean, input?: unknown) => {
+  const decideFor = async (tid: string, req: Approval, allow: boolean, input?: unknown, always?: boolean) => {
+    // A connector tool in a chat waits here, not in an agent.
+    const wait = connectorWaits.current[req.id];
+    if (wait) {
+      delete connectorWaits.current[req.id];
+      wait.resolve({ allow, always });
+      setPermissions((v) => ({ ...v, [tid]: (v[tid] || []).filter((x) => x.id !== req.id) }));
+      return;
+    }
     try {
       await native("agent_decision", {
         id: running[tid],
@@ -2360,6 +2484,7 @@ export function App({
       setDraft((d) => [...waiting.map((m) => m.content), d].filter(Boolean).join("\n\n"));
       setFiles((f) => [...waiting.flatMap((m) => m.files ?? []), ...f]);
     }
+    if (thread) denyWaiting(thread.id);
     if (thread && running[thread.id])
       Promise.all([
         native("stop_run", { id: running[thread.id] }),
@@ -3928,10 +4053,21 @@ export function App({
                     label: "Connectors",
                     icon: <Box />,
                     items: [
-                      ...s.servers
-                        .slice(0, 8)
-                        .map((v) => ({ label: v.name, icon: <Plug />, onSelect: () => openPlugins("servers") })),
+                      // Like Claude's: a check per connector switches it on or off for chats.
+                      ...s.servers.slice(0, 8).map((v) => ({
+                        label: v.name,
+                        icon: <ConnectorLogo server={v} size={16} />,
+                        checked: v.enabled !== false,
+                        onSelect: () =>
+                          update((a) => ({
+                            ...a,
+                            servers: a.servers.map((x) => (x.id === v.id ? { ...x, enabled: x.enabled === false } : x)),
+                          })),
+                      })),
                       ...(s.servers.length ? (["separator"] as MenuItem[]) : []),
+                      ...(!s.servers.some((v) => v.url === GITHUB_MCP)
+                        ? [{ label: "Connect GitHub", icon: <Plus />, onSelect: () => openPlugins("servers") }]
+                        : []),
                       { label: "Manage connectors", onSelect: () => openPlugins("servers") },
                     ],
                   },
@@ -4751,296 +4887,319 @@ export function App({
                             ))}
                           </ul>
                         ) : (
-                          <article className={"message " + m.role} key={m.id}>
-                            {m.role === "assistant" && m.reasoning?.trim() && (
-                              <ThinkingBlock
-                                key={"t" + s.settings.transcriptView}
-                                text={m.reasoning}
-                                ms={m.thoughtMs}
-                                active={busy && i === thread.messages.length - 1 && !m.content}
-                                open={s.settings.transcriptView !== "normal"}
-                              />
-                            )}
-                            <div className="message-text">
-                              {m.role === "user" && editing && editing.id === m.id ? (
-                                <div className="message-edit">
-                                  <textarea
-                                    autoFocus
-                                    aria-label="Edit message"
-                                    value={editing.text}
-                                    rows={Math.min(8, editing.text.split("\n").length + 1)}
-                                    onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
-                                    onKeyDown={(e) => {
-                                      if (e.key === "Escape") setEditing(null);
-                                      if (e.key === "Enter" && !e.shiftKey) {
-                                        e.preventDefault();
-                                        saveEdit();
-                                      }
-                                    }}
-                                  />
-                                  <div className="actions end">
-                                    <button onClick={() => setEditing(null)}>Cancel</button>
-                                    <button className="primary" disabled={!editing.text.trim()} onClick={saveEdit}>
-                                      Save
+                          <React.Fragment key={m.id}>
+                            {m.role === "user" && !!m.files?.length && (
+                              // Like Claude: attachments sit above the message, images as thumbnails.
+                              <div className="user-files" aria-label="Attachments">
+                                {m.files.map((f, n) =>
+                                  f.mime?.startsWith("image/") ? (
+                                    <button
+                                      className="user-image"
+                                      key={n}
+                                      title={f.name}
+                                      aria-label={"Open " + f.name}
+                                      onClick={() => setLightbox("data:" + f.mime + ";base64," + f.content)}
+                                    >
+                                      <img alt={f.name} src={safeImage("data:" + f.mime + ";base64," + f.content)} />
                                     </button>
-                                  </div>
-                                </div>
-                              ) : m.role === "user" ? (
-                                m.content
-                              ) : (
-                                <Smooth
-                                  // A failed turn's error is shown once, in the notice below.
-                                  text={m.error && m.content.trim() === m.error.trim() ? "" : m.content}
-                                  live={busy && i === thread.messages.length - 1}
-                                >
-                                  {(shownText) =>
-                                    replyParts(m, shownText).map((part, n) =>
-                                      typeof part === "string" ? (
-                                        <div className="reply-text" key={n}>
-                                          {markdown(part)}
-                                        </div>
-                                      ) : (
-                                        <ToolSteps
-                                          key={n + ":" + s.settings.transcriptView}
-                                          steps={part}
-                                          open={s.settings.transcriptView === "verbose"}
-                                          live={
-                                            busy &&
-                                            i === thread.messages.length - 1 &&
-                                            n === replyParts(m, shownText).length - 1
+                                  ) : (
+                                    <span className="user-file" key={n} title={f.name}>
+                                      <FileText />
+                                      <span>
+                                        <b>{f.name}</b>
+                                        <small>{(f.name.split(".").pop() ?? "file").toUpperCase()}</small>
+                                      </span>
+                                    </span>
+                                  ),
+                                )}
+                              </div>
+                            )}
+                            {(m.role !== "user" || !!m.content.trim() || !m.files?.length || editing?.id === m.id) && (
+                              <article className={"message " + m.role}>
+                                {m.role === "assistant" && m.reasoning?.trim() && (
+                                  <ThinkingBlock
+                                    key={"t" + s.settings.transcriptView}
+                                    text={m.reasoning}
+                                    ms={m.thoughtMs}
+                                    active={busy && i === thread.messages.length - 1 && !m.content}
+                                    open={s.settings.transcriptView !== "normal"}
+                                  />
+                                )}
+                                <div className="message-text">
+                                  {m.role === "user" && editing && editing.id === m.id ? (
+                                    <div className="message-edit">
+                                      <textarea
+                                        autoFocus
+                                        aria-label="Edit message"
+                                        value={editing.text}
+                                        rows={Math.min(8, editing.text.split("\n").length + 1)}
+                                        onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Escape") setEditing(null);
+                                          if (e.key === "Enter" && !e.shiftKey) {
+                                            e.preventDefault();
+                                            saveEdit();
                                           }
-                                        />
-                                      ),
-                                    )
-                                  }
-                                </Smooth>
-                              )}
-                            </div>
-                            {m.files?.map((f, n) => (
-                              <span className="filetag" key={n}>
-                                {f.mime ? (
-                                  <img alt={f.name} src={safeImage("data:" + f.mime + ";base64," + f.content)} />
-                                ) : (
-                                  <Paperclip />
-                                )}
-                                {f.name}
-                              </span>
-                            ))}
-                            {m.calls
-                              ?.filter((c) => !isWebCall(c))
-                              .map((c) => (
-                                <button
-                                  className="tool-request"
-                                  key={c.id}
-                                  disabled={!requests.some((r) => r.id === c.id)}
-                                  onClick={() => setReview(c)}
-                                >
-                                  <FileCode2 />
-                                  {c.function.name === "propose_file" ? "Review proposed edit" : "Review file request"}
-                                  <ChevronRight />
-                                </button>
-                              ))}
-                            {m.activity?.length && (!m.steps || s.settings.transcriptView === "verbose") && (
-                              <details
-                                className="activity-log"
-                                key={"a" + s.settings.transcriptView}
-                                open={s.settings.transcriptView === "verbose"}
-                              >
-                                <summary>{m.activity.length === 1 ? "1 step" : m.activity.length + " steps"}</summary>
-                                {m.activity.map((v, i) => (
-                                  <div key={i}>
-                                    <Terminal size={13} />
-                                    {v}
-                                  </div>
-                                ))}
-                              </details>
-                            )}
-                            {m.todos?.length ? <TodoList todos={m.todos} /> : null}
-                            {m.cost?.usd !== undefined && !busy && (
-                              <div className="turn-cost">
-                                {m.cost.turns ? m.cost.turns + (m.cost.turns === 1 ? " turn · " : " turns · ") : ""}
-                                {((m.cost.input ?? 0) + (m.cost.output ?? 0)).toLocaleString()} tokens
-                                {m.cost.usd ? " · $" + m.cost.usd.toFixed(4) : ""}
-                                {m.cost.durationMs ? " · " + Math.round(m.cost.durationMs / 1000) + "s" : ""}
-                              </div>
-                            )}
-                            {i === thread.messages.length - 1 &&
-                              (permissions[thread.id] || []).map((req) => (
-                                <ApprovalCard
-                                  key={req.id}
-                                  req={req}
-                                  decide={async (allow, input) => {
-                                    try {
-                                      await native("agent_decision", {
-                                        id: running[thread.id],
-                                        request: req.id,
-                                        allow,
-                                        input: input ?? null,
-                                      });
-                                      setPermissions((v) => ({
-                                        ...v,
-                                        [thread.id]: (v[thread.id] || []).filter((x) => x.id !== req.id),
-                                      }));
-                                    } catch (e) {
-                                      notify(String(e));
-                                    }
-                                  }}
-                                />
-                              ))}
-                            {m.role === "assistant" && busy && i === thread.messages.length - 1 && (
-                              <div className="msg-working" role="status">
-                                <LiveMark phase={m.content ? "writing" : "thinking"} />
-                                {thread.mode !== "chat" && (
-                                  <span className="working-verb">
-                                    <span className="shimmer">
-                                      <Verb />
-                                    </span>
-                                    <Elapsed />
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            {m.error && !(i === thread.messages.length - 1 && busy) && (
-                              <div className="notice">
-                                {m.error}{" "}
-                                {i === thread.messages.length - 1 && (
-                                  <button onClick={retry}>{cutOff(m) ? "Continue" : "Retry"}</button>
-                                )}
-                              </div>
-                            )}
-                            {m.content && !busy && editing?.id !== m.id && (
-                              <div
-                                className={
-                                  "msg-actions" +
-                                  (m.role === "assistant" && i === thread.messages.length - 1 ? " latest" : "")
-                                }
-                              >
-                                {m.role === "assistant" && i === thread.messages.length - 1 && (
-                                  <span className="msg-mark" title={m.model}>
-                                    <Mark size={20} />
-                                  </span>
-                                )}
-                                <IconButton
-                                  label={m.role === "user" ? "Copy message" : "Copy response"}
-                                  onClick={() => copy(m.content)}
-                                >
-                                  <Copy />
-                                </IconButton>
-                                {m.role === "assistant" && !!m.content && (
-                                  <>
-                                    <IconButton
-                                      label={reading === m.id ? "Stop reading" : "Read aloud"}
-                                      active={reading === m.id}
-                                      onClick={() => readAloud(m.id, m.content)}
+                                        }}
+                                      />
+                                      <div className="actions end">
+                                        <button onClick={() => setEditing(null)}>Cancel</button>
+                                        <button className="primary" disabled={!editing.text.trim()} onClick={saveEdit}>
+                                          Save
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : m.role === "user" ? (
+                                    m.content
+                                  ) : (
+                                    <Smooth
+                                      // A failed turn's error is shown once, in the notice below.
+                                      text={m.error && m.content.trim() === m.error.trim() ? "" : m.content}
+                                      live={busy && i === thread.messages.length - 1}
                                     >
-                                      {reading === m.id ? <Square /> : <Volume2 />}
-                                    </IconButton>
-                                    <IconButton
-                                      label="Give positive feedback"
-                                      active={m.feedback === "up"}
-                                      onClick={() => {
-                                        rate(thread.id, m.id, m.feedback === "up" ? undefined : "up");
-                                        if (m.feedback !== "up") notify("Thanks for the feedback");
-                                      }}
-                                    >
-                                      <ThumbsUp />
-                                    </IconButton>
-                                    <IconButton
-                                      label="Give negative feedback"
-                                      active={m.feedback === "down"}
-                                      onClick={() =>
-                                        m.feedback === "down"
-                                          ? rate(thread.id, m.id, undefined)
-                                          : setFeedback({ thread: thread.id, message: m.id, note: "" })
+                                      {(shownText) =>
+                                        replyParts(m, shownText).map((part, n) =>
+                                          typeof part === "string" ? (
+                                            <div className="reply-text" key={n}>
+                                              {markdown(part)}
+                                            </div>
+                                          ) : (
+                                            <ToolSteps
+                                              key={n + ":" + s.settings.transcriptView}
+                                              steps={part}
+                                              open={s.settings.transcriptView === "verbose"}
+                                              live={
+                                                busy &&
+                                                i === thread.messages.length - 1 &&
+                                                n === replyParts(m, shownText).length - 1
+                                              }
+                                            />
+                                          ),
+                                        )
                                       }
-                                    >
-                                      <ThumbsDown />
-                                    </IconButton>
-                                  </>
-                                )}
-                                {m.role === "user" && !!m.content.trim() && (
-                                  <IconButton label="Remember this" onClick={() => remember(m.content)}>
-                                    <Brain />
-                                  </IconButton>
-                                )}
-                                {m.role === "user" && !thread.harnessSession && (
-                                  <IconButton
-                                    label="Edit message"
-                                    onClick={() => setEditing({ id: m.id, text: m.content })}
-                                  >
-                                    <Pencil />
-                                  </IconButton>
-                                )}
-                                {(m.alts?.length ?? 0) > 1 && (
-                                  <span className="versions" role="group" aria-label="Response versions">
-                                    <IconButton
-                                      label="Previous version"
-                                      disabled={busy || (m.altAt ?? 0) === 0}
-                                      onClick={() => showVersion(thread.id, m.id, (m.altAt ?? 0) - 1)}
-                                    >
-                                      <ChevronLeft />
-                                    </IconButton>
-                                    <span className="version-count">
-                                      {(m.altAt ?? 0) + 1} / {m.alts!.length}
+                                    </Smooth>
+                                  )}
+                                </div>
+                                {m.role !== "user" &&
+                                  m.files?.map((f, n) => (
+                                    <span className="filetag" key={n}>
+                                      {f.mime ? (
+                                        <img alt={f.name} src={safeImage("data:" + f.mime + ";base64," + f.content)} />
+                                      ) : (
+                                        <Paperclip />
+                                      )}
+                                      {f.name}
                                     </span>
-                                    <IconButton
-                                      label="Next version"
-                                      disabled={busy || (m.altAt ?? 0) >= m.alts!.length - 1}
-                                      onClick={() => showVersion(thread.id, m.id, (m.altAt ?? 0) + 1)}
+                                  ))}
+                                {m.calls
+                                  ?.filter(
+                                    (c) =>
+                                      c.function.name === "read_project_file" || c.function.name === "propose_file",
+                                  )
+                                  .map((c) => (
+                                    <button
+                                      className="tool-request"
+                                      key={c.id}
+                                      disabled={!requests.some((r) => r.id === c.id)}
+                                      onClick={() => setReview(c)}
                                     >
+                                      <FileCode2 />
+                                      {c.function.name === "propose_file"
+                                        ? "Review proposed edit"
+                                        : "Review file request"}
                                       <ChevronRight />
-                                    </IconButton>
-                                  </span>
-                                )}
-                                {m.role === "assistant" && i === thread.messages.length - 1 && !m.error && (
-                                  <IconButton label="Retry" onClick={retry}>
-                                    <RotateCcw />
-                                  </IconButton>
-                                )}
-                                {m.role === "assistant" &&
-                                  i === thread.messages.length - 1 &&
-                                  thread.mode === "chat" &&
-                                  !thread.harnessSession &&
-                                  (catalogs[p.id]?.length ?? 0) > 1 && (
-                                    <IconButton
-                                      label="Retry with another model"
-                                      onClick={(e) =>
-                                        setMenu({
-                                          label: "Retry with",
-                                          anchor: anchorAbove(e.currentTarget),
-                                          header: "Retry with",
-                                          items: (catalogs[p.id] ?? []).slice(0, 10).map((v) => ({
-                                            label: modelLabel(v.id),
-                                            description:
-                                              v.id === (m.model ?? model) ? "Used for this reply" : undefined,
-                                            checked: v.id === (m.model ?? model),
-                                            onSelect: () => retryWith(v.id),
-                                          })),
-                                        })
-                                      }
-                                    >
-                                      <ChevronDown />
-                                    </IconButton>
-                                  )}
-                                {m.role === "assistant" &&
-                                  i === thread.messages.length - 1 &&
-                                  thread.mode === "chat" && (
-                                    <small className="disclaimer">
-                                      Ditto can make mistakes. Please double-check responses.
-                                    </small>
-                                  )}
-                                {m.at && (
-                                  <time
-                                    className="msg-time"
-                                    dateTime={new Date(m.at).toISOString()}
-                                    title={new Date(m.at).toLocaleString()}
+                                    </button>
+                                  ))}
+                                {m.activity?.length && (!m.steps || s.settings.transcriptView === "verbose") && (
+                                  <details
+                                    className="activity-log"
+                                    key={"a" + s.settings.transcriptView}
+                                    open={s.settings.transcriptView === "verbose"}
                                   >
-                                    {messageTime(m.at)}
-                                  </time>
+                                    <summary>
+                                      {m.activity.length === 1 ? "1 step" : m.activity.length + " steps"}
+                                    </summary>
+                                    {m.activity.map((v, i) => (
+                                      <div key={i}>
+                                        <Terminal size={13} />
+                                        {v}
+                                      </div>
+                                    ))}
+                                  </details>
                                 )}
-                              </div>
+                                {m.todos?.length ? <TodoList todos={m.todos} /> : null}
+                                {m.cost?.usd !== undefined && !busy && (
+                                  <div className="turn-cost">
+                                    {m.cost.turns ? m.cost.turns + (m.cost.turns === 1 ? " turn · " : " turns · ") : ""}
+                                    {((m.cost.input ?? 0) + (m.cost.output ?? 0)).toLocaleString()} tokens
+                                    {m.cost.usd ? " · $" + m.cost.usd.toFixed(4) : ""}
+                                    {m.cost.durationMs ? " · " + Math.round(m.cost.durationMs / 1000) + "s" : ""}
+                                  </div>
+                                )}
+                                {i === thread.messages.length - 1 &&
+                                  (permissions[thread.id] || []).map((req) => (
+                                    <ApprovalCard
+                                      key={req.id}
+                                      req={req}
+                                      decide={(allow, input, always) => decideFor(thread.id, req, allow, input, always)}
+                                    />
+                                  ))}
+                                {m.role === "assistant" && busy && i === thread.messages.length - 1 && (
+                                  <div className="msg-working" role="status">
+                                    <LiveMark phase={m.content ? "writing" : "thinking"} />
+                                    {thread.mode !== "chat" && (
+                                      <span className="working-verb">
+                                        <span className="shimmer">
+                                          <Verb />
+                                        </span>
+                                        <Elapsed />
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                                {m.error && !(i === thread.messages.length - 1 && busy) && (
+                                  <div className="notice">
+                                    {m.error}{" "}
+                                    {i === thread.messages.length - 1 && (
+                                      <button onClick={retry}>{cutOff(m) ? "Continue" : "Retry"}</button>
+                                    )}
+                                  </div>
+                                )}
+                                {m.content && !busy && editing?.id !== m.id && (
+                                  <div
+                                    className={
+                                      "msg-actions" +
+                                      (m.role === "assistant" && i === thread.messages.length - 1 ? " latest" : "")
+                                    }
+                                  >
+                                    {m.role === "assistant" && i === thread.messages.length - 1 && (
+                                      <span className="msg-mark" title={m.model}>
+                                        <Mark size={20} />
+                                      </span>
+                                    )}
+                                    <IconButton
+                                      label={m.role === "user" ? "Copy message" : "Copy response"}
+                                      onClick={() => copy(m.content)}
+                                    >
+                                      <Copy />
+                                    </IconButton>
+                                    {m.role === "assistant" && !!m.content && (
+                                      <>
+                                        <IconButton
+                                          label={reading === m.id ? "Stop reading" : "Read aloud"}
+                                          active={reading === m.id}
+                                          onClick={() => readAloud(m.id, m.content)}
+                                        >
+                                          {reading === m.id ? <Square /> : <Volume2 />}
+                                        </IconButton>
+                                        <IconButton
+                                          label="Give positive feedback"
+                                          active={m.feedback === "up"}
+                                          onClick={() => {
+                                            rate(thread.id, m.id, m.feedback === "up" ? undefined : "up");
+                                            if (m.feedback !== "up") notify("Thanks for the feedback");
+                                          }}
+                                        >
+                                          <ThumbsUp />
+                                        </IconButton>
+                                        <IconButton
+                                          label="Give negative feedback"
+                                          active={m.feedback === "down"}
+                                          onClick={() =>
+                                            m.feedback === "down"
+                                              ? rate(thread.id, m.id, undefined)
+                                              : setFeedback({ thread: thread.id, message: m.id, note: "" })
+                                          }
+                                        >
+                                          <ThumbsDown />
+                                        </IconButton>
+                                      </>
+                                    )}
+                                    {m.role === "user" && !!m.content.trim() && (
+                                      <IconButton label="Remember this" onClick={() => remember(m.content)}>
+                                        <Brain />
+                                      </IconButton>
+                                    )}
+                                    {m.role === "user" && !thread.harnessSession && (
+                                      <IconButton
+                                        label="Edit message"
+                                        onClick={() => setEditing({ id: m.id, text: m.content })}
+                                      >
+                                        <Pencil />
+                                      </IconButton>
+                                    )}
+                                    {(m.alts?.length ?? 0) > 1 && (
+                                      <span className="versions" role="group" aria-label="Response versions">
+                                        <IconButton
+                                          label="Previous version"
+                                          disabled={busy || (m.altAt ?? 0) === 0}
+                                          onClick={() => showVersion(thread.id, m.id, (m.altAt ?? 0) - 1)}
+                                        >
+                                          <ChevronLeft />
+                                        </IconButton>
+                                        <span className="version-count">
+                                          {(m.altAt ?? 0) + 1} / {m.alts!.length}
+                                        </span>
+                                        <IconButton
+                                          label="Next version"
+                                          disabled={busy || (m.altAt ?? 0) >= m.alts!.length - 1}
+                                          onClick={() => showVersion(thread.id, m.id, (m.altAt ?? 0) + 1)}
+                                        >
+                                          <ChevronRight />
+                                        </IconButton>
+                                      </span>
+                                    )}
+                                    {m.role === "assistant" && i === thread.messages.length - 1 && !m.error && (
+                                      <IconButton label="Retry" onClick={retry}>
+                                        <RotateCcw />
+                                      </IconButton>
+                                    )}
+                                    {m.role === "assistant" &&
+                                      i === thread.messages.length - 1 &&
+                                      thread.mode === "chat" &&
+                                      !thread.harnessSession &&
+                                      (catalogs[p.id]?.length ?? 0) > 1 && (
+                                        <IconButton
+                                          label="Retry with another model"
+                                          onClick={(e) =>
+                                            setMenu({
+                                              label: "Retry with",
+                                              anchor: anchorAbove(e.currentTarget),
+                                              header: "Retry with",
+                                              items: (catalogs[p.id] ?? []).slice(0, 10).map((v) => ({
+                                                label: modelLabel(v.id),
+                                                description:
+                                                  v.id === (m.model ?? model) ? "Used for this reply" : undefined,
+                                                checked: v.id === (m.model ?? model),
+                                                onSelect: () => retryWith(v.id),
+                                              })),
+                                            })
+                                          }
+                                        >
+                                          <ChevronDown />
+                                        </IconButton>
+                                      )}
+                                    {m.role === "assistant" &&
+                                      i === thread.messages.length - 1 &&
+                                      thread.mode === "chat" && (
+                                        <small className="disclaimer">
+                                          Ditto can make mistakes. Please double-check responses.
+                                        </small>
+                                      )}
+                                    {m.at && (
+                                      <time
+                                        className="msg-time"
+                                        dateTime={new Date(m.at).toISOString()}
+                                        title={new Date(m.at).toLocaleString()}
+                                      >
+                                        {messageTime(m.at)}
+                                      </time>
+                                    )}
+                                  </div>
+                                )}
+                              </article>
                             )}
-                          </article>
+                          </React.Fragment>
                         ),
                       )}
                       <div ref={end} />
@@ -5055,7 +5214,7 @@ export function App({
                         onClick={() => {
                           follow.current = true;
                           setAtBottom(true);
-                          end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+                          scrollBox.current?.scrollTo({ top: scrollBox.current.scrollHeight, behavior: "smooth" });
                         }}
                       >
                         <ArrowDown />
@@ -5065,6 +5224,19 @@ export function App({
                   </div>
                 </>
               ))}
+            {lightbox && (
+              <div
+                className="lightbox"
+                role="dialog"
+                aria-label="Image"
+                tabIndex={-1}
+                ref={(el) => el?.focus()}
+                onClick={() => setLightbox(null)}
+                onKeyDown={(e) => e.key === "Escape" && setLightbox(null)}
+              >
+                <img alt="" src={safeImage(lightbox)} />
+              </div>
+            )}
             {page === "plugins" && (
               <Extensions
                 key={pluginTab}
@@ -5379,7 +5551,7 @@ export function App({
               thread={splitThread}
               busy={!!running[splitThread.id]}
               approvals={permissions[splitThread.id] || []}
-              decide={(req, allow, input) => decideFor(splitThread.id, req, allow, input)}
+              decide={(req, allow, input, always) => decideFor(splitThread.id, req, allow, input, always)}
               send={(text) => sendTo(splitThread, text)}
               stop={() => stopThread(splitThread.id)}
               close={() => setSplit(null)}

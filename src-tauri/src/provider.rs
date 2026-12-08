@@ -519,6 +519,29 @@ pub(crate) fn set_extension_secrets(
     write_credentials(&map)
 }
 
+/// A remote connector's access token, kept with the other credentials.
+pub(crate) fn connector_token(id: &str) -> Option<String> {
+    secret(&format!("connector:{id}"))
+        .ok()
+        .flatten()
+        .filter(|t| !t.trim().is_empty())
+}
+/// Save (or, when empty, forget) a remote connector's access token.
+#[tauri::command]
+pub fn set_connector_token(id: String, token: String) -> Result<(), String> {
+    if id.is_empty() || id.len() > 100 {
+        return Err("Invalid connector.".into());
+    }
+    let mut map = read_credentials();
+    let account = format!("connector:{id}");
+    if token.trim().is_empty() {
+        map.remove(&account);
+    } else {
+        map.insert(account, Value::String(token.trim().to_owned()));
+    }
+    write_credentials(&map)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

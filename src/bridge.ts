@@ -120,7 +120,8 @@ export async function stream(
   if (!text && !calls.length) throw new Error("The selected model returned an empty reply.");
 }
 
-export type Approval = { id: string; name: string; input: unknown };
+/** `always`: offer “Always allow” (connector tools in chats). */
+export type Approval = { id: string; name: string; input: unknown; always?: boolean };
 export type AgentEvent = {
   usage?: TokenUsage;
   text?: string;

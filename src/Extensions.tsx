@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Cable, ChevronRight, Download, FolderInput, Play, Plug, Plus, Trash2 } from "lucide-react";
+import { BookOpen, ChevronRight, Download, FolderInput, Play, Plug, Plus, Trash2 } from "lucide-react";
 import { native } from "./bridge";
 import { uid, type Store, type Skill, type Attachment, type Server } from "./model";
 import { Modal, IconButton, Toggle } from "./UI";
 import { kindLabel, type ClaudeCatalog, type CodexCatalog } from "./ClaudeCode";
 import PluginLogo from "./PluginLogo";
 import { Marketplace } from "./Marketplace";
+import { Connectors } from "./Connectors";
 
 /** "1 skill", "2 skills". */
 const count = (n: number, word: string) => n + " " + word + (n === 1 ? "" : "s");
@@ -50,9 +51,6 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
   } | null>(null);
   const [tab, setTab] = useState<PluginTab>(initialTab),
     [form, setForm] = useState(false),
-    [name, setName] = useState(""),
-    [command, setCommand] = useState(""),
-    [args, setArgs] = useState(""),
     [active, setActive] = useState<Server | null>(null),
     [tools, setTools] = useState<Tool[]>([]),
     [tool, setTool] = useState<Tool | null>(null),
@@ -129,7 +127,7 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
           </button>
           <button onClick={() => (tab !== "servers" ? importSkills() : setForm(true))}>
             {tab !== "servers" ? <FolderInput /> : <Plus />}
-            {tab !== "servers" ? "Import skills" : "Add server"}
+            {tab !== "servers" ? "Import skills" : "Add custom connector"}
           </button>
         </div>
       </div>
@@ -336,36 +334,7 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
         </div>
       )}
       {(tab === "all" || tab === "servers") && (
-        <>
-          {tab === "servers" && s.servers.length === 0 && (
-            <div className="empty">
-              <Cable />
-              <h3>Connect an MCP server</h3>
-              <p>Add a local stdio server to discover and run its tools.</p>
-            </div>
-          )}
-          {s.servers.map((v) => (
-            <div className="listrow" key={v.id}>
-              <Cable />
-              <div>
-                <strong>{v.name}</strong>
-                <small>{v.command}</small>
-              </div>
-              <button onClick={() => open(v)}>Connect</button>
-              <IconButton
-                label={"Remove " + v.name}
-                onClick={() =>
-                  update((a) => ({
-                    ...a,
-                    servers: a.servers.filter((x) => x.id !== v.id),
-                  }))
-                }
-              >
-                <Trash2 />
-              </IconButton>
-            </div>
-          ))}
-        </>
+        <Connectors s={s} update={update} notify={notify} openTools={open} adding={form} setAdding={setForm} />
       )}
       {bundle && (
         <Modal title={"Import " + bundle.name} close={() => setBundle(null)}>
@@ -408,55 +377,6 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
               Import components
             </button>
           </div>
-        </Modal>
-      )}
-      {form && (
-        <Modal title="Add MCP server" close={() => setForm(false)}>
-          <form
-            className="form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!command.startsWith("/")) return setIssue("Use an absolute executable path.");
-              update((a) => ({
-                ...a,
-                servers: [
-                  ...a.servers,
-                  {
-                    id: uid(),
-                    name: name.trim(),
-                    command: command.trim(),
-                    args: args.split("\n").filter(Boolean),
-                  },
-                ],
-              }));
-              setForm(false);
-              setName("");
-              setCommand("");
-              setArgs("");
-              setIssue("");
-            }}
-          >
-            <label>
-              Name
-              <input required value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <label>
-              Executable
-              <input
-                required
-                placeholder="/absolute/path/to/server"
-                value={command}
-                onChange={(e) => setCommand(e.target.value)}
-              />
-            </label>
-            <label>
-              Arguments, one per line
-              <textarea value={args} onChange={(e) => setArgs(e.target.value)} />
-            </label>
-            <small>Connecting starts this program on your Mac under your account.</small>
-            {issue && <p className="notice">{issue}</p>}
-            <button className="primary">Save server</button>
-          </form>
         </Modal>
       )}
       {active && (

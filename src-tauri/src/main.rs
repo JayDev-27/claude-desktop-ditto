@@ -704,6 +704,7 @@ fn main() {
             market::market_skill,
             extension::pick_extension,
             extension::install_extension,
+            provider::set_connector_token,
             web::fetch_page,
             provider::set_search_key,
             provider::has_search_key,
