@@ -3327,6 +3327,25 @@ export function App({
     instructions: "",
     files: null,
   });
+  /** Claude's New project dialog: a name, and what it's for (saved as the project's instructions). */
+  const [newProject, setNewProject] = useState<{ name: string; goal: string } | null>(null);
+  const createProject = async () => {
+    if (!newProject?.name.trim()) return;
+    try {
+      const folder = await native<string>("new_project", { name: newProject.name });
+      const goal = newProject.goal.trim();
+      if (goal) await native("apply_edit", { root: folder, path: instructionsFile, before: null, after: goal + "\n" });
+      update((a) => ({
+        ...a,
+        projects: a.projects.includes(folder) ? a.projects : [...a.projects, folder],
+      }));
+      setNewProject(null);
+      openProject(folder);
+      notify("Created " + leaf(folder));
+    } catch (e) {
+      notify(String(e).replace(/^Error: /, ""));
+    }
+  };
   /** Bumped after Add files, to read the project again. */
   const [projectTick, setProjectTick] = useState(0);
   const addProjectFiles = async () => {
@@ -5480,14 +5499,20 @@ export function App({
                 </div>
                 <div className="page-title">
                   <h1>Projects</h1>
-                  <button onClick={addProject}>
-                    <FolderPlus />
-                    Open folder
-                  </button>
+                  <div className="page-title-actions">
+                    <button onClick={addProject}>
+                      <FolderPlus />
+                      Open folder
+                    </button>
+                    <button className="primary" onClick={() => setNewProject({ name: "", goal: "" })}>
+                      <Plus />
+                      New project
+                    </button>
+                  </div>
                 </div>
                 {!s.projects.length ? (
-                  <Empty icon={<FolderOpen />} title="Open a project folder">
-                    <p>Keep chats, files, and code changes together.</p>
+                  <Empty icon={<FolderOpen />} title="Start a project">
+                    <p>Keep chats, files and instructions together. Create one, or open a folder you already have.</p>
                   </Empty>
                 ) : (
                   <div className="cards">
@@ -6161,6 +6186,47 @@ export function App({
               </Choice>
             ))}
           </div>
+        </Modal>
+      )}
+      {newProject && (
+        <Modal title="Create a project" close={() => setNewProject(null)}>
+          <form
+            className="form new-project"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void createProject();
+            }}
+          >
+            <label>
+              What are you working on?
+              <input
+                autoFocus
+                placeholder="Name your project"
+                value={newProject.name}
+                onChange={(e) => setNewProject({ ...newProject, name: e.target.value })}
+              />
+            </label>
+            <label>
+              What are you trying to achieve?
+              <textarea
+                rows={4}
+                placeholder="Describe your project, goals, subject, etc."
+                value={newProject.goal}
+                onChange={(e) => setNewProject({ ...newProject, goal: e.target.value })}
+              />
+            </label>
+            <small>
+              Ditto makes a folder for it in Documents › Ditto. What you write here becomes its {instructionsFile}.
+            </small>
+            <div className="actions end">
+              <button type="button" className="subtle" onClick={() => setNewProject(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="primary" disabled={!newProject.name.trim()}>
+                Create project
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
       {dialog === "about" && (

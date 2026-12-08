@@ -4160,3 +4160,30 @@ test("You can create, use, edit and delete your own chat styles, like Claude's",
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(page.locator(".style-chip")).toHaveCount(0);
 });
+
+test("New project asks what it's for and makes the folder, like Claude's", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "New project" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a project" });
+  const create = dialog.getByRole("button", { name: "Create project" });
+  await expect(create).toBeDisabled();
+  await dialog.getByRole("textbox", { name: "What are you working on?" }).fill("Trip to Kyoto");
+  await dialog
+    .getByRole("textbox", { name: "What are you trying to achieve?" })
+    .fill("Plan a week in Kyoto in spring.");
+  await create.click();
+  await expect(dialog).toHaveCount(0);
+  // The project page opens, and the goal is saved as its instructions.
+  await expect(page.getByRole("heading", { name: "Trip to Kyoto" })).toBeVisible();
+  const applied = await page.evaluate(() => (window as any).applied);
+  expect(applied).toMatchObject({
+    root: "/Documents/Ditto/Trip to Kyoto",
+    before: null,
+    after: "Plan a week in Kyoto in spring.\n",
+  });
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").projects))
+    .toContain("/Documents/Ditto/Trip to Kyoto");
+});

@@ -916,6 +916,7 @@ kbd {
 .actions button,
 .row-end > button:not(.toggle),
 .page-title > button,
+.page-title-actions > button,
 .project-actions > button,
 .card-foot > button,
 .inspector > button,
@@ -6361,4 +6362,17 @@ button.sectionlabel.section-toggle:hover {
 .history-new svg {
   width: 15px;
   height: 15px;
+}
+
+.page-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.actions.end {
+  justify-content: flex-end;
+}
+.new-project small {
+  color: var(--muted);
+  font-size: 12px;
 }
