@@ -5007,7 +5007,16 @@ export function App({
                               </div>
                             )}
                             {(m.role !== "user" || !!m.content.trim() || !m.files?.length || editing?.id === m.id) && (
-                              <article className={"message " + m.role}>
+                              <article
+                                className={
+                                  "message " +
+                                  m.role +
+                                  // Tool steps with no words stack tightly, as Claude lists them.
+                                  (m.role === "assistant" && !m.content.trim() && !m.error && m.activity?.length
+                                    ? " steps-only"
+                                    : "")
+                                }
+                              >
                                 {m.role === "assistant" && m.reasoning?.trim() && (
                                   <ThinkingBlock
                                     key={"t" + s.settings.transcriptView}

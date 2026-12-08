@@ -3802,6 +3802,8 @@ test("GitHub connects like Claude's connector and its tools work in chat after a
   // Like Claude: one quiet step line above the reply, no "tool result" note,
   // and the "Connected" toast clear of the composer's chips.
   await expect(page.locator(".activity-log summary")).toHaveText("Used GitHub · get_me");
+  // A turn that only used a tool doesn't leave a gap before the next one.
+  await expect(page.locator(".message.steps-only").first()).toHaveCSS("margin-bottom", "0px");
   await expect(page.locator(".activity-log")).not.toHaveCSS("border-top-style", "solid");
   await expect(page.getByText("Tool result added")).toHaveCount(0);
   const toast = await page.locator(".toast").boundingBox();

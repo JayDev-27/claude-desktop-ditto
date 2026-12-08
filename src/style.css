@@ -6074,3 +6074,9 @@ button.sectionlabel.section-toggle:hover {
   width: auto;
   font-size: 12px;
 }
+.message.steps-only {
+  margin-bottom: 0;
+}
+.message.steps-only .activity-log {
+  margin: 0;
+}
