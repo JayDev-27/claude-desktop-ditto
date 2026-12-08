@@ -3882,6 +3882,12 @@ test("GitHub connects like Claude's connector and its tools work in chat after a
   await expect(card).toContainText("Use Get me from GitHub?");
   await card.getByRole("button", { name: "Allow once" }).click();
   await expect(page.getByText("You're signed in as octo-fixture.")).toHaveCount(3);
+  // A message that mentions @GitHub tells the model to answer with GitHub's tools.
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("@GitHub my open issues");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect
+    .poll(async () => (await page.evaluate(() => (window as any).chatBodies)).at(-1).messages[0].content)
+    .toContain("The user mentioned @GitHub");
 
   // Switched off in the composer's Plugins list (search, logo, switch, like
   // Claude's), chats no longer get GitHub's tools.

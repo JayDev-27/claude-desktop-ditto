@@ -1833,6 +1833,9 @@ export function App({
           }
       }
       const linked = [...new Set(Object.values(connectorMap).map((v) => v.server.name))];
+      // "@GitHub" in the message asks for that app, like Claude's mentions.
+      const asked = (t.messages[lastUser]?.content ?? "").toLowerCase();
+      const mentioned = linked.filter((n) => asked.includes("@" + n.toLowerCase()));
       const webCap = a.settings.research ? 20 : linked.length ? 15 : 5;
       const offered = webSteps < webCap ? [...(localWeb ? webTools : []), ...connectorFns] : [];
       let raw = "";
@@ -1845,6 +1848,9 @@ export function App({
         localWeb ? webPrompt(!!a.settings.research, new Date().toDateString()) : "",
         linked.length
           ? `Connected apps: ${linked.join(", ")}. Their tools are named mcp__<app>__<tool>. Use them when the request involves those apps; the user approves each call.`
+          : "",
+        mentioned.length
+          ? `The user mentioned ${mentioned.map((n) => "@" + n).join(", ")}: answer with ${mentioned.length > 1 ? "those apps'" : "that app's"} tools.`
           : "",
         projectInfo,
       ]
