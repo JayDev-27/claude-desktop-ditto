@@ -4448,3 +4448,15 @@ test("Picking some chats on the Chats page shows a dash in Select all and highli
   expect(await all.evaluate((el: HTMLInputElement) => el.indeterminate)).toBe(false);
   await expect(all).toBeChecked();
 });
+test("An empty Chats page says what goes there and starts a chat, like Claude's", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No chats yet" })).toBeVisible();
+  await expect(page.getByText(/previous chats/)).toHaveCount(0);
+  await page.getByRole("tab", { name: "Archived" }).click();
+  await expect(page.getByText("No archived chats.")).toBeVisible();
+  await page.getByRole("tab", { name: "Recent" }).click();
+  await page.getByRole("button", { name: "Start a chat" }).click();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+});

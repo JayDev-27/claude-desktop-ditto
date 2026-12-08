@@ -3408,6 +3408,12 @@ button.cowork-file {
 .history-list {
   border-top: 0.5px solid var(--line);
 }
+.history-list.empty {
+  border-top: 0;
+}
+.history-bar[hidden] {
+  display: none;
+}
 .history-row {
   display: flex;
   align-items: center;

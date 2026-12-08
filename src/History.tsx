@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { Archive, ArchiveRestore, Plus, Search, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, MessagesSquare, Plus, Search, Trash2, X } from "lucide-react";
 import type { Thread } from "./model";
-import { Modal } from "./UI";
+import { Empty, Modal } from "./UI";
 
 export const ago = (at: number) => {
   const m = Math.round((Date.now() - at) / 60000);
@@ -100,7 +100,7 @@ export function History({
           </button>
         )}
       </label>
-      <div className="history-bar">
+      <div className="history-bar" hidden={!list.length && !query && !selecting}>
         {selecting ? (
           <>
             <label className="check">
@@ -145,17 +145,19 @@ export function History({
           </>
         ) : (
           <>
-            <small>
-              {tab === "archived"
-                ? list.length + (list.length === 1 ? " archived chat" : " archived chats")
-                : "You have " + total + (total === 1 ? " previous chat" : " previous chats") + " in Ditto"}
-            </small>
+            {(list.length > 0 || !!query) && (
+              <small>
+                {tab === "archived"
+                  ? list.length + (list.length === 1 ? " archived chat" : " archived chats")
+                  : "You have " + total + (total === 1 ? " previous chat" : " previous chats") + " in Ditto"}
+              </small>
+            )}
             <span className="spacer" />
             {list.length > 0 && <button onClick={() => setSelecting(true)}>Select</button>}
           </>
         )}
       </div>
-      <div className="history-list">
+      <div className={"history-list" + (list.length ? "" : " empty")}>
         {list.map((t) => (
           <div key={t.id} className={"history-row" + (picked.includes(t.id) ? " picked" : "")}>
             {selecting && (
@@ -181,11 +183,30 @@ export function History({
             </button>
           </div>
         ))}
-        {!list.length && (
-          <p className="quiet">
-            {query ? "No chats match “" + query + "”." : tab === "archived" ? "No archived chats." : "No chats yet."}
-          </p>
-        )}
+        {!list.length &&
+          (query ? (
+            <p className="quiet">No chats match “{query}”.</p>
+          ) : (
+            // Like Claude's, an empty list says what goes here and how to start.
+            <Empty
+              icon={tab === "archived" ? <Archive /> : <MessagesSquare />}
+              title={tab === "archived" ? "No archived chats." : "No chats yet"}
+            >
+              <p>
+                {tab === "archived"
+                  ? "Chats you archive are kept here, out of your recents."
+                  : "Your conversations will show up here."}
+              </p>
+              {tab !== "archived" && onNew && (
+                <div className="empty-starters">
+                  <button onClick={onNew}>
+                    <Plus />
+                    Start a chat
+                  </button>
+                </div>
+              )}
+            </Empty>
+          ))}
       </div>
       {confirm && (
         <Modal
