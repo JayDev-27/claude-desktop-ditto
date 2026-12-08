@@ -2737,6 +2737,11 @@ test("a very long paste becomes a Pasted text attachment", async ({ page }) => {
   await paste("x".repeat(5000));
   await expect(page.getByRole("button", { name: "Remove Pasted text.txt" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove Pasted text 2.txt" })).toBeVisible();
+  // Each shows as a card with its first lines and its length, like Claude's.
+  const card = page.getByRole("button", { name: "Preview Pasted text.txt" });
+  await expect(card.locator(".file-card-text")).toContainText("log line");
+  await expect(card).toContainText("Pasted");
+  await expect(card).toContainText("120 lines");
   await expect(box).toHaveValue("short note");
 
   // Clicking a text attachment previews it; Remove in the preview drops it.

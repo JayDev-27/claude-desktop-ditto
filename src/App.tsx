@@ -4152,7 +4152,7 @@ export function App({
             )}
             {files.map((f, i) =>
               f.mime ? (
-                <span key={i} className="image-chip">
+                <span key={i} className="image-chip image-card">
                   <button aria-label={"Mark up " + f.name} title="Mark up" onClick={() => setMarkup(i)}>
                     <img alt="" src={safeImage("data:" + f.mime + ";base64," + f.content)} />
                     {f.name}
@@ -4166,10 +4166,17 @@ export function App({
                   </button>
                 </span>
               ) : (
-                <span key={i} className="file-chip">
+                // Like Claude's, a text file or long paste is a small card showing its first lines.
+                <span key={i} className="file-chip file-card">
                   <button aria-label={"Preview " + f.name} title="Preview" onClick={() => setPreviewFile(i)}>
-                    <FileText />
-                    {f.name}
+                    <span className="file-card-text" aria-hidden="true">
+                      {f.content.split("\n").slice(0, 6).join("\n").slice(0, 400)}
+                    </span>
+                    <span className="file-card-foot">
+                      <FileText />
+                      <span className="file-card-name">{/^Pasted text/.test(f.name) ? "Pasted" : f.name}</span>
+                      <small>{f.content.replace(/\n$/, "").split("\n").length.toLocaleString()} lines</small>
+                    </span>
                   </button>
                   <button
                     aria-label={"Remove " + f.name}
