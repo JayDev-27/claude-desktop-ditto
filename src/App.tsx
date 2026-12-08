@@ -5382,20 +5382,42 @@ export function App({
                                     (c) =>
                                       c.function.name === "read_project_file" || c.function.name === "propose_file",
                                   )
-                                  .map((c) => (
-                                    <button
-                                      className="tool-request"
-                                      key={c.id}
-                                      disabled={!requests.some((r) => r.id === c.id)}
-                                      onClick={() => setReview(c)}
-                                    >
-                                      <FileCode2 />
-                                      {c.function.name === "propose_file"
-                                        ? "Review proposed edit"
-                                        : "Review file request"}
-                                      <ChevronRight />
-                                    </button>
-                                  ))}
+                                  .map((c) => {
+                                    const write = c.function.name === "propose_file";
+                                    const result = thread.messages.find((v) => v.callId === c.id);
+                                    if (result) {
+                                      // Once decided, the chip says what happened, like Claude Code's "Edited file".
+                                      let path = "";
+                                      try {
+                                        path = JSON.parse(c.function.arguments).path ?? "";
+                                      } catch {
+                                        /* Shown without a name. */
+                                      }
+                                      const declined = result.content === "User declined this request.";
+                                      return (
+                                        <span
+                                          className={"tool-request done" + (declined ? " declined" : "")}
+                                          key={c.id}
+                                        >
+                                          {declined ? <X /> : <Check />}
+                                          {(declined ? "Declined " : write ? "Edited " : "Read ") +
+                                            (path ? leaf(path) : "a file")}
+                                        </span>
+                                      );
+                                    }
+                                    return (
+                                      <button
+                                        className="tool-request"
+                                        key={c.id}
+                                        disabled={!requests.some((r) => r.id === c.id)}
+                                        onClick={() => setReview(c)}
+                                      >
+                                        <FileCode2 />
+                                        {write ? "Review proposed edit" : "Review file request"}
+                                        <ChevronRight />
+                                      </button>
+                                    );
+                                  })}
                                 {m.activity?.length && (!m.steps || s.settings.transcriptView === "verbose") && (
                                   <details
                                     className="activity-log"

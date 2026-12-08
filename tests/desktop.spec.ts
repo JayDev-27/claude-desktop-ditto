@@ -43,10 +43,13 @@ test("project edit requires diff review and continues with the tool result", asy
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Edit the greeting");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await page.getByRole("button", { name: "Review proposed edit" }).click();
-  await expect(page.getByRole("dialog").getByText("Original", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").locator(".diff .remove", { hasText: "Original" })).toBeVisible();
+  // Like Claude Code's diff: the change counts beside the path.
+  await expect(page.getByRole("dialog").locator(".diff-stats")).toHaveText("+1−1");
   expect(await page.evaluate(() => (window as any).applied)).toBeUndefined();
   await page.getByRole("button", { name: "Apply edit", exact: true }).click();
   await expect(page.getByText("Tool result added")).toBeVisible();
+  await expect(page.getByText("Edited welcome.txt")).toBeVisible();
   await expect(page.getByText("Here is the greeting.")).toBeVisible();
   expect(await page.evaluate(() => (window as any).applied.after)).toBe("Hello, Ditto!\n");
 });

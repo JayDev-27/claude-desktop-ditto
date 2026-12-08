@@ -449,6 +449,16 @@ export function Review({
       live = false;
     };
   }, [root, path, write, after, call.function.name]);
+  const rows = diffLines(before || "", after || "").flatMap((part) =>
+    part.value
+      .replace(/\n$/, "")
+      .split("\n")
+      .map((text) => ({ text, kind: part.added ? "add" : part.removed ? "remove" : "" })),
+  );
+  const stats = {
+    added: rows.filter((r) => r.kind === "add").length,
+    removed: rows.filter((r) => r.kind === "remove").length,
+  };
   const approve = async () => {
     setBusy(true);
     try {
@@ -464,7 +474,16 @@ export function Review({
   return (
     <Modal title={write ? "Review file edit" : "Review file read"} close={close} wide>
       <div className="form">
-        <strong>{path}</strong>
+        <div className="review-head">
+          <strong>{path}</strong>
+          {ready && write && (
+            <span className="diff-stats">
+              {before === null && <span className="diff-new">New file</span>}
+              <span className="diff-plus">+{stats.added}</span>
+              <span className="diff-minus">−{stats.removed}</span>
+            </span>
+          )}
+        </div>
         <small>
           {write
             ? "Applying writes this change to the selected project."
@@ -473,17 +492,19 @@ export function Review({
         {error && <p className="notice">{error}</p>}
         {ready &&
           (write ? (
-            <pre className="diff">
-              {diffLines(before || "", after || "").map((part, i) => (
-                <span key={i} className={part.added ? "add" : part.removed ? "remove" : ""}>
-                  {part.value}
+            // Like Claude Code's diff: one row per line, with a + or − in the gutter.
+            <pre className="diff diff-gutter">
+              {rows.map((r, i) => (
+                <span key={i} className={r.kind}>
+                  <i aria-hidden="true">{r.kind === "add" ? "+" : r.kind === "remove" ? "−" : " "}</i>
+                  {r.text || " "}
                 </span>
               ))}
             </pre>
           ) : (
             <pre>{before}</pre>
           ))}
-        <div className="actions">
+        <div className="actions end">
           <button disabled={busy} onClick={() => finish("User declined this request.")}>
             Decline
           </button>

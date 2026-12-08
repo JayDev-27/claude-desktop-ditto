@@ -6638,3 +6638,61 @@ button.sectionlabel.section-toggle:hover {
   height: 15px;
   color: var(--muted);
 }
+
+/* File edit review, like Claude Code's: path with +/− counts, and a gutter per line. */
+.review-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.diff-stats {
+  display: inline-flex;
+  gap: 6px;
+  font: 500 12px var(--font-mono);
+}
+.diff-plus {
+  color: #79b994;
+}
+.diff-minus {
+  color: #dd9288;
+}
+.diff-new {
+  font-family: inherit;
+  color: var(--muted);
+}
+.diff.diff-gutter {
+  padding: 8px 0;
+  white-space: pre;
+  overflow-x: auto;
+}
+.diff.diff-gutter span {
+  padding: 0 12px 0 0;
+  min-width: max-content;
+}
+.diff.diff-gutter i {
+  display: inline-block;
+  width: 26px;
+  text-align: center;
+  font-style: normal;
+  opacity: 0.8;
+  user-select: none;
+}
+.tool-request.done {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  border-radius: 8px;
+  cursor: default;
+  color: var(--muted);
+}
+.tool-request.done svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: #79b994;
+}
+.tool-request.declined svg {
+  color: var(--muted);
+}
