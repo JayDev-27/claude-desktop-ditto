@@ -2856,7 +2856,21 @@ export function App({
       label: "Project options for " + leaf(path),
       items: [
         ...(mode === "chat"
-          ? [{ label: "New chat", icon: <MessageCircle />, onSelect: () => newChat("chat", path) }]
+          ? [
+              { label: "New chat", icon: <MessageCircle />, onSelect: () => newChat("chat", path) },
+              (s.settings.starredProjects ?? []).includes(path)
+                ? {
+                    label: "Unstar",
+                    icon: <StarOff />,
+                    onSelect: () =>
+                      patch({ starredProjects: (s.settings.starredProjects ?? []).filter((v) => v !== path) }),
+                  }
+                : {
+                    label: "Star",
+                    icon: <Star />,
+                    onSelect: () => patch({ starredProjects: [...(s.settings.starredProjects ?? []), path] }),
+                  },
+            ]
           : []),
         {
           label: mode === "chat" ? "New code session" : "New session",
@@ -3228,6 +3242,9 @@ export function App({
       }
     },
   });
+  // Starred projects show in Chat's sidebar, as long as Ditto still has the folder.
+  const starredProjects =
+    mode === "chat" ? (s.settings.starredProjects ?? []).filter((p) => s.projects.includes(p)) : [];
   const threadRow = (t: Thread) => (
     <div
       key={t.id}
@@ -4634,12 +4651,27 @@ export function App({
                 </button>
               )}
             </nav>
-            {sidebarRecent.some((t) => t.pinned) && (
+            {(sidebarRecent.some((t) => t.pinned) || starredProjects.length > 0) && (
               <>
                 <div className="sectionlabel">
                   {mode === "chat" ? <Star /> : <Pin />}
                   {mode === "chat" ? "Starred" : "Pinned"}
                 </div>
+                {starredProjects.map((p) => (
+                  <div
+                    key={p}
+                    className={"thread-row starred-project" + (page === "project" && s.root === p ? " selected" : "")}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      openProjectMenu(p, { x: e.clientX, y: e.clientY });
+                    }}
+                  >
+                    <button onClick={() => openProject(p)}>
+                      <FolderOpen />
+                      {leaf(p)}
+                    </button>
+                  </div>
+                ))}
                 {sidebarRecent.filter((t) => t.pinned).map(threadRow)}
               </>
             )}

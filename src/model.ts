@@ -235,6 +235,8 @@ export type Settings = {
   chatStyle?: string;
   /** Styles you wrote, like Claude's "Create & edit styles". */
   customStyles?: { id: string; name: string; prompt: string }[];
+  /** Project folders starred in Chat; they sit under Starred in the sidebar, like Claude's. */
+  starredProjects?: string[];
   /** Interface zoom, like ⌘+ / ⌘− in Claude Desktop (1 = 100%). */
   zoom?: number;
   claudeModel: string;

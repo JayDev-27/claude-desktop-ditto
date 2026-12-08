@@ -4294,3 +4294,23 @@ test("Settings has Capabilities, like Claude's, and it shares switches with the 
   await page.getByRole("button", { name: "Add context" }).click();
   await expect(page.getByRole("menuitemcheckbox", { name: "Web search" })).toHaveAttribute("aria-checked", "true");
 });
+
+test("A starred project sits under Starred in Chat's sidebar, like Claude's", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("textbox", { name: "What are you working on?" }).fill("Garden");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Project options for Garden" }).click();
+  await page.getByRole("menuitem", { name: "Star", exact: true }).click();
+  const sidebar = page.getByRole("complementary");
+  await expect(sidebar.getByText("Starred", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "All projects" }).click();
+  await sidebar.locator(".starred-project").getByRole("button", { name: "Garden" }).click();
+  await expect(page.getByRole("heading", { name: "Garden" })).toBeVisible();
+  await sidebar.locator(".starred-project").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Unstar" }).click();
+  await expect(sidebar.locator(".starred-project")).toHaveCount(0);
+  await expect(sidebar.getByText("Starred", { exact: true })).toHaveCount(0);
+});

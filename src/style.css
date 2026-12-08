@@ -6538,3 +6538,11 @@ button.sectionlabel.section-toggle:hover {
   width: 14px;
   height: 14px;
 }
+
+.starred-project > button svg {
+  width: 14px;
+  height: 14px;
+  margin-right: 7px;
+  flex: none;
+  color: var(--muted);
+}
