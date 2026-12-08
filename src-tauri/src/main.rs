@@ -6,6 +6,7 @@ mod gateway;
 mod git;
 mod harness;
 mod login;
+mod market;
 mod mcp;
 mod opencode;
 mod pets;
@@ -696,6 +697,10 @@ fn main() {
             git::git_create_pr,
             git::git_pr_feedback,
             web::web_search,
+            market::plugin_market,
+            market::market_plugin,
+            market::refresh_market,
+            market::market_skill,
             web::fetch_page,
             provider::set_search_key,
             provider::has_search_key,

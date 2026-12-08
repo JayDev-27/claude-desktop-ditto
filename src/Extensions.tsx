@@ -5,10 +5,12 @@ import { uid, type Store, type Skill, type Attachment, type Server } from "./mod
 import { Modal, IconButton, Toggle } from "./UI";
 import { kindLabel, type ClaudeCatalog, type CodexCatalog } from "./ClaudeCode";
 import PluginLogo from "./PluginLogo";
+import { Marketplace } from "./Marketplace";
 
 /** "1 skill", "2 skills". */
 const count = (n: number, word: string) => n + " " + word + (n === 1 ? "" : "s");
 type Tool = { name: string; description?: string; inputSchema?: unknown };
+export type PluginTab = "all" | "skills" | "servers" | "claude" | "codex" | "browse" | "library";
 type Props = {
   s: Store;
   update: (fn: (s: Store) => Store) => void;
@@ -16,7 +18,7 @@ type Props = {
   attach: (v: Attachment) => void;
   notify: (v: string) => void;
   runCommand: (name: string) => void;
-  initialTab?: "all" | "skills" | "servers" | "claude" | "codex";
+  initialTab?: PluginTab;
 };
 export function Extensions({ s, update, chooseSkill, attach, notify, runCommand, initialTab = "all" }: Props) {
   const [claude, setClaude] = useState<ClaudeCatalog | null>(null),
@@ -29,10 +31,12 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
       })
       .catch((e) => setClaudeIssue(String(e)));
   const [codex, setCodex] = useState<CodexCatalog | null>(null);
-  useEffect(() => {
+  const loadCodex = () =>
     native<CodexCatalog>("codex_catalog")
       .then(setCodex)
       .catch(() => setCodex(null));
+  useEffect(() => {
+    void loadCodex();
   }, []);
   useEffect(() => {
     void loadClaude();
@@ -44,7 +48,7 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
     servers: Omit<Server, "id">[];
     skipped: string[];
   } | null>(null);
-  const [tab, setTab] = useState<"all" | "skills" | "servers" | "claude" | "codex">(initialTab),
+  const [tab, setTab] = useState<PluginTab>(initialTab),
     [form, setForm] = useState(false),
     [name, setName] = useState(""),
     [command, setCommand] = useState(""),
@@ -137,6 +141,8 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
             ["codex", "Codex"],
             ["servers", "Connectors"],
             ["skills", "Skills"],
+            ["browse", "Browse plugins"],
+            ["library", "Browse skills"],
           ] as const
         ).map(([id, label]) => (
           <button key={id} aria-pressed={tab === id} className={tab === id ? "current" : ""} onClick={() => setTab(id)}>
@@ -144,6 +150,23 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
           </button>
         ))}
       </div>
+      {(tab === "browse" || tab === "library") && (
+        <Marketplace
+          kind={tab === "browse" ? "plugins" : "skills"}
+          notify={notify}
+          installed={s.skills.map((v) => v.name)}
+          addSkill={(name, content) =>
+            update((a) => ({
+              ...a,
+              skills: [...a.skills.filter((v) => v.name !== name), { id: uid(), name, content }],
+            }))
+          }
+          changed={() => {
+            void loadClaude();
+            void loadCodex();
+          }}
+        />
+      )}
       {(tab === "claude" || tab === "all") && (
         <section className="claude-plugins">
           {tab === "all" && <h2>Claude Code</h2>}
@@ -285,7 +308,7 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
           )}
         </section>
       )}
-      {tab !== "servers" && tab !== "claude" && tab !== "codex" && (
+      {(tab === "all" || tab === "skills") && (
         <div className="cards">
           {s.skills.map((v) => (
             <article className="card" key={v.id}>
@@ -312,7 +335,7 @@ export function Extensions({ s, update, chooseSkill, attach, notify, runCommand,
           ))}
         </div>
       )}
-      {tab !== "skills" && tab !== "claude" && tab !== "codex" && (
+      {(tab === "all" || tab === "servers") && (
         <>
           {tab === "servers" && s.servers.length === 0 && (
             <div className="empty">

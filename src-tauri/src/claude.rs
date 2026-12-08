@@ -33,7 +33,7 @@ pub fn clean_env(c: &mut Command) {
 }
 
 /// Minimal YAML front matter reader for `name` and `description`.
-fn front_matter(text: &str) -> Map<String, Value> {
+pub(crate) fn front_matter(text: &str) -> Map<String, Value> {
     let mut out = Map::new();
     let mut lines = text.lines();
     if lines.next().map(str::trim) != Some("---") {
@@ -166,7 +166,7 @@ const BUILTIN: &[(&str, &str)] = &[
 ];
 
 /// A plugin's own logo file as a data URL, so the real brand mark shows.
-fn logo(dir: &Path, rel: Option<&str>) -> Option<String> {
+pub(crate) fn logo(dir: &Path, rel: Option<&str>) -> Option<String> {
     use base64::Engine;
     let rel = rel?.trim_start_matches("./");
     let p = dir.join(rel);
@@ -259,7 +259,7 @@ pub fn codex_catalog() -> Result<Value> {
     Ok(json!({"skills": skill_list, "plugins": plugins}))
 }
 
-fn read_json(p: &Path) -> Value {
+pub(crate) fn read_json(p: &Path) -> Value {
     std::fs::read_to_string(p)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())

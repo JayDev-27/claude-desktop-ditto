@@ -126,7 +126,7 @@ import {
 } from "./model";
 import { desktop, native, persist, stream, agentTurn, type Approval } from "./bridge";
 import { Avatar, Settings, duration, safeImage, usageToday, type SettingTab } from "./Settings";
-import { Extensions } from "./Extensions";
+import { Extensions, type PluginTab } from "./Extensions";
 import { Inspector, Review } from "./Inspector";
 import { Pet, floatPet, stateFor } from "./Pet";
 import { Choice, Empty, IconButton, Elapsed, LiveMark, Mark, Modal, Smooth, Toggle, Verb } from "./UI";
@@ -623,7 +623,7 @@ export function App({
     [atBottom, setAtBottom] = useState(true),
     [starter, setStarter] = useState<string | null>(null),
     [split, setSplit] = useState<string | null>(null),
-    [pluginTab, setPluginTab] = useState<"all" | "skills" | "servers" | "claude">("all"),
+    [pluginTab, setPluginTab] = useState<PluginTab>("all"),
     [art, setArt] = useState<ReturnType<typeof artifacts>[number] | null>(null),
     [collapsed, setCollapsed] = useState<string[]>([]),
     [finished, setFinished] = useState(false);
@@ -3920,7 +3920,7 @@ export function App({
                     label: "Plugins",
                     icon: <Plug />,
                     items: [
-                      { label: "Browse plugins", onSelect: () => openPlugins("all") },
+                      { label: "Browse plugins", onSelect: () => openPlugins("browse") },
                       { label: "Manage plugins", onSelect: () => openPlugins("claude") },
                     ],
                   },

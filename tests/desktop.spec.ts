@@ -3621,3 +3621,54 @@ test("An HTML code block in a reply opens a live preview, like an artifact", asy
   const previews: string[] = await page.evaluate(() => (window as any).previews);
   expect(previews.map((v) => v.trim())).toEqual(["<!doctype html><h1>Hello preview</h1>"]);
 });
+
+test("The plugin marketplace browses, filters and installs plugins, and adds skills", async ({ page }) => {
+  await workspace(page);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Plugins").click();
+  await button("Browse plugins").click();
+  const market = page.getByRole("region", { name: "Plugin marketplace" });
+  await expect(market).toContainText("3 plugins · from 2 marketplaces");
+  await expect(market.locator(".market-card")).toHaveCount(3);
+  // Made for Codex, then a search.
+  await market.getByRole("button", { name: "Codex", exact: true }).click();
+  await expect(market.locator(".market-card")).toHaveCount(1);
+  await market.getByRole("button", { name: "All", exact: true }).click();
+  await market.getByRole("button", { name: "Productivity" }).click();
+  await expect(market.locator(".market-card")).toHaveCount(1);
+  await market.getByRole("button", { name: "All categories" }).click();
+  await market.getByRole("textbox", { name: "Search plugins" }).fill("pull requests");
+  await expect(market.locator(".market-card")).toHaveCount(2);
+  await expect(market).toContainText("2 plugins match “pull requests”");
+
+  // Install asks first, then uses the tool's own installer.
+  await market.getByRole("button", { name: "Install code-review" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Install only ones you trust");
+  await dialog.getByRole("button", { name: "Install", exact: true }).click();
+  await expect(page.getByText("Installed code-review. New Claude Code sessions can use it.")).toBeVisible();
+  await expect(market.getByRole("button", { name: "Remove code-review" })).toContainText("Installed");
+  await market.getByRole("button", { name: "Remove github" }).click();
+  await expect(page.getByText("Removed github from Claude Code.")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).marketCalls)).toEqual([
+    { tool: "claude", id: "code-review@claude-plugins-official", install: true },
+    { tool: "claude", id: "github@claude-plugins-official", install: false },
+  ]);
+
+  // A failed install says why.
+  await page.evaluate(() => ((window as any).marketError = "marketplace not found"));
+  await market.getByRole("textbox", { name: "Search plugins" }).fill("");
+  await market.getByRole("button", { name: "Install Linear" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Install", exact: true }).click();
+  await expect(page.getByText("Couldn't install Linear: marketplace not found")).toBeVisible();
+
+  // Skills from the marketplaces join your own.
+  await button("Browse skills").click();
+  const library = page.getByRole("region", { name: "Skill library" });
+  await expect(library.locator(".market-card")).toHaveCount(2);
+  await library.getByRole("button", { name: "Add check-diff" }).click();
+  await expect(page.getByText("Added check-diff to your skills")).toBeVisible();
+  await expect(library.getByRole("button", { name: "Added check-diff" })).toBeDisabled();
+  await button("Skills").click();
+  await expect(page.locator(".card", { hasText: "check-diff" })).toContainText("Look for bugs");
+});

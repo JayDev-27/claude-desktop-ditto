@@ -5610,3 +5610,214 @@ button.sectionlabel.section-toggle:hover {
   flex: none;
   opacity: 0.8;
 }
+
+/* Plugin and skill marketplace */
+.market {
+  display: grid;
+  gap: 14px;
+  margin-top: 6px;
+}
+.market-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.market-search {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  border-radius: 9px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.market-search:focus-within {
+  border-color: var(--muted);
+}
+.market-search svg {
+  width: 15px;
+  height: 15px;
+}
+.market-search input {
+  flex: 1;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  padding: 8px 0;
+}
+.market .segmented {
+  display: flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--hover);
+}
+.market .segmented button {
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.market .segmented button[aria-pressed="true"] {
+  background: var(--float);
+  color: var(--text);
+  box-shadow: 0 1px 2px #0000001f;
+}
+.market-refresh {
+  padding: 7px 10px;
+  background: var(--hover);
+  font-size: 12px;
+  gap: 6px;
+}
+.market-refresh svg,
+.market-card-foot svg,
+.market-loading svg {
+  width: 14px;
+  height: 14px;
+}
+.market-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.market-chips button {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.market-chips button[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--bg);
+  border-color: transparent;
+}
+.market-count {
+  font-size: 12px;
+  margin: 0;
+}
+.market-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+.market-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px;
+  border-radius: 12px;
+  background: var(--float);
+  border: 1px solid var(--border);
+}
+.market-card-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.market-card-head > div {
+  min-width: 0;
+}
+.market-card h3 {
+  font-size: 14px;
+  font-weight: 550;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.market-card-head small {
+  display: block;
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.market-card p {
+  flex: 1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.market-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.market-card-foot small {
+  flex: 1;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.market-card-foot a {
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  padding: 5px;
+  border-radius: 6px;
+}
+.market-card-foot a:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.market-card-foot button {
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  gap: 5px;
+  border-radius: 8px;
+}
+.market-installed {
+  background: var(--hover);
+  color: var(--text);
+}
+.market-installed:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+.market-skill-icon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--hover);
+  color: var(--accent);
+}
+.market-skill-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.market-more {
+  justify-self: center;
+  padding: 8px 16px;
+  background: var(--hover);
+  font-size: 12.5px;
+}
+.spin {
+  animation: market-spin 0.9s linear infinite;
+}
+@keyframes market-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

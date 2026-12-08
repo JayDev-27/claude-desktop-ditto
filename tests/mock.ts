@@ -277,6 +277,73 @@ export async function workspace(page: Page) {
           w.pluginToggle = a;
           return;
         }
+        if (cmd === "plugin_market") {
+          w.marketLoads = (w.marketLoads ?? 0) + 1;
+          return {
+            marketplaces: [
+              { tool: "claude", name: "claude-plugins-official" },
+              { tool: "codex", name: "openai-curated" },
+            ],
+            plugins: [
+              {
+                id: "code-review@claude-plugins-official",
+                tool: "claude",
+                marketplace: "claude-plugins-official",
+                name: "code-review",
+                description: "Review pull requests with several agents",
+                category: "development",
+                developer: "Anthropic",
+                installed: false,
+              },
+              {
+                id: "github@claude-plugins-official",
+                tool: "claude",
+                marketplace: "claude-plugins-official",
+                name: "github",
+                description: "Work with GitHub issues and pull requests",
+                category: "development",
+                developer: "GitHub",
+                installed: true,
+              },
+              {
+                id: "linear@openai-curated",
+                tool: "codex",
+                marketplace: "openai-curated",
+                name: "Linear",
+                description: "Find and reference issues and projects.",
+                category: "Productivity",
+                developer: "OpenAI",
+                brandColor: "#5E6AD2",
+                installed: false,
+              },
+            ],
+            skills: [
+              {
+                id: "/m/plugins/review/skills/check/SKILL.md",
+                name: "check-diff",
+                description: "Check a diff for bugs",
+                plugin: "code-review",
+                tool: "claude",
+                marketplace: "claude-plugins-official",
+              },
+              {
+                id: "/m/plugins/linear/skills/linear/SKILL.md",
+                name: "linear",
+                description: "Triage Linear issues",
+                plugin: "Linear",
+                tool: "codex",
+                marketplace: "openai-curated",
+              },
+            ],
+          };
+        }
+        if (cmd === "market_plugin") {
+          (w.marketCalls ||= []).push(a);
+          if (w.marketError) throw w.marketError;
+          return;
+        }
+        if (cmd === "market_skill") return "---\nname: check-diff\n---\nLook for bugs in " + a.path;
+        if (cmd === "refresh_market") return;
         if (cmd === "codex_pets") return [];
         if (cmd === "codex_auth") return { loggedIn: true, authMethod: "chatgpt" };
         if (cmd === "opencode_models")
