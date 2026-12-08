@@ -10,7 +10,7 @@ import { highlightCode } from "./highlight";
 import { Secret, hasSecret, maskSecrets, rehypeSecrets, useMermaid } from "./richText";
 import { Chart, chartPrompt, parseChart } from "./Chart";
 import { speak } from "./speech";
-import { ArtifactView } from "./ArtifactView";
+import { ArtifactView, previewKind } from "./ArtifactView";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
@@ -327,6 +327,9 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
   const secret = hasSecret(text);
   const [shown, setShown] = useState(false);
   const showDiagram = drawable && view === "diagram";
+  // A web page or SVG opens in the artifact viewer, like Claude's artifact card.
+  const kind = previewKind({ language, content: text });
+  const previewable = kind === "web" || kind === "svg";
   const visible = secret && !shown ? maskSecrets(text) : text;
   const html = useMemo(
     () => (isMermaid ? undefined : highlightCode(visible, language.toLowerCase())),
@@ -355,6 +358,17 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
               onClick={() => setShown((v) => !v)}
             >
               {shown ? <EyeOff /> : <Eye />}
+            </button>
+          )}
+          {previewable && (
+            <button
+              type="button"
+              aria-label="Preview"
+              title="Open a live preview"
+              onClick={() => window.dispatchEvent(new CustomEvent("ditto:preview", { detail: text }))}
+            >
+              <Eye />
+              Preview
             </button>
           )}
           <button
@@ -845,6 +859,20 @@ export function App({
     };
     window.addEventListener("mouseup", onMouse);
     return () => window.removeEventListener("mouseup", onMouse);
+  }, []);
+  // A code block's Preview button opens that block (latest version) in the artifact viewer.
+  const threadsRef = useRef(s.threads);
+  threadsRef.current = s.threads;
+  useEffect(() => {
+    const onPreview = (e: Event) => {
+      const text = (e as CustomEvent<string>).detail;
+      const all = artifacts(threadsRef.current);
+      const same = (v: string) => v.replace(/\n$/, "") === text;
+      const found = all.find((a) => same(a.content)) ?? all.find((a) => a.versions.some(same));
+      if (found) setArt(found);
+    };
+    window.addEventListener("ditto:preview", onPreview);
+    return () => window.removeEventListener("ditto:preview", onPreview);
   }, []);
   const library = artifacts(s.threads.filter((t) => !t.incognito)),
     recent = s.threads.filter((t) => !t.archived && !t.incognito).sort((a, b) => b.at - a.at);

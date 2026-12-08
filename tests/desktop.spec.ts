@@ -3592,3 +3592,32 @@ test("A chat can be added to a project from its menu, and removed again", async 
   await expect(page.getByText("Removed from notes")).toBeVisible();
   await expect(page.getByRole("button", { name: /Project or folder/ })).toBeVisible();
 });
+
+test("An HTML code block in a reply opens a live preview, like an artifact", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const reply = "Here it is.\n\n```html\n<!doctype html><h1>Hello preview</h1>\n```\n\n```ts\nconst a = 1;\n```";
+    const threads = [
+      {
+        id: "c1",
+        title: "Landing page",
+        mode: "chat",
+        root: "",
+        at: Date.now(),
+        messages: [
+          { id: "u1", role: "user", content: "Make a page" },
+          { id: "a1", role: "assistant", content: reply, model: "fixture" },
+        ],
+      },
+    ];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", active: "c1", threads }));
+  });
+  await workspace(page);
+  // Only the page gets Preview; plain code doesn't.
+  await expect(page.getByRole("button", { name: "Preview", exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Landing page");
+  await expect(page.getByTitle("Landing page preview")).toBeVisible();
+  const previews: string[] = await page.evaluate(() => (window as any).previews);
+  expect(previews.map((v) => v.trim())).toEqual(["<!doctype html><h1>Hello preview</h1>"]);
+});
