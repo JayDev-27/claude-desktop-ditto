@@ -233,6 +233,61 @@ pub fn read_file(root: String, path: String, ws: State<Workspaces>) -> Result<Op
     }
     read_text(&p).map(Some)
 }
+/// Claude's "Add files" on a project page: copy the files you pick into the
+/// project folder (never over an existing file) so chats use them as knowledge.
+#[tauri::command]
+pub async fn add_project_files(
+    app: AppHandle,
+    root: String,
+    ws: State<'_, Workspaces>,
+) -> Result<Vec<String>> {
+    let root = ws.root(&root)?;
+    let picked = app
+        .dialog()
+        .file()
+        .blocking_pick_files()
+        .unwrap_or_default();
+    let sources = picked
+        .into_iter()
+        .map(|f| f.into_path().map_err(err))
+        .collect::<Result<Vec<_>>>()?;
+    copy_into(&root, &sources)
+}
+
+pub(crate) fn copy_into(root: &Path, sources: &[PathBuf]) -> Result<Vec<String>> {
+    let mut added = Vec::new();
+    for src in sources {
+        if !src.is_file() || src.metadata().map_err(err)?.len() > 50 * 1024 * 1024 {
+            continue;
+        }
+        let name = src
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or("A file has no usable name.")?;
+        let (stem, ext) = match name.rsplit_once('.') {
+            Some((a, b)) if !a.is_empty() => (a.to_owned(), format!(".{b}")),
+            _ => (name.to_owned(), String::new()),
+        };
+        // "notes.pdf", then "notes 2.pdf", "notes 3.pdf"…
+        let mut n = 1;
+        let dest = loop {
+            let candidate = if n == 1 {
+                name.to_owned()
+            } else {
+                format!("{stem} {n}{ext}")
+            };
+            let p = root.join(&candidate);
+            if fs::symlink_metadata(&p).is_err() {
+                break (p, candidate);
+            }
+            n += 1;
+        };
+        fs::copy(src, &dest.0).map_err(err)?;
+        added.push(dest.1);
+    }
+    Ok(added)
+}
+
 /// The text of a PDF or Office document in the project, for project knowledge
 /// like Claude's: Office files through macOS `textutil`, PDFs through PDFKit.
 #[tauri::command]
@@ -516,6 +571,28 @@ pub async fn import_skills(app: AppHandle) -> Result<Vec<Skill>> {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adds_files_to_a_project_without_overwriting() {
+        let root = tempfile::tempdir().unwrap();
+        let src = tempfile::tempdir().unwrap();
+        let a = src.path().join("notes.pdf");
+        std::fs::write(&a, "new").unwrap();
+        std::fs::write(root.path().join("notes.pdf"), "old").unwrap();
+        let added = super::copy_into(
+            root.path(),
+            &[a.clone(), a.clone(), src.path().join("missing.txt")],
+        )
+        .unwrap();
+        assert_eq!(added, ["notes 2.pdf", "notes 3.pdf"]);
+        assert_eq!(
+            std::fs::read_to_string(root.path().join("notes.pdf")).unwrap(),
+            "old"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.path().join("notes 2.pdf")).unwrap(),
+            "new"
+        );
+    }
     #[test]
     fn reads_office_and_pdf_documents() {
         let dir = tempfile::tempdir().unwrap();

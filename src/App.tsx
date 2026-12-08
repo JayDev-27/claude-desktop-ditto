@@ -3249,6 +3249,19 @@ export function App({
     instructions: "",
     files: null,
   });
+  /** Bumped after Add files, to read the project again. */
+  const [projectTick, setProjectTick] = useState(0);
+  const addProjectFiles = async () => {
+    if (!s.root) return;
+    try {
+      const added = await native<string[]>("add_project_files", { root: s.root });
+      if (!added.length) return;
+      setProjectTick((n) => n + 1);
+      notify(added.length === 1 ? `Added ${added[0]}` : `Added ${added.length} files`);
+    } catch (e) {
+      notify(String(e));
+    }
+  };
   useEffect(() => {
     if (page !== "project" || !s.root || instructions !== null) return;
     let live = true;
@@ -3271,7 +3284,7 @@ export function App({
     return () => {
       live = false;
     };
-  }, [page, s.root, instructions, instructionsFile]);
+  }, [page, s.root, instructions, instructionsFile, projectTick]);
   const claudeCode = code && s.settings.codeLayout === "claude";
   const latestUsage = thread?.messages
     .slice()
@@ -5461,6 +5474,10 @@ export function App({
                             ? projectInfo.files.length + (projectInfo.files.length === 1 ? " file" : " files")
                             : ""}
                         </small>
+                        <button onClick={() => void addProjectFiles()} disabled={!!projectInfo.problem}>
+                          <Plus />
+                          Add files
+                        </button>
                       </div>
                       {projectInfo.files === null ? (
                         <p className="muted">Reading files…</p>
@@ -5477,7 +5494,9 @@ export function App({
                           )}
                         </ul>
                       ) : (
-                        <p className="muted">This folder has no files yet.</p>
+                        <p className="muted">
+                          This folder has no files yet. Add documents, PDFs or code for this project's chats to use.
+                        </p>
                       )}
                       <p className="muted small" aria-label="Project knowledge">
                         {projectInfo.knowledge === undefined

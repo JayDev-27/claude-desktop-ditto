@@ -756,6 +756,7 @@ fn main() {
             workspace::project_files,
             workspace::read_file,
             workspace::read_document,
+            workspace::add_project_files,
             workspace::apply_edit,
             workspace::git_diff,
             workspace::attach_text,

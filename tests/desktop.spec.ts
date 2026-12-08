@@ -373,6 +373,49 @@ test("A project's PDFs and Word documents are knowledge for its chats, like Clau
   expect(await page.evaluate(() => (window as any).documents)).not.toContain("logo.png");
 });
 
+test("Add files puts documents into a project's knowledge, like Claude's project page", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, mode: "chat", threads: [], projects: ["/Users/ada/shop"], settings: {} }),
+    );
+  });
+  await workspace(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    const files = ["notes.md"];
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (cmd: string, a: any) => {
+      if (cmd === "project_files") return [...files];
+      if (cmd === "read_file") return a.path === "notes.md" ? "Opening hours are 9 to 5." : null;
+      if (cmd === "read_document") return "The lease ends in March 2028.";
+      if (cmd === "add_project_files") {
+        w.addedTo = a.root;
+        files.push("lease.pdf");
+        return ["lease.pdf"];
+      }
+      return invoke(cmd, a);
+    };
+  });
+  await page.getByRole("button", { name: "Projects" }).first().click();
+  await page.locator(".project-card", { hasText: "shop" }).click();
+  const panel = page.getByRole("region", { name: "Files" }).or(page.locator("section[aria-label=Files]"));
+  await expect(panel).toContainText("1 file");
+  await panel.getByRole("button", { name: "Add files" }).click();
+  await expect(page.getByText("Added lease.pdf")).toBeVisible();
+  await expect(panel).toContainText("2 files");
+  await expect(panel).toContainText("lease.pdf");
+  expect(await page.evaluate(() => (window as any).addedTo)).toBe("/Users/ada/shop");
+  // The new document is knowledge for the project's chats right away.
+  await page.getByRole("button", { name: "New chat", exact: true }).last().click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("When does the lease end?");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).chatBodies?.length ?? 0)).toBeGreaterThan(0);
+  const system = await page.evaluate(() => (window as any).chatBodies.at(-1).messages[0].content as string);
+  expect(system).toContain("The lease ends in March 2028.");
+});
+
 test("an artifact template opens in the Code composer for editing before sending", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Artifacts", exact: true }).click();

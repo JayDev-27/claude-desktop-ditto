@@ -5374,6 +5374,10 @@ button.sectionlabel.section-toggle:hover {
 .project-panel-head h2 {
   margin: 0;
 }
+.project-panel-head small {
+  margin: 0 auto 0 8px;
+  color: var(--muted);
+}
 .project-panel-head button {
   display: inline-flex;
   align-items: center;
