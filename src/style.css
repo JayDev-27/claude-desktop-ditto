@@ -6546,3 +6546,40 @@ button.sectionlabel.section-toggle:hover {
   flex: none;
   color: var(--muted);
 }
+
+.project-card {
+  position: relative;
+}
+.card-star {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+  fill: currentColor;
+}
+.title-star {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: 10px;
+  vertical-align: middle;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+}
+.title-star:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.title-star svg {
+  width: 18px;
+  height: 18px;
+}
+.title-star.on svg {
+  color: var(--accent);
+  fill: currentColor;
+}

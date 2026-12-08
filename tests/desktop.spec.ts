@@ -4306,7 +4306,10 @@ test("A starred project sits under Starred in Chat's sidebar, like Claude's", as
   await page.getByRole("menuitem", { name: "Star", exact: true }).click();
   const sidebar = page.getByRole("complementary");
   await expect(sidebar.getByText("Starred", { exact: true })).toBeVisible();
+  // The star beside the title shows it and can take it back.
+  await expect(page.getByRole("button", { name: "Unstar project" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "All projects" }).click();
+  await expect(page.locator(".project-card", { hasText: "Garden" }).getByLabel("Starred")).toBeVisible();
   await sidebar.locator(".starred-project").getByRole("button", { name: "Garden" }).click();
   await expect(page.getByRole("heading", { name: "Garden" })).toBeVisible();
   await sidebar.locator(".starred-project").click({ button: "right" });

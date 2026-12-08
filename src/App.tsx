@@ -5643,6 +5643,9 @@ export function App({
                           }}
                         >
                           <Folder />
+                          {(s.settings.starredProjects ?? []).includes(v) && (
+                            <Star className="card-star" aria-label="Starred" />
+                          )}
                           <h3>{leaf(v)}</h3>
                           <p>{projectGoals[v] || v}</p>
                           <small>
@@ -5664,7 +5667,29 @@ export function App({
                 </button>
                 <div className="page-title">
                   <div>
-                    <h1>{leaf(s.root)}</h1>
+                    <h1>
+                      {leaf(s.root)}
+                      {mode === "chat" && (
+                        <button
+                          type="button"
+                          className={"title-star" + ((s.settings.starredProjects ?? []).includes(s.root) ? " on" : "")}
+                          aria-label={
+                            (s.settings.starredProjects ?? []).includes(s.root) ? "Unstar project" : "Star project"
+                          }
+                          aria-pressed={(s.settings.starredProjects ?? []).includes(s.root)}
+                          onClick={() => {
+                            const list = s.settings.starredProjects ?? [];
+                            patch({
+                              starredProjects: list.includes(s.root)
+                                ? list.filter((v) => v !== s.root)
+                                : [...list, s.root],
+                            });
+                          }}
+                        >
+                          <Star />
+                        </button>
+                      )}
+                    </h1>
                     <p className="muted project-path">{s.root}</p>
                   </div>
                   <div className="project-actions">
