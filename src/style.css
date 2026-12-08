@@ -6433,3 +6433,26 @@ button.sectionlabel.section-toggle:hover {
   width: 16px;
   height: 16px;
 }
+
+/* Claude's Share button in the chat header. */
+.header-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  -webkit-app-region: no-drag;
+}
+.header-share:hover {
+  background: var(--hover);
+}
+.header-share svg {
+  width: 14px;
+  height: 14px;
+}

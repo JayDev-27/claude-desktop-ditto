@@ -4219,3 +4219,18 @@ test("A project's … menu and right-clicking its card offer its options, like C
   await page.locator(".project-card", { hasText: "Garden" }).click({ button: "right" });
   await expect(menu.getByRole("menuitem", { name: "Remove project" })).toBeVisible();
 });
+
+test("Share in a chat's header copies or saves the chat, which stays on this Mac", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Share chat" });
+  await expect(menu).toContainText("Chats stay on this Mac");
+  await expect(menu.getByRole("menuitem", { name: "Copy chat as Markdown" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Save as Markdown…" }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).saveDialogs?.at(-1))).toMatch(/\.md$/);
+});

@@ -51,6 +51,7 @@ import {
   Monitor,
   Gauge,
   CircleHelp,
+  Share,
   MessagesSquare,
   Info,
   KeyRound,
@@ -4896,6 +4897,44 @@ export function App({
               </button>
             ))}
           <span className="spacer" data-tauri-drag-region />
+          {page === "home" && mode === "chat" && thread && thread.messages.length > 0 && (
+            // Claude's Share; Ditto keeps chats on this Mac, so it copies or saves the chat instead of a link.
+            <button
+              type="button"
+              className="header-share"
+              aria-haspopup="menu"
+              onClick={(e) =>
+                setMenu({
+                  anchor: anchorBelow(e.currentTarget, "end"),
+                  label: "Share chat",
+                  header: "Chats stay on this Mac",
+                  items: [
+                    {
+                      label: "Copy chat as Markdown",
+                      icon: <Copy />,
+                      onSelect: () => void copy(transcript(thread)),
+                    },
+                    {
+                      label: "Save as Markdown…",
+                      icon: <ArrowDownToLine />,
+                      onSelect: () =>
+                        exportFile({
+                          name:
+                            thread.title
+                              .replace(/[^\w -]+/g, "")
+                              .slice(0, 60)
+                              .trim() + ".md" || "chat.md",
+                          content: transcript(thread),
+                        }).catch((err) => notify(String(err))),
+                    },
+                  ],
+                })
+              }
+            >
+              <Share />
+              Share
+            </button>
+          )}
           {page === "home" && mode === "chat" && (
             <IconButton
               label={incognito || thread?.incognito ? "Leave incognito" : "Incognito chat"}
