@@ -4201,3 +4201,21 @@ test("New project asks what it's for and makes the folder, like Claude's", async
   await page.getByRole("button", { name: "Projects", exact: true }).click();
   await expect(page.locator(".project-card", { hasText: "Trip to Kyoto" })).toContainText("1 chat · Updated just now");
 });
+
+test("A project's … menu and right-clicking its card offer its options, like Claude's", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByRole("textbox", { name: "What are you working on?" }).fill("Garden");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await page.getByRole("button", { name: "Project options for Garden" }).click();
+  const menu = page.getByRole("menu", { name: "Project options for Garden" });
+  await expect(menu.getByRole("menuitem", { name: "New chat" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Edit instructions" }).click();
+  await expect(page.getByRole("dialog", { name: "AGENTS.md" })).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "All projects" }).click();
+  await page.locator(".project-card", { hasText: "Garden" }).click({ button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Remove project" })).toBeVisible();
+});

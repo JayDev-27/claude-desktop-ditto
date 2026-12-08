@@ -2854,7 +2854,27 @@ export function App({
       anchor,
       label: "Project options for " + leaf(path),
       items: [
-        { label: "New session", icon: <Plus />, onSelect: () => newChat("code", path) },
+        ...(mode === "chat"
+          ? [{ label: "New chat", icon: <MessageCircle />, onSelect: () => newChat("chat", path) }]
+          : []),
+        {
+          label: mode === "chat" ? "New code session" : "New session",
+          icon: mode === "chat" ? <Code2 /> : <Plus />,
+          onSelect: () => newChat("code", path),
+        },
+        {
+          label: "Edit instructions",
+          icon: <Pencil />,
+          onSelect: () => {
+            openProject(path);
+            void native<string | null>("read_file", { root: path, path: instructionsFile })
+              .then((v) => {
+                setInitialInstructions(v);
+                setInstructions(v ?? "");
+              })
+              .catch((e) => notify(String(e)));
+          },
+        },
         ...(desktop
           ? ([
               {
@@ -2871,7 +2891,7 @@ export function App({
           : []),
         "separator",
         {
-          label: "Remove from sidebar",
+          label: mode === "chat" ? "Remove project" : "Remove from sidebar",
           icon: <Trash2 />,
           danger: true,
           disabled: s.threads.some((t) => t.root === path && running[t.id]),
@@ -5541,7 +5561,16 @@ export function App({
                       const chats = s.threads.filter((t) => t.root === v && !t.archived);
                       const last = Math.max(0, ...chats.map((t) => t.at));
                       return (
-                        <button className="card project-card" key={v} title={v} onClick={() => openProject(v)}>
+                        <button
+                          className="card project-card"
+                          key={v}
+                          title={v}
+                          onClick={() => openProject(v)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            openProjectMenu(v, { x: e.clientX, y: e.clientY });
+                          }}
+                        >
                           <Folder />
                           <h3>{leaf(v)}</h3>
                           <p>{projectGoals[v] || v}</p>
@@ -5568,6 +5597,12 @@ export function App({
                     <p className="muted project-path">{s.root}</p>
                   </div>
                   <div className="project-actions">
+                    <IconButton
+                      label={"Project options for " + leaf(s.root)}
+                      onClick={(e) => openProjectMenu(s.root, anchorBelow(e.currentTarget, "end"))}
+                    >
+                      <Ellipsis />
+                    </IconButton>
                     <button onClick={() => newChat("chat", s.root)}>
                       <MessageCircle />
                       New chat

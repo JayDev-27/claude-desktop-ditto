@@ -917,7 +917,7 @@ kbd {
 .row-end > button:not(.toggle),
 .page-title > button,
 .page-title-actions > button,
-.project-actions > button,
+.project-actions > button:not(.iconbutton),
 .card-foot > button,
 .inspector > button,
 .listrow > button:not(.iconbutton):not(.toggle) {
