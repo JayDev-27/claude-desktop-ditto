@@ -5336,8 +5336,13 @@ export function App({
                                     <span className="user-file" key={n} title={f.name}>
                                       <FileText />
                                       <span>
-                                        <b>{f.name}</b>
-                                        <small>{(f.name.split(".").pop() ?? "file").toUpperCase()}</small>
+                                        <b>{/^Pasted text/.test(f.name) ? "Pasted" : f.name}</b>
+                                        <small>
+                                          {/^Pasted text/.test(f.name)
+                                            ? f.content.replace(/\n$/, "").split("\n").length.toLocaleString() +
+                                              " lines"
+                                            : (f.name.split(".").pop() ?? "file").toUpperCase()}
+                                        </small>
                                       </span>
                                     </span>
                                   ),

@@ -2758,8 +2758,9 @@ test("a very long paste becomes a Pasted text attachment", async ({ page }) => {
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   // The attachment sits above the bubble, as a file card.
   const sent = page.locator(".user-files").last();
-  await expect(sent).toContainText("Pasted text.txt");
-  await expect(sent).not.toContainText("Pasted text 2.txt");
+  await expect(sent).toContainText("Pasted");
+  await expect(sent).toContainText("120 lines");
+  await expect(sent.locator(".user-file")).toHaveCount(1);
   await expect(page.locator(".attachments")).toHaveCount(0);
 });
 
