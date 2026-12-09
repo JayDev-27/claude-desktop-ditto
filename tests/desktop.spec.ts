@@ -1578,7 +1578,7 @@ test("Codex plugins show their real logos and Codex skills are listed", async ({
     "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAmElEQVR4nO3QMREAIBDAsJeGNKThDGRkoEP2Xmftc382OkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAK0BOkBrgA7QGqADtAboAO0BiFvySpwvu7kAAAAASUVORK5CYII=",
     "base64",
   );
-  await page.route(/google\.com\/s2\/favicons|github\.com\/[^/]+\.png/, (r) =>
+  await page.route(/^https:\/\/(www\.google\.com\/s2\/favicons|github\.com\/[^/]+\.png)/, (r) =>
     r.fulfill({ contentType: "image/png", body: icon }),
   );
   await workspace(page);
@@ -4135,7 +4135,7 @@ test("The app's security policy lets plugin and connector logos load", async () 
 });
 
 test("Partner plugins in Anthropic's marketplace show the partner's logo, not the Claude mark", async ({ page }) => {
-  await page.route(/google\.com\/s2\/favicons/, (r) =>
+  await page.route(/^https:\/\/www\.google\.com\/s2\/favicons/, (r) =>
     r.fulfill({
       contentType: "image/svg+xml",
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>',

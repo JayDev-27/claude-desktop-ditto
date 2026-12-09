@@ -14,11 +14,13 @@ const needsSignIn = (e?: string) => !!e && /sign in|sign-in/i.test(e);
 // Checks are kept while Ditto is open, so the page doesn't reconnect each visit.
 const checked: Record<string, Status> = {};
 
+/** A URL's host name, or "" when it isn't a URL. */
 const host = (url?: string) => {
+  if (!url) return "";
   try {
-    return url ? new URL(url).host : "";
+    return new URL(url).hostname;
   } catch {
-    return url ?? "";
+    return "";
   }
 };
 
@@ -30,7 +32,7 @@ export function ConnectorLogo({
   server: Pick<Server, "name" | "url" | "auth" | "site" | "icon">;
   size?: number;
 }) {
-  const github = server.auth === "github" || host(server.url).endsWith("githubcopilot.com");
+  const github = server.auth === "github" || /(^|\.)githubcopilot\.com$/.test(host(server.url));
   if (server.icon) return <PluginLogo name={server.name} logo={server.icon} size={size} />;
   if (!server.url)
     return (
@@ -175,7 +177,7 @@ export function Connectors({
                     {v.auth === "github" ? " · your GitHub CLI account" : ""}
                   </>
                 ) : v.url ? (
-                  host(v.url)
+                  host(v.url) || v.url
                 ) : (
                   [v.command, ...v.args].join(" ")
                 )}

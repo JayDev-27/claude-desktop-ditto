@@ -224,40 +224,23 @@ impl Drop for Connected {
     }
 }
 
-/// The Mac's IP addresses, by interface name.
+/// The Mac's IP addresses, by interface name, for interfaces that are up.
 fn addresses() -> Vec<(String, std::net::IpAddr)> {
-    let mut out = Vec::new();
-    // SAFETY: getifaddrs fills a linked list that we only read, then free once.
-    unsafe {
-        let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
-        if libc::getifaddrs(&mut head) != 0 {
-            return out;
-        }
-        let mut at = head;
-        while !at.is_null() {
-            let ifa = &*at;
-            if !ifa.ifa_addr.is_null() && ifa.ifa_flags & (libc::IFF_UP as u32) != 0 {
-                let name = std::ffi::CStr::from_ptr(ifa.ifa_name)
-                    .to_string_lossy()
-                    .into_owned();
-                match (*ifa.ifa_addr).sa_family as i32 {
-                    libc::AF_INET => {
-                        let sa = &*(ifa.ifa_addr as *const libc::sockaddr_in);
-                        let ip = std::net::Ipv4Addr::from(u32::from_be(sa.sin_addr.s_addr));
-                        out.push((name, ip.into()));
-                    }
-                    libc::AF_INET6 => {
-                        let sa = &*(ifa.ifa_addr as *const libc::sockaddr_in6);
-                        out.push((name, std::net::Ipv6Addr::from(sa.sin6_addr.s6_addr).into()));
-                    }
-                    _ => {}
-                }
-            }
-            at = ifa.ifa_next;
-        }
-        libc::freeifaddrs(head);
-    }
-    out
+    use nix::net::if_::InterfaceFlags;
+    let Ok(list) = nix::ifaddrs::getifaddrs() else {
+        return Vec::new();
+    };
+    list.filter(|i| i.flags.contains(InterfaceFlags::IFF_UP))
+        .filter_map(|i| {
+            let a = i.address?;
+            let ip: std::net::IpAddr = if let Some(v4) = a.as_sockaddr_in() {
+                v4.ip().into()
+            } else {
+                a.as_sockaddr_in6()?.ip().into()
+            };
+            Some((i.interface_name, ip))
+        })
+        .collect()
 }
 
 /// Where a phone on the same network can reach this Mac: a private IPv4

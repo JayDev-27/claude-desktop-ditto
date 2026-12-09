@@ -787,6 +787,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "libc",
+ "nix",
  "ort",
  "qrcode",
  "reqwest",
@@ -2296,6 +2297,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]

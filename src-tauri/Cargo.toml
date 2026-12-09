@@ -23,6 +23,7 @@ tokio = { version = "1", features = ["sync", "time", "io-util", "process", "macr
 tokio-util = "0.7"
 tempfile = "3"
 libc = "0.2"
+nix = { version = "0.31", default-features = false, features = ["net"] }
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
