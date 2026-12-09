@@ -17,6 +17,12 @@ import {
   BookOpen,
   ListTodo,
   Plug,
+  GitBranch,
+  Brain,
+  Smartphone,
+  MessagesSquare,
+  Activity,
+  Square,
 } from "lucide-react";
 import { TodoList, type Todo } from "./ClaudeCode";
 import { GitBar } from "./GitBar";
@@ -41,7 +47,22 @@ export function Inspector({
   notify,
   ask,
   autoFix,
+  place = "This computer",
+  memory,
+  remote,
+  sideChat,
+  background,
 }: {
+  /** Where the session runs: "This computer" or a cloud machine. */
+  place?: string;
+  /** Saved memory items, and a way to see them. */
+  memory?: { count: number; open: () => void };
+  /** This session's Remote Control switch. */
+  remote?: { on: boolean; set: (on: boolean) => void };
+  /** Opens a side chat beside this session, with its context. */
+  sideChat?: () => void;
+  /** Sessions working right now, for Background tasks. */
+  background?: { id: string; title: string; since: number; open: () => void; stop: () => void }[];
   /** The session's Auto-fix switch, when the session works in this folder. */
   autoFix?: { on: boolean; set: (on: boolean) => void };
   /** Puts a prompt and an attachment in the composer for you to send. */
@@ -62,11 +83,13 @@ export function Inspector({
   claudeLayout: boolean;
   openTerminal: () => void;
   chooseProject: () => void;
-  initialTab: "home" | "files" | "browser" | "diff";
+  initialTab: "home" | "files" | "browser" | "diff" | "tasks";
   close: () => void;
   attach: (v: Attachment) => void;
 }) {
-  const [tab, setTab] = useState<"home" | "files" | "diff" | "browser">(initialTab),
+  const [tab, setTab] = useState<"home" | "files" | "diff" | "browser" | "tasks">(initialTab),
+    [branch, setBranch] = useState(""),
+    [now, setNow] = useState(Date.now()),
     [list, setList] = useState<string[]>([]),
     [query, setQuery] = useState(""),
     [path, setPath] = useState(""),
@@ -109,13 +132,30 @@ export function Inspector({
       live = false;
     };
   }, [root, tab, refresh]);
+  // The branch for the Environment section.
+  useEffect(() => {
+    if (tab !== "home" || !root) return setBranch("");
+    let live = true;
+    native<{ branch: string }>("git_info", { root })
+      .then((v) => live && setBranch(v?.branch || ""))
+      .catch(() => live && setBranch(""));
+    return () => {
+      live = false;
+    };
+  }, [root, tab, refresh]);
+  // Background tasks show how long each has been working.
+  useEffect(() => {
+    if (tab !== "tasks") return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [tab]);
   useEffect(() => {
     let live = true;
     setPath("");
     setContent("");
     setError("");
     setList([]);
-    if (!root || tab === "home" || tab === "browser") {
+    if (!root || tab === "home" || tab === "browser" || tab === "tasks") {
       setBusy(false);
       return;
     }
@@ -164,10 +204,12 @@ export function Inspector({
                 ? "Files"
                 : tab === "browser"
                   ? "Browser"
-                  : "Changes"
+                  : tab === "tasks"
+                    ? "Background tasks"
+                    : "Changes"
             : "Project"}
         </b>
-        {tab !== "home" && tab !== "browser" && root && (
+        {tab !== "home" && tab !== "browser" && tab !== "tasks" && root && (
           <IconButton onClick={() => setRefresh((n) => n + 1)} label="Refresh project">
             <RefreshCw />
           </IconButton>
@@ -245,20 +287,49 @@ export function Inspector({
               </button>
             </div>
           )}
-          {root && shows("environment") && (
-            <div className="session-card">
+          {shows("environment") && (root || remote) && (
+            <div className="session-card env-card" aria-label="Environment">
               <span className="card-title">
                 <FolderOpen />
                 Environment
               </span>
-              <span className="card-body" title={root}>
-                This computer · {root.split("/").filter(Boolean).at(-1)}
-              </span>
+              <span className="env-row">{place}</span>
+              {root && (
+                <span className="env-row" title={root}>
+                  <FolderOpen />
+                  {root.split("/").filter(Boolean).at(-1)}
+                </span>
+              )}
+              {branch && (
+                <span className="env-row" aria-label={"Branch " + branch}>
+                  <GitBranch />
+                  {branch}
+                </span>
+              )}
               {instructions && (
-                <button className="card-link" onClick={instructions.edit}>
+                <button className="env-row env-link" onClick={instructions.edit}>
                   <BookOpen />
                   Instructions <small>{instructions.file}</small>
                 </button>
+              )}
+              {memory && (
+                <button className="env-row env-link" onClick={memory.open}>
+                  <Brain />
+                  Memory <small>{memory.count ? memory.count + " saved" : "None yet"}</small>
+                </button>
+              )}
+              {remote && (
+                <label className="env-row env-switch">
+                  <Smartphone />
+                  Remote Control
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="Remote Control for this session"
+                    checked={remote.on}
+                    onChange={(e) => remote.set(e.target.checked)}
+                  />
+                </label>
               )}
             </div>
           )}
@@ -298,19 +369,67 @@ export function Inspector({
           <button onClick={() => setTab("diff")}>
             <GitPullRequest />
             Changes
+            {stats && (stats.add || stats.del) ? (
+              <span className="launch-stat" aria-hidden="true">
+                <span className="diff-add">+{stats.add.toLocaleString()}</span>
+                <span className="diff-del">-{stats.del.toLocaleString()}</span>
+              </span>
+            ) : null}
+            <kbd aria-hidden="true">⇧⌘D</kbd>
           </button>
           <button onClick={() => setTab("browser")}>
             <Globe />
             Browser
+            <kbd aria-hidden="true">⇧⌘B</kbd>
           </button>
           <button onClick={() => setTab("files")}>
             <Files />
             Files
+            <kbd aria-hidden="true">⇧⌘F</kbd>
           </button>
           <button onClick={openTerminal}>
             <Terminal />
             Terminal
+            <kbd aria-hidden="true">⌘J</kbd>
           </button>
+          {sideChat && (
+            <button onClick={sideChat}>
+              <MessagesSquare />
+              Side chat
+              <kbd aria-hidden="true">⌘;</kbd>
+            </button>
+          )}
+          {background && (
+            <button onClick={() => setTab("tasks")}>
+              <Activity />
+              Background tasks
+              {background.length > 0 && (
+                <span className="launch-count" aria-hidden="true">
+                  {background.length}
+                </span>
+              )}
+            </button>
+          )}
+        </div>
+      )}
+      {tab === "tasks" && (
+        <div className="bg-tasks" aria-label="Background tasks">
+          {background?.length ? (
+            background.map((t) => (
+              <div key={t.id} className="bg-task">
+                <button className="bg-task-open" onClick={t.open}>
+                  <span className="bg-task-dot" />
+                  <span className="bg-task-title">{t.title}</span>
+                  <small>{elapsed(now - t.since)}</small>
+                </button>
+                <IconButton label={"Stop " + t.title} onClick={t.stop}>
+                  <Square />
+                </IconButton>
+              </div>
+            ))
+          ) : (
+            <p className="muted">Nothing is running in the background.</p>
+          )}
         </div>
       )}
       {claudeLayout && (
@@ -515,4 +634,12 @@ export function Review({
       </div>
     </Modal>
   );
+}
+
+/** "9m 52s", like Claude's running steps. */
+export function elapsed(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600),
+    m = Math.floor((s % 3600) / 60);
+  return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`;
 }

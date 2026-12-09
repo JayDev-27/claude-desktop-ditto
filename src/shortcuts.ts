@@ -56,7 +56,9 @@ export const shortcutGroups = (sendEnter: boolean): [string, Shortcut[]][] => [
     [
       ["Changes", "⌘ ⇧ D", "changes"],
       ["Browser", "⌘ ⇧ B", "browser"],
-      ["Terminal", "⌃ `", "terminal"],
+      ["Files", "⌘ ⇧ F", "files"],
+      ["Terminal", "⌘ J or ⌃ `", "terminal"],
+      ["Side chat", "⌘ ;", "side-chat"],
       ["Close focused pane", "⌘ \\", "close-pane"],
     ],
   ],

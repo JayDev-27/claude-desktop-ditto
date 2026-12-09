@@ -2494,10 +2494,16 @@ body.resizing * {
   }
 }
 .claude-code .composer {
-  grid-template-columns: 36px minmax(0, 1fr) 36px 37px;
+  grid-template-columns: 36px minmax(0, 1fr) 36px 37px 36px;
 }
 .claude-code .composer-bar > .send {
   grid-column: 4;
+}
+/* Voice mode sits at the right end, after send, as in Claude. */
+.claude-code .composer-bar > .voice-mode {
+  grid-column: 5;
+  grid-row: 2;
+  justify-self: center;
 }
 
 /* Companion pets: Codex atlas states and the floating desktop companion. */
@@ -7346,4 +7352,146 @@ button.sectionlabel.section-toggle:hover {
   flex: none;
   color: var(--muted);
   vertical-align: -1px;
+}
+
+/* Side panel: Environment rows, launcher shortcuts and Background tasks, as in Claude. */
+.env-card {
+  gap: 2px;
+}
+.env-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 13px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  min-width: 0;
+}
+.env-row svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--muted);
+}
+.env-row small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.env-link {
+  cursor: pointer;
+}
+.env-link:hover {
+  color: var(--accent, var(--text));
+}
+.env-switch input {
+  margin-left: auto;
+  appearance: none;
+  width: 30px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--line);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.env-switch input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.env-switch input:checked {
+  background: var(--accent, #d97757);
+}
+.env-switch input:checked::after {
+  transform: translateX(12px);
+}
+.env-switch input:focus-visible {
+  outline: 2px solid var(--accent, #d97757);
+  outline-offset: 2px;
+}
+.panel-launcher kbd {
+  margin-left: auto;
+  font: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+}
+.launch-stat {
+  display: inline-flex;
+  gap: 4px;
+  font-size: 12px;
+}
+.launch-count {
+  margin-left: auto;
+  font-size: 11px;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: var(--line);
+  text-align: center;
+}
+.bg-tasks {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 8px;
+}
+.bg-task {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.bg-task-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  justify-content: flex-start;
+}
+.bg-task-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.bg-task small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.bg-task-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent, #d97757);
+  animation: bg-pulse 1.4s ease-in-out infinite;
+  flex: none;
+}
+@keyframes bg-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bg-task-dot {
+    animation: none;
+  }
+}
+.voice-mode.on {
+  color: var(--accent, #d97757);
 }

@@ -48,6 +48,7 @@ import {
   LayoutGrid,
   MessageCircle,
   Mic,
+  AudioLines,
   Monitor,
   Cloud,
   Gauge,
@@ -614,7 +615,7 @@ export function App({
     [dialog, setDialog] = useState<Dialog>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
     [sidebar, setSidebar] = useState(!windowSession && !narrowWindow()),
-    [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | null>(null),
+    [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | "tasks" | null>(null),
     [draft, setDraft] = useState(""),
     [files, setFiles] = useState<Attachment[]>([]),
     [skill, setSkill] = useState<Skill | null>(null),
@@ -2618,6 +2619,15 @@ export function App({
       }
     setPermissions((v) => ({ ...v, [tid]: [] }));
   };
+  // When each running session started, for Background tasks.
+  const runSince = useRef<Record<string, number>>({});
+  for (const id of Object.keys(running)) runSince.current[id] ??= Date.now();
+  for (const id of Object.keys(runSince.current)) if (!running[id]) delete runSince.current[id];
+  /** Side chat: ask a side question with this session's context; the answer isn't added to the conversation. */
+  const sideChat = () => {
+    setDraft("/btw ");
+    focusDraft(0);
+  };
   const stopThread = (id: string) => {
     denyWaiting(id);
     if (running[id]?.startsWith("cloud:")) return stopCloud(id);
@@ -2890,7 +2900,11 @@ export function App({
       if (root) setTerminalOpen((b) => !b);
     } else if (v === "changes") setInspector((x) => (x === "diff" ? null : "diff"));
     else if (v === "browser") setInspector((x) => (x === "browser" ? null : "browser"));
-    else if (v === "close-pane") {
+    else if (v === "files") setInspector((x) => (x === "files" ? null : "files"));
+    else if (v === "side-chat") {
+      if (thread?.messages.length) sideChat();
+      else notify("Start a session before opening a side chat");
+    } else if (v === "close-pane") {
       if (inspector) setInspector(null);
       else if (terminalOpen) setTerminalOpen(false);
     }
@@ -2953,20 +2967,24 @@ export function App({
                           ? "changes"
                           : mod && e.shiftKey && k === "b"
                             ? "browser"
-                            : e.ctrlKey && e.code === "Backquote"
-                              ? "terminal"
-                              : e.ctrlKey && !e.metaKey && k === "o"
-                                ? "transcript-view"
-                                : mod && e.key === "\\"
-                                  ? "close-pane"
-                                  : e.metaKey && e.ctrlKey && k === "w"
-                                    ? "close-split"
-                                    : !desktop && mod && !e.shiftKey && k === "w"
-                                      ? "close-session"
-                                      : e.key === "Escape" &&
-                                          !document.querySelector("dialog[open], .menu, .slash-menu")
-                                        ? "stop"
-                                        : "";
+                            : mod && e.shiftKey && k === "f"
+                              ? "files"
+                              : mod && !e.shiftKey && e.code === "Semicolon"
+                                ? "side-chat"
+                                : (mod && !e.shiftKey && k === "j") || (e.ctrlKey && e.code === "Backquote")
+                                  ? "terminal"
+                                  : e.ctrlKey && !e.metaKey && k === "o"
+                                    ? "transcript-view"
+                                    : mod && e.key === "\\"
+                                      ? "close-pane"
+                                      : e.metaKey && e.ctrlKey && k === "w"
+                                        ? "close-split"
+                                        : !desktop && mod && !e.shiftKey && k === "w"
+                                          ? "close-session"
+                                          : e.key === "Escape" &&
+                                              !document.querySelector("dialog[open], .menu, .slash-menu")
+                                            ? "stop"
+                                            : "";
       // Ctrl+Tab has its own switch in Settings, apart from ⌘⇧[ and ⌘⇧].
       const id = e.ctrlKey && e.key === "Tab" ? "cycle-sessions" : action;
       if (action && !ref.current.settings.disabledShortcuts?.includes(id)) {
@@ -4488,13 +4506,15 @@ export function App({
           rows={claudeCode ? Math.min(5, draft.split("\n").length) : 2}
           aria-label="Message"
           placeholder={
-            code
-              ? claudeCode
-                ? "Describe a task or ask a question"
-                : "Do anything"
-              : mode === "cowork"
-                ? "Describe a task or choose a project…"
-                : "How can I help you today?"
+            busy && thread
+              ? (s.settings.sendEnter ? "⏎" : "⌘⏎") + " to queue"
+              : code
+                ? claudeCode
+                  ? "Describe a task or ask a question"
+                  : "Do anything"
+                : mode === "cowork"
+                  ? "Describe a task or choose a project…"
+                  : "How can I help you today?"
           }
           value={draft}
           onChange={(e) => {
@@ -4797,6 +4817,20 @@ export function App({
               )}
             </button>
           )}
+          {/* Voice mode: talk back and forth, like Claude's waveform button. */}
+          <button
+            className={"iconbutton voice-mode" + (s.settings.voiceMode ? " on" : "")}
+            aria-label="Voice mode"
+            aria-pressed={!!s.settings.voiceMode}
+            title={s.settings.voiceMode ? "Voice mode is on: replies are read aloud" : "Voice mode"}
+            onClick={() => {
+              const on = !s.settings.voiceMode;
+              patch({ voiceMode: on });
+              notify(on ? "Voice mode on: hold the mic to talk, and replies are read aloud" : "Voice mode off");
+            }}
+          >
+            <AudioLines />
+          </button>
           {!claudeCode && footerControls}
           {/* Send sits at the right edge in every mode, as in Claude. */}
           {mode !== "chat" && !claudeCode && <span className="spacer" />}
@@ -6504,6 +6538,31 @@ export function App({
               notify={notify}
               instructions={root ? { file: instructionsFile, edit: editInstructions } : undefined}
               claudeLayout={claudeCode}
+              place={thread?.cloud ? targetLabel(thread.cloud) : "This computer"}
+              memory={{ count: (s.settings.memory ?? []).length, open: () => settings("Personalization") }}
+              remote={
+                thread && !thread.incognito
+                  ? {
+                      on: !!thread.remote || !!s.settings.remoteAll,
+                      set: (on) => {
+                        modifyThread(thread.id, (v) => ({ ...v, remote: on }));
+                        if (on) setRemoteFor(thread.id);
+                        else if (s.settings.remoteAll) notify("Remote Control is on for all sessions in Settings.");
+                      },
+                    }
+                  : undefined
+              }
+              sideChat={thread?.messages.length ? sideChat : undefined}
+              background={Object.keys(running)
+                .map((id) => s.threads.find((t) => t.id === id))
+                .filter((t): t is Thread => !!t)
+                .map((t) => ({
+                  id: t.id,
+                  title: t.title,
+                  since: runSince.current[t.id] ?? Date.now(),
+                  open: () => go(t),
+                  stop: () => stopThread(t.id),
+                }))}
               chooseProject={addProject}
               openTerminal={async () => {
                 if (!root && !(await addProject())) return;

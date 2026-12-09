@@ -4913,3 +4913,57 @@ test("Stop keeps a chat reply stopped: nothing runs it again afterwards", async 
   expect(await reply.textContent()).toBe(text);
   await expect(reply.getByRole("button", { name: "Continue" })).toBeVisible();
 });
+
+test("The Code side panel matches Claude's: environment rows, side chat, background tasks and shortcuts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Code").click();
+  await b("Open side panel").click();
+  await b("Files").click();
+  await b("Choose a project folder").click();
+  await b("Back to side panel").click();
+  // Environment: where it runs, the folder, the branch, instructions, memory and Remote Control.
+  const env = page.locator(".env-card");
+  await expect(env.getByText("This computer", { exact: true })).toBeVisible();
+  await expect(env.getByLabel("Branch main")).toBeVisible();
+  await expect(env.getByRole("button", { name: /Memory/ })).toContainText("None yet");
+  // Launcher rows show their shortcuts, and ⇧⌘F opens Files.
+  await expect(b("Changes").last()).toContainText("⇧⌘D");
+  await page.keyboard.press("Meta+Shift+F");
+  await expect(b("Back to side panel")).toBeVisible();
+  await expect(page.locator(".inspector .panel-title")).toContainText("Files");
+  await b("Back to side panel").click();
+  // A long task: the composer offers to queue, and Background tasks lists it with a timer.
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Keep working on the project");
+  await b("Send message").click();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveAttribute("placeholder", /to queue/);
+  await b("Background tasks").click();
+  const task = page.getByLabel("Background tasks").locator(".bg-task");
+  await expect(task).toContainText("Keep working on the project");
+  await expect(task).toContainText(/\ds/);
+  await b("Stop Keep working on the project").click();
+  await expect(page.getByLabel("Background tasks")).toContainText("Nothing is running in the background.");
+  await b("Back to side panel").click();
+  // Remote Control for this session, from the panel.
+  await page.getByRole("switch", { name: "Remote Control for this session" }).check();
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").threads?.[0]?.remote))
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  // Side chat (⌘;) starts a side question that isn't added to the conversation.
+  await page.getByRole("textbox", { name: "Message", exact: true }).click();
+  await page.keyboard.press("Meta+;");
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("/btw ");
+  // Voice mode toggles from the composer.
+  await b("Voice mode").click();
+  await expect(b("Voice mode")).toHaveAttribute("aria-pressed", "true");
+  // Memory opens Settings → Personalization.
+  await page
+    .getByLabel("Environment")
+    .getByRole("button", { name: /Memory/ })
+    .click();
+  await expect(page.getByRole("button", { name: "Personalization", exact: true })).toBeVisible();
+});
