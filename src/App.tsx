@@ -1640,6 +1640,8 @@ export function App({
     let reasoned = false,
       answered = false;
     const change = (data: Partial<Message>) => {
+      // Chunks still in flight when the run was stopped or replaced don't reach the reply.
+      if (jobs.current[t.id] !== rid) return;
       if (data.reasoning) reasoned = true;
       if (reasoned && !answered && (data.content || data.calls?.length)) {
         answered = true;

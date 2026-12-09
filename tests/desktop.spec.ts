@@ -4904,6 +4904,8 @@ test("Stop keeps a chat reply stopped: nothing runs it again afterwards", async 
   await expect(reply).toContainText("5 ");
   await page.getByRole("button", { name: "Stop generating" }).click();
   await expect(reply).toContainText("Stopped");
+  // Let the transcript finish revealing what had arrived before Stop.
+  await page.waitForTimeout(600);
   const text = await reply.textContent();
   await page.waitForTimeout(2500);
   // Still one request, the partial reply unchanged, and Continue offered.
