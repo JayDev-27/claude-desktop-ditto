@@ -54,6 +54,10 @@ fn command(t: &Target, script: &str) -> Result<Command> {
     let mut c = match t.kind.as_str() {
         "ssh" => {
             let mut c = Command::new("/usr/bin/ssh");
+            // An SSH config of its own, when set (used to test against a private server).
+            if let Some(cfg) = std::env::var_os("DITTO_SSH_CONFIG") {
+                c.arg("-F").arg(cfg);
+            }
             c.args([
                 "-o",
                 "BatchMode=yes",
@@ -300,7 +304,7 @@ pub fn turn_script(s: &Start) -> Result<String> {
         id = s.id
     );
     Ok(format!(
-        "set -e\nD=\"$HOME/.ditto/cloud/{id}\"\nmkdir -p \"$D\"\ncat > \"$D/prompt\"\nrm -f \"$D/exit\"\nprintf %s {run} > \"$D/run.sh\"\nif command -v tmux >/dev/null 2>&1; then tmux kill-session -t ditto-{id} 2>/dev/null || true; tmux new-session -d -s ditto-{id} \"sh '$D/run.sh'\"; else nohup sh \"$D/run.sh\" >/dev/null 2>&1 & fi\necho started\n",
+        "set -e\nD=\"$HOME/.ditto/cloud/{id}\"\nmkdir -p \"$D\"\ncat > \"$D/prompt\"\nrm -f \"$D/exit\"\nprintf %s {run} > \"$D/run.sh\"\nif command -v tmux >/dev/null 2>&1; then tmux kill-session -t ditto-{id} 2>/dev/null || true; tmux new-session -d -s ditto-{id} \"sh '$D/run.sh'\"; else ( trap '' HUP; exec sh \"$D/run.sh\" ) </dev/null >/dev/null 2>&1 & fi\necho started\n",
         id = s.id,
         run = sh(&run)
     ))
@@ -333,7 +337,7 @@ pub struct Poll {
 const SEP: &str = "---DITTO-EVENTS---";
 pub fn poll_script(id: &str, offset: u64) -> String {
     format!(
-        "D=\"$HOME/.ditto/cloud/{id}\"; [ -f \"$D/exit\" ] && echo exit=$(cat \"$D/exit\"); if tmux has-session -t ditto-{id} 2>/dev/null || pgrep -f \"$D/run.sh\" >/dev/null 2>&1; then echo running=1; else echo running=0; fi; echo err=$(tail -c 300 \"$D/err.log\" 2>/dev/null | tr '\\n' ' '); echo {SEP}; tail -c +{} \"$D/out.jsonl\" 2>/dev/null | head -c 2000000",
+        "D=\"$HOME/.ditto/cloud/{id}\"; if tmux has-session -t ditto-{id} 2>/dev/null || pgrep -f \"$D/run.sh\" >/dev/null 2>&1; then echo running=1; else echo running=0; fi; [ -f \"$D/exit\" ] && echo exit=$(cat \"$D/exit\"); echo err=$(tail -c 300 \"$D/err.log\" 2>/dev/null | tr '\\n' ' '); echo {SEP}; tail -c +{} \"$D/out.jsonl\" 2>/dev/null | head -c 2000000",
         offset + 1
     )
 }
@@ -366,6 +370,13 @@ pub fn parse_poll(out: &str, offset: u64) -> Poll {
     }
     if p.exit.is_some() {
         p.running = false;
+    } else if !p.running {
+        // Checked before the exit file, so a finished turn always has its code by now:
+        // the agent went away without one (killed, or the machine restarted).
+        p.exit = Some(-1);
+        if p.error.is_empty() {
+            p.error = "The agent stopped without finishing. The machine may have restarted.".into();
+        }
     }
     p
 }
@@ -561,6 +572,9 @@ mod tests {
         assert_eq!(p.lines, vec!["{\"a\":1}", "{\"b\":2}"]);
         assert_eq!(p.offset, 10 + "{\"a\":1}\n{\"b\":2}\n".len() as u64);
         assert!(p.running && p.exit.is_none());
+        let gone = parse_poll(&format!("running=0\nerr=\n{SEP}\n"), 0);
+        assert_eq!(gone.exit, Some(-1));
+        assert!(gone.error.contains("stopped without finishing"));
         let p = parse_poll(&format!("exit=0\nrunning=1\nerr=oops \n{SEP}\n"), 5);
         assert_eq!(
             (p.exit, p.running, p.offset, p.error.as_str()),
@@ -642,7 +656,7 @@ mod tests {
                     .arg(script)
                     .env("HOME", &home)
                     .env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
-                // No tmux in the test: the script falls back to nohup.
+                // No tmux in the test: the script falls back to a hang-up-proof background job.
                 c.env("TMUX_TMPDIR", home.join("no-tmux"));
                 c.stdin(Stdio::piped()).stdout(Stdio::piped());
                 let mut child = c.spawn().unwrap();
@@ -735,5 +749,80 @@ mod real {
                 p.error
             );
         }
+    }
+}
+
+/// A whole cloud session over real SSH: point DITTO_SSH_CONFIG at a config
+/// with a `dittotest` host, then
+/// `cargo test cloud_over_ssh -- --ignored --nocapture`.
+#[cfg(test)]
+mod over_ssh {
+    use super::*;
+    #[tokio::test]
+    #[ignore]
+    async fn cloud_over_ssh() {
+        let target = || Target {
+            kind: "ssh".into(),
+            name: "dittotest".into(),
+        };
+        let check = cloud_check(target()).await.expect("check");
+        eprintln!("check: {check:?}");
+        assert!(check.claude);
+        let work = tempfile::tempdir().unwrap();
+        let id = "ssh-e2e".to_string();
+        let start = |prompt: &str, session: Option<String>| Start {
+            id: id.clone(),
+            agent: "claude".into(),
+            dir: work.path().to_string_lossy().into(),
+            repo: "".into(),
+            prompt: prompt.into(),
+            session,
+            model: None,
+        };
+        let mut offset = 0;
+        let mut session = None;
+        for (turn, prompt) in [
+            "Remember the word walrus. Reply with just: ok",
+            "What word did I ask you to remember? Reply with just the word.",
+        ]
+        .iter()
+        .enumerate()
+        {
+            cloud_start(target(), start(prompt, session.clone()))
+                .await
+                .expect("start");
+            let mut lines = vec![];
+            for _ in 0..180 {
+                let p = cloud_poll(target(), id.clone(), offset)
+                    .await
+                    .expect("poll");
+                offset = p.offset;
+                lines.extend(p.lines);
+                if let Some(code) = p.exit {
+                    assert_eq!(code, 0, "turn {turn} failed: {}", p.error);
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+            for l in &lines {
+                if let Ok(v) = serde_json::from_str::<Value>(l) {
+                    if let Some(s) = v["session_id"].as_str() {
+                        session = Some(s.to_string());
+                    }
+                    if v["type"] == "result" {
+                        eprintln!("turn {turn}: {}", v["result"]);
+                    }
+                }
+            }
+        }
+        cloud_forget(target(), id.clone()).await.expect("forget");
+        let gone = run(
+            &target(),
+            "test -d \"$HOME/.ditto/cloud/ssh-e2e\" && echo still || echo gone",
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(gone.trim(), "gone");
     }
 }
