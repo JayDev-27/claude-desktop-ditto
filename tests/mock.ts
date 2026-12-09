@@ -981,6 +981,20 @@ export async function workspace(page: Page) {
                 },
               ],
             });
+          } else if (a.body.messages.at(-1).content === "Count for a long time") {
+            // Streams until stopped; Stop rejects the call, as the Rust side does.
+            await new Promise<void>((resolve, reject) => {
+              let n = 0;
+              const tick = setInterval(() => push({ choices: [{ delta: { content: ++n + " " } }] }), 50);
+              w.stopTurn = () => {
+                clearInterval(tick);
+                reject(new Error("Stopped"));
+              };
+              setTimeout(() => {
+                clearInterval(tick);
+                resolve();
+              }, 20000);
+            });
           } else if (a.body.messages.at(-1).content === "Stream slowly") {
             // Two big chunks far apart, like a bursty network.
             push({ choices: [{ delta: { content: "Alpha ".repeat(40) } }] });

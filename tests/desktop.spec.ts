@@ -4893,3 +4893,21 @@ test("Cloud sessions in a Codespace run Codex in its repository", async ({ page 
     .poll(() => page.evaluate(() => (window as any).cloudForgets))
     .toEqual([{ target: { kind: "codespace", name: "fluffy-x7" }, id: s.start.id }]);
 });
+
+test("Stop keeps a chat reply stopped: nothing runs it again afterwards", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.waitForTimeout(300);
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Count for a long time");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await page.waitForTimeout(600);
+  await page.getByRole("button", { name: "Stop generating" }).click();
+  const reply = page.locator(".message.assistant").last();
+  await expect(reply).toContainText("Stopped");
+  const text = await reply.textContent();
+  await page.waitForTimeout(2500);
+  // Still one request, the partial reply unchanged, and Continue offered.
+  expect(await page.evaluate(() => (window as any).chats.length)).toBe(1);
+  expect(await reply.textContent()).toBe(text);
+  await expect(reply.getByRole("button", { name: "Continue" })).toBeVisible();
+});
