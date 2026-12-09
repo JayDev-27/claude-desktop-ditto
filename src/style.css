@@ -7339,3 +7339,11 @@ button.sectionlabel.section-toggle:hover {
   width: 14px;
   height: 14px;
 }
+.row-cloud {
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  flex: none;
+  color: var(--muted);
+  vertical-align: -1px;
+}

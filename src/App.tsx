@@ -3541,6 +3541,9 @@ export function App({
           }}
         >
           {running[t.id] ? <i className="live" /> : t.unread && <i className="unread-dot" aria-label="Unread" />}
+          {t.cloud && (
+            <Cloud className="row-cloud" aria-label={"Runs on " + (t.cloud.label || t.cloud.name)} role="img" />
+          )}
           {t.title}
         </button>
       )}

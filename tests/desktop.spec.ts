@@ -4870,6 +4870,10 @@ test("Cloud sessions in a Codespace run Codex in its repository", async ({ page 
   );
   await expect(page.getByText("Added README.md.")).toBeVisible({ timeout: 8000 });
   await expect(page.locator(".environment-fixed")).toHaveText("fluffy");
+  // The sidebar marks it as a cloud session.
+  await expect(
+    page.locator(".thread-row", { hasText: "Add a README" }).getByRole("img", { name: "Runs on fluffy" }),
+  ).toBeVisible();
 
   // Deleting it cleans up its folder in the Codespace too.
   await page.locator(".thread-row", { hasText: "Add a README" }).click({ button: "right" });
