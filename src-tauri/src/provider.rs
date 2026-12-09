@@ -89,9 +89,7 @@ fn credentials_path() -> Result<std::path::PathBuf, String> {
         #[cfg(target_os = "macos")]
         {
             let home = crate::harness::home_dir().ok_or("HOME is not set.")?;
-            return Ok(
-                home.join("Library/Application Support/dev.ditto.workspace/credentials.json")
-            );
+            Ok(home.join("Library/Application Support/dev.ditto.workspace/credentials.json"))
         }
         #[cfg(not(target_os = "macos"))]
         {
