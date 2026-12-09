@@ -175,6 +175,8 @@ export async function agentTurn(
     permissionMode?: string;
     inference?: "account" | "provider";
     effort?: string;
+    outputStyle?: string;
+    fast?: boolean;
     images?: { mime: string; data: string }[];
     fork?: boolean;
   },

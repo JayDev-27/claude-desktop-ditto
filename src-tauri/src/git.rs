@@ -557,3 +557,156 @@ mod tests {
         assert_eq!((c.passed, c.failed, c.pending), (3, 1, 2));
     }
 }
+
+// Checkpoints: a snapshot of the working folder (every file git doesn't ignore) taken
+// before each Code turn, so "Restore code" can put the files back. The snapshot is a git
+// tree written through a temporary index: the branch, the real index and the stash are
+// never touched.
+
+/// Git with its own index file.
+async fn git_with_index(dir: &Path, index: &Path, args: &[&str]) -> Result<String> {
+    let mut cmd = Command::new("/usr/bin/git");
+    cmd.current_dir(dir)
+        .args(args)
+        .env("GIT_INDEX_FILE", index)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true);
+    let o = tokio::time::timeout(Duration::from_secs(120), cmd.output())
+        .await
+        .map_err(|_| "Git took too long.".to_string())?
+        .map_err(|e| e.to_string())?;
+    if !o.status.success() {
+        return Err(String::from_utf8_lossy(&o.stderr).trim().to_string());
+    }
+    Ok(String::from_utf8_lossy(&o.stdout).trim_end().to_string())
+}
+
+/// A temporary index, seeded from the real one so unchanged files aren't hashed again.
+async fn scratch_index(top: &Path) -> Result<tempfile::TempPath> {
+    let tmp = tempfile::NamedTempFile::new()
+        .map_err(|e| e.to_string())?
+        .into_temp_path();
+    let real = git(
+        top,
+        &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+    )
+    .await?;
+    if std::fs::copy(&real, &tmp).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    Ok(tmp)
+}
+
+pub async fn checkpoint(dir: &Path) -> Result<Option<String>> {
+    let Ok(top) = git(dir, &["rev-parse", "--show-toplevel"]).await else {
+        return Ok(None);
+    };
+    let top = Path::new(&top);
+    let index = scratch_index(top).await?;
+    git_with_index(top, &index, &["add", "-A"]).await?;
+    Ok(Some(git_with_index(top, &index, &["write-tree"]).await?))
+}
+
+pub async fn restore(dir: &Path, tree: &str) -> Result<u32> {
+    if tree.len() < 7 || !tree.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Not a checkpoint.".into());
+    }
+    let top = git(dir, &["rev-parse", "--show-toplevel"]).await?;
+    let top = Path::new(&top);
+    let kind = git(top, &["cat-file", "-t", tree])
+        .await
+        .map_err(|_| "That checkpoint is gone.".to_string())?;
+    if kind != "tree" {
+        return Err("Not a checkpoint.".into());
+    }
+    // Files there now that the checkpoint didn't have are removed.
+    let now = git(top, &["ls-files", "-co", "--exclude-standard", "-z"]).await?;
+    let then = git(top, &["ls-tree", "-r", "-z", "--name-only", tree]).await?;
+    let keep: std::collections::HashSet<&str> =
+        then.split('\0').filter(|p| !p.is_empty()).collect();
+    let mut removed = 0;
+    for p in now
+        .split('\0')
+        .filter(|p| !p.is_empty() && !keep.contains(p))
+    {
+        if std::fs::remove_file(top.join(p)).is_ok() {
+            removed += 1;
+        }
+    }
+    let index = tempfile::NamedTempFile::new()
+        .map_err(|e| e.to_string())?
+        .into_temp_path();
+    let _ = std::fs::remove_file(&index);
+    git_with_index(top, &index, &["read-tree", tree]).await?;
+    git_with_index(top, &index, &["checkout-index", "-a", "-f"]).await?;
+    Ok(removed + keep.len() as u32)
+}
+
+#[tauri::command]
+pub async fn git_checkpoint(root: String, ws: State<'_, Workspaces>) -> Result<Option<String>> {
+    checkpoint(&ws.root(&root)?).await
+}
+
+#[tauri::command]
+pub async fn git_restore(root: String, tree: String, ws: State<'_, Workspaces>) -> Result<u32> {
+    restore(&ws.root(&root)?, &tree).await
+}
+
+#[cfg(test)]
+mod checkpoints {
+    use super::*;
+    #[tokio::test]
+    async fn restores_edits_new_and_deleted_files() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path();
+        let sh = |a: &[&str]| {
+            std::process::Command::new("/usr/bin/git")
+                .current_dir(p)
+                .args(a)
+                .output()
+                .unwrap()
+        };
+        sh(&["init", "-q"]);
+        sh(&[
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "init",
+        ]);
+        std::fs::write(p.join("a.txt"), "one").unwrap();
+        std::fs::write(p.join("keep.txt"), "keep").unwrap();
+        std::fs::write(p.join(".gitignore"), "ignored.txt\n").unwrap();
+        std::fs::write(p.join("ignored.txt"), "secret").unwrap();
+        let tree = checkpoint(p).await.unwrap().unwrap();
+        // The agent edits, adds and deletes files.
+        std::fs::write(p.join("a.txt"), "two").unwrap();
+        std::fs::write(p.join("new.txt"), "new").unwrap();
+        std::fs::remove_file(p.join("keep.txt")).unwrap();
+        restore(p, &tree).await.unwrap();
+        assert_eq!(std::fs::read_to_string(p.join("a.txt")).unwrap(), "one");
+        assert_eq!(std::fs::read_to_string(p.join("keep.txt")).unwrap(), "keep");
+        assert!(!p.join("new.txt").exists());
+        assert_eq!(
+            std::fs::read_to_string(p.join("ignored.txt")).unwrap(),
+            "secret"
+        );
+        // The real index and HEAD are untouched.
+        let status = String::from_utf8(sh(&["status", "--porcelain"]).stdout).unwrap();
+        assert!(
+            status.contains("?? a.txt") && status.contains("?? keep.txt"),
+            "{status}"
+        );
+        // Not a repository: no checkpoint, no error.
+        assert!(checkpoint(tempfile::tempdir().unwrap().path())
+            .await
+            .unwrap()
+            .is_none());
+    }
+}

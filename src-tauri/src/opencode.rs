@@ -652,6 +652,8 @@ mod e2e {
             permission_mode: None,
             inference: Some(inference.into()),
             effort: None,
+            output_style: None,
+            fast: false,
             images: vec![],
             fork: false,
         };

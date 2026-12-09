@@ -97,6 +97,8 @@ export type Message = {
   /** Tool steps and where they fell in the reply text, to show them inline like Claude. */
   steps?: { at: number; text: string }[];
   todos?: import("./ClaudeCode").Todo[];
+  /** Code sessions: a snapshot of the project's files taken just before this message ran. */
+  checkpoint?: string;
   cost?: import("./bridge").Cost;
 };
 export type Thread = {
@@ -240,6 +242,10 @@ export type Settings = {
   voiceMode?: boolean;
   /** Compact a Claude Code session on its own once context is this full (percent); 0 or unset is off. */
   autoCompactAt?: number;
+  /** Claude Code output style: default, Explanatory or Learning. */
+  outputStyle?: string;
+  /** Claude Code fast mode. */
+  fastMode?: boolean;
   /** Wellbeing: minutes of active use a day before Ditto says so; 0 or unset is off. */
   dailyLimit?: number;
   /** Wellbeing: quiet hours ("HH:MM" local times) pause notifications and the Dock bounce. */

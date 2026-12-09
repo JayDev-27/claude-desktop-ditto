@@ -593,6 +593,11 @@ export async function workspace(page: Page) {
           w.searchKey = a.key;
           return null;
         }
+        if (cmd === "git_checkpoint") return w.noGit ? null : "abc1234def";
+        if (cmd === "git_restore") {
+          (w.restored ||= []).push(a.tree);
+          return 3;
+        }
         if (cmd === "git_info") {
           if (w.gitError) throw w.gitError;
           return (w.git ||= {

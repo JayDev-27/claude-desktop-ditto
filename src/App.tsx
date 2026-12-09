@@ -103,6 +103,7 @@ import {
   Inbox,
   CalendarDays,
   Play,
+  History as HistoryIcon,
 } from "lucide-react";
 import {
   activeProvider,
@@ -1633,6 +1634,19 @@ export function App({
       mid = resume?.id ?? uid();
     jobs.current[t.id] = rid;
     setRunning({ ...jobs.current });
+    // Code sessions: snapshot the project before the agent can change it, for "Restore code".
+    const asked = t.messages.at(-1);
+    if (!resume && t.mode !== "chat" && t.root && asked?.role === "user" && !asked.checkpoint) {
+      const cp = await native<string | null>("git_checkpoint", { root: t.root }).catch(() => null);
+      if (cp) {
+        modifyThread(t.id, (v) => ({
+          ...v,
+          messages: v.messages.map((m) => (m.id === asked.id ? { ...m, checkpoint: cp } : m)),
+        }));
+        t = { ...t, messages: t.messages.map((m) => (m.id === asked.id ? { ...m, checkpoint: cp } : m)) };
+      }
+      if (jobs.current[t.id] !== rid) return;
+    }
     const earlier = resume ? undefined : priorAlts.current[t.id];
     delete priorAlts.current[t.id];
     modifyThread(t.id, (v) => ({
@@ -1764,6 +1778,8 @@ export function App({
             permissionMode: a.settings.permissionMode,
             inference: ownModels ? "account" : "provider",
             effort: a.settings.effort || undefined,
+            outputStyle: a.settings.outputStyle || undefined,
+            fast: !!a.settings.fastMode,
             images,
           },
           (ev) => {
@@ -2059,6 +2075,7 @@ export function App({
   };
   // /btw: a side question answered from the session's context in a card that
   // never joins the transcript, like Claude Code.
+  const [restoreAsk, setRestoreAsk] = useState<{ thread: string; message: string } | null>(null);
   const [btw, setBtw] = useState<{
     q: string;
     a: string;
@@ -5970,6 +5987,15 @@ export function App({
                                         <Brain />
                                       </IconButton>
                                     )}
+                                    {m.role === "user" && m.checkpoint && thread.root && (
+                                      <IconButton
+                                        label="Restore code to before this message"
+                                        disabled={busy}
+                                        onClick={() => setRestoreAsk({ thread: thread.id, message: m.id })}
+                                      >
+                                        <HistoryIcon />
+                                      </IconButton>
+                                    )}
                                     {m.role === "user" && !thread.harnessSession && (
                                       <IconButton
                                         label="Edit message"
@@ -7443,6 +7469,39 @@ export function App({
           </form>
         </Modal>
       )}
+      {restoreAsk &&
+        (() => {
+          const t = s.threads.find((v) => v.id === restoreAsk.thread);
+          const m = t?.messages.find((v) => v.id === restoreAsk.message);
+          if (!t?.root || !m?.checkpoint) return null;
+          return (
+            <Modal title="Restore code?" close={() => setRestoreAsk(null)}>
+              <div className="form">
+                <p className="confirm-text">
+                  The files in <strong>{leaf(t.root)}</strong> go back to how they were just before “
+                  {m.content.slice(0, 80)}
+                  {m.content.length > 80 ? "…" : ""}” ran. Changes made since then, by Claude or by you, are undone.
+                  Files git ignores aren't touched. The conversation stays as it is.
+                </p>
+                <div className="actions end">
+                  <button onClick={() => setRestoreAsk(null)}>Cancel</button>
+                  <button
+                    className="danger"
+                    autoFocus
+                    onClick={() => {
+                      setRestoreAsk(null);
+                      native<number>("git_restore", { root: t.root, tree: m.checkpoint })
+                        .then(() => notify("Code restored to before that message"))
+                        .catch((e) => notify(String(e).replace(/^Error: /, "")));
+                    }}
+                  >
+                    Restore code
+                  </button>
+                </div>
+              </div>
+            </Modal>
+          );
+        })()}
       {dialog === "delete-thread" && picked && (
         <Modal title={picked.mode === "chat" ? "Delete chat?" : "Delete session?"} close={() => setDialog(null)}>
           <div className="form">

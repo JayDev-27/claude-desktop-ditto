@@ -225,6 +225,20 @@ export function Settings({
                   Edit
                 </button>
               </Row>
+              <Row name="Output style" help="How Claude Code explains its work in sessions.">
+                <select
+                  aria-label="Output style"
+                  value={prefs.outputStyle || "default"}
+                  onChange={(e) => patch({ outputStyle: e.target.value === "default" ? undefined : e.target.value })}
+                >
+                  <option value="default">Default</option>
+                  <option value="Explanatory">Explanatory</option>
+                  <option value="Learning">Learning</option>
+                </select>
+              </Row>
+              <Row name="Fast mode" help="Faster replies from Claude Code on models that support it.">
+                <Toggle label="Fast mode" value={!!prefs.fastMode} onChange={(fastMode) => patch({ fastMode })} />
+              </Row>
               <h3 className="settings-subhead">Sessions</h3>
               <HarnessSetup />
               <div className="harness-picker">

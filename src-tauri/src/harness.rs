@@ -207,6 +207,12 @@ pub struct AgentTurn {
     pub inference: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
+    /// Claude Code output style (default, Explanatory, Learning or a custom one).
+    #[serde(default)]
+    pub output_style: Option<String>,
+    /// Claude Code fast mode.
+    #[serde(default)]
+    pub fast: bool,
     #[serde(default)]
     pub images: Vec<Image>,
     /// Branch off the session without changing it, for /btw side questions.
@@ -292,6 +298,22 @@ fn claude_cmd(g: Option<&Gateway>, t: &AgentTurn, root: &Path, config: &Path) ->
         .filter(|e| matches!(*e, "low" | "medium" | "high" | "xhigh" | "max"))
     {
         c.args(["--effort", e]);
+    }
+    // Output style and fast mode, as Claude Code settings for this run.
+    let mut extra = serde_json::Map::new();
+    if let Some(style) = t
+        .output_style
+        .as_deref()
+        .filter(|s| !s.is_empty() && *s != "default")
+    {
+        extra.insert("outputStyle".into(), style.into());
+    }
+    if t.fast {
+        extra.insert("fastMode".into(), true.into());
+    }
+    if !extra.is_empty() {
+        c.arg("--settings")
+            .arg(serde_json::Value::Object(extra).to_string());
     }
     if let Some(s) = &t.session {
         c.args(["--resume", s]);
@@ -686,6 +708,8 @@ pub async fn check_free(engine: String, model: String, brief: bool) -> Result<()
             permission_mode: None,
             inference: Some("provider".into()),
             effort: None,
+            output_style: None,
+            fast: false,
             images: vec![],
             fork: false,
         },

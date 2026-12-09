@@ -5037,3 +5037,38 @@ test("A shell code block's Run button runs it in the terminal, as in Claude", as
   await expect(page.locator(".terminal-pane")).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as any).terminalInput?.join(""))).toBe("npm test\r");
 });
+
+test("Restore code puts the project back to before a message, as in Claude's checkpoints", async ({ page }) => {
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Code").click();
+  await b("Open side panel").click();
+  await b("Files").click();
+  await b("Choose a project folder").click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("What is the test command?");
+  await b("Send message").click();
+  await expect(page.locator(".code-block")).toContainText("npm test");
+  await page.locator(".message.user").last().hover();
+  await b("Restore code to before this message").click();
+  const dialog = page.getByRole("dialog", { name: "Restore code?" });
+  await expect(dialog).toContainText("Changes made since then");
+  await dialog.getByRole("button", { name: "Restore code" }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).restored)).toEqual(["abc1234def"]);
+  await expect(page.getByText("Code restored to before that message")).toBeVisible();
+});
+
+test("Output style and Fast mode in Code settings go to Claude Code turns", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).last().click();
+  await page.getByRole("combobox", { name: "Output style" }).selectOption("Learning");
+  await page.getByRole("switch", { name: "Fast mode" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const s = JSON.parse(localStorage.getItem("workspace") || "{}").settings || {};
+        return [s.outputStyle, s.fastMode];
+      }),
+    )
+    .toEqual(["Learning", true]);
+});
