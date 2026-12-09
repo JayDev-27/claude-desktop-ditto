@@ -22,14 +22,14 @@ use std::{
 #[derive(Default)]
 pub struct Terminals(Mutex<HashMap<String, (File, i32)>>);
 
-#[cfg(windows)]
+#[cfg(target_os = "windows")]
 pub struct WinTerminal {
     writer: File,
     hpcon: std::sync::Arc<std::sync::atomic::AtomicIsize>,
     process: isize,
 }
 
-#[cfg(windows)]
+#[cfg(target_os = "windows")]
 #[derive(Default)]
 pub struct Terminals(Mutex<HashMap<String, WinTerminal>>);
 
@@ -155,7 +155,7 @@ pub fn close_terminal(id: String, sessions: State<Terminals>) {
     }
 }
 
-#[cfg(windows)]
+#[cfg(target_os = "windows")]
 mod win_pty {
     use std::ffi::c_void;
 
@@ -258,7 +258,7 @@ mod win_pty {
     }
 }
 
-#[cfg(windows)]
+#[cfg(target_os = "windows")]
 #[tauri::command]
 pub fn start_terminal(
     root: String,
@@ -425,7 +425,7 @@ pub fn start_terminal(
     Ok(())
 }
 
-#[cfg(windows)]
+#[cfg(target_os = "windows")]
 #[tauri::command]
 pub fn terminal_input(id: String, data: String, sessions: State<Terminals>) -> Result<(), String> {
     let mut all = sessions.0.lock().unwrap();
@@ -435,7 +435,7 @@ pub fn terminal_input(id: String, data: String, sessions: State<Terminals>) -> R
         .map_err(|e| e.to_string())
 }
 
-#[cfg(windows)]
+#[cfg(target_os = "windows")]
 #[tauri::command]
 pub fn terminal_resize(
     id: String,
@@ -464,7 +464,7 @@ pub fn terminal_resize(
     Ok(())
 }
 
-#[cfg(windows)]
+#[cfg(target_os = "windows")]
 #[tauri::command]
 pub fn close_terminal(id: String, sessions: State<Terminals>) {
     if let Some(term) = sessions.0.lock().unwrap().remove(&id) {

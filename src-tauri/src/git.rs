@@ -21,7 +21,7 @@ async fn run(dir: &Path, program: &Path, args: &[&str], secs: u64) -> Result<Str
         );
         cmd.env("PATH", path);
     }
-    #[cfg(windows)]
+    #[cfg(target_os = "windows")]
     {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);

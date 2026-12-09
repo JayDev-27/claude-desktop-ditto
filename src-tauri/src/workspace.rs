@@ -18,7 +18,7 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 fn dir<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<PathBuf> {
-    #[cfg(all(test, windows))]
+    #[cfg(all(test, target_os = "windows"))]
     let dir = {
         let _ = app;
         home_dir()
@@ -26,7 +26,7 @@ fn dir<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<PathBuf> {
             .join("Roaming")
             .join("dev.ditto.workspace")
     };
-    #[cfg(not(all(test, windows)))]
+    #[cfg(not(all(test, target_os = "windows")))]
     let dir = app.path().app_data_dir().map_err(err)?;
     fs::create_dir_all(&dir).map_err(err)?;
     Ok(dir)
@@ -1686,7 +1686,7 @@ mod storage_app_tests {
     fn measures_and_clears_inside_a_temporary_home() {
         let home = tempfile::tempdir().unwrap();
         std::env::set_var("HOME", home.path());
-        #[cfg(windows)]
+        #[cfg(target_os = "windows")]
         std::env::set_var("APPDATA", home.path());
         let app = tauri::test::mock_app();
         let h = app.handle().clone();

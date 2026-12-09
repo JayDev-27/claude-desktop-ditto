@@ -244,7 +244,7 @@ fn addresses() -> Vec<(String, std::net::IpAddr)> {
         .collect()
 }
 
-#[cfg(windows)]
+#[cfg(target_os = "windows")]
 fn addresses() -> Vec<(String, std::net::IpAddr)> {
     // Probe local interface selection across private LAN targets (works without an external route)
     // and global targets, plus loopback.
@@ -278,7 +278,7 @@ fn addresses() -> Vec<(String, std::net::IpAddr)> {
     out
 }
 
-#[cfg(not(any(unix, windows)))]
+#[cfg(not(any(unix, target_os = "windows")))]
 fn addresses() -> Vec<(String, std::net::IpAddr)> {
     Vec::new()
 }

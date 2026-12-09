@@ -604,7 +604,7 @@ pub async fn harness_setup() -> Value {
 /// so both stay up to date on their own.
 #[tauri::command]
 pub async fn install_harness(name: String) -> Result<String> {
-    #[cfg(not(windows))]
+    #[cfg(not(target_os = "windows"))]
     let mut c = {
         let script = match name.as_str() {
             "claude" => "curl -fsSL https://claude.ai/install.sh | bash",
@@ -620,7 +620,7 @@ pub async fn install_harness(name: String) -> Result<String> {
         c.args(["-lc", script]);
         c
     };
-    #[cfg(windows)]
+    #[cfg(target_os = "windows")]
     let mut c = {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let mut c = match name.as_str() {
@@ -744,7 +744,7 @@ pub fn codex_models() -> Value {
 /// The first name of the local user account, for home-screen greetings.
 #[tauri::command]
 pub fn user_name() -> String {
-    #[cfg(not(windows))]
+    #[cfg(not(target_os = "windows"))]
     {
         std::process::Command::new("id")
             .arg("-F")
@@ -754,7 +754,7 @@ pub fn user_name() -> String {
             .and_then(|s| s.split_whitespace().next().map(str::to_owned))
             .unwrap_or_default()
     }
-    #[cfg(windows)]
+    #[cfg(target_os = "windows")]
     {
         std::env::var("USERNAME").unwrap_or_default()
     }

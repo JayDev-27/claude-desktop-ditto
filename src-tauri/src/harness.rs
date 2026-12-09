@@ -28,7 +28,7 @@ pub(crate) fn home_dir() -> Option<PathBuf> {
     if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
         return Some(PathBuf::from(home));
     }
-    #[cfg(windows)]
+    #[cfg(target_os = "windows")]
     {
         if let Some(profile) = std::env::var_os("USERPROFILE").filter(|h| !h.is_empty()) {
             return Some(PathBuf::from(profile));
@@ -48,7 +48,7 @@ pub(crate) fn home_dir() -> Option<PathBuf> {
 pub(crate) fn configure_child(cmd: &mut Command) -> &mut Command {
     #[cfg(unix)]
     cmd.process_group(0);
-    #[cfg(windows)]
+    #[cfg(target_os = "windows")]
     {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
@@ -60,13 +60,13 @@ pub(crate) fn configure_child(cmd: &mut Command) -> &mut Command {
 /// descendants including detached background shells are terminated on cancel).
 pub(crate) struct ChildGuard {
     pid: u32,
-    #[cfg(windows)]
+    #[cfg(target_os = "windows")]
     job: isize,
 }
 
 impl Drop for ChildGuard {
     fn drop(&mut self) {
-        #[cfg(windows)]
+        #[cfg(target_os = "windows")]
         if self.job != 0 {
             #[link(name = "kernel32")]
             unsafe extern "system" {
@@ -86,7 +86,7 @@ impl ChildGuard {
             let sig = if force { libc::SIGKILL } else { libc::SIGTERM };
             libc::kill(-(self.pid as i32), sig);
         }
-        #[cfg(windows)]
+        #[cfg(target_os = "windows")]
         {
             if self.job != 0 {
                 #[link(name = "kernel32")]
@@ -117,7 +117,7 @@ impl ChildGuard {
 
 pub(crate) fn track_child(child: &tokio::process::Child) -> Result<ChildGuard> {
     let pid = child.id().ok_or("Missing process id.")?;
-    #[cfg(windows)]
+    #[cfg(target_os = "windows")]
     let job = {
         use std::ffi::c_void;
         #[repr(C)]
@@ -199,7 +199,7 @@ pub(crate) fn track_child(child: &tokio::process::Child) -> Result<ChildGuard> {
     };
     Ok(ChildGuard {
         pid,
-        #[cfg(windows)]
+        #[cfg(target_os = "windows")]
         job,
     })
 }
@@ -220,7 +220,7 @@ pub fn executable(name: &str) -> Result<PathBuf> {
             dirs.push(home.join(d));
         }
     }
-    #[cfg(windows)]
+    #[cfg(target_os = "windows")]
     {
         if let Some(appdata) = std::env::var_os("APPDATA") {
             dirs.push(PathBuf::from(appdata).join("npm"));
@@ -240,7 +240,7 @@ pub fn executable(name: &str) -> Result<PathBuf> {
             .find(|p| p.is_file())
             .ok_or_else(|| format!("Install the {name} CLI to use this harness."))
     }
-    #[cfg(not(windows))]
+    #[cfg(not(target_os = "windows"))]
     {
         dirs.extend(
             [

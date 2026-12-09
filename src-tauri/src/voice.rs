@@ -28,7 +28,7 @@ enum Recording {
     Whisper {
         _directory: tempfile::TempDir,
         audio: PathBuf,
-        #[cfg(windows)]
+        #[cfg(target_os = "windows")]
         recorder: win_rec::Recorder,
     },
 }
@@ -92,7 +92,7 @@ fn resources(app: &AppHandle) -> Result<PathBuf> {
     Err("Local transcription is unavailable. Rebuild Ditto’s voice resources.".into())
 }
 
-#[cfg(windows)]
+#[cfg(target_os = "windows")]
 mod win_rec {
     use std::{
         path::Path,
@@ -331,7 +331,7 @@ pub fn start_recording(app: AppHandle, state: tauri::State<'_, VoiceState>) -> R
         });
         Ok(false)
     }
-    #[cfg(windows)]
+    #[cfg(target_os = "windows")]
     {
         let model_dir = resources(&app)?;
         if !model_dir.join("ggml-base-q5_1.bin").is_file() {
@@ -352,7 +352,7 @@ pub fn start_recording(app: AppHandle, state: tauri::State<'_, VoiceState>) -> R
         });
         Ok(false)
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = app;
         Err("Voice recording is not supported on this platform.".into())
@@ -380,7 +380,7 @@ pub async fn stop_recording(app: AppHandle, state: tauri::State<'_, VoiceState>)
             unsafe { ditto_stop_recording() };
             (_directory, audio)
         }
-        #[cfg(windows)]
+        #[cfg(target_os = "windows")]
         Recording::Whisper {
             _directory,
             audio,
@@ -389,7 +389,7 @@ pub async fn stop_recording(app: AppHandle, state: tauri::State<'_, VoiceState>)
             win_rec::stop_and_write(recorder, &audio)?;
             (_directory, audio)
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         Recording::Whisper { _directory, audio } => (_directory, audio),
     };
     let model_dir = resources(&app)?;
@@ -422,9 +422,9 @@ pub fn cancel_recording(state: tauri::State<'_, VoiceState>) -> Result<()> {
         Some(Recording::Live) => unsafe { ditto_live_cancel() },
         #[cfg(target_os = "macos")]
         Some(Recording::Whisper { .. }) => unsafe { ditto_stop_recording() },
-        #[cfg(windows)]
+        #[cfg(target_os = "windows")]
         Some(Recording::Whisper { recorder, .. }) => win_rec::cancel(recorder),
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         Some(Recording::Whisper { .. }) => {}
         None => {}
     }
