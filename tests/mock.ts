@@ -446,11 +446,10 @@ export async function workspace(page: Page) {
         if (cmd === "agent_turn" && a.turn.engine === "opencode" && String(a.turn.prompt).includes("Keep working")) {
           // A long task that runs until it is stopped, for Background tasks and queueing.
           const cb = callbacks.get(a.events.id)!;
-          let index = 0;
-          cb({ index: index++, message: { activity: "Read hello.txt" } });
+          cb({ index: 0, message: { activity: "Read hello.txt" } });
           await new Promise<void>((done) => (w.stopTurn = done));
-          cb({ index: index++, message: { error: "Stopped" } });
-          cb({ index: index++, message: { complete: true } });
+          cb({ index: 1, message: { error: "Stopped" } });
+          cb({ index: 2, message: { complete: true } });
           return;
         }
         if (cmd === "agent_turn" && a.turn.engine === "opencode" && String(a.turn.prompt).includes("Goal")) {

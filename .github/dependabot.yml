@@ -7,6 +7,13 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     labels: [dependencies, frontend]
+    ignore:
+      # typescript-eslint supports TypeScript below 6.1 only.
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
+      # Transformers 4 breaks the offline voice (Kokoro) build.
+      - dependency-name: "@huggingface/transformers"
+        update-types: ["version-update:semver-major"]
     groups:
       react:
         patterns: ["react", "react-dom", "@types/react*"]

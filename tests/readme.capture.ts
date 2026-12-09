@@ -122,10 +122,8 @@ async function storyteller(page: Page) {
             const push = (message: unknown) => cb({ index: index++, message });
             const reply =
               "Here's one for your commit log:\n\n> *Tests turn green at dawn —*  \n> *the cat stretches on the keys,*  \n> *ships it anyway.*\n\nWant a version that rhymes?";
-            let acc = "";
             for (const word of reply.split(/(?<= )/)) {
-              acc = word;
-              push({ choices: [{ delta: { content: acc } }] });
+              push({ choices: [{ delta: { content: word } }] });
               await sleep(30);
             }
             push({ ditto_complete: true });
