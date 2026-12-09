@@ -4925,6 +4925,14 @@ test("The Code side panel matches Claude's: environment rows, side chat, backgro
   await b("Files").click();
   await b("Choose a project folder").click();
   await b("Back to side panel").click();
+  // A folder that isn't a git repository says so instead of "Checking…" forever.
+  await page.evaluate(() => ((window as any).noGit = true));
+  await b("Files").click();
+  await b("Back to side panel").click();
+  await expect(page.locator(".session-card", { hasText: "Changes" })).toContainText("Not a git repository");
+  await page.evaluate(() => ((window as any).noGit = false));
+  await b("Files").click();
+  await b("Back to side panel").click();
   // Environment: where it runs, the folder, the branch, instructions, memory and Remote Control.
   const env = page.locator(".env-card");
   await expect(env.getByText("This computer", { exact: true })).toBeVisible();

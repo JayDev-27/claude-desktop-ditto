@@ -109,6 +109,8 @@ export function Inspector({
     [refresh, setRefresh] = useState(0),
     [busy, setBusy] = useState(false),
     [stats, setStats] = useState<{ files: number; add: number; del: number } | null>(null),
+    /** Why there are no line counts (not a git repository, git missing …). */
+    [statsError, setStatsError] = useState(""),
     [cardMenu, setCardMenu] = useState<{ x: number; y: number } | null>(null);
   // Right-click a card header to choose which cards the rail shows, like Claude's.
   const cards: [string, string][] = [
@@ -129,6 +131,7 @@ export function Inspector({
   useEffect(() => {
     if (tab !== "home" || !root) return setStats(null);
     let live = true;
+    setStatsError("");
     native<string>("git_diff", { root })
       .then((v) => {
         if (!live) return;
@@ -139,7 +142,11 @@ export function Inspector({
           del: lines.filter((l) => l.startsWith("-") && !l.startsWith("---")).length,
         });
       })
-      .catch(() => live && setStats(null));
+      .catch((e) => {
+        if (!live) return;
+        setStats(null);
+        setStatsError(/not a git repository/i.test(String(e)) ? "Not a git repository" : "Couldn't read changes");
+      });
     return () => {
       live = false;
     };
@@ -245,7 +252,7 @@ export function Inspector({
                   <span className="diff-del">-{stats.del}</span>
                 </span>
               ) : (
-                <span className="card-body quiet">{stats ? "No changes" : "Checking…"}</span>
+                <span className="card-body quiet">{stats ? "No changes" : statsError || "Checking…"}</span>
               )}
             </button>
           )}
