@@ -70,12 +70,10 @@ jobs:
         run: cargo test --locked
 
   windows:
-    name: Windows build (informational)
-    # The Windows port is in progress (#14): build.rs still compiles the macOS-only
-    # native/*.m files, so this job reports progress without failing CI. Remove
-    # continue-on-error and make it a required check once it passes.
+    name: Windows build
+    # Required on main since the Windows port landed (#15): every change must
+    # still compile for Windows.
     runs-on: windows-latest
-    continue-on-error: true
     defaults:
       run:
         working-directory: src-tauri
