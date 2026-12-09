@@ -262,13 +262,17 @@ pub fn turn_script(s: &Start) -> Result<String> {
             a
         }
         "codex" => {
-            let mut a = String::from("codex exec");
-            if let Some(r) = resume {
-                a += &format!(" resume {}", sh(r));
-            }
-            a += " --json --skip-git-repo-check --full-auto";
+            // Options go before `resume` so follow-ups get them too; workspace-write
+            // lets it edit the project, and nobody is
+            // there to approve, so it never asks.
+            let mut a = String::from(
+                "codex exec --json --skip-git-repo-check -s workspace-write -c 'approval_policy=\"never\"'",
+            );
             if let Some(m) = model {
                 a += &format!(" -m {}", sh(m));
+            }
+            if let Some(r) = resume {
+                a += &format!(" resume {}", sh(r));
             }
             a + " \"$(cat \"$D/prompt\")\""
         }
@@ -578,5 +582,66 @@ mod tests {
         // Polling again from the new offset gives nothing new.
         let again = parse_poll(&shell(poll_script("t1", p.offset), None).await, p.offset);
         assert!(again.lines.is_empty());
+    }
+}
+
+/// Runs a real turn with the agents installed on this Mac, through the same
+/// script a server gets: `DITTO_REAL_AGENTS=1 cargo test real_agents -- --ignored`.
+/// Writes each agent's event lines to $DITTO_EVENTS_OUT/<agent>.jsonl.
+#[cfg(test)]
+mod real {
+    use super::*;
+    #[tokio::test]
+    #[ignore]
+    async fn real_agents_run_through_the_turn_script() {
+        let out_dir = std::env::var("DITTO_EVENTS_OUT").expect("set DITTO_EVENTS_OUT");
+        for agent in ["claude", "codex"] {
+            let id = format!("selftest-{agent}");
+            let work = tempfile::tempdir().unwrap();
+            let start = Start {
+                id: id.clone(),
+                agent: agent.into(),
+                dir: work.path().to_string_lossy().into(),
+                repo: "".into(),
+                prompt: "Reply with just the word pong.".into(),
+                session: None,
+                model: None,
+            };
+            let sh = |script: String, input: Option<&str>| {
+                let input = input.map(str::to_string);
+                async move {
+                    let mut c = Command::new("/bin/sh");
+                    c.arg("-c")
+                        .arg(script)
+                        .stdin(Stdio::piped())
+                        .stdout(Stdio::piped());
+                    let mut child = c.spawn().unwrap();
+                    let mut w = child.stdin.take().unwrap();
+                    if let Some(i) = input {
+                        w.write_all(i.as_bytes()).await.unwrap();
+                    }
+                    drop(w);
+                    String::from_utf8(child.wait_with_output().await.unwrap().stdout).unwrap()
+                }
+            };
+            assert!(sh(turn_script(&start).unwrap(), Some(&start.prompt))
+                .await
+                .contains("started"));
+            let mut p = parse_poll("", 0);
+            for _ in 0..240 {
+                p = parse_poll(&sh(poll_script(&id, 0), None).await, 0);
+                if p.exit.is_some() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            }
+            std::fs::write(format!("{out_dir}/{agent}.jsonl"), p.lines.join("\n")).unwrap();
+            eprintln!(
+                "{agent}: exit {:?}, {} lines, err {:?}",
+                p.exit,
+                p.lines.len(),
+                p.error
+            );
+        }
     }
 }
