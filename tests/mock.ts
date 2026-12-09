@@ -71,6 +71,10 @@ export async function workspace(page: Page) {
             error: "",
           };
         }
+        if (cmd === "cloud_forget") {
+          (w.cloudForgets ||= []).push(a);
+          return;
+        }
         if (cmd === "cloud_stop") {
           (w.cloudStops ||= []).push(a.id);
           if (w.cloud?.[a.id]) w.cloud[a.id].exit = 130;

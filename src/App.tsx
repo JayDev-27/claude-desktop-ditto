@@ -2791,6 +2791,14 @@ export function App({
         notify(String(e).replace(/^Error: /, "")),
       );
   };
+  /** Deleting a cloud session also removes its folder (log, prompt, any clone) on the machine. */
+  const forgetCloud = (ids: string[]) => {
+    for (const t of ref.current.threads)
+      if (ids.includes(t.id) && t.cloud)
+        native("cloud_forget", { target: { kind: t.cloud.kind, name: t.cloud.name }, id: t.id }).catch((e) =>
+          notify(`Couldn't clean up on ${t.cloud?.label || t.cloud?.name}: ${String(e).replace(/^Error: /, "")}`),
+        );
+  };
   const runSchedule = (sc: Schedule) => {
     const t: Thread = {
       id: uid(),
@@ -7230,7 +7238,12 @@ export function App({
           <div className="form">
             <p className="confirm-text">
               <strong>{picked.title}</strong> and its messages will be permanently deleted from Ditto. This can't be
-              undone.{picked.mode === "chat" ? "" : " Files it changed in your project stay as they are."}
+              undone.
+              {picked.cloud
+                ? ` Its folder on ${picked.cloud.label || picked.cloud.name} is removed too.`
+                : picked.mode === "chat"
+                  ? ""
+                  : " Files it changed in your project stay as they are."}
             </p>
             <div className="actions end">
               <button onClick={() => setDialog(null)}>Cancel</button>
@@ -7238,6 +7251,7 @@ export function App({
                 className="danger"
                 autoFocus
                 onClick={() => {
+                  forgetCloud([picked.id]);
                   update((a) => ({
                     ...a,
                     active: a.active === picked.id ? null : a.active,
@@ -7267,6 +7281,7 @@ export function App({
                 autoFocus
                 onClick={() => {
                   const ids = chosen;
+                  forgetCloud(ids);
                   update((a) => ({
                     ...a,
                     active: a.active && ids.includes(a.active) ? null : a.active,

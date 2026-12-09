@@ -4870,4 +4870,13 @@ test("Cloud sessions in a Codespace run Codex in its repository", async ({ page 
   );
   await expect(page.getByText("Added README.md.")).toBeVisible({ timeout: 8000 });
   await expect(page.locator(".environment-fixed")).toHaveText("fluffy");
+
+  // Deleting it cleans up its folder in the Codespace too.
+  await page.locator(".thread-row", { hasText: "Add a README" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(page.getByText("Its folder on fluffy is removed too.")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).cloudForgets))
+    .toEqual([{ target: { kind: "codespace", name: "fluffy-x7" }, id: s.start.id }]);
 });
