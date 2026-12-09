@@ -192,7 +192,9 @@ pub async fn codespaces() -> Result<Vec<Codespace>> {
         .map_err(|e| e.to_string())?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(if err.contains("auth") || err.contains("login") {
+        return Err(if err.contains("codespace\" scope") {
+            "Give the GitHub CLI access to Codespaces: run `gh auth refresh -h github.com -s codespace` in Terminal.".into()
+        } else if err.contains("auth") || err.contains("login") {
             "Sign in with `gh auth login` (with the codespace scope) to use Codespaces.".into()
         } else {
             err.trim().to_string()

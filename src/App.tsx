@@ -5347,7 +5347,7 @@ export function App({
                               </button>
                             ))}
                           <button onClick={() => setDialog("project")}>
-                            Choose environment <ChevronDown />
+                            Choose a folder <ChevronDown />
                           </button>
                         </div>
                       </div>
