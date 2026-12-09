@@ -4900,9 +4900,9 @@ test("Stop keeps a chat reply stopped: nothing runs it again afterwards", async 
   await page.waitForTimeout(300);
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Count for a long time");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await page.waitForTimeout(600);
-  await page.getByRole("button", { name: "Stop generating" }).click();
   const reply = page.locator(".message.assistant").last();
+  await expect(reply).toContainText("5 ");
+  await page.getByRole("button", { name: "Stop generating" }).click();
   await expect(reply).toContainText("Stopped");
   const text = await reply.textContent();
   await page.waitForTimeout(2500);
