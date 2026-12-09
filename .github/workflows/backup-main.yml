@@ -1,0 +1,34 @@
+name: Backup main
+
+# Keeps `backup-main` one push behind `main`: on every push to main, it moves
+# to where main was just before that push. To undo a bad push, compare with or
+# reset to backup-main.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backup-main
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    # A brand-new branch has no "before" commit (all zeros); nothing to back up.
+    if: github.event.before != '0000000000000000000000000000000000000000'
+    steps:
+      - name: Move backup-main to the previous main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if gh api "repos/$REPO/git/ref/heads/backup-main" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/heads/backup-main" -f sha="$BEFORE" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref=refs/heads/backup-main -f sha="$BEFORE" >/dev/null
+          fi
+          echo "backup-main is now $BEFORE"

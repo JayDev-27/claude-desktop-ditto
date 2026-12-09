@@ -16,6 +16,9 @@ updates:
         patterns: ["eslint*", "@eslint/*", "typescript-eslint", "prettier", "globals"]
       minor-and-patch:
         update-types: [minor, patch]
+      # Major versions together too: one PR (and one branch) instead of one per package.
+      major:
+        update-types: [major]
 
   - package-ecosystem: cargo
     directory: /src-tauri
@@ -29,6 +32,8 @@ updates:
         patterns: ["tauri*"]
       minor-and-patch:
         update-types: [minor, patch]
+      major:
+        update-types: [major]
 
   - package-ecosystem: github-actions
     directory: /
