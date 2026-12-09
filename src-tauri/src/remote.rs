@@ -262,7 +262,7 @@ fn addresses() -> Vec<(String, std::net::IpAddr)> {
             if sock.connect(target).is_ok() {
                 if let Ok(addr) = sock.local_addr() {
                     if !out.iter().any(|(_, ip)| *ip == addr.ip()) {
-                        out.push(("Ethernet".to_string(), addr.ip()));
+                        out.push(("en-probe".to_string(), addr.ip()));
                     }
                 }
             }
@@ -271,7 +271,7 @@ fn addresses() -> Vec<(String, std::net::IpAddr)> {
     if let Ok(sock) = std::net::UdpSocket::bind("[::]:0") {
         if sock.connect("[2001:4860:4860::8888]:80").is_ok() {
             if let Ok(addr) = sock.local_addr() {
-                out.push(("Ethernet".to_string(), addr.ip()));
+                out.push(("en-probe".to_string(), addr.ip()));
             }
         }
     }

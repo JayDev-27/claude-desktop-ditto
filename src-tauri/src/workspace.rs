@@ -396,24 +396,60 @@ fn strip_xml_tags(xml: &str) -> String {
             }
             '>' => {
                 in_tag = false;
-                if tag.ends_with("/w:p")
-                    || tag.starts_with("/w:p")
-                    || tag.starts_with("/text:p")
-                    || tag.starts_with("w:br")
-                    || tag.starts_with("text:line-break")
-                {
+                let name = tag
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("")
+                    .trim_end_matches('/');
+                if matches!(name, "/w:p" | "/text:p" | "w:br" | "text:line-break") {
                     out.push('\n');
+                } else if matches!(name, "w:tab" | "text:tab") {
+                    out.push('\t');
                 }
             }
             _ if in_tag => tag.push(ch),
             _ => out.push(ch),
         }
     }
-    out.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+    decode_xml_entities(&out)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn decode_xml_entities(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        let after = &rest[amp + 1..];
+        if let Some(semi) = after.find(';').filter(|&i| i <= 12) {
+            let entity = &after[..semi];
+            let decoded = match entity {
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                "amp" => Some('&'),
+                _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                    u32::from_str_radix(&entity[2..], 16)
+                        .ok()
+                        .and_then(char::from_u32)
+                }
+                _ if entity.starts_with('#') => {
+                    entity[1..].parse::<u32>().ok().and_then(char::from_u32)
+                }
+                _ => None,
+            };
+            if let Some(ch) = decoded {
+                out.push(ch);
+                rest = &after[semi + 1..];
+                continue;
+            }
+        }
+        out.push('&');
+        rest = after;
+    }
+    out.push_str(rest);
+    out
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -468,6 +504,24 @@ fn extract_rtf(p: &Path) -> Result<String> {
                         }
                         continue;
                     }
+                    if next == '*' {
+                        chars.next();
+                        if skip_depth.is_none() {
+                            skip_depth = Some(uc_stack.len());
+                        }
+                        continue;
+                    }
+                    if !next.is_ascii_alphabetic() {
+                        chars.next();
+                        if next == '~' && skip_depth.is_none() {
+                            if skip_chars > 0 {
+                                skip_chars -= 1;
+                            } else {
+                                out.push(' ');
+                            }
+                        }
+                        continue;
+                    }
                     let mut word = String::new();
                     while let Some(&ch) = chars.peek() {
                         if ch.is_ascii_alphabetic() {
@@ -511,6 +565,8 @@ fn extract_rtf(p: &Path) -> Result<String> {
                         skip_depth = Some(uc_stack.len());
                     } else if matches!(word.as_str(), "par" | "line") && skip_depth.is_none() {
                         out.push('\n');
+                    } else if word == "tab" && skip_depth.is_none() {
+                        out.push('\t');
                     }
                 }
             }
@@ -1146,14 +1202,29 @@ pub async fn take_screenshot(app: AppHandle) -> Result<Option<Attachment>> {
     let status = {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let script = r#"
+Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class Dpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
+[void][Dpi]::SetProcessDPIAware()
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
 $bmp = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
 $g = [System.Drawing.Graphics]::FromImage($bmp)
 $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
-$bmp.Save($env:DITTO_SCREENSHOT_PATH, [System.Drawing.Imaging.ImageFormat]::Png)
+$path = $env:DITTO_SCREENSHOT_PATH
+$bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
 $g.Dispose()
+if ((Get-Item $path).Length -gt 3145728 -and ($bmp.Width -gt 2000 -or $bmp.Height -gt 2000)) {
+    $scale = [Math]::Min(2000.0 / $bmp.Width, 2000.0 / $bmp.Height)
+    $w = [int][Math]::Round($bmp.Width * $scale)
+    $h = [int][Math]::Round($bmp.Height * $scale)
+    $scaled = New-Object System.Drawing.Bitmap($w, $h)
+    $sg = [System.Drawing.Graphics]::FromImage($scaled)
+    $sg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $sg.DrawImage($bmp, 0, 0, $w, $h)
+    $scaled.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+    $sg.Dispose()
+    $scaled.Dispose()
+}
 $bmp.Dispose()
 "#;
         tokio::process::Command::new("powershell")
@@ -1398,26 +1469,25 @@ mod tests {
             )
             .unwrap();
             zw.write_all(
-                br#"<w:document><w:body><w:p><w:r><w:t>Quarterly plan</w:t></w:r></w:p><w:p><w:r><w:t>Ship connectors &amp; docs &amp;amp;lt;tag&amp;amp;gt;.</w:t></w:r></w:p></w:body></w:document>"#,
+                br#"<w:document><w:body><w:p><w:pPr><w:jc/></w:pPr><w:r><w:t>Quarterly&#8217;s<w:tab/>plan</w:t></w:r></w:p><w:p><w:r><w:t>Ship connectors &amp; docs &amp;amp;lt;tag&amp;amp;gt;.</w:t></w:r></w:p></w:body></w:document>"#,
             )
             .unwrap();
             zw.finish().unwrap();
         }
         let doc_text = super::document_text(&docx).unwrap().unwrap();
-        assert!(doc_text.contains("Quarterly plan"), "{doc_text}");
-        assert!(
-            doc_text.contains("Ship connectors & docs &amp;lt;tag&amp;gt;."),
-            "{doc_text}"
+        assert_eq!(
+            doc_text,
+            "Quarterly\u{2019}s\tplan\nShip connectors & docs &amp;lt;tag&amp;gt;."
         );
 
         let rtf = dir.path().join("note.rtf");
         std::fs::write(
             &rtf,
-            r#"{\rtf1\ansi\uc1{\fonttbl\f0 Arial;}Hello\par \u20013?\u25991? World}"#,
+            r#"{\rtf1\ansi\uc1{\fonttbl\f0 Arial;}{\*\generator Riched20}Hello\~World\par \u20013?\u25991?\-}"#,
         )
         .unwrap();
         let rtf_text = super::document_text(&rtf).unwrap().unwrap();
-        assert_eq!(rtf_text, "Hello\n中文 World");
+        assert_eq!(rtf_text, "Hello World\n中文");
 
         let pdf = dir.path().join("sample.pdf");
         std::fs::write(

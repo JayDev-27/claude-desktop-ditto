@@ -51,7 +51,8 @@ pub(crate) fn configure_child(cmd: &mut Command) -> &mut Command {
     #[cfg(target_os = "windows")]
     {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
+        const CREATE_SUSPENDED: u32 = 0x0000_0004;
+        cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
     }
     cmd
 }
@@ -88,7 +89,7 @@ impl ChildGuard {
         }
         #[cfg(target_os = "windows")]
         {
-            if self.job != 0 {
+            if force && self.job != 0 {
                 #[link(name = "kernel32")]
                 unsafe extern "system" {
                     fn TerminateJobObject(h_job: isize, u_exit_code: u32) -> i32;
@@ -165,7 +166,7 @@ pub(crate) fn track_child(child: &tokio::process::Child) -> Result<ChildGuard> {
         const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION: u32 = 9;
         const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: u32 = 0x2000;
         let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-        if job != 0 {
+        let assigned_job = if job != 0 {
             let mut info: ExtendedLimitInformation = unsafe { std::mem::zeroed() };
             info.basic.limit_flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
             let ok = unsafe {
@@ -195,7 +196,17 @@ pub(crate) fn track_child(child: &tokio::process::Child) -> Result<ChildGuard> {
             }
         } else {
             0
+        };
+        if let Some(handle) = child.raw_handle() {
+            #[link(name = "ntdll")]
+            unsafe extern "system" {
+                fn NtResumeProcess(process_handle: isize) -> i32;
+            }
+            unsafe {
+                NtResumeProcess(handle as isize);
+            }
         }
+        assigned_job
     };
     Ok(ChildGuard {
         pid,

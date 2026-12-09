@@ -280,8 +280,16 @@ fn shrink(p: &Path) -> Option<Vec<u8>> {
         .ok()?
         .success();
     #[cfg(not(target_os = "macos"))]
-    let ok =
-        std::fs::metadata(p).is_ok_and(|m| m.len() < 400_000) && std::fs::copy(p, &out).is_ok();
+    let ok = {
+        let is_png = std::fs::File::open(p).ok().is_some_and(|mut f| {
+            use std::io::Read;
+            let mut magic = [0u8; 8];
+            f.read_exact(&mut magic).is_ok() && magic == *b"\x89PNG\r\n\x1a\n"
+        });
+        is_png
+            && std::fs::metadata(p).is_ok_and(|m| m.len() < 400_000)
+            && std::fs::copy(p, &out).is_ok()
+    };
     let b = std::fs::read(&out)
         .ok()
         .filter(|b| ok && b.len() < 400_000)?;
@@ -635,12 +643,26 @@ pub async fn install_harness(name: String) -> Result<String> {
             }
             "codex" => {
                 let mut cmd = Command::new("cmd");
-                cmd.args(["/C", "npm", "install", "-g", "@openai/codex"]);
+                cmd.args([
+                    "/C",
+                    "npm",
+                    "install",
+                    "-g",
+                    "--ignore-scripts",
+                    "@openai/codex",
+                ]);
                 cmd
             }
             "opencode" => {
                 let mut cmd = Command::new("cmd");
-                cmd.args(["/C", "npm", "install", "-g", "opencode-ai"]);
+                cmd.args([
+                    "/C",
+                    "npm",
+                    "install",
+                    "-g",
+                    "--ignore-scripts",
+                    "opencode-ai",
+                ]);
                 cmd
             }
             "deepseek" => {
@@ -662,6 +684,7 @@ pub async fn install_harness(name: String) -> Result<String> {
                     "npm",
                     "install",
                     "-g",
+                    "--ignore-scripts",
                     "@mariozechner/pi-coding-agent",
                 ]);
                 cmd

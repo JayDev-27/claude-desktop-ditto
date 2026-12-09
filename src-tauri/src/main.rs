@@ -430,8 +430,9 @@ fn reveal_path(path: String, app: String) -> Result<(), String> {
                     .map_err(|e| e.to_string())?;
             }
             "finder" => {
+                use std::os::windows::process::CommandExt;
                 std::process::Command::new("explorer.exe")
-                    .arg(format!("/select,{}", p.display()))
+                    .raw_arg(format!("/select,\"{}\"", p.display()))
                     .spawn()
                     .map_err(|e| e.to_string())?;
             }
