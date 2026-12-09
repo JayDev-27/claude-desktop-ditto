@@ -49,6 +49,7 @@ import {
   MessageCircle,
   Mic,
   Monitor,
+  Cloud,
   Gauge,
   CircleHelp,
   Share,
@@ -140,6 +141,7 @@ import { ConnectorLogo, GITHUB_MCP } from "./Connectors";
 type ConnectorTool = { name: string; description?: string; inputSchema?: unknown };
 import { Inspector, Review } from "./Inspector";
 import { RemoteDialog, useRemoteControl } from "./RemoteControl";
+import { readEvents, targetLabel, type CloudTarget } from "./cloud";
 import { Pet, floatPet, stateFor } from "./Pet";
 import { Choice, Empty, IconButton, Elapsed, LiveMark, Mark, Modal, Smooth, Toggle, Verb } from "./UI";
 import {
@@ -1594,6 +1596,7 @@ export function App({
     resume?: Message,
   ) => {
     if (jobs.current[t.id]) return;
+    if (t.cloud) return cloudTurn(t);
     const a = ref.current,
       provider = activeProvider(a, providerId),
       rid = uid(),
@@ -2314,6 +2317,31 @@ export function App({
         setStarting(false);
       }
     }
+    // A new Code session in a cloud environment: where it runs and what it works on.
+    let cloud: Thread["cloud"];
+    if (!thread && mode === "code" && envTarget) {
+      const host = s.settings.cloudHosts?.find((v) => v.name === envTarget.name);
+      const space = s.settings.cloudSpaces?.find((v) => v.name === envTarget.name);
+      const dir =
+        envTarget.kind === "ssh" ? (host?.dir ?? "") : space ? "/workspaces/" + space.repository.split("/").at(-1) : "";
+      const repo = dir || !destination ? "" : await native<string>("git_origin", { root: destination }).catch(() => "");
+      if (!dir && !repo) {
+        notify(
+          `${targetLabel(envTarget)} needs a folder to work in: this project has no remote to clone. Set one in Settings → Cloud.`,
+        );
+        return;
+      }
+      cloud = {
+        kind: envTarget.kind,
+        name: envTarget.name,
+        label: envTarget.label,
+        agent: s.settings.cloudAgent ?? "claude",
+        dir,
+        repo,
+        offset: 0,
+        active: false,
+      };
+    }
     const msg: Message = {
       id: uid(),
       role: "user",
@@ -2332,6 +2360,7 @@ export function App({
           at: Date.now(),
           messages: [msg],
           ...(incognito && mode === "chat" ? { incognito: true } : {}),
+          ...(cloud ? { cloud } : {}),
         };
     update((a) => ({
       ...a,
@@ -2589,6 +2618,7 @@ export function App({
   };
   const stopThread = (id: string) => {
     denyWaiting(id);
+    if (running[id]?.startsWith("cloud:")) return stopCloud(id);
     if (running[id])
       Promise.all([native("stop_run", { id: running[id] }), native("stop_agent", { id: running[id] })]).catch((e) =>
         notify(String(e)),
@@ -2624,6 +2654,7 @@ export function App({
       setFiles((f) => [...waiting.flatMap((m) => m.files ?? []), ...f]);
     }
     if (thread) denyWaiting(thread.id);
+    if (thread && running[thread.id]?.startsWith("cloud:")) return stopCloud(thread.id);
     if (thread && running[thread.id])
       Promise.all([
         native("stop_run", { id: running[thread.id] }),
@@ -2650,6 +2681,116 @@ export function App({
       } else stopThread(a.thread);
     },
   });
+  // Cloud sessions: the agent runs on your server or in a Codespace; Ditto
+  // starts each turn there and reads its events back while it works.
+  const [envTarget, setEnvTarget] = useState<CloudTarget | null>(null);
+  const cloudPolls = useRef<Record<string, boolean>>({});
+  const cloudTurn = async (t: Thread) => {
+    const c = t.cloud!;
+    const prompt = [...t.messages].reverse().find((m) => m.role === "user")?.content ?? "";
+    const mid = uid();
+    jobs.current[t.id] = "cloud:" + t.id;
+    setRunning({ ...jobs.current });
+    modifyThread(t.id, (v) => ({
+      ...v,
+      at: Date.now(),
+      messages: [...v.messages, { id: mid, role: "assistant", content: "", activity: [], at: Date.now() }],
+    }));
+    try {
+      await native("cloud_start", {
+        target: { kind: c.kind, name: c.name },
+        start: { id: t.id, agent: c.agent, dir: c.dir, repo: c.repo, prompt, session: c.session ?? null, model: null },
+      });
+      modifyThread(t.id, (v) => (v.cloud ? { ...v, cloud: { ...v.cloud, active: true } } : v));
+    } catch (e) {
+      delete jobs.current[t.id];
+      setRunning({ ...jobs.current });
+      modifyThread(t.id, (v) => ({
+        ...v,
+        messages: v.messages.map((m) => (m.id === mid ? { ...m, error: String(e).replace(/^Error: /, "") } : m)),
+      }));
+    }
+  };
+  const pollCloud = async (t: Thread) => {
+    const c = t.cloud;
+    if (!c || cloudPolls.current[t.id]) return;
+    cloudPolls.current[t.id] = true;
+    try {
+      const p = await native<{ lines: string[]; offset: number; running: boolean; exit: number | null; error: string }>(
+        "cloud_poll",
+        { target: { kind: c.kind, name: c.name }, id: t.id, offset: c.offset },
+      );
+      const done = p.exit !== null && !p.running;
+      modifyThread(t.id, (v) => {
+        if (!v.cloud) return v;
+        const at = v.messages.map((m) => m.role).lastIndexOf("assistant");
+        const last = v.messages[at];
+        const turn = readEvents(v.cloud.agent, p.lines, {
+          text: last?.content ?? "",
+          steps: last?.activity ?? [],
+          session: v.cloud.session,
+        });
+        const failed = done && p.exit !== 0 && (!turn.text || turn.error);
+        const messages =
+          at < 0
+            ? v.messages
+            : v.messages.map((m, i) =>
+                i === at
+                  ? {
+                      ...m,
+                      content: turn.text,
+                      activity: turn.steps,
+                      ...(failed
+                        ? {
+                            error:
+                              turn.error ||
+                              p.error ||
+                              (p.exit === 130 ? "Stopped." : `The agent stopped (exit ${p.exit}).`),
+                          }
+                        : {}),
+                    }
+                  : m,
+              );
+        return {
+          ...v,
+          messages,
+          cloud: { ...v.cloud, offset: p.offset, session: turn.session, active: !done },
+        };
+      });
+      if (done) {
+        delete jobs.current[t.id];
+        setRunning({ ...jobs.current });
+        if (ref.current.active !== t.id) modifyThread(t.id, (v) => ({ ...v, unread: true }));
+      }
+    } catch {
+      // Unreachable for now (asleep, offline): the agent keeps working; try again next time.
+    } finally {
+      delete cloudPolls.current[t.id];
+    }
+  };
+  useEffect(() => {
+    const tick = () => {
+      for (const t of ref.current.threads)
+        if (t.cloud?.active) {
+          // After a restart the turn is still running there.
+          if (!jobs.current[t.id]) {
+            jobs.current[t.id] = "cloud:" + t.id;
+            setRunning({ ...jobs.current });
+          }
+          void pollCloud(t);
+        }
+    };
+    tick();
+    const timer = window.setInterval(tick, 3000);
+    return () => clearInterval(timer);
+  }, []);
+  const stopCloud = (tid: string) => {
+    const c = ref.current.threads.find((v) => v.id === tid)?.cloud;
+    if (c)
+      native("cloud_stop", { target: { kind: c.kind, name: c.name }, id: tid }).catch((e) =>
+        notify(String(e).replace(/^Error: /, "")),
+      );
+  };
   const runSchedule = (sc: Schedule) => {
     const t: Thread = {
       id: uid(),
@@ -3583,6 +3724,35 @@ export function App({
       checked: s.settings.effort === v,
       onSelect: () => patch({ effort: v }),
     }));
+  /** Where a new Code session runs, like Claude's environment picker: this Mac, your servers or Codespaces. */
+  const environmentMenu = (anchor: MenuAnchor) => {
+    const hosts = s.settings.cloudHosts ?? [];
+    const spaces = s.settings.cloudSpaces ?? [];
+    setMenu({
+      anchor,
+      label: "Environment",
+      items: [
+        { label: "This computer", icon: <Monitor />, checked: !envTarget, onSelect: () => setEnvTarget(null) },
+        ...(hosts.length || spaces.length ? (["separator"] as const) : []),
+        ...hosts.map((h) => ({
+          label: h.name,
+          icon: <Cloud />,
+          hint: "Server",
+          checked: envTarget?.kind === "ssh" && envTarget.name === h.name,
+          onSelect: () => setEnvTarget({ kind: "ssh", name: h.name }),
+        })),
+        ...spaces.map((c) => ({
+          label: c.label,
+          icon: <Cloud />,
+          hint: "Codespace",
+          checked: envTarget?.kind === "codespace" && envTarget.name === c.name,
+          onSelect: () => setEnvTarget({ kind: "codespace", name: c.name, label: c.label }),
+        })),
+        "separator",
+        { label: "Set up cloud environments…", onSelect: () => settings("Cloud") },
+      ],
+    });
+  };
   /** Chat's model button, like Claude's: a short menu above it, with the full picker one click away. */
   const chatModelMenu = (anchor: MenuAnchor) => {
     const list = catalogs[p.id] ?? [];
@@ -4026,11 +4196,27 @@ export function App({
       )}
       {code && (
         <div className="environment">
-          <button onClick={() => setDialog("project")}>
-            <Monitor />
-            This computer
-            <ChevronDown />
-          </button>
+          {thread?.cloud ? (
+            <span className="environment-fixed" title="This session runs in the cloud">
+              <Cloud />
+              {thread.cloud.label || thread.cloud.name}
+            </span>
+          ) : thread ? (
+            <span className="environment-fixed">
+              <Monitor />
+              This computer
+            </span>
+          ) : (
+            <button
+              aria-haspopup="menu"
+              aria-label={"Environment: " + (envTarget ? targetLabel(envTarget) : "This computer")}
+              onClick={(e) => environmentMenu(anchorAbove(e.currentTarget))}
+            >
+              {envTarget ? <Cloud /> : <Monitor />}
+              {envTarget ? targetLabel(envTarget) : "This computer"}
+              <ChevronDown />
+            </button>
+          )}
           <button onClick={() => setDialog("project")}>
             <Folder />
             {root ? leaf(root) : "Select project"}

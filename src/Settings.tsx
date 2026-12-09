@@ -2,6 +2,7 @@ import { shortcutGroups } from "./shortcuts";
 import { Fragment, useEffect, useState } from "react";
 import {
   BriefcaseBusiness,
+  Cloud as CloudIcon,
   Bell,
   Archive,
   Box,
@@ -41,6 +42,7 @@ import { Reflect } from "./Reflect";
 import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
 import { PetMaker } from "./PetMaker";
+import { CloudSettings } from "./CloudSettings";
 import { deleteDesign, getDesign, saveDesign, type PetDesign } from "./petDesign";
 import { Pet, floatPet, type PetState } from "./Pet";
 export type SettingTab =
@@ -48,6 +50,7 @@ export type SettingTab =
   | "General"
   | "Appearance"
   | "Code"
+  | "Cloud"
   | "Providers"
   | "Personalization"
   | "Capabilities"
@@ -68,6 +71,7 @@ const groups = [
   ["Mini & Pets", PawPrint],
   ["Providers", Plug],
   ["Code", Code2],
+  ["Cloud", CloudIcon],
   ["Keyboard shortcuts", Keyboard],
   ["Archived chats", Archive],
   ["Device storage", Database],
@@ -355,6 +359,7 @@ export function Settings({
               </Row>
             </>
           )}
+          {tab === "Cloud" && <CloudSettings prefs={prefs} patch={patch} />}
           {tab === "General" && (
             <>
               <Row name="Send with Enter" help="Use Shift + Enter for a new line.">

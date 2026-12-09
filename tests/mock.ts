@@ -47,6 +47,35 @@ export async function workspace(page: Page) {
           w.stopTurn = undefined;
           return;
         }
+        // Cloud sessions: each session's event log, which tests append to.
+        if (cmd === "cloud_hosts") return ["devbox", "gpu"];
+        if (cmd === "cloud_check")
+          return { home: "/home/ada", tmux: a.target.name !== "gpu", claude: true, codex: true, git: true };
+        if (cmd === "codespaces")
+          return [{ name: "fluffy-x7", label: "fluffy", repository: "ada/app", state: "Available" }];
+        if (cmd === "git_origin") return "https://github.com/ada/app.git";
+        if (cmd === "cloud_start") {
+          (w.cloudStarts ||= []).push(a);
+          w.cloud ||= {};
+          const c = (w.cloud[a.start.id] ||= { lines: [] });
+          c.exit = null;
+          return;
+        }
+        if (cmd === "cloud_poll") {
+          const c = w.cloud?.[a.id] ?? { lines: [], exit: null };
+          return {
+            lines: c.lines.slice(a.offset),
+            offset: c.lines.length,
+            running: c.exit == null,
+            exit: c.exit,
+            error: "",
+          };
+        }
+        if (cmd === "cloud_stop") {
+          (w.cloudStops ||= []).push(a.id);
+          if (w.cloud?.[a.id]) w.cloud[a.id].exit = 130;
+          return;
+        }
         if (cmd === "remote_start") {
           w.remoteStarts = (w.remoteStarts ?? 0) + 1;
           const t = a.fresh ? "fresh" + w.remoteStarts : "abc123";

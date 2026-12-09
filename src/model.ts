@@ -123,6 +123,22 @@ export type Thread = {
   section?: string;
   /** Remote Control: follow and steer this session from your phone. */
   remote?: boolean;
+  /** A cloud session: the agent runs on your server or a Codespace and keeps going while this Mac sleeps. */
+  cloud?: {
+    kind: "ssh" | "codespace";
+    name: string;
+    label?: string;
+    agent: "claude" | "codex";
+    /** Folder on the machine; empty means the session's own clone of `repo`. */
+    dir: string;
+    repo: string;
+    /** The agent's own session id, for follow-ups. */
+    session?: string;
+    /** How far into the event log the transcript has read. */
+    offset: number;
+    /** A turn is running there. */
+    active: boolean;
+  };
 };
 export type Server = {
   id: string;
@@ -239,6 +255,10 @@ export type Settings = {
   customStyles?: { id: string; name: string; prompt: string }[];
   /** Project folders starred in Chat; they sit under Starred in the sidebar, like Claude's. */
   starredProjects?: string[];
+  /** Cloud environments: your SSH servers and saved Codespaces, and which agent runs there. */
+  cloudHosts?: { name: string; dir?: string }[];
+  cloudSpaces?: { name: string; label: string; repository: string }[];
+  cloudAgent?: "claude" | "codex";
   /** Remote Control for every session, not only the ones you turn it on for. */
   remoteAll?: boolean;
   /** Interface zoom, like ⌘+ / ⌘− in Claude Desktop (1 = 100%). */

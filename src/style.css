@@ -7251,3 +7251,91 @@ button.sectionlabel.section-toggle:hover {
 .remote-status.on {
   color: #3fb26b;
 }
+
+/* Settings → Cloud, and the composer's environment label. */
+.cloud-lede,
+.cloud-help {
+  font-size: 12.5px;
+  margin: 0 0 8px;
+}
+.cloud-host {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cloud-host-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cloud-host-top strong {
+  font-size: 13px;
+}
+.cloud-remove {
+  color: var(--muted);
+  padding: 4px;
+  border-radius: 6px;
+}
+.cloud-remove:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.cloud-dir {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cloud-status {
+  font-size: 12px;
+  color: var(--muted);
+}
+.cloud-error {
+  color: var(--danger, #e5484d);
+}
+.cloud-add {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.cloud-add input {
+  flex: 1;
+}
+.cloud-add button,
+.cloud-known button,
+.cloud-found button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cloud-known,
+.cloud-found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.cloud-known button,
+.cloud-found button {
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: var(--hover);
+}
+.environment-fixed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 8px;
+}
+.environment-fixed svg {
+  width: 14px;
+  height: 14px;
+}

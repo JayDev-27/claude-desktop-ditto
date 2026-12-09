@@ -1,6 +1,7 @@
 mod browser_tab;
 mod chrome;
 mod claude;
+mod cloud;
 mod ditto_code;
 mod extension;
 mod gateway;
@@ -745,6 +746,14 @@ fn main() {
             remote::remote_start,
             remote::remote_stop,
             remote::remote_publish,
+            cloud::cloud_hosts,
+            cloud::cloud_check,
+            cloud::codespaces,
+            cloud::cloud_start,
+            cloud::cloud_poll,
+            cloud::cloud_stop,
+            cloud::cloud_forget,
+            cloud::git_origin,
             notify_done,
             set_keep_awake,
             set_menu_bar,

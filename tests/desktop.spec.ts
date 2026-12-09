@@ -4741,3 +4741,133 @@ test("Remote Control: approve a tool and stop a session from the phone", async (
   await expect.poll(async () => (await last()).sessions[0].approvals.length).toBe(0);
   expect((await page.evaluate(() => (window as any).decision)).allow).toBe(true);
 });
+
+/** Append agent events to a cloud session's log, as the server would. */
+const cloudEvents = (page: import("@playwright/test").Page, id: string, events: unknown[], exit?: number) =>
+  page.evaluate(
+    ([id, lines, exit]) => {
+      const c = (window as any).cloud[id as string];
+      c.lines.push(...(lines as string[]));
+      if (exit !== undefined) c.exit = exit;
+    },
+    [id, events.map((e) => JSON.stringify(e)), exit] as const,
+  );
+
+test("Cloud sessions on your SSH server: set it up, start a session there, read it back, follow up and stop", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+
+  // Settings → Cloud offers the hosts in ~/.ssh/config and checks each one.
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Cloud", exact: true }).click();
+  const known = page.getByLabel("Hosts in your SSH config");
+  await known.getByRole("button", { name: "devbox" }).click();
+  const devbox = page.getByRole("group", { name: "Server devbox" });
+  await expect(devbox.getByRole("status")).toHaveText("Ready.");
+  await devbox.getByRole("textbox", { name: "Folder on the server" }).fill("~/code/app");
+  await page.getByRole("textbox", { name: "SSH host" }).fill("gpu");
+  await page.getByRole("button", { name: "Add server" }).click();
+  await expect(page.getByRole("group", { name: "Server gpu" }).getByRole("status")).toContainText("Missing: tmux");
+  await expect(known).toHaveCount(0);
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  // The environment picker, like Claude's.
+  await page.getByRole("button", { name: "Environment: This computer" }).click();
+  const menu = page.getByRole("menu", { name: "Environment" });
+  await expect(menu.getByRole("menuitem", { name: /gpu/ })).toBeVisible();
+  await menu.getByRole("menuitem", { name: /devbox/ }).click();
+  await expect(page.getByRole("button", { name: "Environment: devbox" })).toBeVisible();
+
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Fix the tests");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const starts = () => page.evaluate(() => (window as any).cloudStarts ?? []);
+  await expect.poll(async () => (await starts()).length).toBe(1);
+  const first = (await starts())[0];
+  expect(first.target).toEqual({ kind: "ssh", name: "devbox" });
+  // It works in the folder set for that server.
+  expect(first.start).toMatchObject({
+    agent: "claude",
+    dir: "~/code/app",
+    repo: "",
+    prompt: "Fix the tests",
+    session: null,
+  });
+  const id: string = first.start.id;
+
+  // It's working over there; what it does shows up here.
+  await expect(page.getByRole("button", { name: "Stop generating" })).toBeVisible();
+  await cloudEvents(page, id, [
+    { type: "system", subtype: "init", session_id: "sess-1" },
+    { type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command: "npm test" } }] } },
+    { type: "assistant", message: { content: [{ type: "text", text: "All tests pass now." }] } },
+  ]);
+  await expect(page.getByText("All tests pass now.")).toBeVisible({ timeout: 8000 });
+  await expect(page.getByRole("button", { name: "Stop generating" })).toBeVisible();
+  await cloudEvents(
+    page,
+    id,
+    [{ type: "result", subtype: "success", result: "All tests pass now.", session_id: "sess-1" }],
+    0,
+  );
+  await expect(page.getByRole("button", { name: "Send message", exact: true })).toBeVisible({ timeout: 8000 });
+  await expect(page.locator(".environment-fixed")).toHaveText("devbox");
+  // The step it took, too.
+  await expect(page.locator(".message.assistant").last()).toContainText(/npm test|1 step/);
+
+  // A follow-up continues the same agent session.
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Now commit it");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect.poll(async () => (await starts()).length).toBe(2);
+  expect((await starts())[1].start).toMatchObject({ id, session: "sess-1", prompt: "Now commit it" });
+
+  // Stop reaches the server.
+  await page.getByRole("button", { name: "Stop generating" }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).cloudStops)).toEqual([id]);
+  await expect(page.locator(".message.assistant").last()).toContainText("Stopped.", { timeout: 8000 });
+});
+
+test("Cloud sessions in a Codespace run Codex in its repository", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Cloud", exact: true }).click();
+  await page.getByRole("combobox", { name: "Cloud agent" }).selectOption("codex");
+  await page.getByRole("button", { name: "Find Codespaces" }).click();
+  await page.getByRole("button", { name: /fluffy/ }).click();
+  await expect(page.getByRole("group", { name: "Codespace fluffy" })).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+
+  await page.getByRole("button", { name: "Environment: This computer" }).click();
+  await page
+    .getByRole("menu", { name: "Environment" })
+    .getByRole("menuitem", { name: /fluffy/ })
+    .click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Add a README");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const starts = () => page.evaluate(() => (window as any).cloudStarts ?? []);
+  await expect.poll(async () => (await starts()).length).toBe(1);
+  const s = (await starts())[0];
+  expect(s.target).toEqual({ kind: "codespace", name: "fluffy-x7" });
+  expect(s.start).toMatchObject({ agent: "codex", dir: "/workspaces/app", repo: "" });
+  await cloudEvents(
+    page,
+    s.start.id,
+    [
+      { type: "thread.started", thread_id: "th-9" },
+      { type: "item.completed", item: { type: "command_execution", command: "ls" } },
+      {
+        type: "item.completed",
+        item: { type: "file_change", changes: [{ path: "/workspaces/app/README.md", kind: "add" }] },
+      },
+      { type: "item.completed", item: { type: "agent_message", text: "Added README.md." } },
+      { type: "turn.completed" },
+    ],
+    0,
+  );
+  await expect(page.getByText("Added README.md.")).toBeVisible({ timeout: 8000 });
+  await expect(page.locator(".environment-fixed")).toHaveText("fluffy");
+});
