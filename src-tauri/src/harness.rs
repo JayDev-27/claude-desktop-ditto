@@ -242,7 +242,7 @@ async fn write(w: &mut ChildStdin, v: Value) -> Result<()> {
 fn event(ch: &Channel<Value>, v: Value) -> Result<()> {
     ch.send(v).map_err(err)
 }
-const DITTO_PROMPT: &str = "You are running inside Ditto, a desktop app. The user sees your messages, tool activity and permission requests in a desktop app.";
+const DITTO_PROMPT: &str = "You are running inside Ditto, a desktop app. The user sees your messages, tool activity and permission requests in a desktop app.\n\nWhen a turn in which you changed files, ran commands or did multi-step work is done, end your reply with a fenced code block tagged `next` holding one JSON object: {\"recap\": \"two or three short sentences on what is now true and what is not done or not verified\", \"ask\": \"one short question, only when the next move is the user's decision\", \"actions\": [\"one to three words each: the answers the user would click, your recommendation first, at most 2\"]}. Leave out ask and actions when nothing waits on the user. Ditto shows it as a box under your reply and sends a clicked answer as the user's next message. Skip the block for short answers and plain conversation.";
 fn claude_cmd(g: Option<&Gateway>, t: &AgentTurn, root: &Path, config: &Path) -> Result<Command> {
     let native = t.engine == "claude";
     let mut c = Command::new(executable("claude")?);

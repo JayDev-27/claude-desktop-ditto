@@ -452,6 +452,24 @@ export async function workspace(page: Page) {
           cb({ index: 2, message: { complete: true } });
           return;
         }
+        if (cmd === "agent_turn" && a.turn.engine === "opencode" && String(a.turn.prompt).includes("Tidy the readme")) {
+          const cb = callbacks.get(a.events.id)!;
+          cb({
+            index: 0,
+            message: {
+              text:
+                "I tidied the readme.\n\n```next\n" +
+                JSON.stringify({
+                  recap: "The readme is tidied. Nothing is committed.",
+                  ask: "Commit the readme?",
+                  actions: ["Commit it", "Not now"],
+                }) +
+                "\n```",
+            },
+          });
+          cb({ index: 1, message: { complete: true } });
+          return;
+        }
         if (cmd === "agent_turn" && a.turn.engine === "opencode" && String(a.turn.prompt).includes("test command")) {
           const cb = callbacks.get(a.events.id)!;
           cb({ index: 0, message: { text: "Run this:\n\n```bash\nnpm test\n```" } });

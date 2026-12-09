@@ -7727,3 +7727,37 @@ button.sectionlabel.section-toggle:hover {
 .outline button:hover .outline-tick {
   background: var(--text);
 }
+
+/* The end-of-turn box, as in Claude's Code tab: what is now true, and the one decision waiting on you. */
+.next-step {
+  margin: 10px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.next-recap {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.next-ask {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.next-ask strong {
+  flex: 1;
+  min-width: 180px;
+  font-weight: 560;
+  font-size: 13.5px;
+}
+.next-actions {
+  display: flex;
+  gap: 6px;
+}

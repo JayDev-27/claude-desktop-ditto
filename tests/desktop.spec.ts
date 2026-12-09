@@ -5147,3 +5147,23 @@ test("A long conversation gets an outline of what you asked; clicking one jumps 
   // The early message wasn't loaded; it is now, and in view.
   await expect(page.locator('[data-mid="u2"]')).toBeInViewport();
 });
+
+test("A reply's next-step block shows as Claude's end-of-turn box, and its buttons answer", async ({ page }) => {
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Code").click();
+  await b("Open side panel").click();
+  await b("Files").click();
+  await b("Choose a project folder").click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Tidy the readme");
+  await b("Send message").click();
+  const next = page.getByRole("region", { name: "Next step" });
+  await expect(next).toContainText("The readme is tidied. Nothing is committed.");
+  await expect(next).toContainText("Commit the readme?");
+  // The block itself isn't shown as code.
+  await expect(page.locator(".message.assistant").last()).not.toContainText("```");
+  await expect(page.locator(".message.assistant .code-block")).toHaveCount(0);
+  await next.getByRole("button", { name: "Commit it" }).click();
+  await expect(page.locator(".message.user").last()).toContainText("Commit it");
+});

@@ -5835,7 +5835,9 @@ export function App({
                                   ) : (
                                     <Smooth
                                       // A failed turn's error is shown once, in the notice below.
-                                      text={m.error && m.content.trim() === m.error.trim() ? "" : m.content}
+                                      text={
+                                        m.error && m.content.trim() === m.error.trim() ? "" : splitNext(m.content).text
+                                      }
                                       live={busy && i === thread.messages.length - 1}
                                     >
                                       {(shownText) =>
@@ -5961,6 +5963,19 @@ export function App({
                                     )}
                                   </div>
                                 )}
+                                {m.role === "assistant" &&
+                                  !(i === thread.messages.length - 1 && busy) &&
+                                  (() => {
+                                    const next = splitNext(m.content).next;
+                                    if (!next) return null;
+                                    const last = i === thread.messages.length - 1;
+                                    return (
+                                      <NextStep
+                                        next={next}
+                                        answer={last && !busy ? (text) => sendTo(thread, text) : undefined}
+                                      />
+                                    );
+                                  })()}
                                 {m.error &&
                                 !(i === thread.messages.length - 1 && busy) &&
                                 /^(Stopped|Interrupted|Cancel)/i.test(m.error) ? (
@@ -5997,7 +6012,7 @@ export function App({
                                     )}
                                     <IconButton
                                       label={m.role === "user" ? "Copy message" : "Copy response"}
-                                      onClick={() => copy(m.content)}
+                                      onClick={() => copy(splitNext(m.content).text)}
                                     >
                                       <Copy />
                                     </IconButton>
@@ -7838,5 +7853,62 @@ function Outline({ messages, jump }: { messages: Message[]; jump: (id: string) =
         ))}
       </ol>
     </nav>
+  );
+}
+
+/** The end-of-turn box: a ```next block the agent closes its reply with (recap, question, answers), as in Claude's Code tab. */
+export function splitNext(content: string): {
+  text: string;
+  next?: { recap: string; ask?: string; actions: string[] };
+} {
+  const m = /\n?```next[ \t]*\n([\s\S]*?)\n```\s*$/.exec(content);
+  if (!m) {
+    // While it streams in, hide a block that has started but not finished.
+    const open = content.search(/\n?```next[ \t]*\n[^`]*$/);
+    return { text: open >= 0 ? content.slice(0, open) : content };
+  }
+  try {
+    const v = JSON.parse(m[1]);
+    if (typeof v?.recap !== "string" || !v.recap.trim()) return { text: content };
+    return {
+      text: content.slice(0, m.index).trimEnd(),
+      next: {
+        recap: v.recap.trim(),
+        ask: typeof v.ask === "string" && v.ask.trim() ? v.ask.trim() : undefined,
+        actions: Array.isArray(v.actions)
+          ? v.actions.filter((a: unknown): a is string => typeof a === "string" && !!a.trim()).slice(0, 2)
+          : [],
+      },
+    };
+  } catch {
+    return { text: content };
+  }
+}
+
+function NextStep({
+  next,
+  answer,
+}: {
+  next: { recap: string; ask?: string; actions: string[] };
+  answer?: (text: string) => void;
+}) {
+  return (
+    <section className="next-step" aria-label="Next step">
+      <p className="next-recap">{next.recap}</p>
+      {next.ask && (
+        <div className="next-ask">
+          <strong>{next.ask}</strong>
+          {answer && next.actions.length > 0 && (
+            <div className="next-actions">
+              {next.actions.map((a, n) => (
+                <button key={a} className={n === 0 ? "primary" : ""} onClick={() => answer(a)}>
+                  {a}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
