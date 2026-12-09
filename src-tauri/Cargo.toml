@@ -23,7 +23,7 @@ tokio = { version = "1", features = ["sync", "time", "io-util", "process", "macr
 tokio-util = "0.7"
 tempfile = "3"
 libc = "0.2"
-nix = { version = "0.31", default-features = false, features = ["net"] }
+nix = { version = "0.32", default-features = false, features = ["net"] }
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
@@ -39,7 +39,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
 # Remote Control's pairing code.
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
 
