@@ -654,15 +654,11 @@ pub async fn install_harness(name: String) -> Result<String> {
                 cmd
             }
             "opencode" => {
+                // No --ignore-scripts here: opencode-ai's postinstall copies the
+                // platform binary over a placeholder bin/opencode.exe that only
+                // prints an error, so skipping it leaves OpenCode unusable.
                 let mut cmd = Command::new("cmd");
-                cmd.args([
-                    "/C",
-                    "npm",
-                    "install",
-                    "-g",
-                    "--ignore-scripts",
-                    "opencode-ai",
-                ]);
+                cmd.args(["/C", "npm", "install", "-g", "opencode-ai"]);
                 cmd
             }
             "deepseek" => {
