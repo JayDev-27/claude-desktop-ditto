@@ -754,6 +754,7 @@ fn main() {
             cloud::cloud_stop,
             cloud::cloud_forget,
             cloud::git_origin,
+            cloud::cloud_terminal,
             notify_done,
             set_keep_awake,
             set_menu_bar,

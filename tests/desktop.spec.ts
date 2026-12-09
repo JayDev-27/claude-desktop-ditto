@@ -4875,6 +4875,15 @@ test("Cloud sessions in a Codespace run Codex in its repository", async ({ page 
     page.locator(".thread-row", { hasText: "Add a README" }).getByRole("img", { name: "Runs on fluffy" }),
   ).toBeVisible();
 
+  // Open in → Terminal connects to the Codespace instead of this Mac.
+  await page.locator(".thread-row", { hasText: "Add a README" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open in" }).hover();
+  await expect(page.getByRole("menuitem", { name: "Finder" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Terminal on fluffy" }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).cloudTerminals))
+    .toEqual([{ target: { kind: "codespace", name: "fluffy-x7" }, id: s.start.id, dir: "/workspaces/app", repo: "" }]);
+
   // Deleting it cleans up its folder in the Codespace too.
   await page.locator(".thread-row", { hasText: "Add a README" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete" }).click();

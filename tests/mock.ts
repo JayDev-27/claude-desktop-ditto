@@ -71,6 +71,10 @@ export async function workspace(page: Page) {
             error: "",
           };
         }
+        if (cmd === "cloud_terminal") {
+          (w.cloudTerminals ||= []).push(a);
+          return;
+        }
         if (cmd === "cloud_forget") {
           (w.cloudForgets ||= []).push(a);
           return;

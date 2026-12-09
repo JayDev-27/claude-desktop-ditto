@@ -404,6 +404,59 @@ pub async fn cloud_forget(target: Target, id: String) -> Result<()> {
     .await
     .map(|_| ())
 }
+/// The shell command that opens a terminal on the machine: attached to the
+/// running agent if there is one, else in the session's working folder.
+pub fn terminal_command(t: &Target, id: &str, dir: &str, repo: &str) -> Result<String> {
+    if !valid_name(&t.name) || !valid_id(id) {
+        return Err("Bad cloud session.".into());
+    }
+    let work = if !dir.trim().is_empty() {
+        remote_dir(dir.trim())
+    } else if !repo.trim().is_empty() {
+        format!("\"$HOME/.ditto/cloud/{id}/repo\"")
+    } else {
+        format!("\"$HOME/.ditto/cloud/{id}\"")
+    };
+    let remote = format!("tmux attach -t ditto-{id} 2>/dev/null || {{ cd {work} 2>/dev/null; exec \"${{SHELL:-sh}}\" -l; }}");
+    Ok(match t.kind.as_str() {
+        "ssh" => format!("exec /usr/bin/ssh -t -- {} {}", sh(&t.name), sh(&remote)),
+        "codespace" => {
+            let gh = crate::harness::executable("gh")
+                .map_err(|_| "Install the GitHub CLI (gh) to use Codespaces.")?;
+            format!(
+                "exec {} codespace ssh -c {} -- -t {}",
+                sh(&gh.to_string_lossy()),
+                sh(&t.name),
+                sh(&remote)
+            )
+        }
+        _ => return Err("Unknown cloud environment.".into()),
+    })
+}
+/// Open Terminal on the machine a cloud session runs on.
+#[tauri::command]
+pub fn cloud_terminal(target: Target, id: String, dir: String, repo: String) -> Result<()> {
+    let cmd = terminal_command(&target, &id, &dir, &repo)?;
+    let file = std::env::temp_dir().join(format!("ditto-cloud-{id}.command"));
+    std::fs::write(&file, format!("#!/bin/sh\nrm -f \"$0\"\n{cmd}\n"))
+        .map_err(|e| e.to_string())?;
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o700))
+        .map_err(|e| e.to_string())?;
+    std::process::Command::new("/usr/bin/open")
+        .args(["-a", "Terminal"])
+        .arg(&file)
+        .status()
+        .map_err(|e| e.to_string())
+        .and_then(|s| {
+            if s.success() {
+                Ok(())
+            } else {
+                Err("Couldn't open Terminal.".into())
+            }
+        })
+}
+
 /// The project's `origin`, so a server can clone it for a cloud session.
 #[tauri::command]
 pub async fn git_origin(root: String) -> Result<String> {
@@ -446,6 +499,45 @@ mod tests {
         }
         assert!(valid_id("a1b2-c3") && !valid_id("../x") && !valid_id("a b"));
         assert_eq!(sh("it's"), "'it'\\''s'");
+    }
+    #[test]
+    fn terminal_attaches_to_the_agent_or_opens_its_folder() {
+        let t = Target {
+            kind: "ssh".into(),
+            name: "devbox".into(),
+        };
+        let c = terminal_command(&t, "abc-1", "~/code/app", "").unwrap();
+        assert!(c.starts_with("exec /usr/bin/ssh -t -- 'devbox' "));
+        assert!(c.contains("tmux attach -t ditto-abc-1"));
+        assert!(c.contains("code/app"));
+        let c = terminal_command(&t, "abc-1", "", "https://x/y.git").unwrap();
+        assert!(c.contains(".ditto/cloud/abc-1/repo"));
+        // Whatever the folder holds stays inside the quoted remote command.
+        let c = terminal_command(&t, "abc-1", "/x'; touch /tmp/p; '", "").unwrap();
+        let out = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(format!(
+                "set -- {}; printf '%s\\n' \"$@\"",
+                c.trim_start_matches("exec ")
+            ))
+            .output()
+            .unwrap();
+        let args: Vec<_> = String::from_utf8(out.stdout)
+            .unwrap()
+            .lines()
+            .map(str::to_string)
+            .collect();
+        assert_eq!(args.len(), 5, "{args:?}");
+        assert!(terminal_command(
+            &Target {
+                kind: "ssh".into(),
+                name: "-oProxyCommand=x".into()
+            },
+            "a",
+            "",
+            ""
+        )
+        .is_err());
     }
     #[test]
     fn hosts_come_from_ssh_config_without_patterns() {

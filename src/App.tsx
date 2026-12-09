@@ -3266,7 +3266,24 @@ export function App({
         ...(desktop
           ? ([{ label: "New window", shortcut: "⌘ Click", onSelect: () => openWindow(t) }] as MenuItem[])
           : []),
-        ...(t.root && desktop
+        ...(t.cloud && desktop
+          ? ([
+              "separator",
+              {
+                label: "Terminal on " + (t.cloud.label || t.cloud.name),
+                onSelect: () => {
+                  const c = t.cloud!;
+                  native("cloud_terminal", {
+                    target: { kind: c.kind, name: c.name },
+                    id: t.id,
+                    dir: c.dir,
+                    repo: c.repo,
+                  }).catch((e) => notify(String(e).replace(/^Error: /, "")));
+                },
+              },
+            ] as MenuItem[])
+          : []),
+        ...(t.root && desktop && !t.cloud
           ? ([
               "separator",
               {
