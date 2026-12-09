@@ -7495,3 +7495,70 @@ button.sectionlabel.section-toggle:hover {
 .voice-mode.on {
   color: var(--accent, #d97757);
 }
+
+/* Context breakdown and Goal, as in Claude's side panel. */
+.context-split {
+  display: flex;
+  gap: 2px;
+}
+.context-split i {
+  flex: none;
+}
+.part-0 {
+  background: #5b8def !important;
+}
+.part-1 {
+  background: #e8833a !important;
+}
+.part-2 {
+  background: #3fb6a8 !important;
+}
+.context-parts {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.context-parts li {
+  display: grid;
+  grid-template-columns: 10px 1fr auto 44px;
+  align-items: center;
+  gap: 8px;
+}
+.context-parts li > i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+.context-parts li span {
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.context-parts .free > i {
+  background: var(--hover);
+}
+.context-parts .context-note {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.compact-row select {
+  margin-left: auto;
+  font: inherit;
+  font-size: 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+.goal-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.goal-meta {
+  color: var(--muted);
+}

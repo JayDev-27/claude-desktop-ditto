@@ -453,6 +453,14 @@ export async function workspace(page: Page) {
           cb({ index: index++, message: { complete: true } });
           return;
         }
+        if (cmd === "agent_turn" && a.turn.engine === "opencode" && String(a.turn.prompt).includes("Goal")) {
+          // /goal: not met on the first turn, met on the next.
+          w.goalTurns = (w.goalTurns ?? 0) + 1;
+          const cb = callbacks.get(a.events.id)!;
+          cb({ index: 0, message: { text: w.goalTurns === 1 ? "Half way there." : "All done.\n\nGOAL MET" } });
+          cb({ index: 1, message: { complete: true } });
+          return;
+        }
         if (cmd === "agent_turn" && a.turn.engine === "opencode") {
           w.agentTurn = a.turn;
           const cb = callbacks.get(a.events.id)!;

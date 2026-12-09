@@ -2169,6 +2169,20 @@ export function App({
       case "btw":
         void askBtw(arg);
         break;
+      case "goal":
+        if (!thread) notify("Start a session before setting a goal");
+        else if (!arg || /^(clear|stop|off)$/i.test(arg)) {
+          modifyThread(thread.id, (v) => ({ ...v, goal: undefined }));
+          notify(thread.goal ? "Goal cleared" : "Type what done looks like after /goal");
+        } else {
+          const next: Thread = { ...thread, goal: { text: arg, turns: 0, status: "working" } };
+          modifyThread(thread.id, () => next);
+          sendTo(
+            next,
+            `Goal: ${arg}\n\nWork until this goal is fully met. When it is, end your reply with the line ${GOAL_DONE}.`,
+          );
+        }
+        break;
       case "clear":
         newChat(mode, root);
         break;
@@ -2410,6 +2424,40 @@ export function App({
       void generate(updated);
     }
   }, [queued, running]);
+
+  // /goal: after each turn, check the reply; keep going until the agent says it's met.
+  const GOAL_DONE = "GOAL MET";
+  const GOAL_TURNS = 10;
+  useEffect(() => {
+    for (const t of ref.current.threads) {
+      const g = t.goal;
+      if (!g || g.status !== "working" || running[t.id]) continue;
+      const reply = t.messages.at(-1);
+      if (!reply || reply.role !== "assistant" || reply.id === g.checked) continue;
+      const turns = g.turns + 1;
+      const met = reply.content.includes(GOAL_DONE);
+      const stopped = /^(Stopped|Interrupted)/.test(reply.error ?? "") || (!!reply.error && !reply.content);
+      const status = met ? "met" : stopped ? "stopped" : turns >= GOAL_TURNS ? "stopped" : "working";
+      const last = met
+        ? "Met"
+        : stopped
+          ? "Stopped: " + (reply.error || "the turn ended early")
+          : status === "stopped"
+            ? `Not met after ${GOAL_TURNS} turns`
+            : "Not met yet, continuing";
+      const next: Thread = { ...t, goal: { ...g, turns, status, last, checked: reply.id } };
+      modifyThread(t.id, () => next);
+      if (status === "working")
+        sendTo(
+          next,
+          `Keep going: the goal isn't met yet.\n\nGoal: ${g.text}\n\nWhen it is fully met, end your reply with the line ${GOAL_DONE}.`,
+        );
+      else notify(met ? "Goal met: " + g.text : "Goal stopped: " + last);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, s.threads]);
+  // Auto-compact: a Claude Code session compacts itself once context passes the chosen level.
+  const autoCompacted = useRef<Record<string, string>>({});
   // Auto-fix: watch the pull request of each session that has it on and, when
   // its checks fail, queue the failures as a message to that session.
   useEffect(() => {
@@ -3750,6 +3798,16 @@ export function App({
         ? [...s.projects].sort((a, b) => leaf(a).localeCompare(leaf(b)))
         : s.projects;
   const contextPct = contextUse?.window ? Math.min(100, Math.round((100 * contextUse.used) / contextUse.window)) : null;
+  useEffect(() => {
+    const at = s.settings.autoCompactAt;
+    if (!at || !thread || !claudeEngine || running[thread.id] || contextPct == null || contextPct < at) return;
+    const last = thread.messages.at(-1);
+    if (!last || last.role !== "assistant" || autoCompacted.current[thread.id] === last.id) return;
+    autoCompacted.current[thread.id] = last.id;
+    notify(`Context is ${contextPct}% full: compacting`);
+    sendTo(thread, "/compact");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contextPct, running, thread?.id, s.settings.autoCompactAt]);
   const permissionMenu = (anchor: MenuAnchor) =>
     setMenu({
       label: "Permission mode",
@@ -6529,7 +6587,49 @@ export function App({
               root={root}
               key={inspector + String(claudeCode)}
               initialTab={claudeCode || inspector === "diff" ? inspector : "files"}
-              context={contextUse?.window ? { used: contextUse.used, total: contextUse.window } : null}
+              context={
+                contextUse?.window
+                  ? {
+                      used: contextUse.used,
+                      total: contextUse.window,
+                      parts: (() => {
+                        // Rough split (4 characters a token): the conversation, saved memory, and
+                        // the rest (system prompt, tools, instructions) as reported minus those.
+                        const est = (n: number) => Math.round(n / 4);
+                        const used = contextUse.used;
+                        const messages = Math.min(
+                          used,
+                          est(
+                            (thread?.messages ?? []).reduce(
+                              (n, m) => n + m.content.length + (m.activity ?? []).join("").length,
+                              0,
+                            ),
+                          ),
+                        );
+                        const memory = Math.min(used - messages, est((s.settings.memory ?? []).join("\n").length));
+                        const system = Math.max(0, used - messages - memory);
+                        return [
+                          { label: "Messages", tokens: messages },
+                          { label: "System prompt and tools", tokens: system },
+                          { label: "Memory", tokens: memory },
+                        ]
+                          .filter((p) => p.tokens > 0)
+                          .sort((x, y) => y.tokens - x.tokens);
+                      })(),
+                      autoCompact: claudeEngine
+                        ? { at: s.settings.autoCompactAt ?? 0, set: (at: number) => patch({ autoCompactAt: at }) }
+                        : undefined,
+                    }
+                  : null
+              }
+              goal={
+                thread?.goal
+                  ? {
+                      ...thread.goal,
+                      clear: () => modifyThread(thread.id, (v) => ({ ...v, goal: undefined })),
+                    }
+                  : undefined
+              }
               todos={thread?.messages.filter((m) => m.todos?.length).at(-1)?.todos}
               connectors={{ names: s.servers.map((v) => v.name), manage: () => openPlugins("servers") }}
               hiddenCards={s.settings.hiddenCards}

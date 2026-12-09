@@ -245,6 +245,7 @@ export const dittoCommands: SlashItem[] = [
   local("effort", "Set the effort level for the model"),
   local("export", "Export the current conversation to a file"),
   local("fork", "Fork this conversation into a new session"),
+  local("goal", "Keep working until a goal is met; /goal clear stops", "<what done looks like>"),
   local("help", "Show help and available commands"),
   local("hooks", "Manage hook configurations for tool events"),
   local("mcp", "Manage MCP server connections"),

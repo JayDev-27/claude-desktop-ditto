@@ -4967,3 +4967,50 @@ test("The Code side panel matches Claude's: environment rows, side chat, backgro
     .click();
   await expect(page.getByRole("button", { name: "Personalization", exact: true })).toBeVisible();
 });
+
+test("/goal keeps the session working until the goal is met, shown in the side panel", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Code").click();
+  await b("Open side panel").click();
+  await b("Files").click();
+  await b("Choose a project folder").click();
+  await b("Back to side panel").click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Inspect the project");
+  await b("Send message").click();
+  await expect(page.getByText("done", { exact: true })).toBeVisible();
+  // The context card splits what fills the context and shows the free space.
+  const parts = page.getByLabel("Context breakdown");
+  await expect(parts).toContainText("Messages");
+  await expect(parts).toContainText("Free space");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("/goal hello.txt says hi");
+  await page.keyboard.press("Enter");
+  // Turn one isn't done, so Ditto continues on its own; turn two says the goal is met.
+  await expect(page.getByText("Half way there.")).toBeVisible();
+  await expect(page.getByText(/Keep going: the goal isn't met yet/)).toBeVisible();
+  const goal = page.getByLabel("Goal", { exact: true });
+  await expect(goal).toContainText("hello.txt says hi");
+  await expect(goal).toContainText("2 turns · last check: Met");
+  expect(await page.evaluate(() => (window as any).goalTurns)).toBe(2);
+  await goal.getByRole("button", { name: "Clear goal" }).click();
+  await expect(page.getByLabel("Goal", { exact: true })).toHaveCount(0);
+});
+
+test("Auto-compact compacts a Claude Code session once context passes the chosen level", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await onEngine(page, "claude");
+  await workspace(page);
+  await page.evaluate(() => Object.assign(window as any, { ctxUsed: 160000, ctxWindow: 200000 }));
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "Open folder" }).click();
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Summarize the notes");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await page.getByRole("button", { name: /Markdown/ }).click();
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(page.locator(".context-warning")).toContainText("Context is 80% full");
+  await page.getByRole("button", { name: "Open side panel" }).click();
+  await page.getByRole("combobox", { name: "Auto-compact at" }).selectOption("75");
+  await expect.poll(() => page.evaluate(() => (window as any).agentTurn?.prompt)).toBe("/compact");
+});

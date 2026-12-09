@@ -23,6 +23,7 @@ import {
   MessagesSquare,
   Activity,
   Square,
+  Target,
 } from "lucide-react";
 import { TodoList, type Todo } from "./ClaudeCode";
 import { GitBar } from "./GitBar";
@@ -52,6 +53,7 @@ export function Inspector({
   remote,
   sideChat,
   background,
+  goal,
 }: {
   /** Where the session runs: "This computer" or a cloud machine. */
   place?: string;
@@ -70,7 +72,16 @@ export function Inspector({
   /** The session's title, to suggest a commit message. */
   sessionTitle?: string;
   notify?: (s: string) => void;
-  context?: { used: number; total: number } | null;
+  context?: {
+    used: number;
+    total: number;
+    /** An estimate of what fills the context, largest first. */
+    parts?: { label: string; tokens: number }[];
+    /** Auto-compact level in percent (0 is off), when the session supports it. */
+    autoCompact?: { at: number; set: (at: number) => void };
+  } | null;
+  /** The session's /goal. */
+  goal?: { text: string; turns: number; status: "working" | "met" | "stopped"; last?: string; clear: () => void };
   /** The latest task list of the session, for the Tasks card. */
   todos?: Todo[];
   /** Connector names and a way to manage them, for the Connectors card. */
@@ -102,6 +113,7 @@ export function Inspector({
   // Right-click a card header to choose which cards the rail shows, like Claude's.
   const cards: [string, string][] = [
     ["changes", "Changes"],
+    ["goal", "Goal"],
     ["context", "Context"],
     ["tasks", "Tasks"],
     ["connectors", "Connectors"],
@@ -237,8 +249,24 @@ export function Inspector({
               )}
             </button>
           )}
+          {goal && shows("goal") && (
+            <div className="session-card" aria-label="Goal">
+              <span className="card-title">
+                <Target />
+                Goal
+              </span>
+              <span className="card-body goal-text">{goal.text}</span>
+              <small className="goal-meta">
+                {goal.turns} {goal.turns === 1 ? "turn" : "turns"}
+                {goal.last ? " · last check: " + goal.last : goal.status === "working" ? " · working" : ""}
+              </small>
+              <button className="card-link" onClick={goal.clear}>
+                {goal.status === "working" ? "Stop goal" : "Clear goal"}
+              </button>
+            </div>
+          )}
           {context && context.total > 0 && shows("context") && (
-            <div className="session-card">
+            <div className="session-card" aria-label="Context">
               <span className="card-title">
                 <Gauge />
                 Context
@@ -250,15 +278,63 @@ export function Inspector({
                 </small>
               </span>
               <span
-                className="meter"
+                className="meter context-split"
                 role="meter"
                 aria-label="Context used"
                 aria-valuemin={0}
                 aria-valuemax={context.total}
                 aria-valuenow={context.used}
               >
-                <i style={{ width: Math.min(100, (context.used / context.total) * 100) + "%" }} />
+                {context.parts?.length ? (
+                  context.parts.map((p, i) => (
+                    <i
+                      key={p.label}
+                      className={"part-" + i}
+                      style={{ width: Math.min(100, (p.tokens / context.total) * 100) + "%" }}
+                    />
+                  ))
+                ) : (
+                  <i style={{ width: Math.min(100, (context.used / context.total) * 100) + "%" }} />
+                )}
               </span>
+              {context.autoCompact && (
+                <label className="env-row compact-row">
+                  Auto-compact at
+                  <select
+                    aria-label="Auto-compact at"
+                    value={context.autoCompact.at}
+                    onChange={(e) => context.autoCompact!.set(Number(e.target.value))}
+                  >
+                    <option value={0}>Off</option>
+                    <option value={75}>75%</option>
+                    <option value={90}>90%</option>
+                  </select>
+                </label>
+              )}
+              {!!context.parts?.length && (
+                <ul className="context-parts" aria-label="Context breakdown">
+                  {context.parts.map((p, i) => (
+                    <li key={p.label}>
+                      <i className={"part-" + i} />
+                      {p.label}
+                      <span>{p.tokens >= 1000 ? (p.tokens / 1000).toFixed(1) + "K" : p.tokens}</span>
+                      <span>{((p.tokens / context.total) * 100).toFixed(1)}%</span>
+                    </li>
+                  ))}
+                  <li className="free">
+                    <i />
+                    Free space
+                    <span>
+                      {(() => {
+                        const f = Math.max(0, context.total - context.used);
+                        return f >= 1000 ? (f / 1000).toFixed(1) + "K" : f;
+                      })()}
+                    </span>
+                    <span>{Math.max(0, ((context.total - context.used) / context.total) * 100).toFixed(1)}%</span>
+                  </li>
+                  <li className="context-note">Estimated from the conversation</li>
+                </ul>
+              )}
             </div>
           )}
           {!!todos?.length && shows("tasks") && (

@@ -123,6 +123,16 @@ export type Thread = {
   section?: string;
   /** Remote Control: follow and steer this session from your phone. */
   remote?: boolean;
+  /** /goal: the session keeps working until the agent says the goal is met. */
+  goal?: {
+    text: string;
+    turns: number;
+    status: "working" | "met" | "stopped";
+    /** What the last check found. */
+    last?: string;
+    /** The reply already checked, so each turn is checked once. */
+    checked?: string;
+  };
   /** A cloud session: the agent runs on your server or a Codespace and keeps going while this Mac sleeps. */
   cloud?: {
     kind: "ssh" | "codespace";
@@ -228,6 +238,8 @@ export type Settings = {
   autoRead?: boolean;
   /** Voice conversation: dictation sends itself and replies are read aloud. */
   voiceMode?: boolean;
+  /** Compact a Claude Code session on its own once context is this full (percent); 0 or unset is off. */
+  autoCompactAt?: number;
   /** Wellbeing: minutes of active use a day before Ditto says so; 0 or unset is off. */
   dailyLimit?: number;
   /** Wellbeing: quiet hours ("HH:MM" local times) pause notifications and the Dock bounce. */
