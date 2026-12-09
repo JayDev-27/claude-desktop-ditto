@@ -224,14 +224,78 @@ impl Drop for Connected {
     }
 }
 
-/// The Mac's address on the local network. Connecting a UDP socket sends nothing;
-/// it only asks the OS which interface would be used.
-fn lan_ip() -> String {
-    std::net::UdpSocket::bind("0.0.0.0:0")
-        .and_then(|s| s.connect("192.0.2.1:80").map(|_| s))
-        .and_then(|s| s.local_addr())
-        .map(|a| a.ip().to_string())
-        .unwrap_or_else(|_| "127.0.0.1".into())
+/// The Mac's IP addresses, by interface name.
+fn addresses() -> Vec<(String, std::net::IpAddr)> {
+    let mut out = Vec::new();
+    // SAFETY: getifaddrs fills a linked list that we only read, then free once.
+    unsafe {
+        let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
+        if libc::getifaddrs(&mut head) != 0 {
+            return out;
+        }
+        let mut at = head;
+        while !at.is_null() {
+            let ifa = &*at;
+            if !ifa.ifa_addr.is_null() && ifa.ifa_flags & (libc::IFF_UP as u32) != 0 {
+                let name = std::ffi::CStr::from_ptr(ifa.ifa_name)
+                    .to_string_lossy()
+                    .into_owned();
+                match (*ifa.ifa_addr).sa_family as i32 {
+                    libc::AF_INET => {
+                        let sa = &*(ifa.ifa_addr as *const libc::sockaddr_in);
+                        let ip = std::net::Ipv4Addr::from(u32::from_be(sa.sin_addr.s_addr));
+                        out.push((name, ip.into()));
+                    }
+                    libc::AF_INET6 => {
+                        let sa = &*(ifa.ifa_addr as *const libc::sockaddr_in6);
+                        out.push((name, std::net::Ipv6Addr::from(sa.sin6_addr.s6_addr).into()));
+                    }
+                    _ => {}
+                }
+            }
+            at = ifa.ifa_next;
+        }
+        libc::freeifaddrs(head);
+    }
+    out
+}
+
+/// Where a phone on the same network can reach this Mac: a private IPv4
+/// address on Wi-Fi or Ethernet when there is one, otherwise the Bonjour
+/// name, which also works on IPv6-only networks (phone hotspots, some
+/// carriers), where the Mac's only IPv4 address is a translated 192.0.0.x
+/// that nothing else can reach.
+pub fn pick_host(addrs: &[(String, std::net::IpAddr)], bonjour: Option<&str>) -> String {
+    let usable = |ip: &std::net::Ipv4Addr| {
+        let [a, b, ..] = ip.octets();
+        ip.is_private() && !(a == 192 && b == 0)
+    };
+    let v4 = |prefer: fn(&str) -> bool| {
+        addrs.iter().find_map(|(name, ip)| match ip {
+            std::net::IpAddr::V4(v) if prefer(name) && usable(v) => Some(v.to_string()),
+            _ => None,
+        })
+    };
+    v4(|n| n.starts_with("en"))
+        .or_else(|| v4(|n| n.starts_with("bridge")))
+        .or_else(|| {
+            bonjour
+                .filter(|b| !b.is_empty())
+                .map(|b| format!("{b}.local"))
+        })
+        .or_else(|| v4(|_| true))
+        .unwrap_or_else(|| "127.0.0.1".into())
+}
+fn bonjour_name() -> Option<String> {
+    let out = std::process::Command::new("/usr/sbin/scutil")
+        .args(["--get", "LocalHostName"])
+        .output()
+        .ok()?;
+    let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success()
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && !name.is_empty())
+    .then_some(name)
 }
 
 fn qr_svg(text: &str) -> Result<String, String> {
@@ -281,7 +345,7 @@ async fn start_server(app: Option<AppHandle>, bind: &str) -> Result<Server, Stri
     let host = if bind == "127.0.0.1" {
         bind.to_string()
     } else {
-        lan_ip()
+        pick_host(&addresses(), bonjour_name().as_deref())
     };
     let url = format!("http://{host}:{port}/#t={token}");
     let qr = qr_svg(&url)?;
@@ -315,7 +379,7 @@ pub async fn remote_start(
             *slot = None;
         }
     }
-    let server = start_server(Some(app), "0.0.0.0").await?;
+    let server = start_server(Some(app), "::").await?;
     let info = server.info.clone();
     *state.0.lock().unwrap() = Some(server);
     Ok(info)
@@ -390,6 +454,46 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(r.status().as_u16(), 200);
+        s.stop.cancel();
+    }
+    #[test]
+    fn phones_get_an_address_they_can_reach() {
+        use std::net::IpAddr;
+        let a = |n: &str, ip: &str| (n.to_string(), ip.parse::<IpAddr>().unwrap());
+        // Home Wi-Fi: its private address, not a VPN's.
+        let home = [
+            a("lo0", "127.0.0.1"),
+            a("utun3", "10.8.0.2"),
+            a("en0", "192.168.1.20"),
+        ];
+        assert_eq!(pick_host(&home, Some("Mac")), "192.168.1.20");
+        // An IPv6-only network (a phone hotspot): the 192.0.0.2 address is translated, so use Bonjour.
+        let hotspot = [
+            a("lo0", "127.0.0.1"),
+            a("en0", "192.0.0.2"),
+            a("en0", "2409:40e5:2053:d71b::1"),
+        ];
+        assert_eq!(
+            pick_host(&hotspot, Some("Ada-MacBook")),
+            "Ada-MacBook.local"
+        );
+        // No Bonjour name either: any private address beats nothing.
+        assert_eq!(pick_host(&[a("utun3", "10.8.0.2")], None), "10.8.0.2");
+        assert_eq!(pick_host(&[], None), "127.0.0.1");
+        // The real interface list reads without crashing and includes loopback.
+        assert!(addresses().iter().any(|(_, ip)| ip.is_loopback()));
+    }
+    #[tokio::test]
+    async fn serves_ipv4_and_ipv6_from_one_listener() {
+        let s = start_server(None, "::").await.unwrap();
+        let port = s.info.port;
+        for host in ["127.0.0.1", "[::1]"] {
+            assert_eq!(
+                get(&format!("http://{host}:{port}/"), None).await.0,
+                200,
+                "{host}"
+            );
+        }
         s.stop.cancel();
     }
     #[test]

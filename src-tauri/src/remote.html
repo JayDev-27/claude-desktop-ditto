@@ -73,6 +73,8 @@
       .msg.user { align-self: flex-end; background: var(--user); padding: 9px 13px; border-radius: 16px; max-width: 85%; white-space: pre-wrap; }
       .msg.assistant p { margin: 0 0 8px; }
       .msg.assistant p:last-child { margin-bottom: 0; }
+      .msg ul, .msg ol { margin: 0 0 8px; padding-left: 22px; }
+      .msg li { margin: 2px 0; }
       .msg pre { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; overflow-x: auto; font-size: 12.5px; margin: 6px 0; }
       .msg code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
       .msg :not(pre) > code { background: var(--panel); padding: 1px 4px; border-radius: 4px; }
@@ -133,18 +135,32 @@
       let atBottom = true;
 
       const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-      // Just enough Markdown for a phone: code blocks, inline code, bold and paragraphs.
+      // Just enough Markdown for a phone: code blocks, lists, inline code, bold and paragraphs.
+      const inline = (t) => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      function block(p) {
+        const out = [];
+        let list = null;
+        for (const line of p.split("\n")) {
+          const item = line.match(/^\s*(?:([*-])|(\d+)[.)])\s+(.*)$/);
+          const kind = item ? (item[1] ? "ul" : "ol") : null;
+          if (list && list.kind !== kind) {
+            out.push("<" + list.kind + ">" + list.items.join("") + "</" + list.kind + ">");
+            list = null;
+          }
+          if (kind) (list ||= { kind, items: [] }).items.push("<li>" + inline(item[3]) + "</li>");
+          else if (line.trim()) out.push("<p>" + inline(line) + "</p>");
+        }
+        if (list) out.push("<" + list.kind + ">" + list.items.join("") + "</" + list.kind + ">");
+        return out.join("");
+      }
       function md(text) {
         return String(text)
           .split(/```/)
-          .map((part, i) => {
-            if (i % 2) return "<pre><code>" + esc(part.replace(/^[^\n]*\n/, "")) + "</code></pre>";
-            return part
-              .split(/\n{2,}/)
-              .filter((p) => p.trim())
-              .map((p) => "<p>" + esc(p).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>") + "</p>")
-              .join("");
-          })
+          .map((part, i) =>
+            i % 2
+              ? "<pre><code>" + esc(part.replace(/^[^\n]*\n/, "")) + "</code></pre>"
+              : part.split(/\n{2,}/).filter((p) => p.trim()).map(block).join(""),
+          )
           .join("");
       }
       const api = (path, body) =>
