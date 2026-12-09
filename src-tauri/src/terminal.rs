@@ -391,7 +391,7 @@ pub fn start_terminal(
     );
 
     let reader_events = events.clone();
-    std::thread::spawn(move || {
+    let reader_join = std::thread::spawn(move || {
         let mut buffer = [0u8; 4096];
         while let Ok(n) = reader.read(&mut buffer) {
             if n == 0 || reader_events.send(json!({"bytes": buffer[..n]})).is_err() {
@@ -410,16 +410,21 @@ pub fn start_terminal(
         } else {
             None
         };
-        let pc = hpcon_shared.swap(0, std::sync::atomic::Ordering::SeqCst);
-        if pc != 0 {
-            unsafe {
-                ClosePseudoConsole(pc);
+        {
+            let terminals = app.state::<Terminals>();
+            let mut all = terminals.0.lock().unwrap();
+            let pc = hpcon_shared.swap(0, std::sync::atomic::Ordering::SeqCst);
+            if pc != 0 {
+                unsafe {
+                    ClosePseudoConsole(pc);
+                }
             }
+            all.remove(&id);
         }
-        app.state::<Terminals>().0.lock().unwrap().remove(&id);
         unsafe {
             CloseHandle(proc_handle);
         }
+        let _ = reader_join.join();
         let _ = events.send(json!({"exit": status}));
     });
     Ok(())

@@ -187,10 +187,28 @@ mod win_rec {
                 })
                 .collect();
             let hdr_size = std::mem::size_of::<WaveHdr>() as u32;
-            for h in &mut hdrs {
-                unsafe {
-                    waveInPrepareHeader(hwi, h, hdr_size);
-                    waveInAddBuffer(hwi, h, hdr_size);
+            for idx in 0..hdrs.len() {
+                if unsafe { waveInPrepareHeader(hwi, &mut hdrs[idx], hdr_size) } != 0 {
+                    unsafe {
+                        waveInReset(hwi);
+                        for prev in &mut hdrs[..idx] {
+                            waveInUnprepareHeader(hwi, prev, hdr_size);
+                        }
+                        waveInClose(hwi);
+                    }
+                    let _ = tx.send(Err("Could not prepare microphone buffer.".into()));
+                    return Vec::new();
+                }
+                if unsafe { waveInAddBuffer(hwi, &mut hdrs[idx], hdr_size) } != 0 {
+                    unsafe {
+                        waveInReset(hwi);
+                        for prev in &mut hdrs[..=idx] {
+                            waveInUnprepareHeader(hwi, prev, hdr_size);
+                        }
+                        waveInClose(hwi);
+                    }
+                    let _ = tx.send(Err("Could not queue microphone buffer.".into()));
+                    return Vec::new();
                 }
             }
             if unsafe { waveInStart(hwi) } != 0 {

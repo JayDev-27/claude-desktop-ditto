@@ -481,39 +481,24 @@ pub fn cloud_terminal(target: Target, id: String, dir: String, repo: String) -> 
             return Err("Bad cloud session.".into());
         }
         let remote = remote_shell_command(&id, &dir, &repo);
-        let mut c = std::process::Command::new("cmd.exe");
-        match target.kind.as_str() {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+        let mut c = match target.kind.as_str() {
             "ssh" => {
-                c.args([
-                    "/C",
-                    "start",
-                    "Ditto Cloud",
-                    "ssh",
-                    "-t",
-                    "--",
-                    &target.name,
-                    &remote,
-                ]);
+                let mut c = std::process::Command::new("ssh");
+                c.args(["-t", "--", &target.name, &remote]);
+                c
             }
             "codespace" => {
                 let gh = crate::harness::executable("gh")
                     .map_err(|_| "Install the GitHub CLI (gh) to use Codespaces.")?;
-                c.args([
-                    "/C",
-                    "start",
-                    "Ditto Cloud",
-                    &gh.to_string_lossy(),
-                    "codespace",
-                    "ssh",
-                    "-c",
-                    &target.name,
-                    "--",
-                    "-t",
-                    &remote,
-                ]);
+                let mut c = std::process::Command::new(gh);
+                c.args(["codespace", "ssh", "-c", &target.name, "--", "-t", &remote]);
+                c
             }
             _ => return Err("Unknown cloud environment.".into()),
-        }
+        };
+        c.creation_flags(CREATE_NEW_CONSOLE);
         c.spawn().map_err(|e| e.to_string())?;
         Ok(())
     }

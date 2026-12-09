@@ -354,7 +354,101 @@ fn qr_svg(text: &str) -> Result<String, String> {
         .build())
 }
 
+#[cfg(target_os = "windows")]
+fn bind_dual_stack_v6(port: u16) -> std::io::Result<TcpListener> {
+    use std::os::windows::io::FromRawSocket;
+    #[repr(C)]
+    struct SockAddrIn6 {
+        sin6_family: u16,
+        sin6_port: u16,
+        sin6_flowinfo: u32,
+        sin6_addr: [u8; 16],
+        sin6_scope_id: u32,
+    }
+    #[link(name = "ws2_32")]
+    unsafe extern "system" {
+        fn WSAStartup(version: u16, lp_wsa_data: *mut [u8; 512]) -> i32;
+        fn socket(af: i32, ty: i32, proto: i32) -> usize;
+        fn setsockopt(s: usize, level: i32, optname: i32, optval: *const u8, optlen: i32) -> i32;
+        fn bind(s: usize, name: *const SockAddrIn6, namelen: i32) -> i32;
+        fn listen(s: usize, backlog: i32) -> i32;
+        fn closesocket(s: usize) -> i32;
+    }
+    const AF_INET6: i32 = 23;
+    const SOCK_STREAM: i32 = 1;
+    const IPPROTO_TCP: i32 = 6;
+    const IPPROTO_IPV6: i32 = 41;
+    const IPV6_V6ONLY: i32 = 27;
+    const INVALID_SOCKET: usize = !0usize;
+
+    let mut wsa = [0u8; 512];
+    unsafe {
+        WSAStartup(0x0202, &mut wsa);
+    }
+    let s = unsafe { socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP) };
+    if s == INVALID_SOCKET {
+        return Err(std::io::Error::last_os_error());
+    }
+    let zero: i32 = 0;
+    if unsafe {
+        setsockopt(
+            s,
+            IPPROTO_IPV6,
+            IPV6_V6ONLY,
+            (&raw const zero).cast(),
+            std::mem::size_of::<i32>() as i32,
+        )
+    } != 0
+    {
+        let err = std::io::Error::last_os_error();
+        unsafe {
+            closesocket(s);
+        }
+        return Err(err);
+    }
+    let addr = SockAddrIn6 {
+        sin6_family: AF_INET6 as u16,
+        sin6_port: port.to_be(),
+        sin6_flowinfo: 0,
+        sin6_addr: [0u8; 16],
+        sin6_scope_id: 0,
+    };
+    if unsafe {
+        bind(
+            s,
+            &raw const addr,
+            std::mem::size_of::<SockAddrIn6>() as i32,
+        )
+    } != 0
+        || unsafe { listen(s, 128) } != 0
+    {
+        let err = std::io::Error::last_os_error();
+        unsafe {
+            closesocket(s);
+        }
+        return Err(err);
+    }
+    let std_listener = unsafe { std::net::TcpListener::from_raw_socket(s as u64) };
+    std_listener.set_nonblocking(true)?;
+    TcpListener::from_std(std_listener)
+}
+
 async fn start_server(app: Option<AppHandle>, bind: &str) -> Result<Server, String> {
+    #[cfg(target_os = "windows")]
+    let listener = if bind == "::" {
+        match bind_dual_stack_v6(PORT) {
+            Ok(l) => l,
+            Err(_) => bind_dual_stack_v6(0).map_err(|e| e.to_string())?,
+        }
+    } else {
+        match TcpListener::bind((bind, PORT)).await {
+            Ok(l) => l,
+            Err(_) => TcpListener::bind((bind, 0))
+                .await
+                .map_err(|e| e.to_string())?,
+        }
+    };
+    #[cfg(not(target_os = "windows"))]
     let listener = match TcpListener::bind((bind, PORT)).await {
         Ok(l) => l,
         Err(_) => TcpListener::bind((bind, 0))

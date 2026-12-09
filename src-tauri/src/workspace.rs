@@ -530,10 +530,17 @@ fn extract_rtf(p: &Path) -> Result<String> {
 
 #[cfg(not(target_os = "macos"))]
 fn extract_pdf(p: &Path) -> Result<String> {
+    const MAX_PDF_CHARS: usize = 2_000_000;
+    const MAX_TOTAL_DECODED: usize = 32 * 1024 * 1024;
     let data = fs::read(p).map_err(err)?;
     let mut out = String::new();
     let mut pos = 0usize;
+    let mut total_decoded = 0usize;
+    let mut char_count = 0usize;
     while let Some(rel) = find_bytes(&data[pos..], b"stream") {
+        if char_count >= MAX_PDF_CHARS || total_decoded >= MAX_TOTAL_DECODED {
+            break;
+        }
         let kw_pos = pos + rel;
         let after_kw = kw_pos + b"stream".len();
         let data_start = if data.get(after_kw..after_kw + 2) == Some(b"\r\n") {
@@ -551,21 +558,56 @@ fn extract_pdf(p: &Path) -> Result<String> {
         while data_end > data_start && matches!(data[data_end - 1], b'\n' | b'\r') {
             data_end -= 1;
         }
-        let dict_start = kw_pos.saturating_sub(512);
-        let dict = &data[dict_start..kw_pos];
-        let is_flate = find_bytes(dict, b"/FlateDecode").is_some();
+        let is_flate = stream_dictionary(&data, kw_pos)
+            .is_some_and(|dict| find_bytes(dict, b"/FlateDecode").is_some());
         let raw_stream = &data[data_start..data_end];
         let decoded: Vec<u8> = if is_flate {
             inflate_zlib(raw_stream).unwrap_or_default()
         } else {
             raw_stream.to_vec()
         };
+        total_decoded += decoded.len();
+        if total_decoded > MAX_TOTAL_DECODED {
+            break;
+        }
         if !decoded.is_empty() {
-            extract_pdf_text_ops(&decoded, &mut out);
+            extract_pdf_text_ops(&decoded, &mut out, &mut char_count, MAX_PDF_CHARS);
         }
         pos = data_start + end_rel + b"endstream".len();
     }
     Ok(out)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn stream_dictionary(data: &[u8], kw_pos: usize) -> Option<&[u8]> {
+    let mut end = kw_pos;
+    while end > 0 && data[end - 1].is_ascii_whitespace() {
+        end -= 1;
+    }
+    if end < 2 || &data[end - 2..end] != b">>" {
+        return None;
+    }
+    let mut depth = 1usize;
+    let mut i = end - 2;
+    let floor = kw_pos.saturating_sub(4096);
+    while i >= floor + 2 {
+        if &data[i - 2..i] == b">>" {
+            depth += 1;
+            i -= 2;
+        } else if &data[i - 2..i] == b"<<" {
+            depth -= 1;
+            if depth == 0 {
+                return Some(&data[i - 2..end]);
+            }
+            i -= 2;
+        } else {
+            i -= 1;
+        }
+    }
+    if i >= 2 && &data[..2] == b"<<" && depth == 1 {
+        return Some(&data[..end]);
+    }
+    None
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -574,10 +616,21 @@ fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn extract_pdf_text_ops(stream: &[u8], out: &mut String) {
+fn push_bounded(out: &mut String, text: &str, char_count: &mut usize, max_chars: usize) {
+    for ch in text.chars() {
+        if *char_count >= max_chars {
+            break;
+        }
+        out.push(ch);
+        *char_count += 1;
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn extract_pdf_text_ops(stream: &[u8], out: &mut String, char_count: &mut usize, max_chars: usize) {
     let mut i = 0usize;
     let mut in_text = false;
-    while i < stream.len() {
+    while i < stream.len() && *char_count < max_chars {
         let b = stream[i];
         if b == b'B' && stream.get(i..i + 2) == Some(b"BT") && is_pdf_sep(stream, i + 2) {
             in_text = true;
@@ -586,7 +639,7 @@ fn extract_pdf_text_ops(stream: &[u8], out: &mut String) {
         }
         if b == b'E' && stream.get(i..i + 2) == Some(b"ET") && is_pdf_sep(stream, i + 2) {
             if in_text && !out.ends_with('\n') && !out.is_empty() {
-                out.push('\n');
+                push_bounded(out, "\n", char_count, max_chars);
             }
             in_text = false;
             i += 2;
@@ -600,7 +653,15 @@ fn extract_pdf_text_ops(stream: &[u8], out: &mut String) {
             let (s, next) = parse_pdf_literal(stream, i);
             i = next;
             if next_pdf_op_is_show(stream, i) {
-                out.push_str(&s);
+                push_bounded(out, &s, char_count, max_chars);
+            }
+            continue;
+        }
+        if b == b'<' && stream.get(i + 1) != Some(&b'<') {
+            let (s, next) = parse_pdf_hex(stream, i);
+            i = next;
+            if next_pdf_op_is_show(stream, i) {
+                push_bounded(out, &s, char_count, max_chars);
             }
             continue;
         }
@@ -610,6 +671,10 @@ fn extract_pdf_text_ops(stream: &[u8], out: &mut String) {
             while i < stream.len() && stream[i] != b']' {
                 if stream[i] == b'(' {
                     let (s, next) = parse_pdf_literal(stream, i);
+                    chunk.push_str(&s);
+                    i = next;
+                } else if stream[i] == b'<' && stream.get(i + 1) != Some(&b'<') {
+                    let (s, next) = parse_pdf_hex(stream, i);
                     chunk.push_str(&s);
                     i = next;
                 } else if stream[i] == b'-' || stream[i].is_ascii_digit() {
@@ -636,7 +701,7 @@ fn extract_pdf_text_ops(stream: &[u8], out: &mut String) {
                 i += 1;
             }
             if next_pdf_op_is_show(stream, i) {
-                out.push_str(&chunk);
+                push_bounded(out, &chunk, char_count, max_chars);
             }
             continue;
         }
@@ -645,12 +710,54 @@ fn extract_pdf_text_ops(stream: &[u8], out: &mut String) {
             && !out.ends_with('\n')
             && !out.is_empty()
         {
-            out.push('\n');
+            push_bounded(out, "\n", char_count, max_chars);
             i += 2;
             continue;
         }
         i += 1;
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn parse_pdf_hex(buf: &[u8], mut i: usize) -> (String, usize) {
+    i += 1; // skip '<'
+    let mut nibbles = Vec::new();
+    while i < buf.len() && buf[i] != b'>' {
+        let c = buf[i];
+        if let Some(v) = match c {
+            b'0'..=b'9' => Some(c - b'0'),
+            b'a'..=b'f' => Some(c - b'a' + 10),
+            b'A'..=b'F' => Some(c - b'A' + 10),
+            _ => None,
+        } {
+            nibbles.push(v);
+        }
+        i += 1;
+    }
+    if i < buf.len() && buf[i] == b'>' {
+        i += 1;
+    }
+    if nibbles.len() % 2 == 1 {
+        nibbles.push(0);
+    }
+    let bytes: Vec<u8> = nibbles
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| (p[0] << 4) | p[1])
+        .collect();
+    let text = if bytes.starts_with(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_be_bytes(*c))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    (text, i)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -1315,11 +1422,11 @@ mod tests {
         let pdf = dir.path().join("sample.pdf");
         std::fs::write(
             &pdf,
-            b"%PDF-1.4\n1 0 obj << /Length 44 >> stream\nBT /F1 12 Tf (Hello PDF) Tj ET\nendstream\nendobj\n%%EOF\n",
+            b"%PDF-1.4\n1 0 obj << /Filter /FlateDecode /Length 2 >> stream\n\x78\x9c\x03\x00\x00\x00\x00\x01\nendstream\nendobj\n2 0 obj << /Length 80 >> stream\nBT /F1 12 Tf (Hello PDF) Tj <20> Tj [<576F726C64>] TJ ET\nendstream\nendobj\n%%EOF\n",
         )
         .unwrap();
         let pdf_text = super::document_text(&pdf).unwrap().unwrap();
-        assert_eq!(pdf_text, "Hello PDF");
+        assert_eq!(pdf_text, "Hello PDF World");
     }
 
     #[cfg(target_os = "macos")]
