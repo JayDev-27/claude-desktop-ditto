@@ -358,6 +358,7 @@ pub(crate) fn document_text(p: &Path) -> Result<Option<String>> {
             "docx" => extract_zip_xml(p, "word/document.xml")?,
             "odt" => extract_zip_xml(p, "content.xml")?,
             "rtf" => extract_rtf(p)?,
+            "pdf" => extract_pdf(p)?,
             _ => return Ok(None),
         };
         let trimmed = text.trim();
@@ -525,6 +526,467 @@ fn extract_rtf(p: &Path) -> Result<String> {
         }
     }
     Ok(out)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn extract_pdf(p: &Path) -> Result<String> {
+    let data = fs::read(p).map_err(err)?;
+    let mut out = String::new();
+    let mut pos = 0usize;
+    while let Some(rel) = find_bytes(&data[pos..], b"stream") {
+        let kw_pos = pos + rel;
+        let after_kw = kw_pos + b"stream".len();
+        let data_start = if data.get(after_kw..after_kw + 2) == Some(b"\r\n") {
+            after_kw + 2
+        } else if data.get(after_kw) == Some(&b'\n') || data.get(after_kw) == Some(&b'\r') {
+            after_kw + 1
+        } else {
+            pos = after_kw;
+            continue;
+        };
+        let Some(end_rel) = find_bytes(&data[data_start..], b"endstream") else {
+            break;
+        };
+        let mut data_end = data_start + end_rel;
+        while data_end > data_start && matches!(data[data_end - 1], b'\n' | b'\r') {
+            data_end -= 1;
+        }
+        let dict_start = kw_pos.saturating_sub(512);
+        let dict = &data[dict_start..kw_pos];
+        let is_flate = find_bytes(dict, b"/FlateDecode").is_some();
+        let raw_stream = &data[data_start..data_end];
+        let decoded: Vec<u8> = if is_flate {
+            inflate_zlib(raw_stream).unwrap_or_default()
+        } else {
+            raw_stream.to_vec()
+        };
+        if !decoded.is_empty() {
+            extract_pdf_text_ops(&decoded, &mut out);
+        }
+        pos = data_start + end_rel + b"endstream".len();
+    }
+    Ok(out)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn extract_pdf_text_ops(stream: &[u8], out: &mut String) {
+    let mut i = 0usize;
+    let mut in_text = false;
+    while i < stream.len() {
+        let b = stream[i];
+        if b == b'B' && stream.get(i..i + 2) == Some(b"BT") && is_pdf_sep(stream, i + 2) {
+            in_text = true;
+            i += 2;
+            continue;
+        }
+        if b == b'E' && stream.get(i..i + 2) == Some(b"ET") && is_pdf_sep(stream, i + 2) {
+            if in_text && !out.ends_with('\n') && !out.is_empty() {
+                out.push('\n');
+            }
+            in_text = false;
+            i += 2;
+            continue;
+        }
+        if !in_text {
+            i += 1;
+            continue;
+        }
+        if b == b'(' {
+            let (s, next) = parse_pdf_literal(stream, i);
+            i = next;
+            if next_pdf_op_is_show(stream, i) {
+                out.push_str(&s);
+            }
+            continue;
+        }
+        if b == b'[' {
+            i += 1;
+            let mut chunk = String::new();
+            while i < stream.len() && stream[i] != b']' {
+                if stream[i] == b'(' {
+                    let (s, next) = parse_pdf_literal(stream, i);
+                    chunk.push_str(&s);
+                    i = next;
+                } else if stream[i] == b'-' || stream[i].is_ascii_digit() {
+                    let start = i;
+                    if stream[i] == b'-' {
+                        i += 1;
+                    }
+                    while i < stream.len() && (stream[i].is_ascii_digit() || stream[i] == b'.') {
+                        i += 1;
+                    }
+                    if let Ok(num) = std::str::from_utf8(&stream[start..i])
+                        .unwrap_or("")
+                        .parse::<f32>()
+                    {
+                        if num < -120.0 && !chunk.ends_with(' ') {
+                            chunk.push(' ');
+                        }
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+            if i < stream.len() && stream[i] == b']' {
+                i += 1;
+            }
+            if next_pdf_op_is_show(stream, i) {
+                out.push_str(&chunk);
+            }
+            continue;
+        }
+        if b == b'T'
+            && matches!(stream.get(i + 1), Some(b'd' | b'D' | b'*'))
+            && !out.ends_with('\n')
+            && !out.is_empty()
+        {
+            out.push('\n');
+            i += 2;
+            continue;
+        }
+        i += 1;
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_pdf_sep(buf: &[u8], idx: usize) -> bool {
+    buf.get(idx)
+        .is_none_or(|c| c.is_ascii_whitespace() || matches!(c, b'(' | b'[' | b'/' | b'<'))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn next_pdf_op_is_show(buf: &[u8], mut i: usize) -> bool {
+    while i < buf.len() && buf[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    matches!(buf.get(i..i + 2), Some(b"Tj" | b"TJ")) || matches!(buf.get(i), Some(b'\'' | b'"'))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn parse_pdf_literal(buf: &[u8], mut i: usize) -> (String, usize) {
+    i += 1; // skip '('
+    let mut bytes = Vec::new();
+    let mut depth = 1usize;
+    while i < buf.len() && depth > 0 {
+        match buf[i] {
+            b'\\' => {
+                i += 1;
+                if i >= buf.len() {
+                    break;
+                }
+                match buf[i] {
+                    b'n' => bytes.push(b'\n'),
+                    b'r' => bytes.push(b'\r'),
+                    b't' => bytes.push(b'\t'),
+                    b'b' => bytes.push(0x08),
+                    b'f' => bytes.push(0x0c),
+                    b'(' | b')' | b'\\' => bytes.push(buf[i]),
+                    b'\r' => {
+                        if buf.get(i + 1) == Some(&b'\n') {
+                            i += 1;
+                        }
+                    }
+                    b'\n' => {}
+                    c if (b'0'..=b'7').contains(&c) => {
+                        let mut val = (c - b'0') as u16;
+                        for _ in 0..2 {
+                            if let Some(&d) = buf.get(i + 1) {
+                                if (b'0'..=b'7').contains(&d) {
+                                    val = val * 8 + (d - b'0') as u16;
+                                    i += 1;
+                                    continue;
+                                }
+                            }
+                            break;
+                        }
+                        bytes.push((val & 0xFF) as u8);
+                    }
+                    other => bytes.push(other),
+                }
+                i += 1;
+            }
+            b'(' => {
+                depth += 1;
+                bytes.push(b'(');
+                i += 1;
+            }
+            b')' => {
+                depth -= 1;
+                if depth > 0 {
+                    bytes.push(b')');
+                }
+                i += 1;
+            }
+            other => {
+                bytes.push(other);
+                i += 1;
+            }
+        }
+    }
+    let text = if bytes.starts_with(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_be_bytes(*c))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    (text, i)
+}
+
+/// Minimal pure-Rust zlib + RFC 1951 deflate decompressor for PDF `/FlateDecode` streams.
+#[cfg(not(target_os = "macos"))]
+fn inflate_zlib(input: &[u8]) -> Option<Vec<u8>> {
+    if input.len() < 2 {
+        return None;
+    }
+    let cmf = input[0];
+    let flg = input[1];
+    if (cmf & 0x0F) != 8 || !((cmf as u16) * 256 + (flg as u16)).is_multiple_of(31) {
+        return None;
+    }
+    let mut start = 2usize;
+    if (flg & 0x20) != 0 {
+        start += 4;
+    }
+    if start >= input.len() {
+        return None;
+    }
+    inflate_raw(&input[start..])
+}
+
+#[cfg(not(target_os = "macos"))]
+struct BitReader<'a> {
+    data: &'a [u8],
+    pos: usize,
+    bit_buf: u32,
+    bit_count: u8,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl<'a> BitReader<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self {
+            data,
+            pos: 0,
+            bit_buf: 0,
+            bit_count: 0,
+        }
+    }
+    fn ensure(&mut self, n: u8) -> Option<()> {
+        while self.bit_count < n {
+            let b = *self.data.get(self.pos)?;
+            self.pos += 1;
+            self.bit_buf |= (b as u32) << self.bit_count;
+            self.bit_count += 8;
+        }
+        Some(())
+    }
+    fn read_bits(&mut self, n: u8) -> Option<u32> {
+        if n == 0 {
+            return Some(0);
+        }
+        self.ensure(n)?;
+        let val = self.bit_buf & ((1u32 << n) - 1);
+        self.bit_buf >>= n;
+        self.bit_count -= n;
+        Some(val)
+    }
+    fn align_byte(&mut self) {
+        let drop = self.bit_count % 8;
+        self.bit_buf >>= drop;
+        self.bit_count -= drop;
+    }
+    fn read_u16_le(&mut self) -> Option<u16> {
+        self.align_byte();
+        let lo = self.read_bits(8)? as u16;
+        let hi = self.read_bits(8)? as u16;
+        Some(lo | (hi << 8))
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+struct HuffTree {
+    counts: [u16; 16],
+    symbols: Vec<u16>,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl HuffTree {
+    fn build(lengths: &[u8]) -> Option<Self> {
+        let mut counts = [0u16; 16];
+        for &l in lengths {
+            if l as usize >= 16 {
+                return None;
+            }
+            if l > 0 {
+                counts[l as usize] += 1;
+            }
+        }
+        let mut offs = [0u16; 16];
+        let mut sum = 0u16;
+        for bits in 1..16 {
+            offs[bits] = sum;
+            sum = sum.checked_add(counts[bits])?;
+        }
+        let mut symbols = vec![0u16; sum as usize];
+        for (sym, &l) in lengths.iter().enumerate() {
+            if l > 0 {
+                let idx = offs[l as usize] as usize;
+                offs[l as usize] += 1;
+                symbols[idx] = sym as u16;
+            }
+        }
+        Some(Self { counts, symbols })
+    }
+    fn decode(&self, r: &mut BitReader<'_>) -> Option<u16> {
+        let mut code = 0i32;
+        let mut first = 0i32;
+        let mut index = 0i32;
+        for len in 1..=15 {
+            code |= r.read_bits(1)? as i32;
+            let count = self.counts[len] as i32;
+            if code - count < first {
+                return self.symbols.get((index + (code - first)) as usize).copied();
+            }
+            index += count;
+            first += count;
+            first <<= 1;
+            code <<= 1;
+        }
+        None
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn inflate_raw(data: &[u8]) -> Option<Vec<u8>> {
+    const MAX_OUT: usize = 8 * 1024 * 1024;
+    const LEN_BASE: [u16; 29] = [
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
+        131, 163, 195, 227, 258,
+    ];
+    const LEN_EXT: [u8; 29] = [
+        0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+    ];
+    const DIST_BASE: [u16; 30] = [
+        1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
+        2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+    ];
+    const DIST_EXT: [u8; 30] = [
+        0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12,
+        13, 13,
+    ];
+    const CL_ORDER: [usize; 19] = [
+        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+    ];
+
+    let mut r = BitReader::new(data);
+    let mut out = Vec::new();
+    loop {
+        let bfinal = r.read_bits(1)?;
+        let btype = r.read_bits(2)?;
+        match btype {
+            0 => {
+                let len = r.read_u16_le()? as usize;
+                let nlen = r.read_u16_le()? as usize;
+                if len ^ nlen != 0xFFFF || out.len() + len > MAX_OUT {
+                    return None;
+                }
+                for _ in 0..len {
+                    out.push(r.read_bits(8)? as u8);
+                }
+            }
+            1 | 2 => {
+                let (lit_tree, dist_tree) = if btype == 1 {
+                    let mut lit_len = [0u8; 288];
+                    lit_len[..=143].fill(8);
+                    lit_len[144..=255].fill(9);
+                    lit_len[256..=279].fill(7);
+                    lit_len[280..=287].fill(8);
+                    let dist_len = [5u8; 32];
+                    (HuffTree::build(&lit_len)?, HuffTree::build(&dist_len)?)
+                } else {
+                    let hlit = r.read_bits(5)? as usize + 257;
+                    let hdist = r.read_bits(5)? as usize + 1;
+                    let hclen = r.read_bits(4)? as usize + 4;
+                    let mut cl_len = [0u8; 19];
+                    for i in 0..hclen {
+                        cl_len[CL_ORDER[i]] = r.read_bits(3)? as u8;
+                    }
+                    let cl_tree = HuffTree::build(&cl_len)?;
+                    let total = hlit + hdist;
+                    let mut lengths = Vec::with_capacity(total);
+                    while lengths.len() < total {
+                        let sym = cl_tree.decode(&mut r)?;
+                        match sym {
+                            0..=15 => lengths.push(sym as u8),
+                            16 => {
+                                let rep = r.read_bits(2)? as usize + 3;
+                                let prev = *lengths.last()?;
+                                lengths.resize((lengths.len() + rep).min(total), prev);
+                            }
+                            17 => {
+                                let rep = r.read_bits(3)? as usize + 3;
+                                lengths.resize((lengths.len() + rep).min(total), 0);
+                            }
+                            18 => {
+                                let rep = r.read_bits(7)? as usize + 11;
+                                lengths.resize((lengths.len() + rep).min(total), 0);
+                            }
+                            _ => return None,
+                        }
+                    }
+                    (
+                        HuffTree::build(&lengths[..hlit])?,
+                        HuffTree::build(&lengths[hlit..])?,
+                    )
+                };
+                loop {
+                    let sym = lit_tree.decode(&mut r)?;
+                    match sym {
+                        0..=255 => {
+                            if out.len() >= MAX_OUT {
+                                return None;
+                            }
+                            out.push(sym as u8);
+                        }
+                        256 => break,
+                        257..=285 => {
+                            let idx = (sym - 257) as usize;
+                            let len = LEN_BASE[idx] as usize + r.read_bits(LEN_EXT[idx])? as usize;
+                            let d_sym = dist_tree.decode(&mut r)? as usize;
+                            if d_sym >= 30 {
+                                return None;
+                            }
+                            let dist =
+                                DIST_BASE[d_sym] as usize + r.read_bits(DIST_EXT[d_sym])? as usize;
+                            if dist == 0 || dist > out.len() || out.len() + len > MAX_OUT {
+                                return None;
+                            }
+                            for _ in 0..len {
+                                let b = out[out.len() - dist];
+                                out.push(b);
+                            }
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+            _ => return None,
+        }
+        if bfinal == 1 {
+            break;
+        }
+    }
+    Some(out)
 }
 #[tauri::command]
 pub fn apply_edit(
@@ -849,6 +1311,15 @@ mod tests {
         .unwrap();
         let rtf_text = super::document_text(&rtf).unwrap().unwrap();
         assert_eq!(rtf_text, "Hello\n中文 World");
+
+        let pdf = dir.path().join("sample.pdf");
+        std::fs::write(
+            &pdf,
+            b"%PDF-1.4\n1 0 obj << /Length 44 >> stream\nBT /F1 12 Tf (Hello PDF) Tj ET\nendstream\nendobj\n%%EOF\n",
+        )
+        .unwrap();
+        let pdf_text = super::document_text(&pdf).unwrap().unwrap();
+        assert_eq!(pdf_text, "Hello PDF");
     }
 
     #[cfg(target_os = "macos")]
