@@ -2238,6 +2238,23 @@ export function App({
       case "effort":
         shortcuts.current("effort-menu");
         break;
+      case "fast": {
+        const on = arg === "on" ? true : arg === "off" ? false : !ref.current.settings.fastMode;
+        patch({ fastMode: on });
+        notify(on ? "Fast mode on for Claude Code sessions" : "Fast mode off");
+        break;
+      }
+      case "output-style": {
+        const styles = ["default", "Explanatory", "Learning"];
+        const pick = styles.find((v) => v.toLowerCase() === arg.toLowerCase());
+        if (!pick) {
+          settings("Code");
+          break;
+        }
+        patch({ outputStyle: pick === "default" ? undefined : pick });
+        notify("Output style: " + (pick === "default" ? "Default" : pick));
+        break;
+      }
       case "permissions":
         if (engine === "direct") settings("General");
         else shortcuts.current("permission-menu");

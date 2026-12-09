@@ -5093,3 +5093,25 @@ test("Comments on diff lines in Changes go to the composer with file and line, a
     "Please address these review comments:\n\n- welcome.txt:2 (`Welcome`): Say it warmer",
   );
 });
+
+test("/fast and /output-style change Claude Code's fast mode and output style", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("/fas");
+  await expect(page.getByRole("option", { name: /fast/ })).toBeVisible();
+  await box.fill("/fast on");
+  await box.press("Enter");
+  await expect(page.getByText("Fast mode on for Claude Code sessions")).toBeVisible();
+  await box.fill("/output-style learning");
+  await box.press("Enter");
+  await expect(page.getByText("Output style: Learning")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const s = JSON.parse(localStorage.getItem("workspace") || "{}").settings || {};
+        return [s.fastMode, s.outputStyle];
+      }),
+    )
+    .toEqual([true, "Learning"]);
+});
