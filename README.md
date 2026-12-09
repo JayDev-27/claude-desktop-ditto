@@ -359,7 +359,14 @@ Progress is tracked on [GitHub milestones](https://github.com/JayDev-27/claude-d
 
 ## 🤝 Contributing
 
-Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and the checks to run, and [SECURITY.md](SECURITY.md) says how to report a vulnerability privately.
+Ditto is young and there's lots to build, so every contribution counts, from a typo fix to a whole harness.
+
+- 🌱 **New here?** Pick a [good first issue](https://github.com/JayDev-27/claude-desktop-ditto/labels/good%20first%20issue), such as adding a connector or writing a provider guide.
+- 🙋 **Want something bigger?** See [help wanted](https://github.com/JayDev-27/claude-desktop-ditto/labels/help%20wanted): an Intel Mac build and Windows support.
+- 💬 **Have an idea or a question?** Start a thread in [Discussions](https://github.com/JayDev-27/claude-desktop-ditto/discussions).
+- ⭐ **Like it?** Star the repo; it helps others find Ditto.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers setup and the checks to run, the [code of conduct](CODE_OF_CONDUCT.md) keeps things friendly, and [SECURITY.md](SECURITY.md) says how to report a vulnerability privately.
 
 ## 📜 License
 

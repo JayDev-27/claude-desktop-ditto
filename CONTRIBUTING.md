@@ -2,6 +2,8 @@
 
 Thanks for helping. Ditto is a Tauri 2 app: a React and TypeScript front end in `src/` and a Rust back end in `src-tauri/`.
 
+Looking for somewhere to start? Try a [good first issue](https://github.com/JayDev-27/claude-desktop-ditto/labels/good%20first%20issue), or ask in [Discussions](https://github.com/JayDev-27/claude-desktop-ditto/discussions). Please follow the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Set up
 
 ```bash
