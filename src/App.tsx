@@ -881,9 +881,14 @@ export function App({
     keepPlace.current = scrollBox.current ? scrollBox.current.scrollHeight - scrollBox.current.scrollTop : null;
     setEarlier((n) => n + MESSAGE_WINDOW);
   };
+  // The outline asked for an earlier message: jump to it once it is loaded.
+  const jumpTo = useRef<string | null>(null);
   useLayoutEffect(() => {
     const el = scrollBox.current;
-    if (el && keepPlace.current !== null) el.scrollTop = el.scrollHeight - keepPlace.current;
+    if (el && jumpTo.current) {
+      el.querySelector(`[data-mid="${jumpTo.current}"]`)?.scrollIntoView({ block: "start" });
+      jumpTo.current = null;
+    } else if (el && keepPlace.current !== null) el.scrollTop = el.scrollHeight - keepPlace.current;
     keepPlace.current = null;
   }, [earlier]);
   const location = { page, mode, active: s.active, root: s.root };
@@ -5684,6 +5689,20 @@ export function App({
               ) : (
                 <>
                   {find > 0 && <FindBar key={find} root={findRoot} close={() => setFind(0)} />}
+                  <Outline
+                    messages={thread.messages}
+                    jump={(id) => {
+                      const at = thread.messages.findIndex((m) => m.id === id);
+                      const go = () =>
+                        scrollBox.current
+                          ?.querySelector(`[data-mid="${id}"]`)
+                          ?.scrollIntoView({ block: "start", behavior: "smooth" });
+                      if (at >= 0 && at < firstShown) {
+                        jumpTo.current = id;
+                        setEarlier((n) => n + (firstShown - at) + MESSAGE_WINDOW);
+                      } else go();
+                    }}
+                  />
                   <div
                     className={"messages" + (s.settings.transcriptView === "focus" ? " focus" : "")}
                     ref={scrollBox}
@@ -5765,6 +5784,7 @@ export function App({
                             )}
                             {(m.role !== "user" || !!m.content.trim() || !m.files?.length || editing?.id === m.id) && (
                               <article
+                                data-mid={m.id}
                                 className={
                                   "message " +
                                   m.role +
@@ -7793,5 +7813,30 @@ export function App({
         </div>
       )}
     </div>
+  );
+}
+
+/** A floating outline of what you asked, like the table of contents in Claude's Code tab: hover to read, click to jump. */
+function Outline({ messages, jump }: { messages: Message[]; jump: (id: string) => void }) {
+  const asks = messages.filter((m) => m.role === "user" && m.content.trim());
+  if (asks.length < 3) return null;
+  return (
+    <nav className="outline" aria-label="Conversation outline">
+      <ol>
+        {asks.map((m) => (
+          <li key={m.id}>
+            {/* The label is drawn by CSS so the outline doesn't repeat the transcript's text. */}
+            <button onClick={() => jump(m.id)} aria-label={m.content.replace(/\s+/g, " ").slice(0, 120)}>
+              <span className="outline-tick" aria-hidden="true" />
+              <span
+                className="outline-text"
+                aria-hidden="true"
+                data-text={m.content.replace(/\s+/g, " ").slice(0, 70)}
+              />
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
   );
 }

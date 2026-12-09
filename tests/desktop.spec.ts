@@ -5118,3 +5118,32 @@ test("/fast and /output-style change Claude Code's fast mode and output style", 
     )
     .toEqual([true, "Learning"]);
 });
+
+test("A long conversation gets an outline of what you asked; clicking one jumps to it", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const messages = [];
+    for (let i = 1; i <= 40; i++) {
+      messages.push({ id: "u" + i, role: "user", content: "Question number " + i });
+      messages.push({ id: "a" + i, role: "assistant", content: ("Answer " + i + ". ").repeat(40) });
+    }
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({
+        version: 1,
+        mode: "chat",
+        active: "t1",
+        threads: [{ id: "t1", title: "Long talk", mode: "chat", messages, updated: Date.now() }],
+        projects: [],
+        settings: {},
+      }),
+    );
+  });
+  await workspace(page);
+  const outline = page.getByRole("navigation", { name: "Conversation outline" });
+  await expect(outline.getByRole("button")).toHaveCount(40);
+  await outline.hover();
+  await outline.getByRole("button", { name: "Question number 2", exact: true }).click();
+  // The early message wasn't loaded; it is now, and in view.
+  await expect(page.locator('[data-mid="u2"]')).toBeInViewport();
+});

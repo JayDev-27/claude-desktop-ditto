@@ -7656,3 +7656,74 @@ button.sectionlabel.section-toggle:hover {
 .stopped-note button:hover {
   color: var(--text);
 }
+
+/* Conversation outline: ticks at the right edge; hover opens the list of what you asked. */
+.outline {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  max-height: 60%;
+  overflow: hidden;
+}
+.outline ol {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+.outline button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 4px;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: right;
+  cursor: pointer;
+}
+.outline-tick {
+  flex: none;
+  order: 2;
+  width: 12px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.outline-text {
+  display: none;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outline:hover ol,
+.outline:focus-within ol {
+  background: var(--panel);
+  border-color: var(--line);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  overflow-y: auto;
+  max-height: 60vh;
+}
+.outline-text::after {
+  content: attr(data-text);
+}
+.outline:hover .outline-text,
+.outline:focus-within .outline-text {
+  display: block;
+}
+.outline button:hover {
+  color: var(--text);
+}
+.outline button:hover .outline-tick {
+  background: var(--text);
+}
