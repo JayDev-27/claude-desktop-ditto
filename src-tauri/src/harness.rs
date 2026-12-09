@@ -24,11 +24,67 @@ type Result<T> = std::result::Result<T, String>;
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
+pub(crate) fn home_dir() -> Option<PathBuf> {
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        return Some(PathBuf::from(home));
+    }
+    #[cfg(windows)]
+    {
+        if let Some(profile) = std::env::var_os("USERPROFILE").filter(|h| !h.is_empty()) {
+            return Some(PathBuf::from(profile));
+        }
+        if let (Some(drive), Some(path)) =
+            (std::env::var_os("HOMEDRIVE"), std::env::var_os("HOMEPATH"))
+        {
+            let mut full = PathBuf::from(drive);
+            full.push(path);
+            return Some(full);
+        }
+    }
+    None
+}
+
+/// Configures a child CLI process: its own process group on Unix, and no console window on Windows.
+pub(crate) fn configure_child(cmd: &mut Command) -> &mut Command {
+    #[cfg(unix)]
+    cmd.process_group(0);
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// Terminates a child process and its descendants cleanly across platforms.
+pub(crate) fn terminate_process_tree(pid: u32, force: bool) {
+    #[cfg(unix)]
+    unsafe {
+        let sig = if force { libc::SIGKILL } else { libc::SIGTERM };
+        libc::kill(-(pid as i32), sig);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut cmd = std::process::Command::new("taskkill");
+        cmd.args(["/PID", &pid.to_string(), "/T"]);
+        if force {
+            cmd.arg("/F");
+        }
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        let _ = cmd
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
 pub fn executable(name: &str) -> Result<PathBuf> {
     let mut dirs =
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect::<Vec<_>>();
-    if let Some(home) = std::env::var_os("HOME") {
-        let home = PathBuf::from(home);
+    if let Some(home) = home_dir() {
         // Official installers' folders: Claude Code, OpenCode, and npm/bun globals.
         for d in [
             ".local/bin",
@@ -36,22 +92,42 @@ pub fn executable(name: &str) -> Result<PathBuf> {
             ".local/node/bin",
             ".bun/bin",
             ".npm-global/bin",
+            ".cargo/bin",
         ] {
-            dirs.push(home.join(d))
+            dirs.push(home.join(d));
         }
     }
-    dirs.extend(
-        [
-            "/opt/homebrew/bin",
-            "/usr/local/bin",
-            "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
-        ]
-        .map(PathBuf::from),
-    );
-    dirs.into_iter()
-        .map(|d| d.join(name))
-        .find(|p| p.is_file())
-        .ok_or_else(|| format!("Install the {name} CLI to use this harness."))
+    #[cfg(windows)]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            dirs.push(PathBuf::from(appdata).join("npm"));
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let local = PathBuf::from(local);
+            dirs.push(local.join("Programs").join("claude"));
+            dirs.push(local.join("opencode"));
+        }
+        let exts = ["", ".exe", ".cmd", ".bat"];
+        dirs.into_iter()
+            .flat_map(|d| exts.iter().map(move |ext| d.join(format!("{name}{ext}"))))
+            .find(|p| p.is_file())
+            .ok_or_else(|| format!("Install the {name} CLI to use this harness."))
+    }
+    #[cfg(not(windows))]
+    {
+        dirs.extend(
+            [
+                "/opt/homebrew/bin",
+                "/usr/local/bin",
+                "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
+            ]
+            .map(PathBuf::from),
+        );
+        dirs.into_iter()
+            .map(|d| d.join(name))
+            .find(|p| p.is_file())
+            .ok_or_else(|| format!("Install the {name} CLI to use this harness."))
+    }
 }
 pub fn codex_config(base: &str) -> Vec<String> {
     [
@@ -460,7 +536,7 @@ async fn run(
             .env("DITTO_MODEL", &t.model);
     }
     // Separate process group so cancellation also reaches the nested MCP server.
-    cmd.process_group(0)
+    configure_child(&mut cmd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -592,16 +668,12 @@ async fn run(
         }
     }.await;
     drop(w);
-    unsafe {
-        libc::kill(-(pid as i32), libc::SIGTERM);
-    }
+    terminate_process_tree(pid, false);
     if tokio::time::timeout(std::time::Duration::from_secs(2), child.wait())
         .await
         .is_err()
     {
-        unsafe {
-            libc::kill(-(pid as i32), libc::SIGKILL);
-        }
+        terminate_process_tree(pid, true);
         let _ = child.wait().await;
     }
     // SDK diagnostics may include prompt data. Keep them away from chat history.

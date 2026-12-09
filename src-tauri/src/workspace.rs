@@ -1,11 +1,12 @@
 use serde::Serialize;
 use serde_json::Value;
+#[cfg(target_os = "macos")]
+use std::process::Command;
 use std::{
     collections::HashSet,
     fs,
     io::Write,
     path::{Component, Path, PathBuf},
-    process::Command,
     sync::Mutex,
 };
 use tauri::{AppHandle, Manager, State};
@@ -17,6 +18,15 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 fn dir<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<PathBuf> {
+    #[cfg(all(test, windows))]
+    let dir = {
+        let _ = app;
+        home_dir()
+            .join("AppData")
+            .join("Roaming")
+            .join("dev.ditto.workspace")
+    };
+    #[cfg(not(all(test, windows)))]
     let dir = app.path().app_data_dir().map_err(err)?;
     fs::create_dir_all(&dir).map_err(err)?;
     Ok(dir)
@@ -309,30 +319,176 @@ pub(crate) fn document_text(p: &Path) -> Result<Option<String>> {
     if p.metadata().map_err(err)?.len() > 50 * 1024 * 1024 {
         return Ok(None);
     }
-    let ext = p
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let out = match ext.as_str() {
-        "docx" | "doc" | "rtf" | "odt" => Command::new("/usr/bin/textutil")
-            .args(["-convert", "txt", "-stdout"])
-            .arg(p)
-            .output(),
-        "pdf" => Command::new("/usr/bin/osascript")
-            .args([
-                "-l",
-                "JavaScript",
-                "-e",
-                "ObjC.import('PDFKit'); function run(a) { const d = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(a[0])); return d.isNil() || d.string.isNil() ? '' : d.string.js }",
-            ])
-            .arg(p)
-            .output(),
-        _ => return Ok(None),
+    #[cfg(target_os = "macos")]
+    {
+        let ext = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let out = match ext.as_str() {
+            "docx" | "doc" | "rtf" | "odt" => Command::new("/usr/bin/textutil")
+                .args(["-convert", "txt", "-stdout"])
+                .arg(p)
+                .output(),
+            "pdf" => Command::new("/usr/bin/osascript")
+                .args([
+                    "-l",
+                    "JavaScript",
+                    "-e",
+                    "ObjC.import('PDFKit'); function run(a) { const d = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(a[0])); return d.isNil() || d.string.isNil() ? '' : d.string.js }",
+                ])
+                .arg(p)
+                .output(),
+            _ => return Ok(None),
+        }
+        .map_err(err)?;
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        Ok((out.status.success() && !text.is_empty())
+            .then(|| text.chars().take(2_000_000).collect()))
     }
-    .map_err(err)?;
-    let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    Ok((out.status.success() && !text.is_empty()).then(|| text.chars().take(2_000_000).collect()))
+    #[cfg(not(target_os = "macos"))]
+    {
+        let ext = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let text = match ext.as_str() {
+            "docx" => extract_zip_xml(p, "word/document.xml")?,
+            "odt" => extract_zip_xml(p, "content.xml")?,
+            "rtf" => extract_rtf(p)?,
+            _ => return Ok(None),
+        };
+        let trimmed = text.trim();
+        Ok((!trimmed.is_empty()).then(|| trimmed.chars().take(2_000_000).collect()))
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn extract_zip_xml(p: &Path, entry_name: &str) -> Result<String> {
+    use std::io::Read;
+    let file = fs::File::open(p).map_err(err)?;
+    let mut archive = zip::ZipArchive::new(file).map_err(err)?;
+    let Ok(mut entry) = archive.by_name(entry_name) else {
+        return Ok(String::new());
+    };
+    let mut xml = String::new();
+    entry
+        .by_ref()
+        .take(10 * 1024 * 1024)
+        .read_to_string(&mut xml)
+        .map_err(err)?;
+    Ok(strip_xml_tags(&xml))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn strip_xml_tags(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len() / 2);
+    let mut in_tag = false;
+    let mut tag = String::new();
+    for ch in xml.chars() {
+        match ch {
+            '<' => {
+                in_tag = true;
+                tag.clear();
+            }
+            '>' => {
+                in_tag = false;
+                if tag.ends_with("/w:p")
+                    || tag.starts_with("/w:p")
+                    || tag.starts_with("/text:p")
+                    || tag.starts_with("w:br")
+                    || tag.starts_with("text:line-break")
+                {
+                    out.push('\n');
+                }
+            }
+            _ if in_tag => tag.push(ch),
+            _ => out.push(ch),
+        }
+    }
+    out.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+}
+
+#[cfg(not(target_os = "macos"))]
+fn extract_rtf(p: &Path) -> Result<String> {
+    let raw = fs::read_to_string(p).unwrap_or_default();
+    let mut out = String::with_capacity(raw.len() / 2);
+    let mut chars = raw.chars().peekable();
+    let mut depth = 0i32;
+    let mut skip_depth = i32::MAX;
+    while let Some(c) = chars.next() {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                if depth <= skip_depth {
+                    skip_depth = i32::MAX;
+                }
+                depth -= 1;
+            }
+            '\\' => {
+                if let Some(&next) = chars.peek() {
+                    if matches!(next, '\\' | '{' | '}') {
+                        chars.next();
+                        if depth < skip_depth {
+                            out.push(next);
+                        }
+                        continue;
+                    }
+                    if next == '\'' {
+                        chars.next();
+                        let h1 = chars.next();
+                        let h2 = chars.next();
+                        if let (Some(a), Some(b)) = (h1, h2) {
+                            if let Ok(byte) = u8::from_str_radix(&format!("{a}{b}"), 16) {
+                                if depth < skip_depth {
+                                    out.push(byte as char);
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                    let mut word = String::new();
+                    while let Some(&ch) = chars.peek() {
+                        if ch.is_ascii_alphabetic() {
+                            word.push(ch);
+                            chars.next();
+                        } else {
+                            break;
+                        }
+                    }
+                    while let Some(&ch) = chars.peek() {
+                        if ch.is_ascii_digit() || ch == '-' {
+                            chars.next();
+                        } else {
+                            break;
+                        }
+                    }
+                    if chars.peek() == Some(&' ') {
+                        chars.next();
+                    }
+                    if matches!(
+                        word.as_str(),
+                        "fonttbl" | "colortbl" | "stylesheet" | "info" | "pict" | "object"
+                    ) && depth < skip_depth
+                    {
+                        skip_depth = depth;
+                    } else if matches!(word.as_str(), "par" | "line") && depth < skip_depth {
+                        out.push('\n');
+                    }
+                }
+            }
+            '\r' | '\n' => {}
+            _ if depth < skip_depth => out.push(c),
+            _ => {}
+        }
+    }
+    Ok(out)
 }
 #[tauri::command]
 pub fn apply_edit(
@@ -375,11 +531,38 @@ pub async fn take_screenshot(app: AppHandle) -> Result<Option<Attachment>> {
     }
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let file = dir.path().join("screenshot.png");
+    #[cfg(target_os = "macos")]
     let status = tokio::process::Command::new("/usr/sbin/screencapture")
         .args(["-i", "-x", "-t", "png"])
         .arg(&file)
         .status()
         .await;
+    #[cfg(target_os = "windows")]
+    let status = {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+$bmp = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+$bmp.Save($env:DITTO_SCREENSHOT_PATH, [System.Drawing.Imaging.ImageFormat]::Png)
+$g.Dispose()
+$bmp.Dispose()
+"#;
+        tokio::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .env("DITTO_SCREENSHOT_PATH", &file)
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .await
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let status: std::io::Result<std::process::ExitStatus> = Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "Screenshots are not supported on this platform.",
+    ));
     if let Some(w) = &main {
         let _ = w.show();
         let _ = w.set_focus();
@@ -389,6 +572,7 @@ pub async fn take_screenshot(app: AppHandle) -> Result<Option<Attachment>> {
         return Ok(None);
     }
     // Large Retina captures are scaled down to stay under the 4 MiB image limit.
+    #[cfg(target_os = "macos")]
     if std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0) > 3 * 1024 * 1024 {
         let _ = tokio::process::Command::new("/usr/bin/sips")
             .args(["-Z", "2000"])
@@ -509,7 +693,8 @@ pub async fn git_diff(root: String, ws: State<'_, Workspaces>) -> Result<String>
     use tokio::process::Command;
     let p = ws.root(&root)?;
     let run = |args: &'static [&'static str]| {
-        let mut cmd = Command::new("/usr/bin/git");
+        let git_bin = if cfg!(windows) { "git" } else { "/usr/bin/git" };
+        let mut cmd = Command::new(git_bin);
         cmd.current_dir(&p)
             .args(["-c", "core.fsmonitor=false", "-c", "core.pager=cat"])
             .args(args)
@@ -593,6 +778,37 @@ mod tests {
             "new"
         );
     }
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn reads_docx_and_rtf_documents() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let docx = dir.path().join("plan.docx");
+        {
+            let file = std::fs::File::create(&docx).unwrap();
+            let mut zw = zip::ZipWriter::new(file);
+            zw.start_file(
+                "word/document.xml",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            zw.write_all(
+                br#"<w:document><w:body><w:p><w:r><w:t>Quarterly plan</w:t></w:r></w:p><w:p><w:r><w:t>Ship connectors &amp; docs.</w:t></w:r></w:p></w:body></w:document>"#,
+            )
+            .unwrap();
+            zw.finish().unwrap();
+        }
+        let doc_text = super::document_text(&docx).unwrap().unwrap();
+        assert!(doc_text.contains("Quarterly plan"), "{doc_text}");
+        assert!(doc_text.contains("Ship connectors & docs."), "{doc_text}");
+
+        let rtf = dir.path().join("note.rtf");
+        std::fs::write(&rtf, r#"{\rtf1\ansi{\fonttbl\f0 Arial;}Hello\par World}"#).unwrap();
+        let rtf_text = super::document_text(&rtf).unwrap().unwrap();
+        assert_eq!(rtf_text, "Hello\nWorld");
+    }
+
+    #[cfg(target_os = "macos")]
     #[test]
     fn reads_office_and_pdf_documents() {
         let dir = tempfile::tempdir().unwrap();
@@ -685,7 +901,8 @@ pub async fn new_worktree(
             return Err(format!("{b} is not a valid branch name."));
         }
     }
-    let mut cmd = tokio::process::Command::new("/usr/bin/git");
+    let git_bin = if cfg!(windows) { "git" } else { "/usr/bin/git" };
+    let mut cmd = tokio::process::Command::new(git_bin);
     cmd.current_dir(project)
         .args(["-c", "core.hooksPath=/dev/null", "worktree", "add"]);
     match &branch {
@@ -825,9 +1042,7 @@ pub async fn import_plugin(app: AppHandle) -> Result<Option<PluginBundle>> {
 // ---- Settings → Device storage: what Ditto keeps on disk, and freeing it ----
 
 fn home_dir() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default()
+    crate::harness::home_dir().unwrap_or_default()
 }
 /// Total bytes and file count under `path` (a file or a folder).
 fn disk_use(path: &Path) -> (u64, u64) {
@@ -951,16 +1166,17 @@ mod storage_tests {
 #[cfg(test)]
 mod storage_app_tests {
     use super::{storage_clear, storage_usage};
-    use tauri::Manager;
     // Runs the real commands in a mock app. HOME points at a temporary
     // folder first, so nothing outside it is read or cleared.
     #[test]
     fn measures_and_clears_inside_a_temporary_home() {
         let home = tempfile::tempdir().unwrap();
         std::env::set_var("HOME", home.path());
+        #[cfg(windows)]
+        std::env::set_var("APPDATA", home.path());
         let app = tauri::test::mock_app();
         let h = app.handle().clone();
-        let data = h.path().app_data_dir().unwrap();
+        let data = super::dir(&h).unwrap();
         assert!(
             data.starts_with(home.path()),
             "data dir {data:?} must be inside the temporary home"

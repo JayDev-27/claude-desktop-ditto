@@ -53,7 +53,8 @@ fn command(t: &Target, script: &str) -> Result<Command> {
     }
     let mut c = match t.kind.as_str() {
         "ssh" => {
-            let mut c = Command::new("/usr/bin/ssh");
+            let ssh_bin = if cfg!(windows) { "ssh" } else { "/usr/bin/ssh" };
+            let mut c = Command::new(ssh_bin);
             // An SSH config of its own, when set (used to test against a private server).
             if let Some(cfg) = std::env::var_os("DITTO_SSH_CONFIG") {
                 c.arg("-F").arg(cfg);
@@ -135,8 +136,8 @@ pub fn hosts_in(config: &str) -> Vec<String> {
 }
 #[tauri::command]
 pub fn cloud_hosts() -> Vec<String> {
-    std::env::var_os("HOME")
-        .map(|h| std::path::PathBuf::from(h).join(".ssh/config"))
+    crate::harness::home_dir()
+        .map(|h| h.join(".ssh/config"))
         .and_then(|p| std::fs::read_to_string(p).ok())
         .map(|c| hosts_in(&c))
         .unwrap_or_default()
@@ -448,30 +449,47 @@ pub fn terminal_command(t: &Target, id: &str, dir: &str, repo: &str) -> Result<S
 #[tauri::command]
 pub fn cloud_terminal(target: Target, id: String, dir: String, repo: String) -> Result<()> {
     let cmd = terminal_command(&target, &id, &dir, &repo)?;
-    let file = std::env::temp_dir().join(format!("ditto-cloud-{id}.command"));
-    std::fs::write(&file, format!("#!/bin/sh\nrm -f \"$0\"\n{cmd}\n"))
-        .map_err(|e| e.to_string())?;
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o700))
-        .map_err(|e| e.to_string())?;
-    std::process::Command::new("/usr/bin/open")
-        .args(["-a", "Terminal"])
-        .arg(&file)
-        .status()
-        .map_err(|e| e.to_string())
-        .and_then(|s| {
-            if s.success() {
-                Ok(())
-            } else {
-                Err("Couldn't open Terminal.".into())
-            }
-        })
+    #[cfg(target_os = "macos")]
+    {
+        let file = std::env::temp_dir().join(format!("ditto-cloud-{id}.command"));
+        std::fs::write(&file, format!("#!/bin/sh\nrm -f \"$0\"\n{cmd}\n"))
+            .map_err(|e| e.to_string())?;
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| e.to_string())?;
+        std::process::Command::new("/usr/bin/open")
+            .args(["-a", "Terminal"])
+            .arg(&file)
+            .status()
+            .map_err(|e| e.to_string())
+            .and_then(|s| {
+                if s.success() {
+                    Ok(())
+                } else {
+                    Err("Couldn't open Terminal.".into())
+                }
+            })
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd.exe")
+            .args(["/C", "start", "cmd.exe", "/K", &cmd])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = cmd;
+        Err("Opening a cloud terminal is not supported on this platform.".into())
+    }
 }
 
 /// The project's `origin`, so a server can clone it for a cloud session.
 #[tauri::command]
 pub async fn git_origin(root: String) -> Result<String> {
-    let out = Command::new("/usr/bin/git")
+    let git_bin = if cfg!(windows) { "git" } else { "/usr/bin/git" };
+    let out = Command::new(git_bin)
         .args(["-C", &root, "remote", "get-url", "origin"])
         .output()
         .await
@@ -524,21 +542,24 @@ mod tests {
         let c = terminal_command(&t, "abc-1", "", "https://x/y.git").unwrap();
         assert!(c.contains(".ditto/cloud/abc-1/repo"));
         // Whatever the folder holds stays inside the quoted remote command.
-        let c = terminal_command(&t, "abc-1", "/x'; touch /tmp/p; '", "").unwrap();
-        let out = std::process::Command::new("/bin/sh")
-            .arg("-c")
-            .arg(format!(
-                "set -- {}; printf '%s\\n' \"$@\"",
-                c.trim_start_matches("exec ")
-            ))
-            .output()
-            .unwrap();
-        let args: Vec<_> = String::from_utf8(out.stdout)
-            .unwrap()
-            .lines()
-            .map(str::to_string)
-            .collect();
-        assert_eq!(args.len(), 5, "{args:?}");
+        #[cfg(unix)]
+        {
+            let c = terminal_command(&t, "abc-1", "/x'; touch /tmp/p; '", "").unwrap();
+            let out = std::process::Command::new("/bin/sh")
+                .arg("-c")
+                .arg(format!(
+                    "set -- {}; printf '%s\\n' \"$@\"",
+                    c.trim_start_matches("exec ")
+                ))
+                .output()
+                .unwrap();
+            let args: Vec<_> = String::from_utf8(out.stdout)
+                .unwrap()
+                .lines()
+                .map(str::to_string)
+                .collect();
+            assert_eq!(args.len(), 5, "{args:?}");
+        }
         assert!(terminal_command(
             &Target {
                 kind: "ssh".into(),
@@ -629,6 +650,7 @@ mod tests {
     }
     /// Runs a real turn through `sh` on this Mac with a stand-in agent, the way
     /// a server would: start detached, poll the events, see it finish.
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_turn_runs_detached_and_its_events_can_be_polled() {
         let home = tempfile::tempdir().unwrap();

@@ -9,7 +9,7 @@ type Result<T> = std::result::Result<T, String>;
 pub fn claude_home() -> Option<PathBuf> {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude")))
+        .or_else(|| crate::harness::home_dir().map(|h| h.join(".claude")))
 }
 
 /// Remove variables a parent Claude Code session sets for its own children, so
@@ -266,6 +266,7 @@ fn shrink(p: &Path) -> Option<Vec<u8>> {
         return Some(b);
     }
     std::fs::create_dir_all(&dir).ok()?;
+    #[cfg(target_os = "macos")]
     let ok = std::process::Command::new("/usr/bin/sips")
         .args(["-s", "format", "png", "-Z", "128"])
         .arg(p)
@@ -276,6 +277,8 @@ fn shrink(p: &Path) -> Option<Vec<u8>> {
         .status()
         .ok()?
         .success();
+    #[cfg(not(target_os = "macos"))]
+    let ok = std::fs::copy(p, &out).is_ok();
     let b = std::fs::read(&out).ok().filter(|_| ok)?;
     (b.len() < 400_000).then_some(b)
 }
@@ -297,7 +300,7 @@ fn newest(dir: &Path) -> Option<PathBuf> {
 pub fn codex_catalog() -> Result<Value> {
     let home = std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex")))
+        .or_else(|| crate::harness::home_dir().map(|h| h.join(".codex")))
         .ok_or("Could not find your home folder.")?;
     let mut skill_list = vec![];
     skills(&home.join("skills"), "", "Codex", &mut skill_list);
@@ -596,18 +599,77 @@ pub async fn harness_setup() -> Value {
 /// so both stay up to date on their own.
 #[tauri::command]
 pub async fn install_harness(name: String) -> Result<String> {
-    let script = match name.as_str() {
-        "claude" => "curl -fsSL https://claude.ai/install.sh | bash",
-        "codex" => "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
-        "opencode" => "curl -fsSL https://opencode.ai/install | bash",
-        // DeepSeek Harness is published on npm by DeepSeek AI (MIT, Node 24.9+).
-        "deepseek" => "npm install -g --ignore-scripts @deepseek-ai/dsh",
-        // Ditto Code runs on Pi; its official installer pins dependencies.
-        "ditto" => "curl -fsSL https://pi.dev/install.sh | sh",
-        _ => return Err("Unknown harness.".into()),
+    #[cfg(not(windows))]
+    let mut c = {
+        let script = match name.as_str() {
+            "claude" => "curl -fsSL https://claude.ai/install.sh | bash",
+            "codex" => "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+            "opencode" => "curl -fsSL https://opencode.ai/install | bash",
+            // DeepSeek Harness is published on npm by DeepSeek AI (MIT, Node 24.9+).
+            "deepseek" => "npm install -g --ignore-scripts @deepseek-ai/dsh",
+            // Ditto Code runs on Pi; its official installer pins dependencies.
+            "ditto" => "curl -fsSL https://pi.dev/install.sh | sh",
+            _ => return Err("Unknown harness.".into()),
+        };
+        let mut c = Command::new("/bin/bash");
+        c.args(["-lc", script]);
+        c
     };
-    let mut c = Command::new("/bin/bash");
-    c.args(["-lc", script]);
+    #[cfg(windows)]
+    let mut c = {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut c = match name.as_str() {
+            "claude" => {
+                let mut cmd = Command::new("powershell");
+                cmd.args([
+                    "-NoProfile",
+                    "-Command",
+                    "irm https://claude.ai/install.ps1 | iex",
+                ]);
+                cmd
+            }
+            "codex" => {
+                let mut cmd = Command::new("cmd");
+                cmd.args(["/C", "npm", "install", "-g", "@openai/codex"]);
+                cmd
+            }
+            "opencode" => {
+                let mut cmd = Command::new("powershell");
+                cmd.args([
+                    "-NoProfile",
+                    "-Command",
+                    "irm https://opencode.ai/install.ps1 | iex",
+                ]);
+                cmd
+            }
+            "deepseek" => {
+                let mut cmd = Command::new("cmd");
+                cmd.args([
+                    "/C",
+                    "npm",
+                    "install",
+                    "-g",
+                    "--ignore-scripts",
+                    "@deepseek-ai/dsh",
+                ]);
+                cmd
+            }
+            "ditto" => {
+                let mut cmd = Command::new("cmd");
+                cmd.args([
+                    "/C",
+                    "npm",
+                    "install",
+                    "-g",
+                    "@mariozechner/pi-coding-agent",
+                ]);
+                cmd
+            }
+            _ => return Err("Unknown harness.".into()),
+        };
+        c.creation_flags(CREATE_NO_WINDOW);
+        c
+    };
     clean_env(&mut c);
     let out = tokio::time::timeout(std::time::Duration::from_secs(600), c.output())
         .await
@@ -662,7 +724,7 @@ pub async fn sign_in_harness(name: String) -> Result<()> {
 pub fn codex_models() -> Value {
     let home = std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex")));
+        .or_else(|| crate::harness::home_dir().map(|h| h.join(".codex")));
     let Some(home) = home else { return json!([]) };
     let cache = read_json(&home.join("models_cache.json"));
     let mut list: Vec<Value> = cache["models"]
@@ -678,16 +740,23 @@ pub fn codex_models() -> Value {
     json!(list)
 }
 
-/// The first name of the macOS account, for home-screen greetings.
+/// The first name of the local user account, for home-screen greetings.
 #[tauri::command]
 pub fn user_name() -> String {
-    std::process::Command::new("id")
-        .arg("-F")
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .and_then(|s| s.split_whitespace().next().map(str::to_owned))
-        .unwrap_or_default()
+    #[cfg(not(windows))]
+    {
+        std::process::Command::new("id")
+            .arg("-F")
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|s| s.split_whitespace().next().map(str::to_owned))
+            .unwrap_or_default()
+    }
+    #[cfg(windows)]
+    {
+        std::env::var("USERNAME").unwrap_or_default()
+    }
 }
 
 /// Enable or disable an installed Claude Code plugin in `~/.claude/settings.json`.

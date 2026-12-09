@@ -79,9 +79,7 @@ export default function (pi: any) {
 "#;
 
 fn home() -> std::path::PathBuf {
-    std::env::var_os("HOME")
-        .map(Into::into)
-        .unwrap_or_else(std::env::temp_dir)
+    crate::harness::home_dir().unwrap_or_else(std::env::temp_dir)
 }
 
 /// One-line summary of a tool step for Ditto's activity list.
@@ -199,7 +197,7 @@ pub async fn run(
         .env("DITTO_GATEWAY_KEY", &g.token)
         .env("DITTO_PERMISSION_MODE", &mode);
     crate::claude::clean_env(&mut cmd);
-    cmd.process_group(0)
+    crate::harness::configure_child(&mut cmd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -338,16 +336,12 @@ pub async fn run(
     }
     .await;
     drop(w);
-    unsafe {
-        libc::kill(-(pid as i32), libc::SIGTERM);
-    }
+    crate::harness::terminate_process_tree(pid, false);
     if tokio::time::timeout(std::time::Duration::from_secs(3), child.wait())
         .await
         .is_err()
     {
-        unsafe {
-            libc::kill(-(pid as i32), libc::SIGKILL);
-        }
+        crate::harness::terminate_process_tree(pid, true);
         let _ = child.wait().await;
     }
     let tail = diagnostics.await.unwrap_or_default();

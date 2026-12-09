@@ -9,15 +9,25 @@ use tokio::process::Command;
 
 type Result<T> = std::result::Result<T, String>;
 
+const GIT_BIN: &str = if cfg!(windows) { "git" } else { "/usr/bin/git" };
+
 async fn run(dir: &Path, program: &Path, args: &[&str], secs: u64) -> Result<String> {
-    let path = format!(
-        "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:{}",
-        std::env::var("PATH").unwrap_or_default()
-    );
     let mut cmd = Command::new(program);
+    #[cfg(unix)]
+    {
+        let path = format!(
+            "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:{}",
+            std::env::var("PATH").unwrap_or_default()
+        );
+        cmd.env("PATH", path);
+    }
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
     cmd.current_dir(dir)
         .args(args)
-        .env("PATH", path)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GH_PROMPT_DISABLED", "1")
         .env("GH_NO_UPDATE_NOTIFIER", "1")
@@ -39,7 +49,7 @@ async fn run(dir: &Path, program: &Path, args: &[&str], secs: u64) -> Result<Str
 }
 
 async fn git(dir: &Path, args: &[&str]) -> Result<String> {
-    run(dir, Path::new("/usr/bin/git"), args, 60).await
+    run(dir, Path::new(GIT_BIN), args, 60).await
 }
 
 #[derive(Serialize, Default, Debug)]
@@ -205,7 +215,7 @@ pub async fn commit(dir: &Path, message: &str, branch: Option<&str>) -> Result<S
 pub async fn push(dir: &Path) -> Result<()> {
     run(
         dir,
-        Path::new("/usr/bin/git"),
+        Path::new(GIT_BIN),
         &["push", "-u", "origin", "HEAD"],
         120,
     )
@@ -565,7 +575,7 @@ mod tests {
 
 /// Git with its own index file.
 async fn git_with_index(dir: &Path, index: &Path, args: &[&str]) -> Result<String> {
-    let mut cmd = Command::new("/usr/bin/git");
+    let mut cmd = Command::new(GIT_BIN);
     cmd.current_dir(dir)
         .args(args)
         .env("GIT_INDEX_FILE", index)
@@ -662,7 +672,7 @@ mod checkpoints {
         let d = tempfile::tempdir().unwrap();
         let p = d.path();
         let sh = |a: &[&str]| {
-            std::process::Command::new("/usr/bin/git")
+            std::process::Command::new(GIT_BIN)
                 .current_dir(p)
                 .args(a)
                 .output()

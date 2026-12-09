@@ -7,6 +7,7 @@ use std::time::Duration;
 type Result<T> = std::result::Result<T, String>;
 
 /// Browsers in the order they're tried, and whether they script like Chrome.
+#[cfg(target_os = "macos")]
 const BROWSERS: &[(&str, bool)] = &[
     ("Google Chrome", true),
     ("Arc", true),
@@ -14,6 +15,7 @@ const BROWSERS: &[(&str, bool)] = &[
     ("Microsoft Edge", true),
     ("Safari", false),
 ];
+#[cfg(target_os = "macos")]
 const MAX_TEXT: usize = 200_000;
 
 #[derive(serde::Serialize)]
@@ -26,6 +28,7 @@ pub struct Tab {
     source: &'static str,
 }
 
+#[cfg(target_os = "macos")]
 fn osascript(script: &str) -> Option<String> {
     let out = std::process::Command::new("/usr/bin/osascript")
         .args(["-e", script])
@@ -39,6 +42,7 @@ fn osascript(script: &str) -> Option<String> {
 }
 
 /// Title and URL of the browser's front tab, if it's running with a window.
+#[cfg(target_os = "macos")]
 fn front_tab(name: &str, chromium: bool) -> Option<(String, String)> {
     let running = osascript(&format!("application \"{name}\" is running"))?;
     if running != "true" {
@@ -56,6 +60,7 @@ fn front_tab(name: &str, chromium: bool) -> Option<(String, String)> {
     Some((url.to_string(), title.to_string()))
 }
 
+#[cfg(target_os = "macos")]
 fn page_text(name: &str, chromium: bool) -> Option<String> {
     let js = "document.body ? document.body.innerText : ''";
     let script = if chromium {
@@ -122,6 +127,7 @@ pub fn html_text(html: &str) -> String {
         .join("\n")
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 async fn fetch(url: &str) -> Result<String> {
     let parsed = url::Url::parse(url).map_err(|e| e.to_string())?;
     if !matches!(parsed.scheme(), "http" | "https") {
@@ -145,31 +151,39 @@ async fn fetch(url: &str) -> Result<String> {
 /// The front tab of the first running browser, with its text.
 #[tauri::command]
 pub async fn browser_tab() -> Result<Tab> {
-    let found = tauri::async_runtime::spawn_blocking(|| {
-        BROWSERS.iter().find_map(|(name, chromium)| {
-            front_tab(name, *chromium).map(|(url, title)| (name.to_string(), *chromium, url, title))
+    #[cfg(target_os = "macos")]
+    {
+        let found = tauri::async_runtime::spawn_blocking(|| {
+            BROWSERS.iter().find_map(|(name, chromium)| {
+                front_tab(name, *chromium)
+                    .map(|(url, title)| (name.to_string(), *chromium, url, title))
+            })
         })
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    let Some((browser, chromium, url, title)) = found else {
-        return Err("Open a page in Chrome or Safari first.".into());
-    };
-    let name = browser.clone();
-    let live = tauri::async_runtime::spawn_blocking(move || page_text(&name, chromium))
         .await
         .map_err(|e| e.to_string())?;
-    let (text, source) = match live {
-        Some(t) => (t, "browser"),
-        None => (fetch(&url).await?, "fetched"),
-    };
-    Ok(Tab {
-        browser,
-        title,
-        url,
-        text: text.chars().take(MAX_TEXT).collect(),
-        source,
-    })
+        let Some((browser, chromium, url, title)) = found else {
+            return Err("Open a page in Chrome or Safari first.".into());
+        };
+        let name = browser.clone();
+        let live = tauri::async_runtime::spawn_blocking(move || page_text(&name, chromium))
+            .await
+            .map_err(|e| e.to_string())?;
+        let (text, source) = match live {
+            Some(t) => (t, "browser"),
+            None => (fetch(&url).await?, "fetched"),
+        };
+        Ok(Tab {
+            browser,
+            title,
+            url,
+            text: text.chars().take(MAX_TEXT).collect(),
+            source,
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err("Current browser tab capture is available on macOS. Paste the page URL instead.".into())
+    }
 }
 
 #[cfg(test)]

@@ -269,11 +269,30 @@ async fn exchange(token_url: &str, form: &[(&str, &str)]) -> Result<Value> {
 #[tauri::command]
 pub async fn connector_sign_in(id: String, url: String) -> Result<()> {
     sign_in(&id, &url, |page| {
-        std::process::Command::new("/usr/bin/open")
-            .arg(page)
-            .spawn()
-            .map(drop)
-            .map_err(|e| e.to_string())
+        #[cfg(target_os = "macos")]
+        {
+            std::process::Command::new("/usr/bin/open")
+                .arg(page)
+                .spawn()
+                .map(drop)
+                .map_err(|e| e.to_string())
+        }
+        #[cfg(target_os = "windows")]
+        {
+            std::process::Command::new("rundll32")
+                .args(["url.dll,FileProtocolHandler", page])
+                .spawn()
+                .map(drop)
+                .map_err(|e| e.to_string())
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            std::process::Command::new("xdg-open")
+                .arg(page)
+                .spawn()
+                .map(drop)
+                .map_err(|e| e.to_string())
+        }
     })
     .await
 }
@@ -473,14 +492,14 @@ mod tests {
                         .into_owned()
                         .collect();
                 let json_reply = |v: Value| {
-                    format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{v}", v.to_string().len())
+                    format!("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{v}", v.to_string().len())
                 };
                 let reply = match (line.split(' ').next().unwrap(), u.path()) {
                     ("POST", "/mcp") => {
                         let good = tk.lock().unwrap().last().map(|t| format!("Bearer {t}"))
                             == Some(auth.clone());
                         if !good {
-                            format!("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer resource_metadata=\"{b}/.well-known/oauth-protected-resource/mcp\", scope=\"read\"\r\nContent-Length: 0\r\n\r\n")
+                            format!("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nWWW-Authenticate: Bearer resource_metadata=\"{b}/.well-known/oauth-protected-resource/mcp\", scope=\"read\"\r\nContent-Length: 0\r\n\r\n")
                         } else {
                             let msg: Value = serde_json::from_str(&body).unwrap();
                             match msg["method"].as_str().unwrap() {
@@ -490,7 +509,7 @@ mod tests {
                                 "tools/list" => json_reply(
                                     json!({"jsonrpc":"2.0","id":msg["id"],"result":{"tools":[{"name":"list_issues"}]}}),
                                 ),
-                                _ => "HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\n\r\n".into(),
+                                _ => "HTTP/1.1 202 Accepted\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".into(),
                             }
                         }
                     }
@@ -506,7 +525,7 @@ mod tests {
                         assert_eq!(q["scope"], "read");
                         assert_eq!(q["resource"], format!("{b}/mcp"));
                         *ch.lock().unwrap() = q["code_challenge"].clone();
-                        format!("HTTP/1.1 302 Found\r\nLocation: {}?code=the-code&state={}\r\nContent-Length: 0\r\n\r\n", q["redirect_uri"], q["state"])
+                        format!("HTTP/1.1 302 Found\r\nConnection: close\r\nLocation: {}?code=the-code&state={}\r\nContent-Length: 0\r\n\r\n", q["redirect_uri"], q["state"])
                     }
                     ("POST", "/token") if form["grant_type"] == "authorization_code" => {
                         let ok = b64(&Sha256::digest(form["code_verifier"].as_bytes()))
@@ -523,7 +542,8 @@ mod tests {
                         tk.lock().unwrap().push("live-2".into());
                         json_reply(json!({"access_token":"live-2","expires_in":3600}))
                     }
-                    _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n".into(),
+                    _ => "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+                        .into(),
                 };
                 let _ = s.write_all(reply.as_bytes());
             }

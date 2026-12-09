@@ -402,8 +402,15 @@ for line in sys.stdin:
  else: v={"content":[{"type":"text","text":r["params"]["arguments"]["text"]}]}
  print(json.dumps({"jsonrpc":"2.0","id":r["id"],"result":v}),flush=True)
 "#;
+        let py = if cfg!(windows) {
+            crate::harness::executable("python")
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| "python".into())
+        } else {
+            "/usr/bin/python3".into()
+        };
         let fixture = || Server {
-            command: "/usr/bin/python3".into(),
+            command: py.clone(),
             args: vec!["-u".into(), "-c".into(), script.into()],
             env: Default::default(),
             extension: None,

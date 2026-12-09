@@ -224,7 +224,8 @@ impl Drop for Connected {
     }
 }
 
-/// The Mac's IP addresses, by interface name, for interfaces that are up.
+/// The machine's IP addresses, by interface name, for interfaces that are up.
+#[cfg(unix)]
 fn addresses() -> Vec<(String, std::net::IpAddr)> {
     use nix::net::if_::InterfaceFlags;
     let Ok(list) = nix::ifaddrs::getifaddrs() else {
@@ -241,6 +242,35 @@ fn addresses() -> Vec<(String, std::net::IpAddr)> {
             Some((i.interface_name, ip))
         })
         .collect()
+}
+
+#[cfg(windows)]
+fn addresses() -> Vec<(String, std::net::IpAddr)> {
+    // Query local IPv4/IPv6 addresses via UdpSocket fallback + loopback.
+    let mut out = vec![(
+        "Loopback".to_string(),
+        std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+    )];
+    if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
+        if sock.connect("8.8.8.8:80").is_ok() {
+            if let Ok(addr) = sock.local_addr() {
+                out.push(("Ethernet".to_string(), addr.ip()));
+            }
+        }
+    }
+    if let Ok(sock) = std::net::UdpSocket::bind("[::]:0") {
+        if sock.connect("[2001:4860:4860::8888]:80").is_ok() {
+            if let Ok(addr) = sock.local_addr() {
+                out.push(("Ethernet".to_string(), addr.ip()));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(not(any(unix, windows)))]
+fn addresses() -> Vec<(String, std::net::IpAddr)> {
+    Vec::new()
 }
 
 /// Where a phone on the same network can reach this Mac: a private IPv4

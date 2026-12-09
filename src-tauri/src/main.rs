@@ -32,17 +32,47 @@ fn open_link(url: String, browser: Option<String>) -> Result<(), String> {
     if !matches!(u.scheme(), "https" | "http") || u.host().is_none() {
         return Err("Only web links can be opened.".into());
     }
-    let mut cmd = std::process::Command::new("/usr/bin/open");
-    // Settings → General → Open links in: only a browser from the known list.
-    if let Some(name) = browser.filter(|b| !b.is_empty()) {
-        if !installed_browsers().contains(&name) {
-            return Err(format!("{name} isn't installed."));
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = std::process::Command::new("/usr/bin/open");
+        // Settings → General → Open links in: only a browser from the known list.
+        if let Some(name) = browser.filter(|b| !b.is_empty()) {
+            if !installed_browsers().contains(&name) {
+                return Err(format!("{name} isn't installed."));
+            }
+            cmd.args(["-a", &name]);
         }
-        cmd.args(["-a", &name]);
+        cmd.arg(u.as_str()).spawn().map_err(|e| e.to_string())?;
+        Ok(())
     }
-    cmd.arg(u.as_str()).spawn().map_err(|e| e.to_string())?;
-    Ok(())
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(name) = browser.filter(|b| !b.is_empty()) {
+            let exe =
+                windows_browser_exe(&name).ok_or_else(|| format!("{name} isn't installed."))?;
+            std::process::Command::new(exe)
+                .arg(u.as_str())
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        } else {
+            std::process::Command::new("rundll32")
+                .args(["url.dll,FileProtocolHandler", u.as_str()])
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = browser;
+        std::process::Command::new("xdg-open")
+            .arg(u.as_str())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
 }
+#[cfg(target_os = "macos")]
 const KNOWN_BROWSERS: [&str; 11] = [
     "Safari",
     "Google Chrome",
@@ -56,6 +86,7 @@ const KNOWN_BROWSERS: [&str; 11] = [
     "Dia",
     "Chromium",
 ];
+#[cfg(target_os = "macos")]
 fn installed_browsers() -> Vec<String> {
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     KNOWN_BROWSERS
@@ -70,42 +101,140 @@ fn installed_browsers() -> Vec<String> {
         .map(|n| n.to_string())
         .collect()
 }
+#[cfg(target_os = "windows")]
+const WINDOWS_BROWSERS: [(&str, &[&str]); 7] = [
+    (
+        "Microsoft Edge",
+        &[r"Microsoft\Edge\Application\msedge.exe"],
+    ),
+    ("Google Chrome", &[r"Google\Chrome\Application\chrome.exe"]),
+    ("Firefox", &[r"Mozilla Firefox\firefox.exe"]),
+    (
+        "Brave Browser",
+        &[r"BraveSoftware\Brave-Browser\Application\brave.exe"],
+    ),
+    ("Vivaldi", &[r"Vivaldi\Application\vivaldi.exe"]),
+    ("Chromium", &[r"Chromium\Application\chrome.exe"]),
+    ("Opera", &[r"Programs\Opera\opera.exe", r"Opera\opera.exe"]),
+];
+#[cfg(target_os = "windows")]
+fn windows_browser_exe(name: &str) -> Option<std::path::PathBuf> {
+    let (_, rels) = WINDOWS_BROWSERS.iter().find(|(n, _)| *n == name)?;
+    let roots = [
+        std::env::var_os("ProgramFiles"),
+        std::env::var_os("ProgramFiles(x86)"),
+        std::env::var_os("LOCALAPPDATA"),
+    ];
+    for root in roots.into_iter().flatten() {
+        let base = std::path::PathBuf::from(root);
+        for rel in *rels {
+            let candidate = base.join(rel);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+#[cfg(target_os = "windows")]
+fn installed_browsers() -> Vec<String> {
+    WINDOWS_BROWSERS
+        .iter()
+        .filter(|(name, _)| windows_browser_exe(name).is_some())
+        .map(|(name, _)| (*name).to_string())
+        .collect()
+}
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn installed_browsers() -> Vec<String> {
+    Vec::new()
+}
 #[tauri::command]
 fn browsers() -> Vec<String> {
     installed_browsers()
 }
-/// Keeps the Mac awake while a session runs (Settings → General), like Claude Desktop.
-/// Holds a `caffeinate -i` process that also exits on its own if Ditto quits.
+/// Keeps the machine awake while a session runs (Settings → General), like Claude Desktop.
+/// On macOS, holds a `caffeinate -i` process; on Windows, holds `SetThreadExecutionState`.
 #[derive(Default)]
-struct KeepAwake(std::sync::Mutex<Option<std::process::Child>>);
+struct KeepAwake(std::sync::Mutex<KeepAwakeHandle>);
+
+#[cfg(target_os = "macos")]
+type KeepAwakeHandle = Option<std::process::Child>;
+#[cfg(target_os = "windows")]
+type KeepAwakeHandle = Option<std::sync::mpsc::Sender<()>>;
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+type KeepAwakeHandle = bool;
 
 impl KeepAwake {
     fn set(&self, on: bool) -> Result<bool, String> {
         let mut held = self.0.lock().map_err(|e| e.to_string())?;
-        if on {
-            let alive = held
-                .as_mut()
-                .is_some_and(|c| matches!(c.try_wait(), Ok(None)));
-            if !alive {
-                let child = std::process::Command::new("/usr/bin/caffeinate")
-                    .args(["-i", "-w", &std::process::id().to_string()])
-                    .spawn()
-                    .map_err(|e| e.to_string())?;
-                *held = Some(child);
+        #[cfg(target_os = "macos")]
+        {
+            if on {
+                let alive = held
+                    .as_mut()
+                    .is_some_and(|c| matches!(c.try_wait(), Ok(None)));
+                if !alive {
+                    let child = std::process::Command::new("/usr/bin/caffeinate")
+                        .args(["-i", "-w", &std::process::id().to_string()])
+                        .spawn()
+                        .map_err(|e| e.to_string())?;
+                    *held = Some(child);
+                }
+            } else if let Some(mut child) = held.take() {
+                let _ = child.kill();
+                let _ = child.wait();
             }
-        } else if let Some(mut child) = held.take() {
-            let _ = child.kill();
-            let _ = child.wait();
+        }
+        #[cfg(target_os = "windows")]
+        {
+            if on {
+                if held.is_none() {
+                    let (tx, rx) = std::sync::mpsc::channel::<()>();
+                    std::thread::spawn(move || {
+                        const ES_CONTINUOUS: u32 = 0x8000_0000;
+                        const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
+                        #[link(name = "kernel32")]
+                        unsafe extern "system" {
+                            fn SetThreadExecutionState(es_flags: u32) -> u32;
+                        }
+                        unsafe {
+                            SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+                        }
+                        let _ = rx.recv();
+                        unsafe {
+                            SetThreadExecutionState(ES_CONTINUOUS);
+                        }
+                    });
+                    *held = Some(tx);
+                }
+            } else {
+                *held = None;
+            }
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            *held = on;
         }
         Ok(on)
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "macos"))]
     fn active(&self) -> bool {
-        self.0
-            .lock()
-            .map(|mut g| g.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))))
-            .unwrap_or(false)
+        #[cfg(target_os = "macos")]
+        {
+            self.0
+                .lock()
+                .map(|mut g| g.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))))
+                .unwrap_or(false)
+        }
+        #[cfg(target_os = "windows")]
+        {
+            self.0.lock().map(|g| g.is_some()).unwrap_or(false)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            self.0.lock().map(|g| *g).unwrap_or(false)
+        }
     }
 }
 
@@ -134,25 +263,57 @@ mod keep_awake_tests {
     }
 }
 
-/// macOS notification when a session finishes in the background, like Claude.
-/// Text is passed as arguments, never spliced into the script.
+/// Desktop notification when a session finishes in the background, like Claude.
+/// Text is passed as arguments/env vars, never spliced into the script.
 #[tauri::command]
 fn notify_done(title: String, body: String) -> Result<(), String> {
     let clip = |s: String| s.chars().take(180).collect::<String>();
-    std::process::Command::new("/usr/bin/osascript")
-        .args([
-            "-e",
-            "on run argv",
-            "-e",
-            "display notification (item 2 of argv) with title (item 1 of argv)",
-            "-e",
-            "end run",
-        ])
-        .arg(clip(title))
-        .arg(clip(body))
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("/usr/bin/osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "display notification (item 2 of argv) with title (item 1 of argv)",
+                "-e",
+                "end run",
+            ])
+            .arg(clip(title))
+            .arg(clip(body))
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let script = r#"
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$xml.LoadXml('<toast><visual><binding template="ToastText02"><text id="1"></text><text id="2"></text></binding></visual></toast>')
+$nodes = $xml.GetElementsByTagName('text')
+$nodes.Item(0).AppendChild($xml.CreateTextNode($env:DITTO_NOTIFY_TITLE)) | Out-Null
+$nodes.Item(1).AppendChild($xml.CreateTextNode($env:DITTO_NOTIFY_BODY)) | Out-Null
+$toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Ditto').Show($toast)
+"#;
+        std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .env("DITTO_NOTIFY_TITLE", clip(title))
+            .env("DITTO_NOTIFY_BODY", clip(body))
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (clip(title), clip(body));
+        Ok(())
+    }
 }
 /// Arguments for sending a notice through the Mac's Mail app. The address,
 /// subject and body go in as script arguments, never into the script text.
@@ -191,21 +352,29 @@ fn email_args(to: &str, subject: &str, body: &str) -> Result<Vec<String>, String
 #[tauri::command]
 async fn send_email_notice(to: String, subject: String, body: String) -> Result<(), String> {
     let args = email_args(&to, &subject, &body)?;
-    let out = tokio::process::Command::new("/usr/bin/osascript")
-        .args(args)
-        .output()
-        .await
-        .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        let why = String::from_utf8_lossy(&out.stderr);
-        Err(if why.contains("-1743") || why.contains("Not authorized") {
-            "Allow Ditto to control Mail in System Settings → Privacy & Security → Automation."
-                .into()
+    #[cfg(target_os = "macos")]
+    {
+        let out = tokio::process::Command::new("/usr/bin/osascript")
+            .args(args)
+            .output()
+            .await
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(())
         } else {
-            format!("Mail couldn't send the email: {}", why.trim())
-        })
+            let why = String::from_utf8_lossy(&out.stderr);
+            Err(if why.contains("-1743") || why.contains("Not authorized") {
+                "Allow Ditto to control Mail in System Settings → Privacy & Security → Automation."
+                    .into()
+            } else {
+                format!("Mail couldn't send the email: {}", why.trim())
+            })
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = args;
+        Err("Email notifications via Mail are only available on macOS.".into())
     }
 }
 #[cfg(test)]
@@ -231,37 +400,89 @@ mod email_tests {
         }
     }
 }
-/// Show a project folder in Finder or open Terminal there.
+/// Show a project folder in Finder / Explorer or open Terminal there.
 #[tauri::command]
 fn reveal_path(path: String, app: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
     if !p.is_absolute() || !p.exists() {
         return Err(format!("{path} no longer exists."));
     }
-    let mut cmd = std::process::Command::new("/usr/bin/open");
-    match app.as_str() {
-        "finder" if p.is_dir() => cmd.arg(p),
-        "finder" => cmd.arg("-R").arg(p),
-        "terminal" => cmd.args(["-a", "Terminal"]).arg(p),
-        _ => return Err("Unsupported app.".into()),
-    };
-    cmd.spawn().map_err(|e| e.to_string())?;
-    Ok(())
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = std::process::Command::new("/usr/bin/open");
+        match app.as_str() {
+            "finder" if p.is_dir() => cmd.arg(p),
+            "finder" => cmd.arg("-R").arg(p),
+            "terminal" => cmd.args(["-a", "Terminal"]).arg(p),
+            _ => return Err("Unsupported app.".into()),
+        };
+        cmd.spawn().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        match app.as_str() {
+            "finder" if p.is_dir() => {
+                std::process::Command::new("explorer.exe")
+                    .arg(p)
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
+            }
+            "finder" => {
+                std::process::Command::new("explorer.exe")
+                    .arg(format!("/select,{}", p.display()))
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
+            }
+            "terminal" => {
+                let dir = if p.is_dir() {
+                    p
+                } else {
+                    p.parent().unwrap_or(p)
+                };
+                if std::process::Command::new("wt.exe")
+                    .args(["-d"])
+                    .arg(dir)
+                    .spawn()
+                    .is_err()
+                {
+                    std::process::Command::new("cmd.exe")
+                        .args(["/C", "start", "powershell.exe", "-NoExit"])
+                        .current_dir(dir)
+                        .spawn()
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            _ => return Err("Unsupported app.".into()),
+        }
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (p, app);
+        Err("Unsupported platform.".into())
+    }
 }
 /// Settings → Code → settings.json: open Claude Code's user settings in the
-/// Mac's text editor, starting an empty one if there isn't one yet. Ditto
+/// system text editor, starting an empty one if there isn't one yet. Ditto
 /// never reads the file; it may hold environment variables.
 #[tauri::command]
 fn open_claude_settings() -> Result<(), String> {
-    let home = std::env::var_os("HOME").ok_or("No home folder.")?;
-    let dir = std::path::PathBuf::from(home).join(".claude");
+    let home = harness::home_dir().ok_or("No home folder.")?;
+    let dir = home.join(".claude");
     let file = dir.join("settings.json");
     if !file.exists() {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         std::fs::write(&file, "{}\n").map_err(|e| e.to_string())?;
     }
+    #[cfg(target_os = "macos")]
     std::process::Command::new("/usr/bin/open")
         .arg("-t")
+        .arg(&file)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "windows")]
+    std::process::Command::new("notepad.exe")
         .arg(&file)
         .spawn()
         .map_err(|e| e.to_string())?;
@@ -356,10 +577,20 @@ fn toggle_quick_entry(app: &tauri::AppHandle) {
 /// Premium voices are downloaded. A fixed address, nothing from the page.
 #[tauri::command]
 fn open_voice_settings() -> Result<(), String> {
-    std::process::Command::new("/usr/bin/open")
-        .arg("x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")
-        .spawn()
-        .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("/usr/bin/open")
+            .arg("x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg("ms-settings:speech")
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 /// Bounces the Dock icon once to ask for attention (Settings → General).
@@ -491,45 +722,49 @@ async fn browser_control(
     width: Option<f64>,
     height: Option<f64>,
 ) -> Result<serde_json::Value, String> {
-    use std::{
-        ffi::{CStr, CString},
-        sync::mpsc,
-        time::Duration,
-    };
-    let id = CString::new(tab_id).map_err(|e| e.to_string())?;
-    let op = CString::new(operation).map_err(|e| e.to_string())?;
-    let url = CString::new(address.unwrap_or_default()).map_err(|e| e.to_string())?;
-    let (tx, rx) = mpsc::sync_channel(1);
-    window
-        .with_webview(move |webview| {
-            #[cfg(target_os = "macos")]
-            let result = unsafe {
-                let ptr = ditto_browser(
-                    webview.inner(),
-                    id.as_ptr(),
-                    op.as_ptr(),
-                    url.as_ptr(),
-                    x.unwrap_or(0.0),
-                    y.unwrap_or(0.0),
-                    width.unwrap_or(0.0),
-                    height.unwrap_or(0.0),
-                );
-                if ptr.is_null() {
-                    Err("The browser panel did not respond.".into())
-                } else {
-                    let value = CStr::from_ptr(ptr).to_string_lossy().into_owned();
-                    libc::free(ptr.cast());
-                    serde_json::from_str::<serde_json::Value>(&value).map_err(|e| e.to_string())
-                }
-            };
-            #[cfg(not(target_os = "macos"))]
-            let result: Result<serde_json::Value, String> =
-                Err("The embedded browser is available on macOS.".into());
-            let _ = tx.send(result);
-        })
-        .map_err(|e| e.to_string())?;
-    rx.recv_timeout(Duration::from_secs(5))
-        .map_err(|e| format!("The browser panel timed out: {e}"))?
+    #[cfg(target_os = "macos")]
+    {
+        use std::{
+            ffi::{CStr, CString},
+            sync::mpsc,
+            time::Duration,
+        };
+        let id = CString::new(tab_id).map_err(|e| e.to_string())?;
+        let op = CString::new(operation).map_err(|e| e.to_string())?;
+        let url = CString::new(address.unwrap_or_default()).map_err(|e| e.to_string())?;
+        let (tx, rx) = mpsc::sync_channel(1);
+        window
+            .with_webview(move |webview| {
+                let result = unsafe {
+                    let ptr = ditto_browser(
+                        webview.inner(),
+                        id.as_ptr(),
+                        op.as_ptr(),
+                        url.as_ptr(),
+                        x.unwrap_or(0.0),
+                        y.unwrap_or(0.0),
+                        width.unwrap_or(0.0),
+                        height.unwrap_or(0.0),
+                    );
+                    if ptr.is_null() {
+                        Err("The browser panel did not respond.".into())
+                    } else {
+                        let value = CStr::from_ptr(ptr).to_string_lossy().into_owned();
+                        libc::free(ptr.cast());
+                        serde_json::from_str::<serde_json::Value>(&value).map_err(|e| e.to_string())
+                    }
+                };
+                let _ = tx.send(result);
+            })
+            .map_err(|e| e.to_string())?;
+        rx.recv_timeout(Duration::from_secs(5))
+            .map_err(|e| format!("The browser panel timed out: {e}"))?
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (window, tab_id, operation, address, x, y, width, height);
+        Err("The embedded browser is available on macOS.".into())
+    }
 }
 
 /// The Workspace menu: id, label and shortcut. Settings → Keyboard shortcuts
@@ -813,12 +1048,15 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Unable to launch Ditto")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.show();
                     let _ = w.set_focus();
                 }
             }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
         });
 }
 

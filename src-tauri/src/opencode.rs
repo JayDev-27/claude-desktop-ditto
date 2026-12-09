@@ -202,9 +202,7 @@ pub async fn run_deepseek(
     .await
 }
 fn dirs_home() -> std::path::PathBuf {
-    std::env::var_os("HOME")
-        .map(Into::into)
-        .unwrap_or_else(std::env::temp_dir)
+    crate::harness::home_dir().unwrap_or_else(std::env::temp_dir)
 }
 
 /// One turn with any Agent Client Protocol agent (OpenCode, DeepSeek Harness).
@@ -219,7 +217,7 @@ async fn run_acp(
     mut decisions: mpsc::Receiver<Decision>,
     cancel: CancellationToken,
 ) -> Result<()> {
-    cmd.process_group(0)
+    crate::harness::configure_child(&mut cmd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -462,16 +460,12 @@ async fn run_acp(
     }
     .await;
     drop(w);
-    unsafe {
-        libc::kill(-(pid as i32), libc::SIGTERM);
-    }
+    crate::harness::terminate_process_tree(pid, false);
     if tokio::time::timeout(std::time::Duration::from_secs(2), child.wait())
         .await
         .is_err()
     {
-        unsafe {
-            libc::kill(-(pid as i32), libc::SIGKILL);
-        }
+        crate::harness::terminate_process_tree(pid, true);
         let _ = child.wait().await;
     }
     let tail = diagnostics.await.unwrap_or_default();
