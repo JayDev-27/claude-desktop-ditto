@@ -1,22 +1,23 @@
-## 1. Build and run Ditto
+## 1. Install Ditto
 
-Install the Xcode Command Line Tools, Node.js 22.12 or newer, and stable Rust on macOS. Clone the source you have access to and start the desktop app.
+[Download Ditto 0.1.0](https://github.com/JayDev-27/claude-desktop-ditto/releases/download/v0.1.0/Ditto_0.1.0_aarch64.dmg) (77 MB, Apple silicon), open the disk image, and drag Ditto into **Applications**.
+
+This first build isn't signed or notarized yet, so macOS warns you the first time. Right-click Ditto in Applications, choose **Open**, then confirm. If macOS says the app is damaged, run this once:
 
 ```sh
-git clone https://github.com/JayDev-27/claude-desktop-ditto.git
-cd claude-desktop-ditto
-npm ci
-npm run desktop
+xattr -dr com.apple.quarantine /Applications/Ditto.app
 ```
 
-The source repository requires access while it is private. See [Installation](../installation/) for bundle and dictation requirements.
+On an Intel Mac, or to work on Ditto itself, [build from source](../installation/) instead.
 
 ## 2. Connect a model
 
-Open **Settings → Providers**. For local inference, start Ollama with a model installed, select **Ollama**, and discover models. For hosted inference, choose a preset such as **OpenRouter Free**, enter your own key in Settings, and choose a model.
+The fastest start needs no account: open **Settings → Code**, click **Install** next to OpenCode, and pick a model under **Free models** in the Code composer.
 
-Start in **Chat** and send a short prompt to verify the connection. Hosted models receive the prompt and context selected for the turn.
+To use your own models, open **Settings → Providers**. For local inference, start Ollama with a model installed, select **Ollama**, and discover models. For hosted inference, choose a preset such as **OpenRouter Free**, enter your own key, and choose a model. Send a short prompt in **Chat** to check the connection. Hosted models receive the prompt and context selected for the turn.
 
 ## 3. Open a Code session
 
-Install the CLI for your chosen [harness](../harness/), switch to **Code**, and select a local folder. Choose the harness in the composer. Start in a review or plan mode when exploring a project, then give Ditto a small task with a clear expected result.
+Switch to **Code** and choose a local folder. Pick the [harness](../harness/) and model in the composer; OpenCode is the default. Start in **Plan** mode when exploring a new project, then give Ditto a small task with a clear expected result.
+
+When the turn finishes, Ditto shows a short recap. If the agent needs a decision, the recap ends with a question and buttons that answer it. Press **⌘⇧D** to review the diff.

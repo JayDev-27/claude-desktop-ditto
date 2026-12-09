@@ -6,6 +6,7 @@
 
 **Chat with local or hosted models, run coding agents in your projects, and review their work in one macOS app.**
 
+[![Download Ditto 0.1.0](https://img.shields.io/badge/download-v0.1.0-F2AA87?style=for-the-badge&logo=github&logoColor=22201E&labelColor=22201E)](https://github.com/JayDev-27/claude-desktop-ditto/releases/tag/v0.1.0)
 [![macOS](https://img.shields.io/badge/macOS-Apple%20silicon-22201E?style=for-the-badge&logo=apple&logoColor=F2AA87)](#-quick-start)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-22201E?style=for-the-badge&logo=tauri&logoColor=F2AA87)](https://tauri.app)
 [![React + TypeScript](https://img.shields.io/badge/React-TypeScript-22201E?style=for-the-badge&logo=react&logoColor=F2AA87)](src)
@@ -15,20 +16,20 @@
 
 [![CI](https://github.com/JayDev-27/claude-desktop-ditto/actions/workflows/ci.yml/badge.svg)](https://github.com/JayDev-27/claude-desktop-ditto/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/JayDev-27/claude-desktop-ditto/actions/workflows/codeql.yml/badge.svg)](https://github.com/JayDev-27/claude-desktop-ditto/actions/workflows/codeql.yml)
-[![Playwright tests: 77](https://img.shields.io/badge/Playwright-77%20tests-2EAD33?logo=playwright&logoColor=white)](tests/desktop.spec.ts)
+[![Playwright tests: 157](https://img.shields.io/badge/Playwright-157%20tests-2EAD33?logo=playwright&logoColor=white)](tests/desktop.spec.ts)
 [![Code style: Prettier](https://img.shields.io/badge/code%20style-prettier-F7B93E?logo=prettier&logoColor=white)](.prettierrc.json)
 [![Dependabot](https://img.shields.io/badge/Dependabot-enabled-025E8C?logo=dependabot&logoColor=white)](.github/dependabot.yml)
 
-[**Website**](https://jaydev-27.github.io/claude-desktop-ditto/) · [**Docs**](https://jaydev-27.github.io/claude-desktop-ditto/docs/) · [**Quick start**](#-quick-start) · [**Tour**](#-take-the-tour) · [**Benchmark**](#-the-harness-showdown) · [**Roadmap**](#%EF%B8%8F-roadmap) · [**Contributing**](CONTRIBUTING.md) · [**Coverage**](docs/coverage.md)
+[**Download**](https://github.com/JayDev-27/claude-desktop-ditto/releases/download/v0.1.0/Ditto_0.1.0_aarch64.dmg) · [**Website**](https://jaydev-27.github.io/claude-desktop-ditto/) · [**Docs**](https://jaydev-27.github.io/claude-desktop-ditto/docs/) · [**Quick start**](#-quick-start) · [**Tour**](#-take-the-tour) · [**Benchmark**](#-the-harness-showdown) · [**Roadmap**](#%EF%B8%8F-roadmap) · [**Contributing**](CONTRIBUTING.md) · [**Coverage**](docs/coverage.md)
 
 </div>
 
 <br>
 
 <p align="center">
-  <img src="assets/readme/demo.gif" width="100%" alt="Typing a task into Ditto's Code mode: Claude Code reads src/cat.ts, edits it, runs npm test and ticks off its task list">
+  <img src="assets/readme/demo.gif" width="100%" alt="Typing a task into Ditto's Code mode: Claude Code reads src/cat.ts, edits it, runs npm test, ticks off its task list and ends with a recap box asking whether to commit">
 </p>
-<p align="center"><sub>The Ditto interface showing a sample Code session with file edits, test output, and task progress.</sub></p>
+<p align="center"><sub>A sample Code session: file edits, test output, a live task list, and the end-of-turn recap whose buttons answer the agent.</sub></p>
 
 ## ✨ Why Ditto?
 
@@ -37,20 +38,22 @@
 | **Five coding harnesses** | Use OpenCode, Claude Code, Codex, DeepSeek Harness, or Ditto Code. Each session remembers its harness. |
 | **Free models through OpenCode** | Install OpenCode, then choose **Free models** in the Code composer. That catalog can be used without an account. |
 | **Connect your own models** | Choose Ollama, LM Studio, OpenRouter, NVIDIA NIM, Gemini, DeepSeek, or a compatible custom endpoint. Coding harness support depends on the provider and protocol. |
-| **Review work beside the conversation** | Inspect a Git diff, open files or a browser tab, and run a local terminal in the side panel. Usage details include context, tokens, and cost where the runtime reports them. |
+| **Review like a pro** | Comment on diff lines and send them to the chat as a review, restore code to before any message, and keep files, a browser tab and a terminal in the side panel. |
+| **Recaps that ask** | Each working turn ends with a short recap of what changed. When the next move is yours, one question with buttons answers it. |
+| **Cloud & Remote Control** | Run Code sessions on your SSH server or a GitHub Codespace, and steer a running session from your phone. |
 | **Keep each project organized** | Chat, Cowork, and Code keep separate sessions. File them into your own sidebar sections, mark them done, Shift-click to act on several at once, and drag projects into the order you like. |
-| **Companions** | Watch a pet type, cook, or nap as the workspace changes state, or import a Codex pet atlas. |
+| **Voice & pixel pets** | On-device dictation, natural read-aloud voices, and a pet that types, cooks or naps as the workspace changes. Import a Codex pet atlas too. |
 
 ## 🎬 Take the tour
 
 <table>
   <tr>
-    <td width="50%"><img src="assets/readme/hero.png" alt="A finished Code session with tool steps, a code block and a completed task list"></td>
-    <td width="50%"><img src="assets/readme/hero-diff.png" alt="The same session with the side panel open on the Git diff of src/cat.ts"></td>
+    <td width="50%"><img src="assets/readme/hero.png" alt="A finished Code session with tool steps, a code block, a completed task list and a recap box asking Commit this change? with Commit it and Not yet buttons"></td>
+    <td width="50%"><img src="assets/readme/review-comments.png" alt="The same session with the Changes panel open on the diff of src/cat.ts and a comment pinned to line 2, ready to send to the chat"></td>
   </tr>
   <tr>
-    <td align="center"><b>💻 Code</b><br><sub>Tool steps inline, a live task list and per-turn usage</sub></td>
-    <td align="center"><b>🔍 Review</b><br><sub>⌘⇧D opens the diff, terminal, files and browser beside the chat</sub></td>
+    <td align="center"><b>💻 Code</b><br><sub>Tool steps inline, a live task list and a recap box that asks</sub></td>
+    <td align="center"><b>🔍 Review</b><br><sub>⌘⇧D opens the diff; comment on any line and send the review to the chat</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="assets/readme/opencode-models.png" alt="The OpenCode model menu listing free models, custom Ollama models and an Effort submenu"></td>
@@ -71,16 +74,16 @@
 ## 🌐 Website
 
 <p align="center">
-  <a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-workshop.gif" width="100%" alt="Moss pours from a watering can and Tofu turns a page in Ditto's live website workshop"></a>
+  <a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-workshop.gif" width="100%" alt="Ditto's pixel-art homepage: a blocky Your models. Your workspace. headline over a three.js room of voxel cats, whose rugs and lamps light up as the pointer sweeps across"></a>
 </p>
 
-The homepage has an interactive cat workshop, one-time scroll reveals, and a provider strip with nine names, including OpenCode. On phones, swipe through the strip at your own pace. Tap a cat on the live site to hear its meow.
+The homepage is a pixel-art world drawn live in three.js. Eleven blocky voxel cats cook, read, nap, write code and water plants in a cosy room. Move the mouse and the rugs, lamps and the pixel grid behind the page light up in colour; click a cat to hear it meow and say hello. Further down, **What’s new in 0.1.0** lists the release, and at the very bottom five cats sit on a voxel DITTO wordmark that ripples as you hover.
 
 <details>
 <summary><b>Mobile preview and local build</b></summary>
 
 <p align="center">
-  <a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-mobile.webp" width="340" alt="Ditto on a phone with the cat workshop and the Swipe to browse hint beside the provider strip"></a>
+  <a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-mobile.webp" width="340" alt="Ditto's homepage on a phone: the pixel headline, the download buttons and a cropped view of the voxel cat room"></a>
 </p>
 
 ```sh
@@ -180,6 +183,15 @@ Method and tasks: [`bench/README.md`](bench/README.md). Raw data: [`bench/result
 
 ## 🚀 Quick start
 
+### Download
+
+Get **[Ditto 0.1.0 for Apple silicon](https://github.com/JayDev-27/claude-desktop-ditto/releases/download/v0.1.0/Ditto_0.1.0_aarch64.dmg)** (77 MB disk image, [release notes](https://github.com/JayDev-27/claude-desktop-ditto/releases/tag/v0.1.0)), open it, and drag Ditto into Applications.
+
+> [!IMPORTANT]
+> This first build isn't signed or notarized yet, so macOS warns you the first time. Right-click Ditto in Applications, choose **Open**, then confirm. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/Ditto.app` once.
+
+### Build from source
+
 You need macOS with the Xcode Command Line Tools, **Node.js 22.12+**, and stable **Rust**. Windows support is under development.
 
 ```sh
@@ -220,6 +232,8 @@ Run `npm run bundle` to build `src-tauri/target/release/bundle/macos/Ditto.app`.
 - Click a staged image to mark it up before sending: pen and box tools, four colours, undo.
 - A banner warns when the context window is 75% full, with a one-click Compact for Claude Code.
 - **Send now** jumps a queued message ahead of the running turn. ⌘G and ⌘⇧G step through ⌘F matches.
+- A conversation outline at the right edge: hover a tick to read what you asked, click to jump there.
+- Read aloud any reply in a natural voice.
 
 </details>
 
@@ -235,6 +249,9 @@ Run `npm run bundle` to build `src-tauri/target/release/bundle/macos/Ditto.app`.
 - Reasoning shows as a quiet "Thinking" timer, then "Thought for Ns". The trail stays collapsed until you open it.
 - One model menu per harness: your account's models, then custom models from any provider (routed through Ditto's gateway), then **Effort**.
 - The context ring next to the composer fills with the session, and its dialog shows the real window from the provider's catalog.
+- Each working turn ends in a recap box: what changed, what isn't done, and, when the decision is yours, one question whose buttons send the answer.
+- In Changes, comment on any diff line, then **Send to chat** to hand the agent a review with file and line. **Restore code** rewinds the files to before any message.
+- Run sessions on an SSH server or a GitHub Codespace, and steer them from your phone with Remote Control.
 
 </details>
 
@@ -310,9 +327,9 @@ flowchart LR
 
 ```sh
 npx playwright install chromium
-npm run check                                             # Prettier, ESLint, TypeScript and 77 Playwright tests
+npm run check                                             # Prettier, ESLint, TypeScript and 157 Playwright tests
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --locked
-npx playwright test --config playwright.capture.config.ts # refreshes the desktop gallery screenshots
+npx playwright test --config playwright.capture.config.ts # refreshes the desktop gallery screenshots and demo video
 ```
 
 Every push and pull request runs the same checks in [CI](.github/workflows/ci.yml): formatting, lint, types, the production build and the Playwright suite on Linux, and rustfmt, clippy and the Rust tests on macOS. [CodeQL](.github/workflows/codeql.yml) scans the TypeScript, Rust and workflow code weekly and on every pull request, and [dependency review](.github/workflows/dependency-review.yml) blocks new dependencies with high-severity advisories.
@@ -334,6 +351,7 @@ Ditto is an independent implementation. Live voice, hosted VMs, vendor account s
 
 Progress is tracked on [GitHub milestones](https://github.com/JayDev-27/claude-desktop-ditto/milestones):
 
+- [x] **v0.1 — First release:** [Ditto 0.1.0](https://github.com/JayDev-27/claude-desktop-ditto/releases/tag/v0.1.0) for Apple silicon, December 9, 2026
 - [ ] **v0.2 — Claude Desktop parity:** sidebar, session and composer features (mostly built; verifying in the packaged app)
 - [ ] **v0.3 — Harness reliability:** all five harnesses passing the self-check on free and local models
 - [ ] **v0.4 — Distribution:** signed and notarized builds, auto-update and release notes
@@ -351,8 +369,8 @@ Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers 
 
 <div align="center">
 
-<a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-footer.gif" width="100%" alt="Miso, Tofu, Ember, Pebble, and Moss move across Ditto's beveled champagne wordmark on a bronze base"></a>
+<a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-footer.gif" width="100%" alt="Five voxel cats sit on Ditto's blocky DITTO wordmark; the letters ripple with colour as the pointer passes, and Tofu pops up a speech bubble"></a>
 
-[Visit the website](https://jaydev-27.github.io/claude-desktop-ditto/) · [Star Ditto](https://github.com/JayDev-27/claude-desktop-ditto) · [Back to top](#readme-top)
+[Download 0.1.0](https://github.com/JayDev-27/claude-desktop-ditto/releases/download/v0.1.0/Ditto_0.1.0_aarch64.dmg) · [Visit the website](https://jaydev-27.github.io/claude-desktop-ditto/) · [Star Ditto](https://github.com/JayDev-27/claude-desktop-ditto) · [Back to top](#readme-top)
 
 </div>

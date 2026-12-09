@@ -50,7 +50,7 @@ export const pages = [
       title: "From a question to a shipped change.",
       steps: [
         ["Ask in Chat", "Pick a style, turn on Extended thinking or Web search, attach files or a screenshot, and get an answer you can retry on another model."],
-        ["Open a project in Code", "Choose a folder and a harness. Ditto streams each step, asks before risky actions and shows the diff as it lands."],
+        ["Open a project in Code", "Choose a folder and a harness. Ditto streams each step, asks before risky actions, and ends with a recap whose buttons answer the agent."],
         ["Hand off in Cowork", "Describe the outcome. Ditto plans, works through your files and reports back while you do something else."],
         ["Keep what matters", "Artifacts, branches of a conversation and every version of a reply stay on your Mac."],
       ],
@@ -70,6 +70,9 @@ export const pages = [
         ["Message queue", "Keep typing while a turn runs; messages go out in order."],
         ["Right-click sessions", "Pin, rename, fork, open in a window or delete."],
         ["Zoom", "⌘= / ⌘- scale the whole interface, saved per Mac."],
+        ["Conversation outline", "Ticks at the right edge; hover to read, click to jump."],
+        ["Read aloud", "Hear any reply in a natural voice from your Mac."],
+        ["Remote Control", "Follow and steer sessions from your phone over Wi-Fi."],
       ],
     },
   },
@@ -110,11 +113,14 @@ export const pages = [
       title: "Tools that come with the workspace.",
       items: [
         ["Terminal", "A real shell beside the chat, toggled with Ctrl+`."],
-        ["Diff view", "Review every change before you commit it."],
+        ["Diff comments", "Comment on any line, then send the review to the chat."],
         ["Worktrees", "Start a session on a fresh git worktree."],
         ["Browser panel", "Preview your app while the agent works."],
         ["Effort", "Low to max reasoning for harnesses that support it."],
         ["Sessions", "Resume, fork or open any session in its own window."],
+        ["Restore code", "Put the files back the way they were before any message."],
+        ["Recaps that ask", "Each turn ends with a recap and buttons for your decision."],
+        ["Cloud sessions", "Run the agent on your SSH server or a GitHub Codespace."],
       ],
     },
   },
@@ -183,7 +189,7 @@ export const pages = [
     art: "plugins-hero",
     alt: "A voxel cat plugs a cable into a glowing modular wall",
     features: [
-      ["plugins-hero", "MCP connectors", "Add local or remote MCP servers in Settings. Their tools show up in every harness that supports them."],
+      ["plugins-hero", "MCP connectors", "Browse about 40 remote connectors such as Linear and Notion, or add your own MCP server. Their tools show up in every harness that supports them."],
       ["code-hero", "Skills", "Reusable instructions the model loads when a task needs them, from your Claude Code setup or your own folder."],
       ["community-hero", "Plugins", "Bundles of commands, skills and hooks. Browse, enable or import one from a folder."],
     ],
@@ -226,15 +232,24 @@ export const pages = [
   {
     slug: "download",
     title: "Ditto — Download for macOS",
-    description: "Build Ditto for your Mac in a few minutes.",
-    kicker: "DOWNLOAD",
+    description: "Download Ditto 0.1.0 for Apple silicon Macs, or build it from source.",
+    kicker: "DOWNLOAD · VERSION 0.1.0",
     headline: ["Ditto for", "your Mac."],
-    lede: "Ditto is built from source today. It takes a few minutes with Node and Rust installed. Windows is under development.",
+    lede: "Ditto 0.1.0, the first release, is out. Download the disk image, drag Ditto into Applications and open it. Windows is under development.",
     art: "download-hero",
     alt: "A glowing app icon floats above a laptop",
+    primary: ["Download Ditto 0.1.0", "https://github.com/JayDev-27/claude-desktop-ditto/releases/download/v0.1.0/Ditto_0.1.0_aarch64.dmg"],
+    release: {
+      version: "0.1.0",
+      file: "Ditto_0.1.0_aarch64.dmg",
+      size: "77 MB",
+      url: "https://github.com/JayDev-27/claude-desktop-ditto/releases/download/v0.1.0/Ditto_0.1.0_aarch64.dmg",
+      notes: "https://github.com/JayDev-27/claude-desktop-ditto/releases/tag/v0.1.0",
+      date: "December 9, 2026",
+    },
     steps: [
       ["Get the code", "git clone https://github.com/JayDev-27/claude-desktop-ditto.git"],
-      ["Install dependencies", "cd claude-desktop-ditto && npm install"],
+      ["Install dependencies", "cd claude-desktop-ditto && npm ci"],
       ["Build the app", "npm run bundle"],
       ["Open it", "open src-tauri/target/release/bundle/macos/Ditto.app"],
     ],
@@ -242,10 +257,10 @@ export const pages = [
       kicker: "REQUIREMENTS",
       title: "What you need.",
       items: [
-        ["macOS", "Apple silicon or Intel."],
-        ["Node.js", "22 or newer (24.9+ for DeepSeek Harness)."],
-        ["Rust", "The stable toolchain."],
+        ["macOS", "Apple silicon (M1 or later) for the download. On an Intel Mac, build from source."],
         ["A model", "Free, local or your own provider."],
+        ["Agents (optional)", "Install OpenCode, Claude Code, Codex, DeepSeek Harness or Ditto Code from Settings → Code."],
+        ["To build", "Node.js 22.12 or newer and stable Rust."],
       ],
     },
   },
@@ -268,6 +283,8 @@ export const pages = [
         ["Per-session gateway", "Each harness talks to a local gateway with a one-time token."],
         ["Incognito chats", "Not saved when you close them."],
         ["Open source", "Every line is on GitHub to read."],
+        ["Remote Control", "Your phone pairs over local Wi-Fi with a code. No relay server."],
+        ["Cloud sessions", "Run only on the SSH server or Codespace you add, with your own keys."],
       ],
     },
   },
@@ -321,7 +338,7 @@ export function pageBody(p, base) {
 <div class="content-width page-hero-copy"><span class="eyebrow" data-rise><span class="status-dot"></span> ${e(p.kicker)}</span>
 <h1 class="split">${p.headline.map((l, i) => `<span class="line${i ? " em" : ""}">${words(l)}</span>`).join("")}</h1>
 <p data-rise>${e(p.lede)}</p>
-<div class="actions" data-rise><a class="button primary" href="${base}download/">Get Ditto for Mac →</a><a class="button secondary" href="${base}docs/" target="_self">Read the docs <span aria-hidden="true">→</span></a></div></div>
+<div class="actions" data-rise>${p.primary ? `<a class="button primary" href="${p.primary[1]}">${e(p.primary[0])} <span aria-hidden="true">↓</span></a>` : `<a class="button primary" href="${base}download/">Get Ditto for Mac →</a>`}<a class="button secondary" href="${base}docs/" target="_self">Read the docs <span aria-hidden="true">→</span></a></div></div>
 <figure class="page-hero-art" data-tilt>${p.video ? `<video class="hero-video" data-autoplay muted loop playsinline preload="none" poster="${base}video/${p.video}.webp" aria-label="${e(p.alt)}"><source src="${base}video/${p.video}.mp4" type="video/mp4"></video>` : img(p.art, p.alt, "hero-img")}<div class="art-glow" aria-hidden="true"></div></figure>
 </section>`);
   if (p.stats)
@@ -342,8 +359,12 @@ ${p.story.steps.map(([t, d], i) => `<article class="story-step" data-step="${i}"
     out.push(`<section class="content-width feature-rows">${p.features.map(([art, t, d, link], i) => `<article class="feature-row${i % 2 ? " flip" : ""}" data-reveal><figure class="feature-art${art === p.art ? " same-as-hero" : ""}" data-parallax>${img(art, t)}</figure><div class="feature-copy"><span class="num">${String(i + 1).padStart(2, "0")}</span><h2>${e(t)}</h2><p>${e(d)}</p>${link ? `<a class="text-link" href="${base}${link}/">Explore ${e(t.toLowerCase())} →</a>` : ""}</div></article>`).join("")}</section>`);
   if (p.plans)
     out.push(`<section class="content-width plans">${p.plans.map(([n, price, items], i) => `<article class="plan${i === 0 ? " hl" : ""}" data-reveal style="--d:${i}"><h3>${e(n)}</h3><strong class="price">${e(price)}</strong><ul>${items.map((x) => `<li>${e(x)}</li>`).join("")}</ul></article>`).join("")}</section>`);
+  if (p.release) {
+    const r = p.release;
+    out.push(`<section class="content-width release-card" data-reveal><div class="release-meta"><span class="kicker">LATEST RELEASE</span><h2>Ditto ${e(r.version)}</h2><p>${e(r.date)} · Apple silicon · ${e(r.size)}</p></div><div class="release-actions"><a class="button primary" href="${r.url}">Download .dmg <span aria-hidden="true">↓</span></a><a class="button secondary" href="${r.notes}">Release notes <span aria-hidden="true">↗</span></a></div><p class="release-note"><strong>First open:</strong> this build isn’t signed or notarized yet, so macOS warns you. Right-click Ditto in Applications, choose <b>Open</b>, then confirm. If macOS says the app is damaged, run <code>xattr -dr com.apple.quarantine /Applications/Ditto.app</code> once.</p></section>`);
+  }
   if (p.steps)
-    out.push(`<section class="content-width install-steps"><div class="section-heading" data-reveal><div><div class="kicker">FOUR STEPS</div><h2>Build it in minutes.</h2></div><p>Commands copy with one click.</p></div><ol>${p.steps.map(([t, cmd], i) => `<li data-reveal style="--d:${i}"><span class="num">${i + 1}</span><div><h3>${e(t)}</h3><div class="cmd"><code>${e(cmd)}</code><button type="button" data-copy="${e(cmd)}" aria-label="Copy command: ${e(t)}">Copy</button></div></div></li>`).join("")}</ol></section>`);
+    out.push(`<section class="content-width install-steps"><div class="section-heading" data-reveal><div><div class="kicker">${p.release ? "FROM SOURCE" : "FOUR STEPS"}</div><h2>${p.release ? "Or build it yourself." : "Build it in minutes."}</h2></div><p>Commands copy with one click.</p></div><ol>${p.steps.map(([t, cmd], i) => `<li data-reveal style="--d:${i}"><span class="num">${i + 1}</span><div><h3>${e(t)}</h3><div class="cmd"><code>${e(cmd)}</code><button type="button" data-copy="${e(cmd)}" aria-label="Copy command: ${e(t)}">Copy</button></div></div></li>`).join("")}</ol></section>`);
   if (p.cards)
     out.push(`<section class="content-width card-grid"><div class="section-heading" data-reveal><div><div class="kicker">${e(p.cards.kicker)}</div><h2>${e(p.cards.title)}</h2></div></div><div class="cards">${p.cards.items.map(([t, d], i) => `<article class="card" data-reveal data-glow style="--d:${i % 3}"><h3>${e(t)}</h3><p>${e(d)}</p></article>`).join("")}</div></section>`);
   const others = productNav.filter(([s]) => s !== p.slug).slice(0, 4);

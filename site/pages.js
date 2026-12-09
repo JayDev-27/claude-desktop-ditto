@@ -149,12 +149,3 @@ if (!reduce && matchMedia("(hover: hover) and (pointer: fine)").matches) {
     setTimeout(() => boop.remove(), 400);
   });
 }
-
-// Footer cats on product pages.
-if (document.body.classList.contains("product-page")) {
-  const footer = document.querySelector("[data-footer-playground]");
-  if (footer)
-    import("./footer-cats.js").then(({ mountFooterCats }) =>
-      mountFooterCats(footer, matchMedia("(prefers-reduced-motion: reduce)")),
-    );
-}

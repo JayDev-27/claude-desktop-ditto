@@ -1701,3 +1701,396 @@
     animation: none;
   }
 }
+
+/* Voxel scenes (three.js) */
+.cat-target {
+  width: 52px;
+  height: 52px;
+}
+.voxel-footer {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1340 / 380;
+  min-height: 190px;
+}
+.voxel-footer canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ───────────── Pixel theme ─────────────
+   Silkscreen for display type and labels, notched corners, chunky bevels, and
+   hover states that step through Ditto's six colours. Body copy stays in the
+   app's sans so it remains easy to read. */
+@font-face {
+  font-family: Silkscreen;
+  src: url("fonts/silkscreen.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: Silkscreen;
+  src: url("fonts/silkscreen-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}
+@property --px-cycle {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #e8a27c;
+}
+.landing {
+  --pixel: "Silkscreen", var(--mono);
+  --px-0: #e8a27c;
+  --px-1: #f6d365;
+  --px-2: #7fd6a3;
+  --px-3: #79b8ff;
+  --px-4: #c79bff;
+  --px-5: #ff8fb1;
+  --notch: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px));
+  background-image:
+    linear-gradient(#ffffff06 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff06 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+@keyframes px-cycle {
+  0% { --px-cycle: #e8a27c; }
+  16.66% { --px-cycle: #f6d365; }
+  33.33% { --px-cycle: #7fd6a3; }
+  50% { --px-cycle: #79b8ff; }
+  66.66% { --px-cycle: #c79bff; }
+  83.33% { --px-cycle: #ff8fb1; }
+  100% { --px-cycle: #e8a27c; }
+}
+.landing ::selection {
+  background: var(--px-4);
+  color: #1b1622;
+}
+
+/* Display type */
+.landing :is(h1, h2),
+.landing .final-cta h2 span {
+  font-family: var(--pixel);
+  font-weight: 700;
+  letter-spacing: 0;
+  word-spacing: -0.12em;
+  text-shadow: 0.06em 0.06em 0 #1a100d;
+}
+.landing .hero h1 {
+  font-size: clamp(34px, 5.1vw, 74px);
+  line-height: 1.08;
+  letter-spacing: 0;
+}
+.landing h2 {
+  line-height: 1.12;
+}
+.landing :is(.kicker, .eyebrow, .chapter-label, .product-caption, .footer-badge, .sample-tag) {
+  font-family: var(--pixel);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+.landing .status-dot {
+  border-radius: 0;
+  animation: px-blink 1.2s steps(2, jump-none) infinite;
+}
+@keyframes px-blink {
+  50% { opacity: 0.25; }
+}
+.px-w {
+  display: inline-block;
+  white-space: nowrap;
+}
+.px-l {
+  display: inline-block;
+  font-style: normal;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero h1:hover .px-l {
+    animation: px-letter 0.9s step-end infinite;
+    animation-delay: calc(var(--i) * -75ms);
+  }
+}
+.hero h1:hover em .px-l,
+.hero h1:hover .px-l {
+  color: var(--px-cycle);
+}
+@keyframes px-letter {
+  0% { --px-cycle: #e8a27c; translate: 0 0; }
+  16.66% { --px-cycle: #f6d365; translate: 0 -0.07em; }
+  33.33% { --px-cycle: #7fd6a3; translate: 0 0; }
+  50% { --px-cycle: #79b8ff; translate: 0 -0.04em; }
+  66.66% { --px-cycle: #c79bff; translate: 0 0; }
+  83.33% { --px-cycle: #ff8fb1; translate: 0 -0.07em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero h1:hover .px-l:nth-child(3n + 1) { --px-cycle: var(--px-2); }
+  .hero h1:hover .px-l:nth-child(3n + 2) { --px-cycle: var(--px-3); }
+  .hero h1:hover .px-l:nth-child(3n) { --px-cycle: var(--px-5); }
+}
+
+/* Buttons: notched corners, a bevel, and a colour that steps on hover. */
+.landing .button {
+  border-radius: 0;
+  border: 0;
+  clip-path: var(--notch);
+  font-family: var(--pixel);
+  font-weight: 400;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow:
+    inset -4px -4px 0 #00000038,
+    inset 4px 4px 0 #ffffff30;
+  transition: transform 120ms steps(3);
+}
+.landing .button.small {
+  font-size: 12px;
+}
+.landing .button:hover {
+  transform: translateY(-3px);
+  animation: px-cycle 1.4s step-end infinite;
+  box-shadow:
+    inset -4px -4px 0 #00000038,
+    inset 4px 4px 0 #ffffff40,
+    0 4px 0 #1a100d;
+}
+.landing .button.primary:hover {
+  background: var(--px-cycle);
+  color: #1b1622;
+}
+.landing .button.secondary {
+  background: #2b221f;
+  box-shadow:
+    inset 0 0 0 2px #4a3a34,
+    inset -4px -4px 0 #00000045,
+    inset 4px 4px 0 #ffffff12;
+}
+.landing .button.secondary:hover {
+  color: var(--px-cycle);
+  background: #33282a;
+  box-shadow:
+    inset 0 0 0 2px var(--px-cycle),
+    inset -4px -4px 0 #00000045,
+    0 4px 0 #1a100d;
+}
+.landing .button:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 4px 4px 0 #00000038,
+    inset -4px -4px 0 #ffffff20;
+}
+
+/* Release pill in the hero */
+.release-pill {
+  color: var(--text);
+  text-decoration: none;
+  clip-path: var(--notch);
+  border-radius: 0;
+  border: 0;
+  box-shadow: inset 0 0 0 2px #4a3a34;
+}
+.release-pill:hover {
+  animation: px-cycle 1.4s step-end infinite;
+  color: var(--px-cycle);
+  box-shadow: inset 0 0 0 2px var(--px-cycle);
+}
+
+/* Header links underline in stepped colour */
+.landing .site-header nav :is(a, button) {
+  background-image: linear-gradient(var(--px-cycle), var(--px-cycle));
+  background-size: 0 3px;
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  transition: background-size 160ms steps(4);
+}
+.landing .site-header nav :is(a, button):hover {
+  animation: px-cycle 1.4s step-end infinite;
+  color: var(--px-cycle);
+  background-size: 100% 3px;
+}
+.landing .home-footer nav a:hover {
+  animation: px-cycle 1.4s step-end infinite;
+  color: var(--px-cycle);
+}
+
+/* Pixel panels: a stepped outline that lights up on hover. */
+.landing :is(.px-card, .faq details, .product, .station-window, .stack-node, .plan, .install-steps li, .release-card) {
+  --edge: #4a3a34;
+  border-radius: 0;
+  border-color: transparent;
+  box-shadow:
+    0 -3px 0 0 var(--edge),
+    0 3px 0 0 var(--edge),
+    -3px 0 0 0 var(--edge),
+    3px 0 0 0 var(--edge),
+    6px 6px 0 0 #120b09;
+  transition: transform 140ms steps(3), box-shadow 140ms steps(3);
+}
+.landing :is(.px-card, .faq details, .stack-node, .plan, .install-steps li):hover {
+  --edge: var(--px-cycle);
+  animation: px-cycle 1.8s step-end infinite;
+  transform: translate(-2px, -3px);
+  box-shadow:
+    0 -3px 0 0 var(--edge),
+    0 3px 0 0 var(--edge),
+    -3px 0 0 0 var(--edge),
+    3px 0 0 0 var(--edge),
+    9px 9px 0 0 #120b09;
+}
+.landing .faq summary {
+  font-family: var(--pixel);
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+/* What's new */
+.whats-new {
+  padding-block: clamp(56px, 8vw, 104px) 12px;
+}
+.px-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 22px;
+  margin-top: 28px;
+}
+.px-card {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 20px 20px 22px;
+  background: #241c1a;
+}
+.px-card h3 {
+  font: 700 15px/1.25 var(--pixel);
+  letter-spacing: 0.02em;
+}
+.px-card p {
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.px-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: #1b1622;
+  background: var(--px-c, var(--px-0));
+  clip-path: var(--notch);
+  box-shadow:
+    inset -3px -3px 0 #00000030,
+    inset 3px 3px 0 #ffffff50;
+}
+.px-card:hover .px-icon {
+  background: var(--px-cycle);
+}
+.px-card:hover h3 {
+  color: var(--px-cycle);
+}
+
+/* Download page release card */
+.release-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 18px 28px;
+  align-items: center;
+  margin-block: 8px 40px;
+  padding: 26px 28px;
+  background: #241c1a;
+}
+.release-card h2 {
+  font-size: clamp(26px, 3vw, 38px);
+  margin: 6px 0 4px;
+}
+.release-card .release-meta p {
+  color: var(--muted);
+}
+.release-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.release-note {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.release-note code {
+  font-size: 12.5px;
+  padding: 1px 5px;
+  background: #00000040;
+}
+@media (max-width: 720px) {
+  .release-card {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The voxel room renders in hard pixels. */
+
+.landing :focus-visible {
+  outline: 3px solid var(--px-1);
+  outline-offset: 3px;
+  border-radius: 0;
+}
+
+/* Pixel background that lights up under the mouse (pixel-bg.js). */
+.px-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+.landing {
+  background-position: -1px -1px;
+  background-attachment: fixed;
+}
+.landing .hero::before {
+  display: none;
+}
+
+/* Pixel speech bubbles */
+.landing .cat-dialog {
+  border: 0;
+  border-radius: 0;
+  box-shadow:
+    0 -3px 0 0 #ffdbbb,
+    0 3px 0 0 #ffdbbb,
+    -3px 0 0 0 #ffdbbb,
+    3px 0 0 0 #ffdbbb,
+    6px 6px 0 0 #130b09;
+}
+.landing .cat-dialog::after {
+  border: 0;
+  transform: translateX(-50%);
+  width: 8px;
+  height: 8px;
+  bottom: -9px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.landing .cat-dialog strong {
+  font-family: var(--pixel);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+/* The poster is a snapshot of the live room; cross-fade so a reload never flickers. */
+.hero-scene {
+  visibility: visible;
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+.hero-studio[data-rendered] .hero-scene {
+  opacity: 1;
+}
+.studio-poster {
+  transition: opacity 320ms ease;
+}

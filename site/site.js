@@ -59,8 +59,22 @@ if (repositoryLink) {
     });
 }
 
+if (document.body.classList.contains("landing"))
+  import("./pixel-bg.js").then(({ mountPixelBackground }) => mountPixelBackground());
+
+// The footer's voxel cats load as the footer comes near.
+const footerScene = document.querySelector("[data-footer-voxel]");
+if (footerScene) {
+  const near = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    near.disconnect();
+    import("./voxel/footer.js").then(({ mountFooter }) => mountFooter(footerScene));
+  }, { rootMargin: "600px 0px" });
+  near.observe(footerScene);
+}
+
 const canvas = document.querySelector("[data-scene]");
-if (canvas) import("./scene.js").then(({ mountScene }) => mountScene(canvas));
+if (canvas) import("./voxel/hero.js").then(({ mountHero }) => mountHero(canvas));
 
 for (const list of document.querySelectorAll("[role=tablist]")) {
   const tabs = [...list.querySelectorAll("[role=tab]")];

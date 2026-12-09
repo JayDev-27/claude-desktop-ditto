@@ -1,9 +1,11 @@
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { build as bundle } from "rolldown";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
-import { homeTour, homeEcosystem, homeFooter, homeProviders } from "./home.mjs";
+import { homeTour, homeEcosystem, homeFooter, homeProviders, homeWhatsNew } from "./home.mjs";
 import { pages as productPages, pageBody, siteHeader } from "./pages.mjs";
 
 const out = new URL("./dist/", import.meta.url);
@@ -28,13 +30,13 @@ const groups = [
         "quickstart",
         "Quickstart",
         "Start your first session",
-        "Go from a source checkout to a working Chat or Code session.",
+        "Install Ditto 0.1.0, connect a model, and run your first Code session.",
       ],
       [
         "installation",
         "Installation",
         "Install Ditto on macOS",
-        "Set up a development copy or build a standalone app bundle.",
+        "Download the app, build it from source, and install coding harnesses.",
       ],
     ],
   ],
@@ -51,7 +53,7 @@ const groups = [
         "harness",
         "Coding harnesses",
         "Choose your coding harness",
-        "Run the installed Codex or Claude Code CLI from the Ditto workspace.",
+        "Run OpenCode, Claude Code, Codex, DeepSeek Harness or Ditto Code in the Code tab.",
       ],
     ],
   ],
@@ -62,13 +64,19 @@ const groups = [
         "workspace",
         "The workspace",
         "Work inside a project",
-        "Open a folder, dictate into the composer, and browse the web in the side panel.",
+        "Open a project, review and comment on diffs, restore code, dictate, and browse.",
       ],
       [
         "extensions",
-        "Extensions & pets",
+        "Plugins & pets",
         "Make the workspace yours",
-        "Add skills, MCP tools, plugins, and a companion.",
+        "Add plugins, skills, connectors, artifacts and a companion.",
+      ],
+      [
+        "cloud",
+        "Cloud & Remote Control",
+        "Work beyond your Mac",
+        "Run sessions on your SSH server or a Codespace, and steer them from your phone.",
       ],
     ],
   ],
@@ -80,6 +88,12 @@ const groups = [
         "Troubleshooting",
         "Troubleshoot Ditto",
         "Find out where to look when a provider, harness, or local feature fails.",
+      ],
+      [
+        "release-notes",
+        "Release notes",
+        "What's new in Ditto",
+        "Everything in Ditto 0.1.0, the first release.",
       ],
     ],
   ],
@@ -171,7 +185,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}"><link rel="canonic
 <meta property="og:image:alt" content="${escape(previewAlt)}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${escape(title)}">
 <meta name="twitter:description" content="${escape(description)}"><meta name="twitter:image" content="${previewUrl}"><meta name="twitter:image:alt" content="${escape(previewAlt)}">
-<title>${escape(title)}</title><link rel="icon" href="${base}media/icon.png"><link rel="stylesheet" href="${base}style.css">${canonical ? `<link rel="stylesheet" href="${base}home.css"><link rel="stylesheet" href="${base}pages.css">` : ""}
+<title>${escape(title)}</title><link rel="icon" href="${base}media/icon.png"><link rel="stylesheet" href="${base}style.css">${canonical ? `<link rel="preload" href="${base}fonts/silkscreen-bold.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="${base}fonts/silkscreen.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="${base}home.css"><link rel="stylesheet" href="${base}pages.css">` : ""}
 <script type="module" src="${base}site.js"></script></head>`;
 };
 const previews = [
@@ -197,19 +211,27 @@ const previews = [
     "See a local Qwen model answer directly in Ditto.",
   ],
 ];
+// Each letter is its own span, so hovering the headline ripples colour through it.
+const pixelLetters = (text, offset = 0) => {
+  let i = offset;
+  return text
+    .split(" ")
+    .map((word) => `<span class="px-w">${[...word].map((ch) => `<i class="px-l" style="--i:${i++}">${escape(ch)}</i>`).join("")}</span>`)
+    .join(" ");
+};
 const landing = `${head("Ditto — Your models. Your workspace.", "An open source macOS workspace for chat, coding, and project work with the models you choose.", "./", "")}
 <body class="landing" id="top">
 <a href="#main" class="skip">Skip to content</a>
 ${siteHeader("./", brand, repo, repoApi)}
 <main id="main">
 <section class="hero" aria-labelledby="hero-title">
-<div class="hero-content"><span class="eyebrow"><span class="status-dot"></span> INDEPENDENT AI WORKSPACE</span>
-<h1 id="hero-title"><span class="headline-line"><span>Your models.</span></span> <span class="headline-line"><em>Your workspace.</em></span></h1>
+<div class="hero-content"><a class="eyebrow release-pill" href="download/"><span class="status-dot"></span> NEW · DITTO 0.1.0 IS OUT <span aria-hidden="true">→</span></a>
+<h1 id="hero-title" aria-label="Your models. Your workspace."><span class="headline-line" aria-hidden="true"><span>${pixelLetters("Your models.")}</span></span> <span class="headline-line" aria-hidden="true"><em>${pixelLetters("Your workspace.", 12)}</em></span></h1>
 <p>Chat, code, and work on local projects in one macOS app. Pick the model and coding harness that fit the task.</p>
-<div class="actions"><a class="button primary" href="docs/quickstart/">Get started on Mac <span aria-hidden="true">→</span></a><a class="button secondary" href="docs/" target="_self">Read the docs <span aria-hidden="true">→</span></a></div></div>
+<div class="actions"><a class="button primary" href="download/">Download for Mac <span aria-hidden="true">↓</span></a><a class="button secondary" href="docs/" target="_self">Read the docs <span aria-hidden="true">→</span></a></div></div>
 <figure class="hero-studio" data-studio>
 <div class="studio-stage" data-workshop-stage>
-<img class="studio-poster" src="media/cat-workshop.webp" alt="Cats cook dinner, read, write code, nap and water plants in a miniature workshop" width="1920" height="768">
+<img class="studio-poster" src="media/cat-room.webp" alt="Blocky voxel cats cook, read, nap, write code and water plants in a cosy room" width="1920" height="769" fetchpriority="high">
 <canvas class="hero-scene" data-scene aria-hidden="true"></canvas>
 <div class="cat-targets" data-cat-targets role="group" aria-label="Meet the workshop cats"></div>
 </div>
@@ -222,6 +244,7 @@ ${siteHeader("./", brand, repo, repoApi)}
 </div>
 </section>
 ${homeProviders()}
+${homeWhatsNew()}
 ${homeTour()}
 <section class="content-width showcase" id="workspace">
 <div class="section-heading" data-reveal><div><div class="kicker">THE DESKTOP</div><h2>A place to get to work.</h2></div><p>Start in Chat, open a project in Code, or run tasks in Cowork.</p></div>
@@ -232,7 +255,8 @@ ${homeEcosystem(repo, mark)}
 <section class="content-width faq"><div data-reveal><div class="kicker">GOOD TO KNOW</div><h2>Before you start.</h2></div><div>
 <details data-reveal><summary>Can I run Ditto with a local model?</summary><p>Yes. Start an Ollama or LM Studio server on your Mac and connect to it in Settings → Providers.</p></details>
 <details data-reveal><summary>Does Ditto include Codex or Claude Code?</summary><p>Install the CLI for the harness you want to use. Ditto connects to the executable and uses your selected connection for model inference when configured.</p></details>
-<details data-reveal><summary>How do I install Ditto?</summary><p>Follow the source build instructions for macOS. The <a href="docs/installation/">installation guide</a> covers the app bundle and optional local dictation resources.</p></details>
+<details data-reveal><summary>How do I install Ditto?</summary><p><a href="download/">Download Ditto 0.1.0</a> for Apple silicon, open the disk image and drag Ditto into Applications. The app isn’t notarized yet, so the first time, right-click it and choose Open. You can also <a href="docs/installation/">build it from source</a>.</p></details>
+<details data-reveal><summary>Which coding agents does Ditto run?</summary><p>OpenCode (free models, no account needed), Claude Code, Codex, DeepSeek Harness and Ditto Code. Claude Code and Codex use the CLI and sign-in already on your Mac.</p></details>
 <details data-reveal><summary>Is Ditto available on Windows?</summary><p>Windows support is <a href="docs/installation/#windows">under development</a>. Ditto is currently available on macOS.</p></details></div></section>
 ${homeFooter(repo, mark, brand)}
 </body></html>`;
@@ -240,16 +264,25 @@ ${homeFooter(repo, mark, brand)}
 await mkdir(out, { recursive: true });
 await writeFile(new URL("index.html", out), landing);
 await writeFile(new URL(".nojekyll", out), "");
+// The voxel scenes are bundled with only the parts of three.js they use.
+await rm(new URL("voxel/", out), { recursive: true, force: true });
+await bundle({
+  input: {
+    hero: fileURLToPath(new URL("voxel/hero.js", import.meta.url)),
+    footer: fileURLToPath(new URL("voxel/footer.js", import.meta.url)),
+  },
+  logLevel: "warn",
+  output: {
+    dir: fileURLToPath(new URL("voxel/", out)),
+    format: "esm",
+    minify: true,
+    entryFileNames: "[name].js",
+    chunkFileNames: "[name]-[hash].js",
+  },
+});
 for (const file of [
   "site.js",
-  "scene.js",
-  "cat-model.js",
-  "canvas-scene.js",
-  "workshop-layout.js",
-  "workshop-cats.js",
-  "cat-meows.js",
-  "workshop-interactions.js",
-  "footer-cats.js",
+  "pixel-bg.js",
   "home.js",
   "home.css",
   "pages.js",
@@ -271,7 +304,7 @@ ${stylesheet}`,
 );
 await mkdir(new URL("media/", out), { recursive: true });
 for (const asset of [
-  "cat-workshop.webp",
+  "cat-room.webp",
   "ditto-footer-wordmark.webp",
   "workshop-meow.mp3",
   "workshop-meow-soft.mp3",

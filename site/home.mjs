@@ -22,9 +22,7 @@ const icon = (Icon, size = 18) =>
 // lucide-react no longer ships brand marks, so the GitHub mark is drawn here.
 const githubIcon = (size = 18) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>`;
-const footerArt = JSON.parse(
-  readFileSync(new URL("footer-sprites.json", import.meta.url), "utf8"),
-);
+
 const footerCats = [
   ["miso", "Miso", "D", "Meow! Fresh from the oven, and I climbed the D to tell you."],
   ["tofu", "Tofu", "I", "Mrrp. I bookmarked every letter on the way up."],
@@ -32,37 +30,11 @@ const footerCats = [
   ["pebble", "Pebble", "the second T", "Boop. Climb check passed. Paws still clean."],
   ["moss", "Moss", "O", "The O is my favorite. It\u2019s round, like me."],
 ];
-const percent = (part, whole) => `${((part / whole) * 100).toFixed(4)}%`;
-
-function footerSprite(key, className) {
-  const [x, y, width, height, spriteX, spriteY] = footerArt.sprites[key];
-  const [sceneWidth, sceneHeight] = footerArt.scene;
-  const [atlasWidth, atlasHeight] = footerArt.atlas;
-  const frame = `left:${percent(x, sceneWidth)};top:${percent(y, sceneHeight)};width:${percent(width, sceneWidth)};height:${percent(height, sceneHeight)}`;
-  const crop = `left:${percent(-spriteX, width)};top:${percent(-spriteY, height)};width:${percent(atlasWidth, width)};height:${percent(atlasHeight, height)}`;
-  return `<span class="footer-sprite ${className}" style="${frame}" aria-hidden="true"><img src="media/ditto-footer-wordmark.webp" style="${crop}" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
-}
 
 function footerPlayground() {
-  const [width, height] = footerArt.scene;
-  return `<div class="footer-art"><div class="footer-scene" data-footer-playground data-reveal="footer" role="group" aria-label="Play with the Ditto cats" style="aspect-ratio:${width}/${height}">
-    ${footerSprite("platform", "footer-platform")}
-    <canvas class="footer-cats-canvas" aria-hidden="true"></canvas>
-    ${footerCats.map(([id, name, letter, message], index) => {
-      const [x, y, w, h] = footerArt.sprites[id + "-cat"];
-      const center = percent(x + w / 2, width);
-      const position = `left:${center};top:${percent(y + h / 2, height)}`;
-      const perch = percent(y + h - 9, height);
-      return `<div data-footer-pair style="--reveal-order:${index}">
-        ${footerSprite(id + "-letter", "footer-letter")}
-        ${footerSprite(id + "-cat", "footer-pet")}
-        <span class="footer-glow" style="${position}" aria-hidden="true"></span>
-        <span class="footer-effects" style="left:${center};top:${perch}" aria-hidden="true">
-          <i class="footer-impact"></i><i class="footer-spark"></i><i class="footer-spark"></i><i class="footer-spark"></i><i class="footer-spark"></i>
-        </span>
-        <button type="button" class="footer-cat-target" data-footer-cat="${id}" data-name="${name}" data-message="${message}" aria-label="${name}, the cat on ${letter}: say hi" aria-controls="footer-cat-dialog" aria-expanded="false" style="${position}" hidden></button>
-      </div>`;
-    }).join("")}
+  return `<div class="footer-art"><div class="voxel-footer" data-footer-voxel data-reveal="footer" role="group" aria-label="Play with the Ditto cats">
+    <canvas aria-hidden="true"></canvas>
+    ${footerCats.map(([id, name, letter, message]) => `<button type="button" class="footer-cat-target" data-footer-cat="${id}" data-name="${name}" data-message="${message}" aria-label="${name}, the cat on ${letter}: say hi" aria-controls="footer-cat-dialog" aria-expanded="false" hidden></button>`).join("")}
     <div id="footer-cat-dialog" class="cat-dialog footer-cat-dialog" hidden>
       <div aria-live="polite"><strong data-footer-cat-name></strong><p data-footer-cat-line></p></div>
       <div class="cat-dialog-actions"><button type="button" data-footer-cat-close aria-label="Dismiss footer cat message" title="Close message"><span aria-hidden="true">×</span></button></div>
@@ -167,6 +139,20 @@ const chapters = [
     ),
   },
 ];
+
+/** What shipped in 0.1.0, from the release notes. */
+export function homeWhatsNew() {
+  const items = [
+    [Terminal, "Five coding agents", "OpenCode, Claude Code, Codex, DeepSeek Harness and Ditto Code, in one Code tab."],
+    [GitPullRequest, "Review like a pro", "Comment on diff lines, send them to the chat, and restore code to before any message."],
+    [Workflow, "Recaps that ask", "Each working turn ends with a short recap and buttons that answer the agent’s question."],
+    [Laptop, "Cloud & Remote Control", "Run sessions on your SSH server or a Codespace, and steer them from your phone."],
+    [Box, "Artifacts & plugins", "Documents, apps and Mermaid diagrams beside the chat, plus skills, plugins and connectors."],
+    [CircuitBoard, "Voice & pixel pets", "On-device dictation, natural read-aloud voices, and companions that react to your work."],
+  ];
+  return `<section class="content-width whats-new" id="whats-new" aria-labelledby="whats-new-title"><div class="section-heading" data-reveal><div><div class="kicker">WHAT’S NEW IN 0.1.0</div><h2 id="whats-new-title">The first release.</h2></div><p>Everything below ships in today’s download. <a href="https://github.com/JayDev-27/claude-desktop-ditto/releases/tag/v0.1.0">Read the release notes ↗</a></p></div>
+  <div class="px-grid">${items.map(([Icon, title, text], i) => `<article class="px-card" data-reveal style="--d:${i};--px-c:var(--px-${i % 6})"><span class="px-icon">${icon(Icon, 20)}</span><h3>${title}</h3><p>${text}</p></article>`).join("")}</div></section>`;
+}
 
 export function homeProviders() {
   const brands = [
@@ -276,7 +262,7 @@ export function homeFooter(repo, mark, brand, base = "./") {
       ],
     ],
   ];
-  return `<section class="final-banner" data-reveal><div class="content-width final-cta"><div class="banner-copy"><div class="kicker">DITTO FOR MACOS</div><h2><span>Make it your</span> <span>workspace.</span></h2><p>Windows is under development.</p></div><div class="actions"><a class="button primary" href="${base}download/">Download for Mac →</a><a class="button secondary" href="${base}docs/quickstart/">Open the quickstart</a></div><div class="banner-mark" aria-hidden="true">${mark}</div></div></section></main>
+  return `<section class="final-banner" data-reveal><div class="content-width final-cta"><div class="banner-copy"><div class="kicker">DITTO FOR MACOS</div><h2><span>Make it your</span> <span>workspace.</span></h2><p>Version 0.1.0 · Apple silicon · Free and MIT licensed.</p></div><div class="actions"><a class="button primary" href="${base}download/">Download for Mac ↓</a><a class="button secondary" href="${base}docs/quickstart/">Open the quickstart</a></div><div class="banner-mark" aria-hidden="true">${mark}</div></div></section></main>
   <footer class="home-footer">
     <div class="content-width">
       <div class="footer-main" data-reveal="footer-links">

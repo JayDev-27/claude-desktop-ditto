@@ -1,4 +1,3 @@
-import { mountFooterCats } from "./footer-cats.js";
 
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const hero = document.querySelector(".hero");
@@ -10,8 +9,6 @@ const rail = nav.querySelector(".chapter-progress");
 let scheduled = 0;
 let active = -1;
 
-const footer = document.querySelector("[data-footer-playground]");
-if (footer) mountFooterCats(footer, motion);
 
 mountHeroGlow(hero);
 

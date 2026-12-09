@@ -39,7 +39,7 @@ async function storyteller(page: Page) {
           if (cmd === "project_files")
             return ["index.html", "src/app.ts", "src/cat.ts", "src/style.css", "package.json", "README.md"];
           if (cmd === "git_diff")
-            return ' M src/cat.ts\ndiff --git a/src/cat.ts b/src/cat.ts\n--- a/src/cat.ts\n+++ b/src/cat.ts\n-export const meow = () => "meow";\n+export const meow = (times = 3) =>\n+  Array.from({ length: times }, () => "meow").join(" ");\n+\n+export const purr = () => "prrr";';
+            return ' M src/cat.ts\ndiff --git a/src/cat.ts b/src/cat.ts\n--- a/src/cat.ts\n+++ b/src/cat.ts\n@@ -1 +1,4 @@\n-export const meow = () => "meow";\n+export const meow = (times = 3) =>\n+  Array.from({ length: times }, () => "meow").join(" ");\n+\n+export const purr = () => "prrr";';
           if (cmd === "agent_turn" && a.turn.prompt.includes("purr")) {
             const cb = cbs.get(a.events.id)!;
             let index = 0;
@@ -93,6 +93,17 @@ async function storyteller(page: Page) {
             await say(
               '\n\n```ts\nmeow();   // "meow meow meow"\npurr();   // "prrr"\n```\n\nAll **12 tests pass**. 🐾',
             );
+            // End the turn with Ditto's recap box and its answer buttons.
+            text +=
+              "\n\n```next\n" +
+              JSON.stringify({
+                recap:
+                  "The cat meows three times by default and can purr. All 12 tests pass; nothing is committed yet.",
+                ask: "Commit this change?",
+                actions: ["Commit it", "Not yet"],
+              }) +
+              "\n```";
+            push({ text });
             push({
               todos: [
                 { content: "Read src/cat.ts", status: "completed" },
@@ -159,6 +170,12 @@ test("hero: Claude Code session", async ({ page }) => {
   await page.keyboard.press("Meta+Shift+D");
   await page.waitForTimeout(700);
   await page.screenshot({ path: out("hero-diff.png") });
+  // Comment on a diff line; the comments go to the chat as a review.
+  await page.getByRole("button", { name: "Comment on src/cat.ts line 2" }).click();
+  await page.getByRole("textbox", { name: "Comment on src/cat.ts line 2" }).fill("Cap it at nine meows, please");
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: out("review-comments.png") });
 });
 
 test("demo video", async ({ page }) => {

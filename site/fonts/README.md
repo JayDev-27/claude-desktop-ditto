@@ -10,3 +10,7 @@
 - [OpenCode](https://opencode.ai/) uses [OpenMono](https://openmono.com/). The bundled regular Latin webfont comes from the OpenCode repository.
 
 The bundled fonts ship with their SIL Open Font License notices.
+
+# Pixel theme
+
+- The landing page’s pixel headings and labels use [Silkscreen](https://kottke.org/plus/type/silkscreen/) by Jason Kottke, from the [@fontsource/silkscreen](https://fontsource.org/fonts/silkscreen) Latin subset.
