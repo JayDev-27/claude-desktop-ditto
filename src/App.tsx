@@ -5941,13 +5941,27 @@ export function App({
                                     )}
                                   </div>
                                 )}
-                                {m.error && !(i === thread.messages.length - 1 && busy) && (
-                                  <div className="notice">
-                                    {m.error}{" "}
-                                    {i === thread.messages.length - 1 && (
-                                      <button onClick={retry}>{cutOff(m) ? "Continue" : "Retry"}</button>
+                                {m.error &&
+                                !(i === thread.messages.length - 1 && busy) &&
+                                /^(Stopped|Interrupted|Cancel)/i.test(m.error) ? (
+                                  // You stopped it: a quiet note, as in Claude, not an error box.
+                                  <div className="stopped-note">
+                                    <Square aria-hidden="true" />
+                                    {/^Interrupted/i.test(m.error) ? "Interrupted" : "Stopped"}
+                                    {i === thread.messages.length - 1 && cutOff(m) && (
+                                      <button onClick={retry}>Continue</button>
                                     )}
                                   </div>
+                                ) : (
+                                  m.error &&
+                                  !(i === thread.messages.length - 1 && busy) && (
+                                    <div className="notice">
+                                      {m.error}{" "}
+                                      {i === thread.messages.length - 1 && (
+                                        <button onClick={retry}>{cutOff(m) ? "Continue" : "Retry"}</button>
+                                      )}
+                                    </div>
+                                  )
                                 )}
                                 {m.content && !busy && editing?.id !== m.id && (
                                   <div

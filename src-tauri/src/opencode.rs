@@ -79,6 +79,13 @@ fn tool_line(u: &Value) -> String {
         let what = input["description"].as_str().unwrap_or("Subagent");
         return format!("Agent · {what}");
     }
+    // OpenCode's skill tool loads a skill by name.
+    if title == "skill" {
+        return match input["name"].as_str().filter(|n| !n.is_empty()) {
+            Some(n) => format!("Skill · {n}"),
+            None => "Skill".into(),
+        };
+    }
     let target = input["filePath"]
         .as_str()
         .or(input["path"].as_str())
@@ -759,5 +766,26 @@ mod e2e {
             );
             assert!(r.is_ok() && file.contains("hi from ditto"));
         }
+    }
+}
+
+#[cfg(test)]
+mod labels {
+    use super::tool_line;
+    use serde_json::json;
+    #[test]
+    fn names_skills_and_subagents() {
+        assert_eq!(
+            tool_line(&json!({"title": "skill", "rawInput": {"name": "readme-showcase"}})),
+            "Skill · readme-showcase"
+        );
+        assert_eq!(
+            tool_line(&json!({"title": "skill", "rawInput": {}})),
+            "Skill"
+        );
+        assert_eq!(
+            tool_line(&json!({"title": "task", "rawInput": {"description": "Review app.js"}})),
+            "Agent · Review app.js"
+        );
     }
 }

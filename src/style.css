@@ -7621,3 +7621,29 @@ button.sectionlabel.section-toggle:hover {
   flex: 1;
   color: var(--muted);
 }
+
+/* A turn you stopped ends with a quiet note, as in Claude. */
+.stopped-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.stopped-note svg {
+  width: 11px;
+  height: 11px;
+}
+.stopped-note button {
+  margin-left: 4px;
+  padding: 1px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.stopped-note button:hover {
+  color: var(--text);
+}

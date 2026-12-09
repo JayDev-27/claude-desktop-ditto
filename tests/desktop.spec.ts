@@ -4826,7 +4826,7 @@ test("Cloud sessions on your SSH server: set it up, start a session there, read 
   // Stop reaches the server.
   await page.getByRole("button", { name: "Stop generating" }).click();
   await expect.poll(() => page.evaluate(() => (window as any).cloudStops)).toEqual([id]);
-  await expect(page.locator(".message.assistant").last()).toContainText("Stopped.", { timeout: 8000 });
+  await expect(page.locator(".message.assistant").last()).toContainText("Stopped", { timeout: 8000 });
 });
 
 test("Cloud sessions in a Codespace run Codex in its repository", async ({ page }) => {
@@ -4904,6 +4904,9 @@ test("Stop keeps a chat reply stopped: nothing runs it again afterwards", async 
   await expect(reply).toContainText("5 ");
   await page.getByRole("button", { name: "Stop generating" }).click();
   await expect(reply).toContainText("Stopped");
+  // A stop you asked for is a quiet note, not an error box.
+  await expect(reply.locator(".stopped-note")).toBeVisible();
+  await expect(reply.locator(".notice")).toHaveCount(0);
   // Let the transcript finish revealing what had arrived before Stop.
   await page.waitForTimeout(600);
   const text = await reply.textContent();
