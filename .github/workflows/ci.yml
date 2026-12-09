@@ -68,3 +68,27 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: Tests
         run: cargo test --locked
+
+  windows:
+    name: Windows build (informational)
+    # The Windows port is in progress (#14): build.rs still compiles the macOS-only
+    # native/*.m files, so this job reports progress without failing CI. Remove
+    # continue-on-error and make it a required check once it passes.
+    runs-on: windows-latest
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: src-tauri
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+      - name: Placeholder build inputs
+        run: mkdir -p ../dist voice && touch ../dist/index.html voice/.keep
+      - name: cargo check
+        run: cargo check --all-targets --locked
