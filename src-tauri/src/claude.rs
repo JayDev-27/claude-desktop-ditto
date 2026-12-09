@@ -263,7 +263,9 @@ fn shrink(p: &Path) -> Option<Vec<u8>> {
     let dir = std::env::temp_dir().join("ditto-logos");
     let out = dir.join(format!("{:x}.png", h.finish()));
     if let Ok(b) = std::fs::read(&out) {
-        return Some(b);
+        if b.len() < 400_000 {
+            return Some(b);
+        }
     }
     std::fs::create_dir_all(&dir).ok()?;
     #[cfg(target_os = "macos")]
@@ -278,9 +280,12 @@ fn shrink(p: &Path) -> Option<Vec<u8>> {
         .ok()?
         .success();
     #[cfg(not(target_os = "macos"))]
-    let ok = std::fs::copy(p, &out).is_ok();
-    let b = std::fs::read(&out).ok().filter(|_| ok)?;
-    (b.len() < 400_000).then_some(b)
+    let ok =
+        std::fs::metadata(p).is_ok_and(|m| m.len() < 400_000) && std::fs::copy(p, &out).is_ok();
+    let b = std::fs::read(&out)
+        .ok()
+        .filter(|b| ok && b.len() < 400_000)?;
+    Some(b)
 }
 
 /// The newest installed version folder of a cached plugin.
@@ -634,12 +639,8 @@ pub async fn install_harness(name: String) -> Result<String> {
                 cmd
             }
             "opencode" => {
-                let mut cmd = Command::new("powershell");
-                cmd.args([
-                    "-NoProfile",
-                    "-Command",
-                    "irm https://opencode.ai/install.ps1 | iex",
-                ]);
+                let mut cmd = Command::new("cmd");
+                cmd.args(["/C", "npm", "install", "-g", "opencode-ai"]);
                 cmd
             }
             "deepseek" => {

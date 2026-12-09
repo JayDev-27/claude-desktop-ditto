@@ -223,7 +223,7 @@ async fn run_acp(
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     let mut child = cmd.spawn().map_err(err)?;
-    let pid = child.id().ok_or("Missing process id.")?;
+    let guard = crate::harness::track_child(&child)?;
     let mut w = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let stderr = child.stderr.take().unwrap();
@@ -460,12 +460,12 @@ async fn run_acp(
     }
     .await;
     drop(w);
-    crate::harness::terminate_process_tree(pid, false);
+    guard.terminate(false);
     if tokio::time::timeout(std::time::Duration::from_secs(2), child.wait())
         .await
         .is_err()
     {
-        crate::harness::terminate_process_tree(pid, true);
+        guard.terminate(true);
         let _ = child.wait().await;
     }
     let tail = diagnostics.await.unwrap_or_default();

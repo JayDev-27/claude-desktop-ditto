@@ -408,11 +408,11 @@ fn strip_xml_tags(xml: &str) -> String {
             _ => out.push(ch),
         }
     }
-    out.replace("&amp;", "&")
-        .replace("&lt;", "<")
+    out.replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
+        .replace("&amp;", "&")
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -420,23 +420,33 @@ fn extract_rtf(p: &Path) -> Result<String> {
     let raw = fs::read_to_string(p).unwrap_or_default();
     let mut out = String::with_capacity(raw.len() / 2);
     let mut chars = raw.chars().peekable();
-    let mut depth = 0i32;
-    let mut skip_depth = i32::MAX;
+    let mut uc_stack: Vec<usize> = vec![1];
+    let mut skip_depth: Option<usize> = None;
+    let mut skip_chars: usize = 0;
     while let Some(c) = chars.next() {
         match c {
-            '{' => depth += 1,
+            '{' => {
+                let cur_uc = *uc_stack.last().unwrap_or(&1);
+                uc_stack.push(cur_uc);
+            }
             '}' => {
-                if depth <= skip_depth {
-                    skip_depth = i32::MAX;
+                if skip_depth.is_some_and(|d| uc_stack.len() <= d) {
+                    skip_depth = None;
                 }
-                depth -= 1;
+                if uc_stack.len() > 1 {
+                    uc_stack.pop();
+                }
             }
             '\\' => {
                 if let Some(&next) = chars.peek() {
                     if matches!(next, '\\' | '{' | '}') {
                         chars.next();
-                        if depth < skip_depth {
-                            out.push(next);
+                        if skip_depth.is_none() {
+                            if skip_chars > 0 {
+                                skip_chars -= 1;
+                            } else {
+                                out.push(next);
+                            }
                         }
                         continue;
                     }
@@ -446,8 +456,12 @@ fn extract_rtf(p: &Path) -> Result<String> {
                         let h2 = chars.next();
                         if let (Some(a), Some(b)) = (h1, h2) {
                             if let Ok(byte) = u8::from_str_radix(&format!("{a}{b}"), 16) {
-                                if depth < skip_depth {
-                                    out.push(byte as char);
+                                if skip_depth.is_none() {
+                                    if skip_chars > 0 {
+                                        skip_chars -= 1;
+                                    } else {
+                                        out.push(byte as char);
+                                    }
                                 }
                             }
                         }
@@ -462,8 +476,10 @@ fn extract_rtf(p: &Path) -> Result<String> {
                             break;
                         }
                     }
+                    let mut param = String::new();
                     while let Some(&ch) = chars.peek() {
-                        if ch.is_ascii_digit() || ch == '-' {
+                        if ch.is_ascii_digit() || (param.is_empty() && ch == '-') {
+                            param.push(ch);
                             chars.next();
                         } else {
                             break;
@@ -472,19 +488,39 @@ fn extract_rtf(p: &Path) -> Result<String> {
                     if chars.peek() == Some(&' ') {
                         chars.next();
                     }
-                    if matches!(
+                    if word == "uc" {
+                        if let Ok(n) = param.parse::<usize>() {
+                            if let Some(top) = uc_stack.last_mut() {
+                                *top = n;
+                            }
+                        }
+                    } else if word == "u" && skip_depth.is_none() {
+                        if let Ok(n) = param.parse::<i32>() {
+                            let cp = if n < 0 { (n + 65536) as u32 } else { n as u32 };
+                            if let Some(ch) = char::from_u32(cp) {
+                                out.push(ch);
+                            }
+                            skip_chars = *uc_stack.last().unwrap_or(&1);
+                        }
+                    } else if matches!(
                         word.as_str(),
                         "fonttbl" | "colortbl" | "stylesheet" | "info" | "pict" | "object"
-                    ) && depth < skip_depth
+                    ) && skip_depth.is_none()
                     {
-                        skip_depth = depth;
-                    } else if matches!(word.as_str(), "par" | "line") && depth < skip_depth {
+                        skip_depth = Some(uc_stack.len());
+                    } else if matches!(word.as_str(), "par" | "line") && skip_depth.is_none() {
                         out.push('\n');
                     }
                 }
             }
             '\r' | '\n' => {}
-            _ if depth < skip_depth => out.push(c),
+            _ if skip_depth.is_none() => {
+                if skip_chars > 0 {
+                    skip_chars -= 1;
+                } else {
+                    out.push(c);
+                }
+            }
             _ => {}
         }
     }
@@ -793,19 +829,26 @@ mod tests {
             )
             .unwrap();
             zw.write_all(
-                br#"<w:document><w:body><w:p><w:r><w:t>Quarterly plan</w:t></w:r></w:p><w:p><w:r><w:t>Ship connectors &amp; docs.</w:t></w:r></w:p></w:body></w:document>"#,
+                br#"<w:document><w:body><w:p><w:r><w:t>Quarterly plan</w:t></w:r></w:p><w:p><w:r><w:t>Ship connectors &amp; docs &amp;amp;lt;tag&amp;amp;gt;.</w:t></w:r></w:p></w:body></w:document>"#,
             )
             .unwrap();
             zw.finish().unwrap();
         }
         let doc_text = super::document_text(&docx).unwrap().unwrap();
         assert!(doc_text.contains("Quarterly plan"), "{doc_text}");
-        assert!(doc_text.contains("Ship connectors & docs."), "{doc_text}");
+        assert!(
+            doc_text.contains("Ship connectors & docs &amp;lt;tag&amp;gt;."),
+            "{doc_text}"
+        );
 
         let rtf = dir.path().join("note.rtf");
-        std::fs::write(&rtf, r#"{\rtf1\ansi{\fonttbl\f0 Arial;}Hello\par World}"#).unwrap();
+        std::fs::write(
+            &rtf,
+            r#"{\rtf1\ansi\uc1{\fonttbl\f0 Arial;}Hello\par \u20013?\u25991? World}"#,
+        )
+        .unwrap();
         let rtf_text = super::document_text(&rtf).unwrap().unwrap();
-        assert_eq!(rtf_text, "Hello\nWorld");
+        assert_eq!(rtf_text, "Hello\n中文 World");
     }
 
     #[cfg(target_os = "macos")]

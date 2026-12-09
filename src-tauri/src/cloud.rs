@@ -417,11 +417,7 @@ pub async fn cloud_forget(target: Target, id: String) -> Result<()> {
     .map(|_| ())
 }
 /// The shell command that opens a terminal on the machine: attached to the
-/// running agent if there is one, else in the session's working folder.
-pub fn terminal_command(t: &Target, id: &str, dir: &str, repo: &str) -> Result<String> {
-    if !valid_name(&t.name) || !valid_id(id) {
-        return Err("Bad cloud session.".into());
-    }
+fn remote_shell_command(id: &str, dir: &str, repo: &str) -> String {
     let work = if !dir.trim().is_empty() {
         remote_dir(dir.trim())
     } else if !repo.trim().is_empty() {
@@ -429,7 +425,16 @@ pub fn terminal_command(t: &Target, id: &str, dir: &str, repo: &str) -> Result<S
     } else {
         format!("\"$HOME/.ditto/cloud/{id}\"")
     };
-    let remote = format!("tmux attach -t ditto-{id} 2>/dev/null || {{ cd {work} 2>/dev/null; exec \"${{SHELL:-sh}}\" -l; }}");
+    format!("tmux attach -t ditto-{id} 2>/dev/null || {{ cd {work} 2>/dev/null; exec \"${{SHELL:-sh}}\" -l; }}")
+}
+
+/// running agent if there is one, else in the session's working folder.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn terminal_command(t: &Target, id: &str, dir: &str, repo: &str) -> Result<String> {
+    if !valid_name(&t.name) || !valid_id(id) {
+        return Err("Bad cloud session.".into());
+    }
+    let remote = remote_shell_command(id, dir, repo);
     Ok(match t.kind.as_str() {
         "ssh" => format!("exec /usr/bin/ssh -t -- {} {}", sh(&t.name), sh(&remote)),
         "codespace" => {
@@ -448,9 +453,9 @@ pub fn terminal_command(t: &Target, id: &str, dir: &str, repo: &str) -> Result<S
 /// Open Terminal on the machine a cloud session runs on.
 #[tauri::command]
 pub fn cloud_terminal(target: Target, id: String, dir: String, repo: String) -> Result<()> {
-    let cmd = terminal_command(&target, &id, &dir, &repo)?;
     #[cfg(target_os = "macos")]
     {
+        let cmd = terminal_command(&target, &id, &dir, &repo)?;
         let file = std::env::temp_dir().join(format!("ditto-cloud-{id}.command"));
         std::fs::write(&file, format!("#!/bin/sh\nrm -f \"$0\"\n{cmd}\n"))
             .map_err(|e| e.to_string())?;
@@ -472,15 +477,49 @@ pub fn cloud_terminal(target: Target, id: String, dir: String, repo: String) -> 
     }
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("cmd.exe")
-            .args(["/C", "start", "cmd.exe", "/K", &cmd])
-            .spawn()
-            .map_err(|e| e.to_string())?;
+        if !valid_name(&target.name) || !valid_id(&id) {
+            return Err("Bad cloud session.".into());
+        }
+        let remote = remote_shell_command(&id, &dir, &repo);
+        let mut c = std::process::Command::new("cmd.exe");
+        match target.kind.as_str() {
+            "ssh" => {
+                c.args([
+                    "/C",
+                    "start",
+                    "Ditto Cloud",
+                    "ssh",
+                    "-t",
+                    "--",
+                    &target.name,
+                    &remote,
+                ]);
+            }
+            "codespace" => {
+                let gh = crate::harness::executable("gh")
+                    .map_err(|_| "Install the GitHub CLI (gh) to use Codespaces.")?;
+                c.args([
+                    "/C",
+                    "start",
+                    "Ditto Cloud",
+                    &gh.to_string_lossy(),
+                    "codespace",
+                    "ssh",
+                    "-c",
+                    &target.name,
+                    "--",
+                    "-t",
+                    &remote,
+                ]);
+            }
+            _ => return Err("Unknown cloud environment.".into()),
+        }
+        c.spawn().map_err(|e| e.to_string())?;
         Ok(())
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        let _ = cmd;
+        let _ = (target, id, dir, repo);
         Err("Opening a cloud terminal is not supported on this platform.".into())
     }
 }

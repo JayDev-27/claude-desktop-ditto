@@ -246,15 +246,25 @@ fn addresses() -> Vec<(String, std::net::IpAddr)> {
 
 #[cfg(windows)]
 fn addresses() -> Vec<(String, std::net::IpAddr)> {
-    // Query local IPv4/IPv6 addresses via UdpSocket fallback + loopback.
+    // Probe local interface selection across private LAN targets (works without an external route)
+    // and global targets, plus loopback.
     let mut out = vec![(
         "Loopback".to_string(),
         std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
     )];
-    if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
-        if sock.connect("8.8.8.8:80").is_ok() {
-            if let Ok(addr) = sock.local_addr() {
-                out.push(("Ethernet".to_string(), addr.ip()));
+    for target in [
+        "192.168.0.1:80",
+        "10.0.0.1:80",
+        "172.16.0.1:80",
+        "8.8.8.8:80",
+    ] {
+        if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
+            if sock.connect(target).is_ok() {
+                if let Ok(addr) = sock.local_addr() {
+                    if !out.iter().any(|(_, ip)| *ip == addr.ip()) {
+                        out.push(("Ethernet".to_string(), addr.ip()));
+                    }
+                }
             }
         }
     }
@@ -297,18 +307,40 @@ pub fn pick_host(addrs: &[(String, std::net::IpAddr)], bonjour: Option<&str>) ->
                 .map(|b| format!("{b}.local"))
         })
         .or_else(|| v4(|_| true))
+        .or_else(|| {
+            addrs.iter().find_map(|(_, ip)| match ip {
+                std::net::IpAddr::V6(v) if !v.is_loopback() && !v.is_unicast_link_local() => {
+                    Some(format!("[{v}]"))
+                }
+                _ => None,
+            })
+        })
         .unwrap_or_else(|| "127.0.0.1".into())
 }
 fn bonjour_name() -> Option<String> {
-    let out = std::process::Command::new("/usr/sbin/scutil")
-        .args(["--get", "LocalHostName"])
-        .output()
-        .ok()?;
-    let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    (out.status.success()
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-        && !name.is_empty())
-    .then_some(name)
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/sbin/scutil")
+            .args(["--get", "LocalHostName"])
+            .output()
+            .ok()?;
+        let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (out.status.success()
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && !name.is_empty())
+        .then_some(name)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let name = std::env::var("COMPUTERNAME").ok()?;
+        let name = name.trim().to_string();
+        (name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && !name.is_empty())
+            .then_some(name)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        None
+    }
 }
 
 fn qr_svg(text: &str) -> Result<String, String> {

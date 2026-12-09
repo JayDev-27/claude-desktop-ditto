@@ -11,7 +11,12 @@ fn main() {
         println!("cargo:rerun-if-changed=native");
         println!("cargo:rerun-if-changed=Info.plist");
     }
-    for path in ["voice/ggml-base-q5_1.bin", "voice/whisper-cli"] {
+    let whisper_bin = if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        "voice/whisper-cli.exe"
+    } else {
+        "voice/whisper-cli"
+    };
+    for path in ["voice/ggml-base-q5_1.bin", whisper_bin] {
         println!("cargo:rerun-if-changed={path}");
     }
     tauri_build::build()

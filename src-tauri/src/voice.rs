@@ -195,6 +195,10 @@ mod win_rec {
             }
             if unsafe { waveInStart(hwi) } != 0 {
                 unsafe {
+                    waveInReset(hwi);
+                    for h in &mut hdrs {
+                        waveInUnprepareHeader(hwi, h, hdr_size);
+                    }
                     waveInClose(hwi);
                 }
                 let _ = tx.send(Err("Could not start microphone recording.".into()));
@@ -202,20 +206,23 @@ mod win_rec {
             }
             let _ = tx.send(Ok(()));
             let mut pcm = Vec::new();
+            let mut oldest = 0usize;
             const WHDR_DONE: u32 = 0x0000_0001;
             while !stop_flag.load(Ordering::Relaxed) {
-                for h in &mut hdrs {
-                    if (h.dw_flags & WHDR_DONE) != 0 {
-                        let n = h.dw_bytes_recorded as usize;
-                        if n > 0 {
-                            let slice = unsafe { std::slice::from_raw_parts(h.lp_data, n) };
-                            pcm.extend_from_slice(slice);
-                        }
-                        h.dw_bytes_recorded = 0;
-                        unsafe {
-                            waveInAddBuffer(hwi, h, hdr_size);
-                        }
+                let mut processed = 0;
+                while processed < NUM_BUFS && (hdrs[oldest].dw_flags & WHDR_DONE) != 0 {
+                    let h = &mut hdrs[oldest];
+                    let n = h.dw_bytes_recorded as usize;
+                    if n > 0 {
+                        let slice = unsafe { std::slice::from_raw_parts(h.lp_data, n) };
+                        pcm.extend_from_slice(slice);
                     }
+                    h.dw_bytes_recorded = 0;
+                    unsafe {
+                        waveInAddBuffer(hwi, h, hdr_size);
+                    }
+                    oldest = (oldest + 1) % NUM_BUFS;
+                    processed += 1;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
@@ -223,7 +230,8 @@ mod win_rec {
                 waveInStop(hwi);
                 waveInReset(hwi);
             }
-            for h in &mut hdrs {
+            for step in 0..NUM_BUFS {
+                let h = &mut hdrs[(oldest + step) % NUM_BUFS];
                 let n = h.dw_bytes_recorded as usize;
                 if n > 0 {
                     let slice = unsafe { std::slice::from_raw_parts(h.lp_data, n) };

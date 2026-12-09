@@ -25,7 +25,7 @@ pub struct Terminals(Mutex<HashMap<String, (File, i32)>>);
 #[cfg(windows)]
 pub struct WinTerminal {
     writer: File,
-    hpcon: isize,
+    hpcon: std::sync::Arc<std::sync::atomic::AtomicIsize>,
     process: isize,
 }
 
@@ -275,10 +275,14 @@ pub fn start_terminal(
     let (mut pty_in_r, mut pty_in_w) = (0isize, 0isize);
     let (mut pty_out_r, mut pty_out_w) = (0isize, 0isize);
     unsafe {
-        if CreatePipe(&mut pty_in_r, &mut pty_in_w, std::ptr::null(), 0) == 0
-            || CreatePipe(&mut pty_out_r, &mut pty_out_w, std::ptr::null(), 0) == 0
-        {
+        if CreatePipe(&mut pty_in_r, &mut pty_in_w, std::ptr::null(), 0) == 0 {
             return Err(std::io::Error::last_os_error().to_string());
+        }
+        if CreatePipe(&mut pty_out_r, &mut pty_out_w, std::ptr::null(), 0) == 0 {
+            let err = std::io::Error::last_os_error().to_string();
+            CloseHandle(pty_in_r);
+            CloseHandle(pty_in_w);
+            return Err(err);
         }
     }
     let mut hpcon = 0isize;
@@ -332,10 +336,9 @@ pub fn start_terminal(
         return Err(std::io::Error::last_os_error().to_string());
     }
 
-    let shell = if crate::harness::executable("pwsh").is_ok() {
-        "pwsh.exe -NoLogo"
-    } else {
-        "powershell.exe -NoLogo"
+    let shell = match crate::harness::executable("pwsh") {
+        Ok(p) => format!("\"{}\" -NoLogo", p.display()),
+        Err(_) => "powershell.exe -NoLogo".to_string(),
     };
     let mut cmd_w: Vec<u16> = shell.encode_utf16().chain(Some(0)).collect();
     let dir_w: Vec<u16> = dir.as_os_str().encode_wide().chain(Some(0)).collect();
@@ -377,30 +380,29 @@ pub fn start_terminal(
     let writer = unsafe { File::from_raw_handle(pty_in_w as *mut _) };
     let mut reader = unsafe { File::from_raw_handle(pty_out_r as *mut _) };
     let proc_handle = pi.h_process;
+    let hpcon_shared = std::sync::Arc::new(std::sync::atomic::AtomicIsize::new(hpcon));
     sessions.0.lock().unwrap().insert(
         id.clone(),
         WinTerminal {
             writer,
-            hpcon,
+            hpcon: hpcon_shared.clone(),
             process: proc_handle,
         },
     );
 
+    let reader_events = events.clone();
     std::thread::spawn(move || {
         let mut buffer = [0u8; 4096];
         while let Ok(n) = reader.read(&mut buffer) {
-            if n == 0 || events.send(json!({"bytes": buffer[..n]})).is_err() {
+            if n == 0 || reader_events.send(json!({"bytes": buffer[..n]})).is_err() {
                 break;
             }
         }
-        let removed = app.state::<Terminals>().0.lock().unwrap().remove(&id);
-        if let Some(term) = removed {
-            unsafe {
-                ClosePseudoConsole(term.hpcon);
-            }
-        }
+    });
+
+    std::thread::spawn(move || {
         unsafe {
-            WaitForSingleObject(proc_handle, 2000);
+            WaitForSingleObject(proc_handle, 0xFFFF_FFFF);
         }
         let mut code = 0u32;
         let status = if unsafe { GetExitCodeProcess(proc_handle, &mut code) } != 0 {
@@ -408,6 +410,13 @@ pub fn start_terminal(
         } else {
             None
         };
+        let pc = hpcon_shared.swap(0, std::sync::atomic::Ordering::SeqCst);
+        if pc != 0 {
+            unsafe {
+                ClosePseudoConsole(pc);
+            }
+        }
+        app.state::<Terminals>().0.lock().unwrap().remove(&id);
         unsafe {
             CloseHandle(proc_handle);
         }
@@ -436,9 +445,13 @@ pub fn terminal_resize(
 ) -> Result<(), String> {
     let all = sessions.0.lock().unwrap();
     let term = all.get(&id).ok_or("Terminal closed.")?;
+    let pc = term.hpcon.load(std::sync::atomic::Ordering::SeqCst);
+    if pc == 0 {
+        return Err("Terminal closed.".into());
+    }
     let hr = unsafe {
         win_pty::ResizePseudoConsole(
-            term.hpcon,
+            pc,
             win_pty::Coord {
                 x: cols.max(1) as i16,
                 y: rows.max(1) as i16,
@@ -455,9 +468,12 @@ pub fn terminal_resize(
 #[tauri::command]
 pub fn close_terminal(id: String, sessions: State<Terminals>) {
     if let Some(term) = sessions.0.lock().unwrap().remove(&id) {
+        let pc = term.hpcon.swap(0, std::sync::atomic::Ordering::SeqCst);
         unsafe {
             win_pty::TerminateProcess(term.process, 1);
-            win_pty::ClosePseudoConsole(term.hpcon);
+            if pc != 0 {
+                win_pty::ClosePseudoConsole(pc);
+            }
         }
     }
 }
