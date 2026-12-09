@@ -48,20 +48,33 @@ export default function TerminalPanel({ root, close }: { root: string; close: ()
     };
     const observer = new ResizeObserver(resize);
     observer.observe(view.current);
+    const send = (data: string) => {
+      queue = queue
+        .then(() => native<void>("terminal_input", { id, data }))
+        .catch((e) => {
+          if (alive) setError(String(e));
+        });
+    };
     const input = term.onData((data) => {
-      if (started)
-        queue = queue
-          .then(() => native<void>("terminal_input", { id, data }))
-          .catch((e) => {
-            if (alive) setError(String(e));
-          });
+      if (started) send(data);
     });
+    // A command from a code block's Run button: typed into this shell and run.
+    const w = window as unknown as { dittoRunQueue?: string[] };
+    const pending: string[] = w.dittoRunQueue?.splice(0) ?? [];
+    const run = (e: Event) => {
+      const cmd = (e as CustomEvent<string>).detail;
+      if (!cmd) return;
+      if (started) send(cmd.replace(/\n+$/, "") + "\r");
+      else pending.push(cmd);
+    };
+    window.addEventListener("ditto:terminal-run", run);
     native("start_terminal", { root, id, events: channel })
       .then(() => {
         started = true;
         if (alive) {
           resize();
           term.focus();
+          for (const cmd of pending.splice(0)) send(cmd.replace(/\n+$/, "") + "\r");
         } else native("close_terminal", { id }).catch(() => {});
       })
       .catch((e) => {
@@ -69,6 +82,7 @@ export default function TerminalPanel({ root, close }: { root: string; close: ()
       });
     return () => {
       alive = false;
+      window.removeEventListener("ditto:terminal-run", run);
       input.dispose();
       observer.disconnect();
       term.dispose();

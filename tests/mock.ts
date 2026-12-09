@@ -452,6 +452,12 @@ export async function workspace(page: Page) {
           cb({ index: 2, message: { complete: true } });
           return;
         }
+        if (cmd === "agent_turn" && a.turn.engine === "opencode" && String(a.turn.prompt).includes("test command")) {
+          const cb = callbacks.get(a.events.id)!;
+          cb({ index: 0, message: { text: "Run this:\n\n```bash\nnpm test\n```" } });
+          cb({ index: 1, message: { complete: true } });
+          return;
+        }
         if (cmd === "agent_turn" && a.turn.engine === "opencode" && String(a.turn.prompt).includes("Goal")) {
           // /goal: not met on the first turn, met on the next.
           w.goalTurns = (w.goalTurns ?? 0) + 1;

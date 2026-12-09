@@ -102,6 +102,7 @@ import {
   Newspaper,
   Inbox,
   CalendarDays,
+  Play,
 } from "lucide-react";
 import {
   activeProvider,
@@ -359,6 +360,8 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
   // A web page or SVG opens in the artifact viewer, like Claude's artifact card.
   const kind = previewKind({ language, content: text });
   const previewable = kind === "web" || kind === "svg";
+  // Shell commands get a Run button, as in Claude.
+  const runnable = /^(bash|sh|zsh|shell|console|terminal)$/i.test(language) && !!text.trim() && text.length < 4000;
   const visible = secret && !shown ? maskSecrets(text) : text;
   const html = useMemo(
     () => (isMermaid ? undefined : highlightCode(visible, language.toLowerCase())),
@@ -387,6 +390,17 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
               onClick={() => setShown((v) => !v)}
             >
               {shown ? <EyeOff /> : <Eye />}
+            </button>
+          )}
+          {runnable && (
+            <button
+              type="button"
+              aria-label="Run in terminal"
+              title="Run in the terminal"
+              onClick={() => window.dispatchEvent(new CustomEvent("ditto:run", { detail: text }))}
+            >
+              <Play />
+              Run
             </button>
           )}
           {previewable && (
@@ -910,6 +924,21 @@ export function App({
     window.addEventListener("mouseup", onMouse);
     return () => window.removeEventListener("mouseup", onMouse);
   }, []);
+  // A code block's Run button: open the terminal in this session's folder and run it there.
+  useEffect(() => {
+    const onRun = async (e: Event) => {
+      const cmd = (e as CustomEvent<string>).detail;
+      if (!root && !(await addProject())) return;
+      // An open terminal runs it now; one that is still opening picks it up when its shell starts.
+      const w = window as unknown as { dittoRunQueue?: string[] };
+      if (!document.querySelector(".terminal-pane")) (w.dittoRunQueue ??= []).push(cmd);
+      else window.dispatchEvent(new CustomEvent("ditto:terminal-run", { detail: cmd }));
+      setTerminalOpen(true);
+    };
+    window.addEventListener("ditto:run", onRun);
+    return () => window.removeEventListener("ditto:run", onRun);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
   // A code block's Preview button opens that block (latest version) in the artifact viewer.
   const threadsRef = useRef(s.threads);
   threadsRef.current = s.threads;

@@ -5022,3 +5022,18 @@ test("Auto-compact compacts a Claude Code session once context passes the chosen
   await page.getByRole("combobox", { name: "Auto-compact at" }).selectOption("75");
   await expect.poll(() => page.evaluate(() => (window as any).agentTurn?.prompt)).toBe("/compact");
 });
+
+test("A shell code block's Run button runs it in the terminal, as in Claude", async ({ page }) => {
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Code").click();
+  await b("Open side panel").click();
+  await b("Files").click();
+  await b("Choose a project folder").click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("What is the test command?");
+  await b("Send message").click();
+  await expect(page.locator(".code-block")).toContainText("npm test");
+  await page.locator(".code-block").getByRole("button", { name: "Run in terminal" }).click();
+  await expect(page.locator(".terminal-pane")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).terminalInput?.join(""))).toBe("npm test\r");
+});
