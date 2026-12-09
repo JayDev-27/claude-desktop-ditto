@@ -6640,6 +6640,10 @@ export function App({
           {(root || claudeCode) && inspector && page === "home" && (
             <Inspector
               root={root}
+              review={(text) => {
+                setDraft((d) => (d.trim() ? d.trimEnd() + "\n\n" : "") + text);
+                focusDraft(0);
+              }}
               key={inspector + String(claudeCode)}
               initialTab={claudeCode || inspector === "diff" ? inspector : "files"}
               context={

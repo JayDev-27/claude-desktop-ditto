@@ -5072,3 +5072,24 @@ test("Output style and Fast mode in Code settings go to Claude Code turns", asyn
     )
     .toEqual(["Learning", true]);
 });
+
+test("Comments on diff lines in Changes go to the composer with file and line, as in Claude", async ({ page }) => {
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Projects").click();
+  await b("Open folder").click();
+  await b("Code").click();
+  await b("Open side panel").click();
+  await expect(page.locator(".session-card", { hasText: "Changes" })).toContainText("1 file");
+  await b("Close project panel").click();
+  await page.keyboard.press("Meta+Shift+D");
+  await page.getByRole("button", { name: "Comment on welcome.txt line 2" }).click();
+  await page.getByRole("textbox", { name: "Comment on welcome.txt line 2" }).fill("Say it warmer");
+  await b("Comment").click();
+  await expect(page.locator(".diff-comment")).toHaveText("Say it warmer");
+  await expect(page.locator(".diff-review-bar")).toContainText("1 comment");
+  await b("Send to chat").click();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
+    "Please address these review comments:\n\n- welcome.txt:2 (`Welcome`): Say it warmer",
+  );
+});

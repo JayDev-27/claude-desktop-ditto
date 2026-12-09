@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useState } from "react";
 import { diffLines } from "diff";
 const BrowserPanel = lazy(() => import("./BrowserPanel").then((v) => ({ default: v.BrowserPanel })));
 import {
@@ -47,6 +47,7 @@ export function Inspector({
   sessionTitle,
   notify,
   ask,
+  review,
   autoFix,
   place = "This computer",
   memory,
@@ -69,6 +70,8 @@ export function Inspector({
   autoFix?: { on: boolean; set: (on: boolean) => void };
   /** Puts a prompt and an attachment in the composer for you to send. */
   ask?: (text: string, file: Attachment) => void;
+  /** Comments left on diff lines, sent to the composer as one message. */
+  review?: (text: string) => void;
   /** The session's title, to suggest a commit message. */
   sessionTitle?: string;
   notify?: (s: string) => void;
@@ -582,20 +585,150 @@ export function Inspector({
           )}
         </>
       )}
-      {root && (path || tab === "diff") && !error && !busy && (
-        <pre className={"filetext" + (tab === "diff" && content ? " git-diff" : "")}>
-          {tab === "diff" && content
-            ? content.split("\n").map((line, i) => (
-                <span key={i} className={diffClass(line)}>
-                  {line || " "}
-                </span>
-              ))
-            : content || (tab === "diff" ? "Working tree is clean." : "Empty file.")}
-        </pre>
+      {root && tab === "diff" && content && !error && !busy && review ? (
+        <DiffReview content={content} send={review} />
+      ) : (
+        root &&
+        (path || tab === "diff") &&
+        !error &&
+        !busy && (
+          <pre className={"filetext" + (tab === "diff" && content ? " git-diff" : "")}>
+            {tab === "diff" && content
+              ? content.split("\n").map((line, i) => (
+                  <span key={i} className={diffClass(line)}>
+                    {line || " "}
+                  </span>
+                ))
+              : content || (tab === "diff" ? "Working tree is clean." : "Empty file.")}
+          </pre>
+        )
       )}
     </aside>
   );
 }
+/** Where each diff line is: its file and line number (new side, or old side for removed lines). */
+export function diffPlaces(content: string) {
+  let file = "",
+    oldLine = 0,
+    newLine = 0;
+  return content.split("\n").map((line) => {
+    const kind = diffClass(line);
+    if (line.startsWith("+++ ")) file = line.slice(4).replace(/^b\//, "");
+    else if (line.startsWith("--- ") && !file) file = line.slice(4).replace(/^a\//, "");
+    if (line.startsWith("diff --git")) file = "";
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+    if (hunk) {
+      oldLine = Number(hunk[1]);
+      newLine = Number(hunk[2]);
+      return { line, kind, file, at: 0 };
+    }
+    if (kind === "meta" || !file || (!oldLine && !newLine)) return { line, kind, file, at: 0 };
+    if (kind === "add") return { line, kind, file, at: newLine++ };
+    if (kind === "remove") return { line, kind, file, at: oldLine++ };
+    oldLine++;
+    return { line, kind, file, at: newLine++ };
+  });
+}
+
+/** Changes with comments: click a line to comment on it, as in Claude's diff review. */
+function DiffReview({ content, send }: { content: string; send: (text: string) => void }) {
+  const places = diffPlaces(content);
+  const [comments, setComments] = useState<Record<number, string>>({}),
+    [open, setOpen] = useState<number | null>(null),
+    [text, setText] = useState("");
+  const saved = Object.entries(comments).filter(([, v]) => v.trim());
+  const save = () => {
+    if (open === null) return;
+    setComments((c) => ({ ...c, [open]: text }));
+    setOpen(null);
+    setText("");
+  };
+  return (
+    <div className="diff-review">
+      <pre className="filetext git-diff">
+        {places.map((p, i) => {
+          const can = !!p.at;
+          return (
+            <Fragment key={i}>
+              <span
+                className={diffClass(p.line) + (can ? " commentable" : "") + (comments[i]?.trim() ? " commented" : "")}
+                role={can ? "button" : undefined}
+                tabIndex={can ? 0 : undefined}
+                aria-label={can ? `Comment on ${p.file} line ${p.at}` : undefined}
+                onClick={() => {
+                  if (!can) return;
+                  setOpen(i);
+                  setText(comments[i] ?? "");
+                }}
+                onKeyDown={(e) => {
+                  if (can && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    setOpen(i);
+                    setText(comments[i] ?? "");
+                  }
+                }}
+              >
+                {p.line || " "}
+              </span>
+              {open === i ? (
+                <span className="diff-comment-box">
+                  <textarea
+                    autoFocus
+                    aria-label={`Comment on ${p.file} line ${p.at}`}
+                    placeholder="Leave a comment for Claude"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                        e.preventDefault();
+                        save();
+                      }
+                      if (e.key === "Escape") setOpen(null);
+                    }}
+                  />
+                  <span className="actions end">
+                    <button onClick={() => setOpen(null)}>Cancel</button>
+                    <button className="primary" disabled={!text.trim()} onClick={save}>
+                      Comment
+                    </button>
+                  </span>
+                </span>
+              ) : comments[i]?.trim() ? (
+                <span className="diff-comment">{comments[i]}</span>
+              ) : null}
+            </Fragment>
+          );
+        })}
+      </pre>
+      {saved.length > 0 && (
+        <div className="diff-review-bar">
+          <span>
+            {saved.length} comment{saved.length === 1 ? "" : "s"}
+          </span>
+          <button onClick={() => setComments({})}>Discard</button>
+          <button
+            className="primary"
+            onClick={() => {
+              send(
+                "Please address these review comments:\n\n" +
+                  saved
+                    .map(([i, v]) => {
+                      const p = places[Number(i)];
+                      return `- ${p.file}:${p.at} (\`${p.line.slice(1).trim().slice(0, 80)}\`): ${v.trim()}`;
+                    })
+                    .join("\n"),
+              );
+              setComments({});
+            }}
+          >
+            Send to chat
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** How a line of `git status` + `git diff` output is coloured in Changes. */
 function diffClass(line: string) {
   if (/^(diff --git|index |--- |\+\+\+ )/.test(line)) return "meta";

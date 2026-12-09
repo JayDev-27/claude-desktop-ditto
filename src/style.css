@@ -7562,3 +7562,62 @@ button.sectionlabel.section-toggle:hover {
 .goal-meta {
   color: var(--muted);
 }
+
+/* Changes: comment on a diff line, as in Claude's diff review. */
+.diff-review {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.diff-review pre {
+  flex: 1;
+}
+.git-diff .commentable {
+  cursor: pointer;
+}
+.git-diff .commentable:hover,
+.git-diff .commentable:focus-visible {
+  outline: 1px solid var(--accent, #d97757);
+  outline-offset: -1px;
+}
+.git-diff .commented {
+  box-shadow: inset 3px 0 0 var(--accent, #d97757);
+}
+.diff-comment-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  margin: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  white-space: normal;
+  font-family: inherit;
+}
+.diff-comment-box textarea {
+  min-height: 56px;
+  resize: vertical;
+  font: inherit;
+}
+.diff-comment {
+  display: block;
+  padding: 6px 10px;
+  margin: 2px 0 4px 12px;
+  border-left: 2px solid var(--accent, #d97757);
+  background: var(--panel);
+  white-space: pre-wrap;
+  font-family: inherit;
+}
+.diff-review-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+.diff-review-bar span {
+  flex: 1;
+  color: var(--muted);
+}
