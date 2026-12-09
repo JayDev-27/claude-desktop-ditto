@@ -18,3 +18,6 @@ jobs:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           issue_message: |
             Thanks for opening your first issue in Ditto! 🐾 We'll take a look soon. If it's a bug, steps to reproduce and your macOS version help a lot.
+          # Required by first-interaction v3 even though this workflow only runs on issues.
+          pr_message: |
+            Thanks for your first pull request to Ditto! 🐾 We'll review it soon.
