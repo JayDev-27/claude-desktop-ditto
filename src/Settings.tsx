@@ -468,7 +468,7 @@ export function Settings({
                 <Toggle label="Project tools" value={prefs.tools} onChange={(tools) => patch({ tools })} />
               </Row>
               <Row name="Desktop version">
-                <span>0.1.2</span>
+                <span>{import.meta.env.VITE_APP_VERSION as string}</span>
               </Row>
             </>
           )}
