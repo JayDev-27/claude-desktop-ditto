@@ -59,9 +59,26 @@ pub async fn opencode_models() -> Result<Vec<Value>> {
 }
 
 /// One line for a tool call, like the Claude Code transcript.
+/// A step for the transcript; a subagent's steps say which subagent took them.
+fn step_line(u: &Value) -> String {
+    let line = tool_line(u);
+    match (
+        u.pointer("/_meta/opencode~1child-session"),
+        u["title"].as_str().and_then(|t| t.split_once(": ")),
+    ) {
+        (Some(_), Some((what, _))) => format!("{what} · {line}"),
+        _ => line,
+    }
+}
+
 fn tool_line(u: &Value) -> String {
     let title = u["title"].as_str().or(u["name"].as_str()).unwrap_or("Tool");
     let input = &u["rawInput"];
+    // OpenCode's task tool starts a subagent.
+    if title == "subagent" || title == "task" {
+        let what = input["description"].as_str().unwrap_or("Subagent");
+        return format!("Agent · {what}");
+    }
     let target = input["filePath"]
         .as_str()
         .or(input["path"].as_str())
@@ -231,8 +248,27 @@ async fn run_acp(
         let mut approvals: HashMap<String, Value> = HashMap::new();
         let mut setup: Vec<Value> = vec![];
         let started = std::time::Instant::now();
+        // Subagents (OpenCode's task tool) run in OpenCode's background service and
+        // report back after the prompt has returned. Their tool calls, by id, with what each is for;
+        // the child sessions they started; and once the prompt is back, what has been followed.
+        let mut subagent_calls: HashMap<String, String> = HashMap::new();
+        let mut children: Vec<(String, String)> = vec![];
+        let mut follow: Option<Follow> = None;
+        let mut last_message = String::new();
         loop {
             tokio::select! {
+                _ = tokio::time::sleep(std::time::Duration::from_secs(2)), if follow.is_some() => {
+                    let f = follow.as_mut().unwrap();
+                    // Done: one more round lets the last streamed words arrive.
+                    if f.finishing {
+                        return Ok(());
+                    }
+                    f.finishing = follow_subagents(f, &sid, root, &children, &mut text, &ch).await?;
+                    if f.started().elapsed() > std::time::Duration::from_secs(45 * 60) {
+                        event(&ch, json!({"activity": "Stopped waiting for subagents after 45 minutes"}))?;
+                        return Ok(());
+                    }
+                },
                 _ = cancel.cancelled() => {
                     if !sid.is_empty() { let _ = send(&mut w, json!({"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":sid}})).await; }
                     return Err("Stopped".into())
@@ -317,6 +353,16 @@ async fn run_acp(
                                     "context": if usage.0 > 0 { json!(usage.0) } else { Value::Null },
                                     "contextWindow": if usage.1 > 0 { json!(usage.1) } else { Value::Null },
                                 }}))?;
+                                // Subagents still at work: keep the turn open and follow them.
+                                if stop == "end_turn" && !children.is_empty() && name == "OpenCode" {
+                                    event(&ch, json!({"activity": format!(
+                                        "Waiting for {} {}",
+                                        children.len(),
+                                        if children.len() == 1 { "subagent" } else { "subagents" }
+                                    )}))?;
+                                    follow = Some(Follow::default());
+                                    continue;
+                                }
                                 if text.trim().is_empty() && thinking.is_empty() && tools.is_empty() && stop == "end_turn" {
                                     return Err(format!("{name} finished without a reply. Check that the model is available."));
                                 }
@@ -342,22 +388,44 @@ async fn run_acp(
                     if method == "session/update" {
                         let u = &v["params"]["update"];
                         match u["sessionUpdate"].as_str().unwrap_or("") {
-                            "agent_message_chunk" => if let Some(s) = u.pointer("/content/text").and_then(Value::as_str) { text.push_str(s); event(&ch, json!({"text": text}))? },
+                            "agent_message_chunk" => if let Some(s) = u.pointer("/content/text").and_then(Value::as_str) {
+                                // A subagent's own words stay out of the reply; its steps still show.
+                                if u.pointer("/_meta/opencode~1child-session").is_some() { continue; }
+                                let mid = u["messageId"].as_str().unwrap_or("");
+                                if !mid.is_empty() && mid != last_message {
+                                    if !last_message.is_empty() && !text.is_empty() && !text.ends_with("\n\n") { text.push_str("\n\n"); }
+                                    last_message = mid.to_string();
+                                }
+                                text.push_str(s);
+                                event(&ch, json!({"text": text}))?
+                            },
                             "agent_thought_chunk" => if let Some(s) = u.pointer("/content/text").and_then(Value::as_str) { thinking.push_str(s); event(&ch, json!({"reasoning": thinking}))? },
                             "tool_call" => {
                                 let id = u["toolCallId"].as_str().unwrap_or("").to_string();
                                 if tools.insert(id, false).is_none() && u["rawInput"].as_object().is_some_and(|o| !o.is_empty()) {
-                                    event(&ch, json!({"activity": tool_line(u)}))?;
+                                    event(&ch, json!({"activity": step_line(u)}))?;
                                     tools.insert(u["toolCallId"].as_str().unwrap_or("").to_string(), true);
                                 }
                                 if !text.is_empty() && !text.ends_with("\n\n") { text.push_str("\n\n") }
                             }
                             "tool_call_update" => {
                                 let id = u["toolCallId"].as_str().unwrap_or("").to_string();
+                                if let Some(what) = u["rawInput"]["description"].as_str().filter(|_| u["title"] == "subagent" || u["title"] == "task") {
+                                    subagent_calls.insert(id.clone(), what.to_string());
+                                }
+                                // A subagent started in the background: remember its session.
+                                if let (Some(child), Some(what)) = (
+                                    u.pointer("/rawOutput/metadata/sessionID").and_then(Value::as_str),
+                                    subagent_calls.get(&id),
+                                ) {
+                                    if !children.iter().any(|(c, _)| c == child) {
+                                        children.push((child.to_string(), what.clone()));
+                                    }
+                                }
                                 // The first update with input names the step.
                                 if tools.get(&id) != Some(&true) && u["rawInput"].as_object().is_some_and(|o| !o.is_empty()) {
                                     tools.insert(id, true);
-                                    event(&ch, json!({"activity": tool_line(u)}))?;
+                                    event(&ch, json!({"activity": step_line(u)}))?;
                                 }
                             }
                             "plan" => {
@@ -421,6 +489,102 @@ async fn run_acp(
     }
 }
 
+/// Following subagents after the prompt has returned.
+#[derive(Default)]
+struct Follow {
+    since: Option<std::time::Instant>,
+    /// Session messages already shown.
+    shown: usize,
+    /// Children that have reported.
+    reported: std::collections::HashSet<String>,
+    finishing: bool,
+}
+
+impl Follow {
+    fn started(&mut self) -> std::time::Instant {
+        *self.since.get_or_insert_with(std::time::Instant::now)
+    }
+}
+
+/// A session as `opencode session export` prints it.
+async fn export(root: &Path, sid: &str) -> Option<Value> {
+    let out = Command::new(executable("opencode").ok()?)
+        .args(["session", "export", sid])
+        .current_dir(root)
+        .env("NO_COLOR", "1")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .await
+        .ok()?;
+    serde_json::from_slice(&out.stdout).ok()
+}
+
+/// One step of following: adds the subagents' reports (their steps and the parent's
+/// replies stream over ACP). True once every subagent has reported and the session is idle.
+async fn follow_subagents(
+    f: &mut Follow,
+    sid: &str,
+    root: &Path,
+    children: &[(String, String)],
+    text: &mut String,
+    ch: &Channel<Value>,
+) -> Result<bool> {
+    f.started();
+    let Some(d) = export(root, sid).await else {
+        return Ok(false);
+    };
+    let msgs = d["messages"].as_array().cloned().unwrap_or_default();
+    // What came after this turn's prompt and its first idle.
+    let Some(prompt_at) = msgs.iter().rposition(|m| m["type"] == "user") else {
+        return Ok(false);
+    };
+    let Some(idle_at) = msgs
+        .iter()
+        .skip(prompt_at)
+        .position(|m| m["type"] == "idle")
+        .map(|i| i + prompt_at)
+    else {
+        return Ok(false);
+    };
+    let after = &msgs[idle_at + 1..];
+    for m in after.iter().skip(f.shown) {
+        if m["metadata"]["source"] != "subagent" {
+            continue;
+        }
+        let child = m["metadata"]["childID"].as_str().unwrap_or("").to_string();
+        let what = m["description"].as_str().unwrap_or("Subagent");
+        let state = m["metadata"]["state"].as_str().unwrap_or("completed");
+        let report = m["text"].as_str().unwrap_or("");
+        // The report without its <subagent …> wrapper.
+        let body = report
+            .split_once('>')
+            .map(|(_, r)| r)
+            .unwrap_or(report)
+            .trim_end()
+            .trim_end_matches("</subagent>")
+            .trim();
+        let done = if state == "completed" {
+            "finished"
+        } else {
+            state
+        };
+        event(ch, json!({"activity": format!("Agent {done} · {what}")}))?;
+        if !text.is_empty() && !text.ends_with("\n\n") {
+            text.push_str("\n\n");
+        }
+        text.push_str(&format!(
+            "> **{what}** (subagent)\n>\n> {}\n\n",
+            body.replace('\n', "\n> ")
+        ));
+        event(ch, json!({"text": text}))?;
+        f.reported.insert(child);
+    }
+    f.shown = after.len();
+    let all_in = children.iter().all(|(c, _)| f.reported.contains(c));
+    Ok(all_in && after.last().is_some_and(|m| m["type"] == "idle"))
+}
+
 async fn send_prompt(w: &mut ChildStdin, t: &AgentTurn, sid: &str) -> Result<()> {
     let mut prompt: Vec<Value> = t
         .images
@@ -446,8 +610,25 @@ mod e2e {
         inference: &str,
         g: Option<&Gateway>,
     ) -> (Result<()>, Vec<Value>, std::path::PathBuf) {
+        turn_with(
+            model,
+            inference,
+            g,
+            "Create a file named hello.txt in the current folder containing exactly: hi from ditto. Then reply done.",
+        )
+        .await
+    }
+
+    async fn turn_with(
+        model: &str,
+        inference: &str,
+        g: Option<&Gateway>,
+        prompt: &str,
+    ) -> (Result<()>, Vec<Value>, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("ditto-oc-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("calc.py"), "def add(a,b):\n    return a+b\n").unwrap();
+        std::fs::write(dir.join("main.py"), "print(\"hi\")\n").unwrap();
         let seen = Arc::new(Mutex::new(vec![]));
         let keep = seen.clone();
         let (tx, rx) = mpsc::channel(4);
@@ -466,7 +647,7 @@ mod e2e {
             root: String::new(),
             model: model.into(),
             plan_only: false,
-            prompt: "Create a file named hello.txt in the current folder containing exactly: hi from ditto. Then reply done.".into(),
+            prompt: prompt.into(),
             session: None,
             permission_mode: None,
             inference: Some(inference.into()),
@@ -484,6 +665,46 @@ mod e2e {
         timer.abort();
         let events = seen.lock().unwrap().clone();
         (r, events, dir)
+    }
+
+    /// Subagents report back after the prompt returns; the turn waits for them.
+    ///   DITTO_OC_FREE=opencode/muse-ember-1.1-free cargo test opencode_subagents -- --ignored --nocapture
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn opencode_subagents() {
+        let free = std::env::var("DITTO_OC_FREE").unwrap_or("opencode/big-pickle".into());
+        let (r, ev, _) = turn_with(
+            &free,
+            "account",
+            None,
+            "Use the task tool to spawn 2 general subagents in parallel: one reviews calc.py, one reviews main.py. Each replies in one sentence. When both have reported, summarize their findings.",
+        )
+        .await;
+        let acts: Vec<_> = ev.iter().filter_map(|v| v["activity"].as_str()).collect();
+        let text = ev
+            .iter()
+            .rev()
+            .find_map(|v| v["text"].as_str())
+            .unwrap_or("");
+        println!("{r:?}\nsteps={acts:#?}\ntext={text}");
+        assert!(r.is_ok());
+        assert_eq!(
+            acts.iter().filter(|a| a.starts_with("Agent · ")).count(),
+            2,
+            "both subagents named"
+        );
+        assert_eq!(
+            acts.iter()
+                .filter(|a| a.starts_with("Agent finished · "))
+                .count(),
+            2,
+            "both reported"
+        );
+        assert_eq!(
+            text.matches("(subagent)").count(),
+            2,
+            "both reports in the reply"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]
