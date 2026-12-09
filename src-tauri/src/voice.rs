@@ -5,6 +5,8 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 type Result<T> = std::result::Result<T, String>;
+
+#[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn ditto_mic_permission() -> i32;
     fn ditto_record(path: *const std::ffi::c_char) -> *mut std::ffi::c_char;
@@ -16,18 +18,25 @@ unsafe extern "C" {
     fn ditto_live_stop() -> *mut std::ffi::c_char;
     fn ditto_live_cancel();
 }
+
 pub struct VoiceState(Mutex<Option<Recording>>);
 enum Recording {
     /// Apple's on-device recognizer, streaming words while you speak.
+    #[cfg(target_os = "macos")]
     Live,
     /// A WAV file that Whisper transcribes after you stop.
     Whisper {
         _directory: tempfile::TempDir,
         audio: PathBuf,
+        #[cfg(target_os = "windows")]
+        recorder: win_rec::Recorder,
     },
 }
+
 /// Where live partial transcripts go: the app's windows, as "dictation-partial".
+#[cfg(target_os = "macos")]
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+#[cfg(target_os = "macos")]
 extern "C" fn on_partial(text: *const std::ffi::c_char) {
     if text.is_null() {
         return;
@@ -41,6 +50,7 @@ extern "C" fn on_partial(text: *const std::ffi::c_char) {
     }
 }
 /// Takes ownership of a C string the native code allocated.
+#[cfg(target_os = "macos")]
 fn owned(ptr: *mut std::ffi::c_char) -> Option<String> {
     if ptr.is_null() {
         return None;
@@ -51,6 +61,7 @@ fn owned(ptr: *mut std::ffi::c_char) -> Option<String> {
     unsafe { libc::free(ptr.cast()) };
     Some(text)
 }
+
 impl Default for VoiceState {
     fn default() -> Self {
         Self(Mutex::new(None))
@@ -60,62 +71,310 @@ fn lock(s: &VoiceState) -> Result<MutexGuard<'_, Option<Recording>>> {
     s.0.lock()
         .map_err(|_| "Voice recorder is unavailable.".into())
 }
+const WHISPER_BIN: &str = if cfg!(windows) {
+    "whisper-cli.exe"
+} else {
+    "whisper-cli"
+};
 fn resources(app: &AppHandle) -> Result<PathBuf> {
     let bundled = app
         .path()
         .resource_dir()
         .map_err(|e| e.to_string())?
         .join("voice");
-    if bundled.join("whisper-cli").is_file() {
+    if bundled.join(WHISPER_BIN).is_file() {
         return Ok(bundled);
     }
     let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("voice");
-    if dev.join("whisper-cli").is_file() {
+    if dev.join(WHISPER_BIN).is_file() {
         return Ok(dev);
     }
     Err("Local transcription is unavailable. Rebuild Ditto’s voice resources.".into())
 }
+
+#[cfg(target_os = "windows")]
+mod win_rec {
+    use std::{
+        path::Path,
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            Arc,
+        },
+        thread::JoinHandle,
+    };
+
+    #[repr(C)]
+    struct WaveFormatEx {
+        w_format_tag: u16,
+        n_channels: u16,
+        n_samples_per_sec: u32,
+        n_avg_bytes_per_sec: u32,
+        n_block_align: u16,
+        w_bits_per_sample: u16,
+        cb_size: u16,
+    }
+
+    #[repr(C)]
+    struct WaveHdr {
+        lp_data: *mut u8,
+        dw_buffer_length: u32,
+        dw_bytes_recorded: u32,
+        dw_user: usize,
+        dw_flags: u32,
+        dw_loops: u32,
+        lp_next: *mut WaveHdr,
+        reserved: usize,
+    }
+
+    #[link(name = "winmm")]
+    unsafe extern "system" {
+        fn waveInOpen(
+            phwi: *mut isize,
+            u_device_id: u32,
+            pwfx: *const WaveFormatEx,
+            dw_callback: usize,
+            dw_instance: usize,
+            fdw_open: u32,
+        ) -> u32;
+        fn waveInPrepareHeader(hwi: isize, pwh: *mut WaveHdr, cbwh: u32) -> u32;
+        fn waveInUnprepareHeader(hwi: isize, pwh: *mut WaveHdr, cbwh: u32) -> u32;
+        fn waveInAddBuffer(hwi: isize, pwh: *mut WaveHdr, cbwh: u32) -> u32;
+        fn waveInStart(hwi: isize) -> u32;
+        fn waveInStop(hwi: isize) -> u32;
+        fn waveInReset(hwi: isize) -> u32;
+        fn waveInClose(hwi: isize) -> u32;
+    }
+
+    pub struct Recorder {
+        stop: Arc<AtomicBool>,
+        join: Option<JoinHandle<Vec<u8>>>,
+    }
+
+    pub fn start() -> Result<Recorder, String> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_flag = stop.clone();
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
+        let join = std::thread::spawn(move || {
+            let fmt = WaveFormatEx {
+                w_format_tag: 1, // WAVE_FORMAT_PCM
+                n_channels: 1,
+                n_samples_per_sec: 16_000,
+                n_avg_bytes_per_sec: 32_000,
+                n_block_align: 2,
+                w_bits_per_sample: 16,
+                cb_size: 0,
+            };
+            let mut hwi = 0isize;
+            let res = unsafe { waveInOpen(&mut hwi, 0xFFFF_FFFF, &fmt, 0, 0, 0) };
+            if res != 0 {
+                let _ = tx.send(Err(format!("Microphone unavailable (error {res}).")));
+                return Vec::new();
+            }
+            const BUF_LEN: usize = 3200; // 100 ms at 16 kHz 16-bit mono
+            const NUM_BUFS: usize = 4;
+            let mut bufs: Vec<Vec<u8>> = (0..NUM_BUFS).map(|_| vec![0u8; BUF_LEN]).collect();
+            let mut hdrs: Vec<WaveHdr> = bufs
+                .iter_mut()
+                .map(|b| WaveHdr {
+                    lp_data: b.as_mut_ptr(),
+                    dw_buffer_length: BUF_LEN as u32,
+                    dw_bytes_recorded: 0,
+                    dw_user: 0,
+                    dw_flags: 0,
+                    dw_loops: 0,
+                    lp_next: std::ptr::null_mut(),
+                    reserved: 0,
+                })
+                .collect();
+            let hdr_size = std::mem::size_of::<WaveHdr>() as u32;
+            for idx in 0..hdrs.len() {
+                if unsafe { waveInPrepareHeader(hwi, &mut hdrs[idx], hdr_size) } != 0 {
+                    unsafe {
+                        waveInReset(hwi);
+                        for prev in &mut hdrs[..idx] {
+                            waveInUnprepareHeader(hwi, prev, hdr_size);
+                        }
+                        waveInClose(hwi);
+                    }
+                    let _ = tx.send(Err("Could not prepare microphone buffer.".into()));
+                    return Vec::new();
+                }
+                if unsafe { waveInAddBuffer(hwi, &mut hdrs[idx], hdr_size) } != 0 {
+                    unsafe {
+                        waveInReset(hwi);
+                        for prev in &mut hdrs[..=idx] {
+                            waveInUnprepareHeader(hwi, prev, hdr_size);
+                        }
+                        waveInClose(hwi);
+                    }
+                    let _ = tx.send(Err("Could not queue microphone buffer.".into()));
+                    return Vec::new();
+                }
+            }
+            if unsafe { waveInStart(hwi) } != 0 {
+                unsafe {
+                    waveInReset(hwi);
+                    for h in &mut hdrs {
+                        waveInUnprepareHeader(hwi, h, hdr_size);
+                    }
+                    waveInClose(hwi);
+                }
+                let _ = tx.send(Err("Could not start microphone recording.".into()));
+                return Vec::new();
+            }
+            let _ = tx.send(Ok(()));
+            let mut pcm = Vec::new();
+            let mut oldest = 0usize;
+            const WHDR_DONE: u32 = 0x0000_0001;
+            while !stop_flag.load(Ordering::Relaxed) {
+                let mut processed = 0;
+                while processed < NUM_BUFS && (hdrs[oldest].dw_flags & WHDR_DONE) != 0 {
+                    let h = &mut hdrs[oldest];
+                    let n = h.dw_bytes_recorded as usize;
+                    if n > 0 {
+                        let slice = unsafe { std::slice::from_raw_parts(h.lp_data, n) };
+                        pcm.extend_from_slice(slice);
+                    }
+                    h.dw_bytes_recorded = 0;
+                    unsafe {
+                        waveInAddBuffer(hwi, h, hdr_size);
+                    }
+                    oldest = (oldest + 1) % NUM_BUFS;
+                    processed += 1;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            unsafe {
+                waveInStop(hwi);
+                waveInReset(hwi);
+            }
+            for step in 0..NUM_BUFS {
+                let h = &mut hdrs[(oldest + step) % NUM_BUFS];
+                let n = h.dw_bytes_recorded as usize;
+                if n > 0 {
+                    let slice = unsafe { std::slice::from_raw_parts(h.lp_data, n) };
+                    pcm.extend_from_slice(slice);
+                }
+                unsafe {
+                    waveInUnprepareHeader(hwi, h, hdr_size);
+                }
+            }
+            unsafe {
+                waveInClose(hwi);
+            }
+            pcm
+        });
+        rx.recv()
+            .map_err(|_| "Voice thread stopped unexpectedly.".to_string())??;
+        Ok(Recorder {
+            stop,
+            join: Some(join),
+        })
+    }
+
+    pub fn stop_and_write(mut rec: Recorder, path: &Path) -> Result<(), String> {
+        rec.stop.store(true, Ordering::Relaxed);
+        let pcm = rec
+            .join
+            .take()
+            .and_then(|j| j.join().ok())
+            .unwrap_or_default();
+        let data_len = pcm.len() as u32;
+        let mut wav = Vec::with_capacity(44 + pcm.len());
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&16_000u32.to_le_bytes());
+        wav.extend_from_slice(&32_000u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        wav.extend_from_slice(&pcm);
+        std::fs::write(path, wav).map_err(|e| e.to_string())
+    }
+
+    pub fn cancel(mut rec: Recorder) {
+        rec.stop.store(true, Ordering::Relaxed);
+        if let Some(j) = rec.join.take() {
+            let _ = j.join();
+        }
+    }
+}
+
 #[tauri::command]
 pub fn start_recording(app: AppHandle, state: tauri::State<'_, VoiceState>) -> Result<bool> {
     let mut active = lock(&state)?;
     if active.is_some() {
         return Err("A recording is already in progress.".into());
     }
-    if unsafe { ditto_mic_permission() } != 1 {
-        return Err("Microphone access is off. Allow Ditto in System Settings → Privacy & Security → Microphone.".into());
-    }
-    // Live, on-device dictation first; Whisper when this Mac can't do it.
-    if unsafe { ditto_live_available() } == 1 {
-        let _ = APP.set(app.clone());
-        match owned(unsafe { ditto_live_start(on_partial) }) {
-            None => {
-                *active = Some(Recording::Live);
-                return Ok(true);
-            }
-            Some(e) => eprintln!("Live dictation unavailable, using Whisper: {e}"),
+    #[cfg(target_os = "macos")]
+    {
+        if unsafe { ditto_mic_permission() } != 1 {
+            return Err("Microphone access is off. Allow Ditto in System Settings → Privacy & Security → Microphone.".into());
         }
+        // Live, on-device dictation first; Whisper when this Mac can't do it.
+        if unsafe { ditto_live_available() } == 1 {
+            let _ = APP.set(app.clone());
+            match owned(unsafe { ditto_live_start(on_partial) }) {
+                None => {
+                    *active = Some(Recording::Live);
+                    return Ok(true);
+                }
+                Some(e) => eprintln!("Live dictation unavailable, using Whisper: {e}"),
+            }
+        }
+        let model_dir = resources(&app)?;
+        if !model_dir.join("ggml-base-q5_1.bin").is_file() {
+            return Err(
+                "The local transcription model is missing. Rebuild Ditto’s voice resources.".into(),
+            );
+        }
+        let directory = tempfile::Builder::new()
+            .prefix("ditto-voice-")
+            .tempdir()
+            .map_err(|e| e.to_string())?;
+        let audio = directory.path().join("dictation.wav");
+        let path = std::ffi::CString::new(audio.to_string_lossy().as_bytes())
+            .map_err(|e| e.to_string())?;
+        if let Some(message) = owned(unsafe { ditto_record(path.as_ptr()) }) {
+            return Err(message);
+        }
+        *active = Some(Recording::Whisper {
+            _directory: directory,
+            audio,
+        });
+        Ok(false)
     }
-    let model_dir = resources(&app)?;
-    if !model_dir.join("ggml-base-q5_1.bin").is_file() {
-        return Err(
-            "The local transcription model is missing. Rebuild Ditto’s voice resources.".into(),
-        );
+    #[cfg(target_os = "windows")]
+    {
+        let model_dir = resources(&app)?;
+        if !model_dir.join("ggml-base-q5_1.bin").is_file() {
+            return Err(
+                "The local transcription model is missing. Rebuild Ditto’s voice resources.".into(),
+            );
+        }
+        let directory = tempfile::Builder::new()
+            .prefix("ditto-voice-")
+            .tempdir()
+            .map_err(|e| e.to_string())?;
+        let audio = directory.path().join("dictation.wav");
+        let recorder = win_rec::start()?;
+        *active = Some(Recording::Whisper {
+            _directory: directory,
+            audio,
+            recorder,
+        });
+        Ok(false)
     }
-    let directory = tempfile::Builder::new()
-        .prefix("ditto-voice-")
-        .tempdir()
-        .map_err(|e| e.to_string())?;
-    let audio = directory.path().join("dictation.wav");
-    let path =
-        std::ffi::CString::new(audio.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
-    if let Some(message) = owned(unsafe { ditto_record(path.as_ptr()) }) {
-        return Err(message);
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = app;
+        Err("Voice recording is not supported on this platform.".into())
     }
-    *active = Some(Recording::Whisper {
-        _directory: directory,
-        audio,
-    });
-    Ok(false)
 }
 #[tauri::command]
 pub async fn stop_recording(app: AppHandle, state: tauri::State<'_, VoiceState>) -> Result<String> {
@@ -123,6 +382,7 @@ pub async fn stop_recording(app: AppHandle, state: tauri::State<'_, VoiceState>)
         .take()
         .ok_or("Start a recording before transcribing.")?;
     let (directory, audio) = match recording {
+        #[cfg(target_os = "macos")]
         Recording::Live => {
             return tokio::task::spawn_blocking(|| {
                 owned(unsafe { ditto_live_stop() })
@@ -133,13 +393,27 @@ pub async fn stop_recording(app: AppHandle, state: tauri::State<'_, VoiceState>)
             .await
             .map_err(|e| format!("Transcription failed: {e}"));
         }
+        #[cfg(target_os = "macos")]
+        Recording::Whisper { _directory, audio } => {
+            unsafe { ditto_stop_recording() };
+            (_directory, audio)
+        }
+        #[cfg(target_os = "windows")]
+        Recording::Whisper {
+            _directory,
+            audio,
+            recorder,
+        } => {
+            win_rec::stop_and_write(recorder, &audio)?;
+            (_directory, audio)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         Recording::Whisper { _directory, audio } => (_directory, audio),
     };
-    unsafe { ditto_stop_recording() };
     let model_dir = resources(&app)?;
     tokio::task::spawn_blocking(move || {
         let output = directory.path().join("transcript");
-        let result = Command::new(model_dir.join("whisper-cli"))
+        let result = Command::new(model_dir.join(WHISPER_BIN))
             .args(["-m"])
             .arg(model_dir.join("ggml-base-q5_1.bin"))
             .args(["-f"])
@@ -162,8 +436,14 @@ pub async fn stop_recording(app: AppHandle, state: tauri::State<'_, VoiceState>)
 #[tauri::command]
 pub fn cancel_recording(state: tauri::State<'_, VoiceState>) -> Result<()> {
     match lock(&state)?.take() {
+        #[cfg(target_os = "macos")]
         Some(Recording::Live) => unsafe { ditto_live_cancel() },
+        #[cfg(target_os = "macos")]
         Some(Recording::Whisper { .. }) => unsafe { ditto_stop_recording() },
+        #[cfg(target_os = "windows")]
+        Some(Recording::Whisper { recorder, .. }) => win_rec::cancel(recorder),
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        Some(Recording::Whisper { .. }) => {}
         None => {}
     }
     Ok(())

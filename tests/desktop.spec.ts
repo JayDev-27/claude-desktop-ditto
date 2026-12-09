@@ -3189,7 +3189,7 @@ test("Downloads: ask each time, or save straight to a chosen folder", async ({ p
   expect(saved).toHaveLength(1);
   expect(saved[0]).toMatchObject({ name: "Show a greeting.md", folder: "/Users/ada/Exports" });
   expect(saved[0].content).toContain("Show a greeting");
-  await expect(page.getByRole("button", { name: "Show in Finder" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Show in (Finder|Explorer)/ })).toBeVisible();
   expect(await page.evaluate(() => (window as any).saveDialogs)).toHaveLength(1);
 });
 

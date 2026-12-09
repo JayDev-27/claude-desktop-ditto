@@ -85,9 +85,22 @@ fn credentials_path() -> Result<std::path::PathBuf, String> {
         std::process::id()
     )));
     #[cfg_attr(test, allow(unreachable_code))]
-    let home = std::env::var_os("HOME").ok_or("HOME is not set.")?;
-    Ok(std::path::PathBuf::from(home)
-        .join("Library/Application Support/dev.ditto.workspace/credentials.json"))
+    {
+        #[cfg(target_os = "macos")]
+        {
+            let home = crate::harness::home_dir().ok_or("HOME is not set.")?;
+            Ok(home.join("Library/Application Support/dev.ditto.workspace/credentials.json"))
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let base = std::env::var_os("APPDATA")
+                .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
+                .map(std::path::PathBuf::from)
+                .or_else(|| crate::harness::home_dir().map(|h| h.join(".config")))
+                .ok_or("Could not find your application data folder.")?;
+            Ok(base.join("dev.ditto.workspace/credentials.json"))
+        }
+    }
 }
 /// Held while the credentials file is read, changed and written back, so two
 /// saves at once (a connector sign-in and a key, say) never lose either one.
@@ -129,6 +142,7 @@ static MIGRATED: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
     std::sync::Mutex::new(None);
 fn secret(account: &str) -> Result<Option<String>, String> {
     let _lock = CREDENTIALS.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut map = read_credentials();
     if let Some(v) = map.get(account).and_then(Value::as_str) {
         return Ok(Some(v.to_owned()));
@@ -174,6 +188,7 @@ pub(crate) fn search_key() -> Option<String> {
 #[tauri::command]
 pub fn set_search_key(key: String) -> Result<(), String> {
     let _lock = CREDENTIALS.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut map = read_credentials();
     if key.trim().is_empty() {
         map.remove("search:brave");
@@ -190,6 +205,7 @@ pub fn has_search_key() -> bool {
 pub fn set_key(provider: Provider, key: String) -> Result<(), String> {
     let account = provider.credential_id()?;
     let _lock = CREDENTIALS.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut map = read_credentials();
     if key.trim().is_empty() {
         map.remove(&account);
@@ -524,6 +540,7 @@ pub(crate) fn set_extension_secrets(
     values: &[(String, String)],
 ) -> Result<(), String> {
     let _lock = CREDENTIALS.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut map = read_credentials();
     let prefix = format!("ext:{extension}:");
     map.retain(|k, _| !k.starts_with(&prefix));
@@ -547,6 +564,7 @@ pub fn set_connector_token(id: String, token: String) -> Result<(), String> {
         return Err("Invalid connector.".into());
     }
     let _lock = CREDENTIALS.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut map = read_credentials();
     let account = format!("connector:{id}");
     if token.trim().is_empty() {
@@ -565,6 +583,7 @@ pub(crate) fn credential(account: &str) -> Option<Value> {
 /// Save or (with `None`) forget a credential record.
 pub(crate) fn set_credential(account: &str, value: Option<Value>) -> Result<(), String> {
     let _lock = CREDENTIALS.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut map = read_credentials();
     match value {
         Some(v) => map.insert(account.to_owned(), v),

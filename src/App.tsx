@@ -165,6 +165,8 @@ import {
   type SlashItem,
 } from "./ClaudeCode";
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+const isWindows = /\bWin/i.test(navigator.platform) || /\bWindows\b/i.test(navigator.userAgent);
+const revealLabel = isWindows ? "Show in Explorer" : "Show in Finder";
 /** How many messages a chat renders at first, and how many each "Show earlier" adds. */
 const MESSAGE_WINDOW = 60;
 /** Claude's new-chat starter chips and the prompts each one suggests. */
@@ -739,8 +741,8 @@ export function App({
       const prefs = ref.current.settings;
       if (prefs.downloads !== "folder") return native<boolean>("export_text", { name, content });
       return native<string>("save_download", { name, content, folder: prefs.downloadFolder || "" }).then((path) => {
-        notify(`Saved ${path.split("/").pop()}`, {
-          label: "Show in Finder",
+        notify(`Saved ${path.split(/[\\/]/).pop()}`, {
+          label: revealLabel,
           run: () => native("reveal_path", { path, app: "finder" }).catch((e) => notify(String(e))),
         });
         return false;
@@ -3206,7 +3208,7 @@ export function App({
         ...(desktop
           ? ([
               {
-                label: "Show in Finder",
+                label: revealLabel,
                 icon: <Folder />,
                 onSelect: () => native("reveal_path", { path, app: "finder" }).catch((e) => notify(String(e))),
               },
@@ -4699,10 +4701,12 @@ export function App({
                     shortcut: isMac ? "⌘U" : "Ctrl U",
                     onSelect: () => void upload(),
                   },
-                  ...(isMac && desktop
+                  ...((isMac || isWindows) && desktop
                     ? ([
                         { label: "Take a screenshot", icon: <Camera />, onSelect: () => void screenshot() },
-                        { label: "Current browser tab", icon: <Globe />, onSelect: () => void browserTab() },
+                        ...(isMac
+                          ? [{ label: "Current browser tab", icon: <Globe />, onSelect: () => void browserTab() }]
+                          : []),
                       ] as MenuItem[])
                     : []),
                   ...(mode !== "chat"
@@ -6658,10 +6662,13 @@ export function App({
                       <button
                         key={f}
                         className="cowork-file"
-                        title="Show in Finder"
+                        title={revealLabel}
                         onClick={() =>
                           native("reveal_path", {
-                            path: f.startsWith("/") || !thread.root ? f : thread.root.replace(/\/$/, "") + "/" + f,
+                            path:
+                              /^[a-zA-Z]:/.test(f) || f.startsWith("/") || f.startsWith("\\") || !thread.root
+                                ? f
+                                : thread.root.replace(/[\\/]$/, "") + "/" + f,
                             app: "finder",
                           }).catch((e) => notify(String(e)))
                         }

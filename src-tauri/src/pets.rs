@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 fn codex_home() -> Option<PathBuf> {
     std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex")))
+        .or_else(|| crate::harness::home_dir().map(|h| h.join(".codex")))
 }
 
 /// Find the sprite sheet a Codex pet folder points at. `pet.json` may name it;

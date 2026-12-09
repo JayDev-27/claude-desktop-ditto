@@ -137,7 +137,11 @@ pub fn unpack(bundle: &Path, dest: &Path) -> Result<()> {
 /// Fills `${__dirname}`, `${HOME}` and the like, and non-sensitive
 /// `${user_config.x}` values; sensitive ones stay as placeholders.
 pub fn fill(s: &str, dir: &Path, values: &Map<String, Value>, secret: &[String]) -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = std::env::var("HOME")
+        .ok()
+        .filter(|h| !h.is_empty())
+        .or_else(|| std::env::var("USERPROFILE").ok().filter(|h| !h.is_empty()))
+        .unwrap_or_default();
     // Settings first, so a default like `${HOME}/Notes` expands below.
     let mut out = s.to_owned();
     for (k, v) in values {
@@ -370,10 +374,7 @@ mod tests {
         values.insert("api_key".into(), json!("sk-123"));
         values.insert("units".into(), json!("imperial"));
         let v = server(&m, &dest, &values).unwrap();
-        assert_eq!(
-            v["command"],
-            dest.join("server/run").to_string_lossy().as_ref()
-        );
+        assert_eq!(v["command"], format!("{}/server/run", dest.display()));
         assert_eq!(
             v["args"],
             json!(["--units", "imperial", "--key=${user_config.api_key}"])
@@ -405,7 +406,7 @@ for line in sys.stdin:
             "manifest_version": "0.3", "name": "notes", "display_name": "Notes", "version": "1.0.0",
             "icon": "icon.svg",
             "server": {"type": "python", "entry_point": "server.py",
-                "mcp_config": {"command": "python3", "args": ["-u", "${__dirname}/server.py", "${user_config.folder}"],
+                "mcp_config": {"command": if cfg!(windows) { "python" } else { "python3" }, "args": ["-u", "${__dirname}/server.py", "${user_config.folder}"],
                     "env": {"NOTES_KEY": "${user_config.key}"}}},
             "user_config": {
                 "key": {"type": "string", "title": "Key", "required": true, "sensitive": true},

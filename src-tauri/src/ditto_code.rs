@@ -79,9 +79,7 @@ export default function (pi: any) {
 "#;
 
 fn home() -> std::path::PathBuf {
-    std::env::var_os("HOME")
-        .map(Into::into)
-        .unwrap_or_else(std::env::temp_dir)
+    crate::harness::home_dir().unwrap_or_else(std::env::temp_dir)
 }
 
 /// One-line summary of a tool step for Ditto's activity list.
@@ -199,7 +197,7 @@ pub async fn run(
         .env("DITTO_GATEWAY_KEY", &g.token)
         .env("DITTO_PERMISSION_MODE", &mode);
     crate::claude::clean_env(&mut cmd);
-    cmd.process_group(0)
+    crate::harness::configure_child(&mut cmd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -207,7 +205,7 @@ pub async fn run(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Could not start Pi: {e}"))?;
-    let pid = child.id().ok_or("Missing process id.")?;
+    let guard = crate::harness::track_child(&child)?;
     let mut w = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let stderr = child.stderr.take().unwrap();
@@ -338,16 +336,12 @@ pub async fn run(
     }
     .await;
     drop(w);
-    unsafe {
-        libc::kill(-(pid as i32), libc::SIGTERM);
-    }
+    guard.terminate(false);
     if tokio::time::timeout(std::time::Duration::from_secs(3), child.wait())
         .await
         .is_err()
     {
-        unsafe {
-            libc::kill(-(pid as i32), libc::SIGKILL);
-        }
+        guard.terminate(true);
         let _ = child.wait().await;
     }
     let tail = diagnostics.await.unwrap_or_default();

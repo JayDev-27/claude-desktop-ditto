@@ -1,11 +1,12 @@
 use serde::Serialize;
 use serde_json::Value;
+#[cfg(target_os = "macos")]
+use std::process::Command;
 use std::{
     collections::HashSet,
     fs,
     io::Write,
     path::{Component, Path, PathBuf},
-    process::Command,
     sync::Mutex,
 };
 use tauri::{AppHandle, Manager, State};
@@ -17,6 +18,15 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 fn dir<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<PathBuf> {
+    #[cfg(all(test, target_os = "windows"))]
+    let dir = {
+        let _ = app;
+        home_dir()
+            .join("AppData")
+            .join("Roaming")
+            .join("dev.ditto.workspace")
+    };
+    #[cfg(not(all(test, target_os = "windows")))]
     let dir = app.path().app_data_dir().map_err(err)?;
     fs::create_dir_all(&dir).map_err(err)?;
     Ok(dir)
@@ -309,30 +319,837 @@ pub(crate) fn document_text(p: &Path) -> Result<Option<String>> {
     if p.metadata().map_err(err)?.len() > 50 * 1024 * 1024 {
         return Ok(None);
     }
-    let ext = p
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let out = match ext.as_str() {
-        "docx" | "doc" | "rtf" | "odt" => Command::new("/usr/bin/textutil")
-            .args(["-convert", "txt", "-stdout"])
-            .arg(p)
-            .output(),
-        "pdf" => Command::new("/usr/bin/osascript")
-            .args([
-                "-l",
-                "JavaScript",
-                "-e",
-                "ObjC.import('PDFKit'); function run(a) { const d = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(a[0])); return d.isNil() || d.string.isNil() ? '' : d.string.js }",
-            ])
-            .arg(p)
-            .output(),
-        _ => return Ok(None),
+    #[cfg(target_os = "macos")]
+    {
+        let ext = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let out = match ext.as_str() {
+            "docx" | "doc" | "rtf" | "odt" => Command::new("/usr/bin/textutil")
+                .args(["-convert", "txt", "-stdout"])
+                .arg(p)
+                .output(),
+            "pdf" => Command::new("/usr/bin/osascript")
+                .args([
+                    "-l",
+                    "JavaScript",
+                    "-e",
+                    "ObjC.import('PDFKit'); function run(a) { const d = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(a[0])); return d.isNil() || d.string.isNil() ? '' : d.string.js }",
+                ])
+                .arg(p)
+                .output(),
+            _ => return Ok(None),
+        }
+        .map_err(err)?;
+        let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        Ok((out.status.success() && !text.is_empty())
+            .then(|| text.chars().take(2_000_000).collect()))
     }
-    .map_err(err)?;
-    let text = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    Ok((out.status.success() && !text.is_empty()).then(|| text.chars().take(2_000_000).collect()))
+    #[cfg(not(target_os = "macos"))]
+    {
+        let ext = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let text = match ext.as_str() {
+            "docx" => extract_zip_xml(p, "word/document.xml")?,
+            "odt" => extract_zip_xml(p, "content.xml")?,
+            "rtf" => extract_rtf(p)?,
+            "pdf" => extract_pdf(p)?,
+            _ => return Ok(None),
+        };
+        let trimmed = text.trim();
+        Ok((!trimmed.is_empty()).then(|| trimmed.chars().take(2_000_000).collect()))
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn extract_zip_xml(p: &Path, entry_name: &str) -> Result<String> {
+    use std::io::Read;
+    let file = fs::File::open(p).map_err(err)?;
+    let mut archive = zip::ZipArchive::new(file).map_err(err)?;
+    let Ok(mut entry) = archive.by_name(entry_name) else {
+        return Ok(String::new());
+    };
+    let mut xml = String::new();
+    entry
+        .by_ref()
+        .take(10 * 1024 * 1024)
+        .read_to_string(&mut xml)
+        .map_err(err)?;
+    Ok(strip_xml_tags(&xml))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn strip_xml_tags(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len() / 2);
+    let mut in_tag = false;
+    let mut tag = String::new();
+    for ch in xml.chars() {
+        match ch {
+            '<' => {
+                in_tag = true;
+                tag.clear();
+            }
+            '>' => {
+                in_tag = false;
+                let name = tag
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("")
+                    .trim_end_matches('/');
+                if matches!(name, "/w:p" | "/text:p" | "w:br" | "text:line-break") {
+                    out.push('\n');
+                } else if matches!(name, "w:tab" | "text:tab") {
+                    out.push('\t');
+                }
+            }
+            _ if in_tag => tag.push(ch),
+            _ => out.push(ch),
+        }
+    }
+    decode_xml_entities(&out)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn decode_xml_entities(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        let after = &rest[amp + 1..];
+        if let Some(semi) = after.find(';').filter(|&i| i <= 12) {
+            let entity = &after[..semi];
+            let decoded = match entity {
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                "amp" => Some('&'),
+                _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                    u32::from_str_radix(&entity[2..], 16)
+                        .ok()
+                        .and_then(char::from_u32)
+                }
+                _ if entity.starts_with('#') => {
+                    entity[1..].parse::<u32>().ok().and_then(char::from_u32)
+                }
+                _ => None,
+            };
+            if let Some(ch) = decoded {
+                out.push(ch);
+                rest = &after[semi + 1..];
+                continue;
+            }
+        }
+        out.push('&');
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(not(target_os = "macos"))]
+fn extract_rtf(p: &Path) -> Result<String> {
+    let raw = fs::read_to_string(p).unwrap_or_default();
+    let mut out = String::with_capacity(raw.len() / 2);
+    let mut chars = raw.chars().peekable();
+    let mut uc_stack: Vec<usize> = vec![1];
+    let mut skip_depth: Option<usize> = None;
+    let mut skip_chars: usize = 0;
+    while let Some(c) = chars.next() {
+        match c {
+            '{' => {
+                let cur_uc = *uc_stack.last().unwrap_or(&1);
+                uc_stack.push(cur_uc);
+            }
+            '}' => {
+                if skip_depth.is_some_and(|d| uc_stack.len() <= d) {
+                    skip_depth = None;
+                }
+                if uc_stack.len() > 1 {
+                    uc_stack.pop();
+                }
+            }
+            '\\' => {
+                if let Some(&next) = chars.peek() {
+                    if matches!(next, '\\' | '{' | '}') {
+                        chars.next();
+                        if skip_depth.is_none() {
+                            if skip_chars > 0 {
+                                skip_chars -= 1;
+                            } else {
+                                out.push(next);
+                            }
+                        }
+                        continue;
+                    }
+                    if next == '\'' {
+                        chars.next();
+                        let h1 = chars.next();
+                        let h2 = chars.next();
+                        if let (Some(a), Some(b)) = (h1, h2) {
+                            if let Ok(byte) = u8::from_str_radix(&format!("{a}{b}"), 16) {
+                                if skip_depth.is_none() {
+                                    if skip_chars > 0 {
+                                        skip_chars -= 1;
+                                    } else {
+                                        out.push(byte as char);
+                                    }
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                    if next == '*' {
+                        chars.next();
+                        if skip_depth.is_none() {
+                            skip_depth = Some(uc_stack.len());
+                        }
+                        continue;
+                    }
+                    if !next.is_ascii_alphabetic() {
+                        chars.next();
+                        if next == '~' && skip_depth.is_none() {
+                            if skip_chars > 0 {
+                                skip_chars -= 1;
+                            } else {
+                                out.push(' ');
+                            }
+                        }
+                        continue;
+                    }
+                    let mut word = String::new();
+                    while let Some(&ch) = chars.peek() {
+                        if ch.is_ascii_alphabetic() {
+                            word.push(ch);
+                            chars.next();
+                        } else {
+                            break;
+                        }
+                    }
+                    let mut param = String::new();
+                    while let Some(&ch) = chars.peek() {
+                        if ch.is_ascii_digit() || (param.is_empty() && ch == '-') {
+                            param.push(ch);
+                            chars.next();
+                        } else {
+                            break;
+                        }
+                    }
+                    if chars.peek() == Some(&' ') {
+                        chars.next();
+                    }
+                    if word == "uc" {
+                        if let Ok(n) = param.parse::<usize>() {
+                            if let Some(top) = uc_stack.last_mut() {
+                                *top = n;
+                            }
+                        }
+                    } else if word == "u" && skip_depth.is_none() {
+                        if let Ok(n) = param.parse::<i32>() {
+                            let cp = if n < 0 { (n + 65536) as u32 } else { n as u32 };
+                            if let Some(ch) = char::from_u32(cp) {
+                                out.push(ch);
+                            }
+                            skip_chars = *uc_stack.last().unwrap_or(&1);
+                        }
+                    } else if matches!(
+                        word.as_str(),
+                        "fonttbl" | "colortbl" | "stylesheet" | "info" | "pict" | "object"
+                    ) && skip_depth.is_none()
+                    {
+                        skip_depth = Some(uc_stack.len());
+                    } else if matches!(word.as_str(), "par" | "line") && skip_depth.is_none() {
+                        out.push('\n');
+                    } else if word == "tab" && skip_depth.is_none() {
+                        out.push('\t');
+                    }
+                }
+            }
+            '\r' | '\n' => {}
+            _ if skip_depth.is_none() => {
+                if skip_chars > 0 {
+                    skip_chars -= 1;
+                } else {
+                    out.push(c);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn extract_pdf(p: &Path) -> Result<String> {
+    const MAX_PDF_CHARS: usize = 2_000_000;
+    const MAX_TOTAL_DECODED: usize = 32 * 1024 * 1024;
+    let data = fs::read(p).map_err(err)?;
+    let mut out = String::new();
+    let mut pos = 0usize;
+    let mut total_decoded = 0usize;
+    let mut char_count = 0usize;
+    while let Some(rel) = find_bytes(&data[pos..], b"stream") {
+        if char_count >= MAX_PDF_CHARS || total_decoded >= MAX_TOTAL_DECODED {
+            break;
+        }
+        let kw_pos = pos + rel;
+        let after_kw = kw_pos + b"stream".len();
+        let data_start = if data.get(after_kw..after_kw + 2) == Some(b"\r\n") {
+            after_kw + 2
+        } else if data.get(after_kw) == Some(&b'\n') || data.get(after_kw) == Some(&b'\r') {
+            after_kw + 1
+        } else {
+            pos = after_kw;
+            continue;
+        };
+        let Some(end_rel) = find_bytes(&data[data_start..], b"endstream") else {
+            break;
+        };
+        let mut data_end = data_start + end_rel;
+        while data_end > data_start && matches!(data[data_end - 1], b'\n' | b'\r') {
+            data_end -= 1;
+        }
+        let is_flate = stream_dictionary(&data, kw_pos)
+            .is_some_and(|dict| find_bytes(dict, b"/FlateDecode").is_some());
+        let raw_stream = &data[data_start..data_end];
+        let decoded: Vec<u8> = if is_flate {
+            inflate_zlib(raw_stream).unwrap_or_default()
+        } else {
+            raw_stream.to_vec()
+        };
+        total_decoded += decoded.len();
+        if total_decoded > MAX_TOTAL_DECODED {
+            break;
+        }
+        if !decoded.is_empty() {
+            extract_pdf_text_ops(&decoded, &mut out, &mut char_count, MAX_PDF_CHARS);
+        }
+        pos = data_start + end_rel + b"endstream".len();
+    }
+    Ok(out)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn stream_dictionary(data: &[u8], kw_pos: usize) -> Option<&[u8]> {
+    let mut end = kw_pos;
+    while end > 0 && data[end - 1].is_ascii_whitespace() {
+        end -= 1;
+    }
+    if end < 2 || &data[end - 2..end] != b">>" {
+        return None;
+    }
+    let mut depth = 1usize;
+    let mut i = end - 2;
+    let floor = kw_pos.saturating_sub(4096);
+    while i >= floor + 2 {
+        if &data[i - 2..i] == b">>" {
+            depth += 1;
+            i -= 2;
+        } else if &data[i - 2..i] == b"<<" {
+            depth -= 1;
+            if depth == 0 {
+                return Some(&data[i - 2..end]);
+            }
+            i -= 2;
+        } else {
+            i -= 1;
+        }
+    }
+    if i >= 2 && &data[..2] == b"<<" && depth == 1 {
+        return Some(&data[..end]);
+    }
+    None
+}
+
+#[cfg(not(target_os = "macos"))]
+fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn push_bounded(out: &mut String, text: &str, char_count: &mut usize, max_chars: usize) {
+    for ch in text.chars() {
+        if *char_count >= max_chars {
+            break;
+        }
+        out.push(ch);
+        *char_count += 1;
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn extract_pdf_text_ops(stream: &[u8], out: &mut String, char_count: &mut usize, max_chars: usize) {
+    let mut i = 0usize;
+    let mut in_text = false;
+    while i < stream.len() && *char_count < max_chars {
+        let b = stream[i];
+        if b == b'B' && stream.get(i..i + 2) == Some(b"BT") && is_pdf_sep(stream, i + 2) {
+            in_text = true;
+            i += 2;
+            continue;
+        }
+        if b == b'E' && stream.get(i..i + 2) == Some(b"ET") && is_pdf_sep(stream, i + 2) {
+            if in_text && !out.ends_with('\n') && !out.is_empty() {
+                push_bounded(out, "\n", char_count, max_chars);
+            }
+            in_text = false;
+            i += 2;
+            continue;
+        }
+        if !in_text {
+            i += 1;
+            continue;
+        }
+        if b == b'(' {
+            let (s, next) = parse_pdf_literal(stream, i);
+            i = next;
+            if next_pdf_op_is_show(stream, i) {
+                push_bounded(out, &s, char_count, max_chars);
+            }
+            continue;
+        }
+        if b == b'<' && stream.get(i + 1) != Some(&b'<') {
+            let (s, next) = parse_pdf_hex(stream, i);
+            i = next;
+            if next_pdf_op_is_show(stream, i) {
+                push_bounded(out, &s, char_count, max_chars);
+            }
+            continue;
+        }
+        if b == b'[' {
+            i += 1;
+            let mut chunk = String::new();
+            while i < stream.len() && stream[i] != b']' {
+                if stream[i] == b'(' {
+                    let (s, next) = parse_pdf_literal(stream, i);
+                    chunk.push_str(&s);
+                    i = next;
+                } else if stream[i] == b'<' && stream.get(i + 1) != Some(&b'<') {
+                    let (s, next) = parse_pdf_hex(stream, i);
+                    chunk.push_str(&s);
+                    i = next;
+                } else if stream[i] == b'-' || stream[i].is_ascii_digit() {
+                    let start = i;
+                    if stream[i] == b'-' {
+                        i += 1;
+                    }
+                    while i < stream.len() && (stream[i].is_ascii_digit() || stream[i] == b'.') {
+                        i += 1;
+                    }
+                    if let Ok(num) = std::str::from_utf8(&stream[start..i])
+                        .unwrap_or("")
+                        .parse::<f32>()
+                    {
+                        if num < -120.0 && !chunk.ends_with(' ') {
+                            chunk.push(' ');
+                        }
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+            if i < stream.len() && stream[i] == b']' {
+                i += 1;
+            }
+            if next_pdf_op_is_show(stream, i) {
+                push_bounded(out, &chunk, char_count, max_chars);
+            }
+            continue;
+        }
+        if b == b'T'
+            && matches!(stream.get(i + 1), Some(b'd' | b'D' | b'*'))
+            && !out.ends_with('\n')
+            && !out.is_empty()
+        {
+            push_bounded(out, "\n", char_count, max_chars);
+            i += 2;
+            continue;
+        }
+        i += 1;
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn parse_pdf_hex(buf: &[u8], mut i: usize) -> (String, usize) {
+    i += 1; // skip '<'
+    let mut nibbles = Vec::new();
+    while i < buf.len() && buf[i] != b'>' {
+        let c = buf[i];
+        if let Some(v) = match c {
+            b'0'..=b'9' => Some(c - b'0'),
+            b'a'..=b'f' => Some(c - b'a' + 10),
+            b'A'..=b'F' => Some(c - b'A' + 10),
+            _ => None,
+        } {
+            nibbles.push(v);
+        }
+        i += 1;
+    }
+    if i < buf.len() && buf[i] == b'>' {
+        i += 1;
+    }
+    if nibbles.len() % 2 == 1 {
+        nibbles.push(0);
+    }
+    let bytes: Vec<u8> = nibbles
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| (p[0] << 4) | p[1])
+        .collect();
+    let text = if bytes.starts_with(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_be_bytes(*c))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    (text, i)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_pdf_sep(buf: &[u8], idx: usize) -> bool {
+    buf.get(idx)
+        .is_none_or(|c| c.is_ascii_whitespace() || matches!(c, b'(' | b'[' | b'/' | b'<'))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn next_pdf_op_is_show(buf: &[u8], mut i: usize) -> bool {
+    while i < buf.len() && buf[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    matches!(buf.get(i..i + 2), Some(b"Tj" | b"TJ")) || matches!(buf.get(i), Some(b'\'' | b'"'))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn parse_pdf_literal(buf: &[u8], mut i: usize) -> (String, usize) {
+    i += 1; // skip '('
+    let mut bytes = Vec::new();
+    let mut depth = 1usize;
+    while i < buf.len() && depth > 0 {
+        match buf[i] {
+            b'\\' => {
+                i += 1;
+                if i >= buf.len() {
+                    break;
+                }
+                match buf[i] {
+                    b'n' => bytes.push(b'\n'),
+                    b'r' => bytes.push(b'\r'),
+                    b't' => bytes.push(b'\t'),
+                    b'b' => bytes.push(0x08),
+                    b'f' => bytes.push(0x0c),
+                    b'(' | b')' | b'\\' => bytes.push(buf[i]),
+                    b'\r' => {
+                        if buf.get(i + 1) == Some(&b'\n') {
+                            i += 1;
+                        }
+                    }
+                    b'\n' => {}
+                    c if (b'0'..=b'7').contains(&c) => {
+                        let mut val = (c - b'0') as u16;
+                        for _ in 0..2 {
+                            if let Some(&d) = buf.get(i + 1) {
+                                if (b'0'..=b'7').contains(&d) {
+                                    val = val * 8 + (d - b'0') as u16;
+                                    i += 1;
+                                    continue;
+                                }
+                            }
+                            break;
+                        }
+                        bytes.push((val & 0xFF) as u8);
+                    }
+                    other => bytes.push(other),
+                }
+                i += 1;
+            }
+            b'(' => {
+                depth += 1;
+                bytes.push(b'(');
+                i += 1;
+            }
+            b')' => {
+                depth -= 1;
+                if depth > 0 {
+                    bytes.push(b')');
+                }
+                i += 1;
+            }
+            other => {
+                bytes.push(other);
+                i += 1;
+            }
+        }
+    }
+    let text = if bytes.starts_with(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_be_bytes(*c))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    (text, i)
+}
+
+/// Minimal pure-Rust zlib + RFC 1951 deflate decompressor for PDF `/FlateDecode` streams.
+#[cfg(not(target_os = "macos"))]
+fn inflate_zlib(input: &[u8]) -> Option<Vec<u8>> {
+    if input.len() < 2 {
+        return None;
+    }
+    let cmf = input[0];
+    let flg = input[1];
+    if (cmf & 0x0F) != 8 || !((cmf as u16) * 256 + (flg as u16)).is_multiple_of(31) {
+        return None;
+    }
+    let mut start = 2usize;
+    if (flg & 0x20) != 0 {
+        start += 4;
+    }
+    if start >= input.len() {
+        return None;
+    }
+    inflate_raw(&input[start..])
+}
+
+#[cfg(not(target_os = "macos"))]
+struct BitReader<'a> {
+    data: &'a [u8],
+    pos: usize,
+    bit_buf: u32,
+    bit_count: u8,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl<'a> BitReader<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self {
+            data,
+            pos: 0,
+            bit_buf: 0,
+            bit_count: 0,
+        }
+    }
+    fn ensure(&mut self, n: u8) -> Option<()> {
+        while self.bit_count < n {
+            let b = *self.data.get(self.pos)?;
+            self.pos += 1;
+            self.bit_buf |= (b as u32) << self.bit_count;
+            self.bit_count += 8;
+        }
+        Some(())
+    }
+    fn read_bits(&mut self, n: u8) -> Option<u32> {
+        if n == 0 {
+            return Some(0);
+        }
+        self.ensure(n)?;
+        let val = self.bit_buf & ((1u32 << n) - 1);
+        self.bit_buf >>= n;
+        self.bit_count -= n;
+        Some(val)
+    }
+    fn align_byte(&mut self) {
+        let drop = self.bit_count % 8;
+        self.bit_buf >>= drop;
+        self.bit_count -= drop;
+    }
+    fn read_u16_le(&mut self) -> Option<u16> {
+        self.align_byte();
+        let lo = self.read_bits(8)? as u16;
+        let hi = self.read_bits(8)? as u16;
+        Some(lo | (hi << 8))
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+struct HuffTree {
+    counts: [u16; 16],
+    symbols: Vec<u16>,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl HuffTree {
+    fn build(lengths: &[u8]) -> Option<Self> {
+        let mut counts = [0u16; 16];
+        for &l in lengths {
+            if l as usize >= 16 {
+                return None;
+            }
+            if l > 0 {
+                counts[l as usize] += 1;
+            }
+        }
+        let mut offs = [0u16; 16];
+        let mut sum = 0u16;
+        for bits in 1..16 {
+            offs[bits] = sum;
+            sum = sum.checked_add(counts[bits])?;
+        }
+        let mut symbols = vec![0u16; sum as usize];
+        for (sym, &l) in lengths.iter().enumerate() {
+            if l > 0 {
+                let idx = offs[l as usize] as usize;
+                offs[l as usize] += 1;
+                symbols[idx] = sym as u16;
+            }
+        }
+        Some(Self { counts, symbols })
+    }
+    fn decode(&self, r: &mut BitReader<'_>) -> Option<u16> {
+        let mut code = 0i32;
+        let mut first = 0i32;
+        let mut index = 0i32;
+        for len in 1..=15 {
+            code |= r.read_bits(1)? as i32;
+            let count = self.counts[len] as i32;
+            if code - count < first {
+                return self.symbols.get((index + (code - first)) as usize).copied();
+            }
+            index += count;
+            first += count;
+            first <<= 1;
+            code <<= 1;
+        }
+        None
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn inflate_raw(data: &[u8]) -> Option<Vec<u8>> {
+    const MAX_OUT: usize = 8 * 1024 * 1024;
+    const LEN_BASE: [u16; 29] = [
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
+        131, 163, 195, 227, 258,
+    ];
+    const LEN_EXT: [u8; 29] = [
+        0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+    ];
+    const DIST_BASE: [u16; 30] = [
+        1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
+        2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+    ];
+    const DIST_EXT: [u8; 30] = [
+        0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12,
+        13, 13,
+    ];
+    const CL_ORDER: [usize; 19] = [
+        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+    ];
+
+    let mut r = BitReader::new(data);
+    let mut out = Vec::new();
+    loop {
+        let bfinal = r.read_bits(1)?;
+        let btype = r.read_bits(2)?;
+        match btype {
+            0 => {
+                let len = r.read_u16_le()? as usize;
+                let nlen = r.read_u16_le()? as usize;
+                if len ^ nlen != 0xFFFF || out.len() + len > MAX_OUT {
+                    return None;
+                }
+                for _ in 0..len {
+                    out.push(r.read_bits(8)? as u8);
+                }
+            }
+            1 | 2 => {
+                let (lit_tree, dist_tree) = if btype == 1 {
+                    let mut lit_len = [0u8; 288];
+                    lit_len[..=143].fill(8);
+                    lit_len[144..=255].fill(9);
+                    lit_len[256..=279].fill(7);
+                    lit_len[280..=287].fill(8);
+                    let dist_len = [5u8; 32];
+                    (HuffTree::build(&lit_len)?, HuffTree::build(&dist_len)?)
+                } else {
+                    let hlit = r.read_bits(5)? as usize + 257;
+                    let hdist = r.read_bits(5)? as usize + 1;
+                    let hclen = r.read_bits(4)? as usize + 4;
+                    let mut cl_len = [0u8; 19];
+                    for i in 0..hclen {
+                        cl_len[CL_ORDER[i]] = r.read_bits(3)? as u8;
+                    }
+                    let cl_tree = HuffTree::build(&cl_len)?;
+                    let total = hlit + hdist;
+                    let mut lengths = Vec::with_capacity(total);
+                    while lengths.len() < total {
+                        let sym = cl_tree.decode(&mut r)?;
+                        match sym {
+                            0..=15 => lengths.push(sym as u8),
+                            16 => {
+                                let rep = r.read_bits(2)? as usize + 3;
+                                let prev = *lengths.last()?;
+                                lengths.resize((lengths.len() + rep).min(total), prev);
+                            }
+                            17 => {
+                                let rep = r.read_bits(3)? as usize + 3;
+                                lengths.resize((lengths.len() + rep).min(total), 0);
+                            }
+                            18 => {
+                                let rep = r.read_bits(7)? as usize + 11;
+                                lengths.resize((lengths.len() + rep).min(total), 0);
+                            }
+                            _ => return None,
+                        }
+                    }
+                    (
+                        HuffTree::build(&lengths[..hlit])?,
+                        HuffTree::build(&lengths[hlit..])?,
+                    )
+                };
+                loop {
+                    let sym = lit_tree.decode(&mut r)?;
+                    match sym {
+                        0..=255 => {
+                            if out.len() >= MAX_OUT {
+                                return None;
+                            }
+                            out.push(sym as u8);
+                        }
+                        256 => break,
+                        257..=285 => {
+                            let idx = (sym - 257) as usize;
+                            let len = LEN_BASE[idx] as usize + r.read_bits(LEN_EXT[idx])? as usize;
+                            let d_sym = dist_tree.decode(&mut r)? as usize;
+                            if d_sym >= 30 {
+                                return None;
+                            }
+                            let dist =
+                                DIST_BASE[d_sym] as usize + r.read_bits(DIST_EXT[d_sym])? as usize;
+                            if dist == 0 || dist > out.len() || out.len() + len > MAX_OUT {
+                                return None;
+                            }
+                            for _ in 0..len {
+                                let b = out[out.len() - dist];
+                                out.push(b);
+                            }
+                        }
+                        _ => return None,
+                    }
+                }
+            }
+            _ => return None,
+        }
+        if bfinal == 1 {
+            break;
+        }
+    }
+    Some(out)
 }
 #[tauri::command]
 pub fn apply_edit(
@@ -375,11 +1192,53 @@ pub async fn take_screenshot(app: AppHandle) -> Result<Option<Attachment>> {
     }
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let file = dir.path().join("screenshot.png");
+    #[cfg(target_os = "macos")]
     let status = tokio::process::Command::new("/usr/sbin/screencapture")
         .args(["-i", "-x", "-t", "png"])
         .arg(&file)
         .status()
         .await;
+    #[cfg(target_os = "windows")]
+    let status = {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let script = r#"
+Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class Dpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
+[void][Dpi]::SetProcessDPIAware()
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+$bmp = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+$path = $env:DITTO_SCREENSHOT_PATH
+$bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+$g.Dispose()
+if ((Get-Item $path).Length -gt 3145728 -and ($bmp.Width -gt 2000 -or $bmp.Height -gt 2000)) {
+    $scale = [Math]::Min(2000.0 / $bmp.Width, 2000.0 / $bmp.Height)
+    $w = [int][Math]::Round($bmp.Width * $scale)
+    $h = [int][Math]::Round($bmp.Height * $scale)
+    $scaled = New-Object System.Drawing.Bitmap($w, $h)
+    $sg = [System.Drawing.Graphics]::FromImage($scaled)
+    $sg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $sg.DrawImage($bmp, 0, 0, $w, $h)
+    $scaled.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+    $sg.Dispose()
+    $scaled.Dispose()
+}
+$bmp.Dispose()
+"#;
+        tokio::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .env("DITTO_SCREENSHOT_PATH", &file)
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .await
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let status: std::io::Result<std::process::ExitStatus> = Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "Screenshots are not supported on this platform.",
+    ));
     if let Some(w) = &main {
         let _ = w.show();
         let _ = w.set_focus();
@@ -389,6 +1248,7 @@ pub async fn take_screenshot(app: AppHandle) -> Result<Option<Attachment>> {
         return Ok(None);
     }
     // Large Retina captures are scaled down to stay under the 4 MiB image limit.
+    #[cfg(target_os = "macos")]
     if std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0) > 3 * 1024 * 1024 {
         let _ = tokio::process::Command::new("/usr/bin/sips")
             .args(["-Z", "2000"])
@@ -509,7 +1369,8 @@ pub async fn git_diff(root: String, ws: State<'_, Workspaces>) -> Result<String>
     use tokio::process::Command;
     let p = ws.root(&root)?;
     let run = |args: &'static [&'static str]| {
-        let mut cmd = Command::new("/usr/bin/git");
+        let git_bin = if cfg!(windows) { "git" } else { "/usr/bin/git" };
+        let mut cmd = Command::new(git_bin);
         cmd.current_dir(&p)
             .args(["-c", "core.fsmonitor=false", "-c", "core.pager=cat"])
             .args(args)
@@ -593,6 +1454,52 @@ mod tests {
             "new"
         );
     }
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn reads_docx_and_rtf_documents() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let docx = dir.path().join("plan.docx");
+        {
+            let file = std::fs::File::create(&docx).unwrap();
+            let mut zw = zip::ZipWriter::new(file);
+            zw.start_file(
+                "word/document.xml",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            zw.write_all(
+                br#"<w:document><w:body><w:p><w:pPr><w:jc/></w:pPr><w:r><w:t>Quarterly&#8217;s<w:tab/>plan</w:t></w:r></w:p><w:p><w:r><w:t>Ship connectors &amp; docs &amp;amp;lt;tag&amp;amp;gt;.</w:t></w:r></w:p></w:body></w:document>"#,
+            )
+            .unwrap();
+            zw.finish().unwrap();
+        }
+        let doc_text = super::document_text(&docx).unwrap().unwrap();
+        assert_eq!(
+            doc_text,
+            "Quarterly\u{2019}s\tplan\nShip connectors & docs &amp;lt;tag&amp;gt;."
+        );
+
+        let rtf = dir.path().join("note.rtf");
+        std::fs::write(
+            &rtf,
+            r#"{\rtf1\ansi\uc1{\fonttbl\f0 Arial;}{\*\generator Riched20}Hello\~World\par \u20013?\u25991?\-}"#,
+        )
+        .unwrap();
+        let rtf_text = super::document_text(&rtf).unwrap().unwrap();
+        assert_eq!(rtf_text, "Hello World\n中文");
+
+        let pdf = dir.path().join("sample.pdf");
+        std::fs::write(
+            &pdf,
+            b"%PDF-1.4\n1 0 obj << /Filter /FlateDecode /Length 2 >> stream\n\x78\x9c\x03\x00\x00\x00\x00\x01\nendstream\nendobj\n2 0 obj << /Length 80 >> stream\nBT /F1 12 Tf (Hello PDF) Tj <20> Tj [<576F726C64>] TJ ET\nendstream\nendobj\n%%EOF\n",
+        )
+        .unwrap();
+        let pdf_text = super::document_text(&pdf).unwrap().unwrap();
+        assert_eq!(pdf_text, "Hello PDF World");
+    }
+
+    #[cfg(target_os = "macos")]
     #[test]
     fn reads_office_and_pdf_documents() {
         let dir = tempfile::tempdir().unwrap();
@@ -685,7 +1592,8 @@ pub async fn new_worktree(
             return Err(format!("{b} is not a valid branch name."));
         }
     }
-    let mut cmd = tokio::process::Command::new("/usr/bin/git");
+    let git_bin = if cfg!(windows) { "git" } else { "/usr/bin/git" };
+    let mut cmd = tokio::process::Command::new(git_bin);
     cmd.current_dir(project)
         .args(["-c", "core.hooksPath=/dev/null", "worktree", "add"]);
     match &branch {
@@ -825,9 +1733,7 @@ pub async fn import_plugin(app: AppHandle) -> Result<Option<PluginBundle>> {
 // ---- Settings → Device storage: what Ditto keeps on disk, and freeing it ----
 
 fn home_dir() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default()
+    crate::harness::home_dir().unwrap_or_default()
 }
 /// Total bytes and file count under `path` (a file or a folder).
 fn disk_use(path: &Path) -> (u64, u64) {
@@ -951,16 +1857,17 @@ mod storage_tests {
 #[cfg(test)]
 mod storage_app_tests {
     use super::{storage_clear, storage_usage};
-    use tauri::Manager;
     // Runs the real commands in a mock app. HOME points at a temporary
     // folder first, so nothing outside it is read or cleared.
     #[test]
     fn measures_and_clears_inside_a_temporary_home() {
         let home = tempfile::tempdir().unwrap();
         std::env::set_var("HOME", home.path());
+        #[cfg(target_os = "windows")]
+        std::env::set_var("APPDATA", home.path());
         let app = tauri::test::mock_app();
         let h = app.handle().clone();
-        let data = h.path().app_data_dir().unwrap();
+        let data = super::dir(&h).unwrap();
         assert!(
             data.starts_with(home.path()),
             "data dir {data:?} must be inside the temporary home"

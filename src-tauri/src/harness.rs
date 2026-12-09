@@ -24,11 +24,201 @@ type Result<T> = std::result::Result<T, String>;
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
+pub(crate) fn home_dir() -> Option<PathBuf> {
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        return Some(PathBuf::from(home));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(profile) = std::env::var_os("USERPROFILE").filter(|h| !h.is_empty()) {
+            return Some(PathBuf::from(profile));
+        }
+        if let (Some(drive), Some(path)) =
+            (std::env::var_os("HOMEDRIVE"), std::env::var_os("HOMEPATH"))
+        {
+            let mut full = PathBuf::from(drive);
+            full.push(path);
+            return Some(full);
+        }
+    }
+    None
+}
+
+/// Configures a child CLI process: its own process group on Unix, and no console window on Windows.
+pub(crate) fn configure_child(cmd: &mut Command) -> &mut Command {
+    #[cfg(unix)]
+    cmd.process_group(0);
+    #[cfg(target_os = "windows")]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const CREATE_SUSPENDED: u32 = 0x0000_0004;
+        cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
+    }
+    cmd
+}
+
+/// Tracks a spawned child CLI process (and on Windows, a Job Object so all
+/// descendants including detached background shells are terminated on cancel).
+pub(crate) struct ChildGuard {
+    pid: u32,
+    #[cfg(target_os = "windows")]
+    job: isize,
+}
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        #[cfg(target_os = "windows")]
+        if self.job != 0 {
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn CloseHandle(h_object: isize) -> i32;
+            }
+            unsafe {
+                CloseHandle(self.job);
+            }
+        }
+    }
+}
+
+impl ChildGuard {
+    pub(crate) fn terminate(&self, force: bool) {
+        #[cfg(unix)]
+        unsafe {
+            let sig = if force { libc::SIGKILL } else { libc::SIGTERM };
+            libc::kill(-(self.pid as i32), sig);
+        }
+        #[cfg(target_os = "windows")]
+        {
+            if force && self.job != 0 {
+                #[link(name = "kernel32")]
+                unsafe extern "system" {
+                    fn TerminateJobObject(h_job: isize, u_exit_code: u32) -> i32;
+                }
+                unsafe {
+                    TerminateJobObject(self.job, 1);
+                }
+                return;
+            }
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let mut cmd = std::process::Command::new("taskkill");
+            cmd.args(["/PID", &self.pid.to_string(), "/T"]);
+            if force {
+                cmd.arg("/F");
+            }
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            let _ = cmd
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+}
+
+pub(crate) fn track_child(child: &tokio::process::Child) -> Result<ChildGuard> {
+    let pid = child.id().ok_or("Missing process id.")?;
+    #[cfg(target_os = "windows")]
+    let job = {
+        use std::ffi::c_void;
+        #[repr(C)]
+        struct IoCounters {
+            read_operation_count: u64,
+            write_operation_count: u64,
+            other_operation_count: u64,
+            read_transfer_count: u64,
+            write_transfer_count: u64,
+            other_transfer_count: u64,
+        }
+        #[repr(C)]
+        struct BasicLimitInformation {
+            per_process_user_time_limit: i64,
+            per_job_user_time_limit: i64,
+            limit_flags: u32,
+            minimum_working_set_size: usize,
+            maximum_working_set_size: usize,
+            active_process_limit: u32,
+            affinity: usize,
+            priority_class: u32,
+            scheduling_class: u32,
+        }
+        #[repr(C)]
+        struct ExtendedLimitInformation {
+            basic: BasicLimitInformation,
+            io: IoCounters,
+            process_memory_limit: usize,
+            job_memory_limit: usize,
+            peak_process_memory_used: usize,
+            peak_job_memory_used: usize,
+        }
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn CreateJobObjectW(lp_job_attributes: *const c_void, lp_name: *const u16) -> isize;
+            fn SetInformationJobObject(
+                h_job: isize,
+                info_class: u32,
+                lp_info: *const c_void,
+                cb_info_len: u32,
+            ) -> i32;
+            fn AssignProcessToJobObject(h_job: isize, h_process: isize) -> i32;
+            fn CloseHandle(h_object: isize) -> i32;
+        }
+        const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION: u32 = 9;
+        const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: u32 = 0x2000;
+        let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+        let assigned_job = if job != 0 {
+            let mut info: ExtendedLimitInformation = unsafe { std::mem::zeroed() };
+            info.basic.limit_flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let ok = unsafe {
+                SetInformationJobObject(
+                    job,
+                    JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+                    (&raw const info).cast(),
+                    std::mem::size_of::<ExtendedLimitInformation>() as u32,
+                )
+            };
+            let assigned = if ok != 0 {
+                if let Some(handle) = child.raw_handle() {
+                    unsafe { AssignProcessToJobObject(job, handle as isize) != 0 }
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
+            if assigned {
+                job
+            } else {
+                unsafe {
+                    CloseHandle(job);
+                }
+                0
+            }
+        } else {
+            0
+        };
+        if let Some(handle) = child.raw_handle() {
+            #[link(name = "ntdll")]
+            unsafe extern "system" {
+                fn NtResumeProcess(process_handle: isize) -> i32;
+            }
+            unsafe {
+                NtResumeProcess(handle as isize);
+            }
+        }
+        assigned_job
+    };
+    Ok(ChildGuard {
+        pid,
+        #[cfg(target_os = "windows")]
+        job,
+    })
+}
+
 pub fn executable(name: &str) -> Result<PathBuf> {
     let mut dirs =
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect::<Vec<_>>();
-    if let Some(home) = std::env::var_os("HOME") {
-        let home = PathBuf::from(home);
+    if let Some(home) = home_dir() {
         // Official installers' folders: Claude Code, OpenCode, and npm/bun globals.
         for d in [
             ".local/bin",
@@ -36,22 +226,46 @@ pub fn executable(name: &str) -> Result<PathBuf> {
             ".local/node/bin",
             ".bun/bin",
             ".npm-global/bin",
+            ".cargo/bin",
         ] {
-            dirs.push(home.join(d))
+            dirs.push(home.join(d));
         }
     }
-    dirs.extend(
-        [
-            "/opt/homebrew/bin",
-            "/usr/local/bin",
-            "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
-        ]
-        .map(PathBuf::from),
-    );
-    dirs.into_iter()
-        .map(|d| d.join(name))
-        .find(|p| p.is_file())
-        .ok_or_else(|| format!("Install the {name} CLI to use this harness."))
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            dirs.push(PathBuf::from(appdata).join("npm"));
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let local = PathBuf::from(local);
+            dirs.push(local.join("Programs").join("claude"));
+            dirs.push(local.join("opencode"));
+        }
+        let exts: &[&str] = if name.contains('.') {
+            &[""]
+        } else {
+            &[".exe", ".cmd", ".bat"]
+        };
+        dirs.into_iter()
+            .flat_map(|d| exts.iter().map(move |ext| d.join(format!("{name}{ext}"))))
+            .find(|p| p.is_file())
+            .ok_or_else(|| format!("Install the {name} CLI to use this harness."))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        dirs.extend(
+            [
+                "/opt/homebrew/bin",
+                "/usr/local/bin",
+                "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
+            ]
+            .map(PathBuf::from),
+        );
+        dirs.into_iter()
+            .map(|d| d.join(name))
+            .find(|p| p.is_file())
+            .ok_or_else(|| format!("Install the {name} CLI to use this harness."))
+    }
 }
 pub fn codex_config(base: &str) -> Vec<String> {
     [
@@ -460,13 +674,13 @@ async fn run(
             .env("DITTO_MODEL", &t.model);
     }
     // Separate process group so cancellation also reaches the nested MCP server.
-    cmd.process_group(0)
+    configure_child(&mut cmd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     let mut child = cmd.spawn().map_err(err)?;
-    let pid = child.id().ok_or("Missing process id.")?;
+    let guard = track_child(&child)?;
     let mut w = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let stderr = child.stderr.take().unwrap();
@@ -592,16 +806,12 @@ async fn run(
         }
     }.await;
     drop(w);
-    unsafe {
-        libc::kill(-(pid as i32), libc::SIGTERM);
-    }
+    guard.terminate(false);
     if tokio::time::timeout(std::time::Duration::from_secs(2), child.wait())
         .await
         .is_err()
     {
-        unsafe {
-            libc::kill(-(pid as i32), libc::SIGKILL);
-        }
+        guard.terminate(true);
         let _ = child.wait().await;
     }
     // SDK diagnostics may include prompt data. Keep them away from chat history.

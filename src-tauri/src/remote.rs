@@ -224,7 +224,8 @@ impl Drop for Connected {
     }
 }
 
-/// The Mac's IP addresses, by interface name, for interfaces that are up.
+/// The machine's IP addresses, by interface name, for interfaces that are up.
+#[cfg(unix)]
 fn addresses() -> Vec<(String, std::net::IpAddr)> {
     use nix::net::if_::InterfaceFlags;
     let Ok(list) = nix::ifaddrs::getifaddrs() else {
@@ -241,6 +242,45 @@ fn addresses() -> Vec<(String, std::net::IpAddr)> {
             Some((i.interface_name, ip))
         })
         .collect()
+}
+
+#[cfg(target_os = "windows")]
+fn addresses() -> Vec<(String, std::net::IpAddr)> {
+    // Probe local interface selection across private LAN targets (works without an external route)
+    // and global targets, plus loopback.
+    let mut out = vec![(
+        "Loopback".to_string(),
+        std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+    )];
+    for target in [
+        "192.168.0.1:80",
+        "10.0.0.1:80",
+        "172.16.0.1:80",
+        "8.8.8.8:80",
+    ] {
+        if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
+            if sock.connect(target).is_ok() {
+                if let Ok(addr) = sock.local_addr() {
+                    if !out.iter().any(|(_, ip)| *ip == addr.ip()) {
+                        out.push(("en-probe".to_string(), addr.ip()));
+                    }
+                }
+            }
+        }
+    }
+    if let Ok(sock) = std::net::UdpSocket::bind("[::]:0") {
+        if sock.connect("[2001:4860:4860::8888]:80").is_ok() {
+            if let Ok(addr) = sock.local_addr() {
+                out.push(("en-probe".to_string(), addr.ip()));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(not(any(unix, target_os = "windows")))]
+fn addresses() -> Vec<(String, std::net::IpAddr)> {
+    Vec::new()
 }
 
 /// Where a phone on the same network can reach this Mac: a private IPv4
@@ -267,18 +307,40 @@ pub fn pick_host(addrs: &[(String, std::net::IpAddr)], bonjour: Option<&str>) ->
                 .map(|b| format!("{b}.local"))
         })
         .or_else(|| v4(|_| true))
+        .or_else(|| {
+            addrs.iter().find_map(|(_, ip)| match ip {
+                std::net::IpAddr::V6(v) if !v.is_loopback() && !v.is_unicast_link_local() => {
+                    Some(format!("[{v}]"))
+                }
+                _ => None,
+            })
+        })
         .unwrap_or_else(|| "127.0.0.1".into())
 }
 fn bonjour_name() -> Option<String> {
-    let out = std::process::Command::new("/usr/sbin/scutil")
-        .args(["--get", "LocalHostName"])
-        .output()
-        .ok()?;
-    let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    (out.status.success()
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-        && !name.is_empty())
-    .then_some(name)
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/sbin/scutil")
+            .args(["--get", "LocalHostName"])
+            .output()
+            .ok()?;
+        let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (out.status.success()
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && !name.is_empty())
+        .then_some(name)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let name = std::env::var("COMPUTERNAME").ok()?;
+        let name = name.trim().to_string();
+        (name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && !name.is_empty())
+            .then_some(name)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        None
+    }
 }
 
 fn qr_svg(text: &str) -> Result<String, String> {
@@ -292,7 +354,101 @@ fn qr_svg(text: &str) -> Result<String, String> {
         .build())
 }
 
+#[cfg(target_os = "windows")]
+fn bind_dual_stack_v6(port: u16) -> std::io::Result<TcpListener> {
+    use std::os::windows::io::FromRawSocket;
+    #[repr(C)]
+    struct SockAddrIn6 {
+        sin6_family: u16,
+        sin6_port: u16,
+        sin6_flowinfo: u32,
+        sin6_addr: [u8; 16],
+        sin6_scope_id: u32,
+    }
+    #[link(name = "ws2_32")]
+    unsafe extern "system" {
+        fn WSAStartup(version: u16, lp_wsa_data: *mut [u8; 512]) -> i32;
+        fn socket(af: i32, ty: i32, proto: i32) -> usize;
+        fn setsockopt(s: usize, level: i32, optname: i32, optval: *const u8, optlen: i32) -> i32;
+        fn bind(s: usize, name: *const SockAddrIn6, namelen: i32) -> i32;
+        fn listen(s: usize, backlog: i32) -> i32;
+        fn closesocket(s: usize) -> i32;
+    }
+    const AF_INET6: i32 = 23;
+    const SOCK_STREAM: i32 = 1;
+    const IPPROTO_TCP: i32 = 6;
+    const IPPROTO_IPV6: i32 = 41;
+    const IPV6_V6ONLY: i32 = 27;
+    const INVALID_SOCKET: usize = !0usize;
+
+    let mut wsa = [0u8; 512];
+    unsafe {
+        WSAStartup(0x0202, &mut wsa);
+    }
+    let s = unsafe { socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP) };
+    if s == INVALID_SOCKET {
+        return Err(std::io::Error::last_os_error());
+    }
+    let zero: i32 = 0;
+    if unsafe {
+        setsockopt(
+            s,
+            IPPROTO_IPV6,
+            IPV6_V6ONLY,
+            (&raw const zero).cast(),
+            std::mem::size_of::<i32>() as i32,
+        )
+    } != 0
+    {
+        let err = std::io::Error::last_os_error();
+        unsafe {
+            closesocket(s);
+        }
+        return Err(err);
+    }
+    let addr = SockAddrIn6 {
+        sin6_family: AF_INET6 as u16,
+        sin6_port: port.to_be(),
+        sin6_flowinfo: 0,
+        sin6_addr: [0u8; 16],
+        sin6_scope_id: 0,
+    };
+    if unsafe {
+        bind(
+            s,
+            &raw const addr,
+            std::mem::size_of::<SockAddrIn6>() as i32,
+        )
+    } != 0
+        || unsafe { listen(s, 128) } != 0
+    {
+        let err = std::io::Error::last_os_error();
+        unsafe {
+            closesocket(s);
+        }
+        return Err(err);
+    }
+    let std_listener = unsafe { std::net::TcpListener::from_raw_socket(s as u64) };
+    std_listener.set_nonblocking(true)?;
+    TcpListener::from_std(std_listener)
+}
+
 async fn start_server(app: Option<AppHandle>, bind: &str) -> Result<Server, String> {
+    #[cfg(target_os = "windows")]
+    let listener = if bind == "::" {
+        match bind_dual_stack_v6(PORT) {
+            Ok(l) => l,
+            Err(_) => bind_dual_stack_v6(0).map_err(|e| e.to_string())?,
+        }
+    } else {
+        match TcpListener::bind((bind, PORT)).await {
+            Ok(l) => l,
+            Err(_) => TcpListener::bind((bind, 0))
+                .await
+                .map_err(|e| e.to_string())?,
+        }
+    };
+    #[cfg(not(target_os = "windows"))]
     let listener = match TcpListener::bind((bind, PORT)).await {
         Ok(l) => l,
         Err(_) => TcpListener::bind((bind, 0))

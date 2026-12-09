@@ -9,7 +9,7 @@ use std::time::Duration;
 type Result<T> = std::result::Result<T, String>;
 
 fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from)
+    crate::harness::home_dir()
 }
 
 fn codex_home() -> Option<PathBuf> {
