@@ -50,6 +50,42 @@ const groups = [
         "Connect a local model server or a hosted provider and choose a compatible route.",
       ],
       [
+        "provider-ollama",
+        "Ollama",
+        "Connect Ollama",
+        "Run local models with Ollama and connect them to Chat and coding harnesses.",
+      ],
+      [
+        "provider-lmstudio",
+        "LM Studio",
+        "Connect LM Studio",
+        "Start LM Studio's local API server and use loaded models in Ditto.",
+      ],
+      [
+        "provider-openrouter",
+        "OpenRouter & Free",
+        "Connect OpenRouter",
+        "Use OpenRouter or OpenRouter Free with zero price ceilings in Ditto.",
+      ],
+      [
+        "provider-nim",
+        "NVIDIA NIM",
+        "Connect NVIDIA NIM",
+        "Connect NVIDIA NIM hosted models with your API key.",
+      ],
+      [
+        "provider-gemini",
+        "Gemini",
+        "Connect Gemini",
+        "Use Google Gemini models in Ditto via Google AI Studio.",
+      ],
+      [
+        "provider-deepseek",
+        "DeepSeek",
+        "Connect DeepSeek",
+        "Connect DeepSeek models and DeepSeek Harness in Ditto.",
+      ],
+      [
         "harness",
         "Coding harnesses",
         "Choose your coding harness",
