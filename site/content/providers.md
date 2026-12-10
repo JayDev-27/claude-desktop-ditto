@@ -2,13 +2,16 @@
 
 In **Settings → Providers**, choose a preset, enter a key if required, discover models or enter the exact model ID, and save. Confirm the connection in Chat before starting a coding session.
 
-| Provider | Connection |
-| --- | --- |
-| Ollama | A running local Ollama instance and an installed model. |
-| LM Studio | Start its local API server and load a model. |
-| OpenRouter / Free | An OpenRouter key and model ID. Free mode checks catalog prices and sets zero price ceilings. |
-| NVIDIA NIM, Gemini, DeepSeek, OpenCode | A provider preset and the model ID enabled for that endpoint. |
-| Custom | Your own API base URL and a compatible model. |
+| Provider | Connection | Guide |
+| --- | --- | --- |
+| Ollama | A running local Ollama instance and an installed model. | [Ollama setup](../provider-ollama/) |
+| LM Studio | Start its local API server and load a model. | [LM Studio setup](../provider-lmstudio/) |
+| OpenRouter / Free | An OpenRouter key and model ID. Free mode checks catalog prices and sets zero price ceilings. | [OpenRouter setup](../provider-openrouter/) |
+| NVIDIA NIM | Hosted NVIDIA NIM endpoint and `nvapi-...` key. | [NVIDIA NIM setup](../provider-nim/) |
+| Gemini | Google AI Studio OpenAI-compatible endpoint and key. | [Gemini setup](../provider-gemini/) |
+| DeepSeek | DeepSeek API endpoint and `sk-...` key. | [DeepSeek setup](../provider-deepseek/) |
+| OpenCode | Free models without an account via OpenCode inference. | — |
+| Custom | Your own API base URL and a compatible model. | — |
 
 ## Match the harness protocol
 
