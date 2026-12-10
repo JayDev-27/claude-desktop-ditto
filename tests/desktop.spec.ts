@@ -876,8 +876,31 @@ test("pets follow the Codex atlas rows for each workspace state", async ({ page 
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   const pet = page.locator(".workspace-pet .pet");
   await expect(pet).toHaveAttribute("data-state", "idle");
-  // It blinks on its own, and each tap starts the next pastime.
-  await page.waitForSelector('.workspace-pet .pet[data-eyes="blink"]', { timeout: 15000 });
+  // It blinks on its own, and each tap starts the next pastime. A blink lasts about
+  // 0.2 s, short enough for polling to miss on a busy CI runner, so a
+  // MutationObserver records the first one the moment it happens.
+  await page.locator(".workspace-pet").evaluate(
+    (root) =>
+      new Promise<void>((resolve, reject) => {
+        const blinking = () => root.querySelector('.pet[data-eyes="blink"]') !== null;
+        const timer = setTimeout(() => {
+          observer.disconnect();
+          reject(new Error("The pet did not blink within 15 s."));
+        }, 15_000);
+        const observer = new MutationObserver(() => {
+          if (!blinking()) return;
+          clearTimeout(timer);
+          observer.disconnect();
+          resolve();
+        });
+        observer.observe(root, { attributes: true, attributeFilter: ["data-eyes"], subtree: true });
+        if (blinking()) {
+          clearTimeout(timer);
+          observer.disconnect();
+          resolve();
+        }
+      }),
+  );
   for (const pastime of ["cooking", "browsing", "reading", "coding", "cooking"]) {
     await pet.dispatchEvent("click");
     await expect(pet).toHaveAttribute("data-state", pastime);
