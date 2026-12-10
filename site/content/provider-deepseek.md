@@ -9,21 +9,23 @@
 2. Select the **DeepSeek** preset (base URL `https://api.deepseek.com`).
 3. Paste your `sk-...` API key.
 4. Click **Discover models** or enter a working model ID:
-   - `deepseek-chat` for general chat and coding tool calls.
-   - `deepseek-reasoner` for step-by-step reasoning tasks.
-5. Click **Save**.
+   - `deepseek-flash` for general chat and coding tool calls.
+   - `deepseek-v4-pro` for harder reasoning and long coding tasks.
+
+   The older `deepseek-chat` and `deepseek-reasoner` names were retired in July 2026.
+5. Click **Save connection**.
 
 ## 3. Check the connection in Chat
 
-Switch to **Chat**, select `deepseek-chat` in the composer, and send a quick prompt (`Reply with OK`).
+Switch to **Chat**, select `deepseek-flash` in the composer, and send a quick prompt (`Reply with OK`).
 
 ## 4. Compatible coding harnesses
 
 | Harness | Support | Notes |
 | --- | --- | --- |
 | **DeepSeek Harness** | Works | Built for DeepSeek models via `dsh acp`. |
-| **OpenCode** | Works | Runs `deepseek-chat` through Ditto's local gateway. |
-| **Ditto Code** | Works | Compact RPC loop with `deepseek-chat`. |
-| **Claude Code** | Works | Routed through Ditto's gateway; use `deepseek-chat` for tool calling. |
+| **OpenCode** | Works | Runs `deepseek-flash` through Ditto's local gateway. |
+| **Ditto Code** | Works | Compact RPC loop with `deepseek-flash`. |
+| **Claude Code** | Works | Ditto sends Claude Code's Messages requests to DeepSeek's Anthropic-compatible endpoint. |
 | **Direct model** | Works | Uses Ditto's built-in file read/edit approvals. |
-| **Codex** | Not supported | Codex requires Responses API semantics. |
+| **Codex** | Untested | DeepSeek documents a Responses endpoint, but Codex hasn't been verified on it yet. |

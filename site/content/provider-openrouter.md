@@ -12,9 +12,9 @@
    - **OpenRouter** (`https://openrouter.ai/api/v1`) — gives access to all paid and free OpenRouter models.
 3. Paste your `sk-or-v1-...` API key.
 4. Click **Discover models** and select a working model ID:
-   - **Free**: `nvidia/nemotron-3-super-vl:free` or `nvidia/nemotron-3-ultra-550b-a55b:free`
-   - **Paid**: `anthropic/claude-sonnet-4` or `openai/gpt-4.1`
-5. Click **Save**.
+   - **Free**: `nvidia/nemotron-3.5-super-vl:free` or `nvidia/nemotron-3-ultra-550b-a55b:free`
+   - **Paid**: `anthropic/claude-sonnet-5.5` or `openai/gpt-4.1`
+5. Click **Save connection**.
 
 ## 3. Check the connection in Chat
 
@@ -24,9 +24,9 @@ Switch to **Chat**, choose the model you saved, and send a short prompt (`Reply 
 
 | Harness | Support | Notes |
 | --- | --- | --- |
-| **OpenCode** | Works | Verified end-to-end with `nvidia/nemotron-3-super-vl:free`. |
-| **Ditto Code** | Works | Lowest token overhead; verified with `:free` Nemotron routes. |
-| **DeepSeek Harness** | Works | Verified end-to-end with `nvidia/nemotron-3-super-vl:free`. |
-| **Claude Code** | Works | Supported through Ditto's gateway; paid models give the most reliable tool calls. |
+| **OpenCode** | Works | Works with `:free` Nemotron routes. |
+| **Ditto Code** | Works | Lowest token overhead; works with `:free` Nemotron routes. |
+| **DeepSeek Harness** | Works | Works with `:free` Nemotron routes. |
+| **Claude Code** | Works | Uses OpenRouter's Anthropic Messages endpoint; paid models give the most reliable tool calls. |
 | **Direct model** | Works | Works on both free and paid OpenRouter routes. |
-| **Codex** | Route-dependent | Works when paired with Responses-capable OpenAI routes. |
+| **Codex** | Works | Uses OpenRouter's Responses endpoint; paid models give the most reliable tool calls. |

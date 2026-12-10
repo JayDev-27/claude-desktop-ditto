@@ -19,7 +19,7 @@ The server listens on `http://127.0.0.1:11434`.
 1. Open **Settings → Providers** in Ditto.
 2. Select the **Ollama** preset (base URL `http://127.0.0.1:11434/v1`).
 3. Leave the **API key** field blank.
-4. Click **Discover models** and pick `qwen3.5:4b` (or type `qwen3.5:4b` if you want to pin it manually), then **Save**.
+4. Click **Discover models** and pick `qwen3.5:4b` (or type `qwen3.5:4b` if you want to pin it manually), then **Save connection**.
 
 ## 3. Check the connection in Chat
 
@@ -33,7 +33,7 @@ Switch to **Chat**, select `qwen3.5:4b` in the composer's model menu, and send a
 | **Ditto Code** | Works | Verified with `qwen3.5:4b`; uses minimal prompt overhead. |
 | **DeepSeek Harness** | Works | Verified with `qwen3.5:4b` via `dsh acp`. |
 | **Direct model** | Works | Uses Ditto's built-in file read/edit approvals. |
-| **Claude Code** | Partial | Needs larger models (14B+) with reliable tool calling and a 32K+ context window. |
-| **Codex** | Not supported | Codex requires Responses API semantics. |
+| **Claude Code** | Works | Ollama serves Anthropic Messages. Small models finish simple tasks; use a tool-capable model with a 32K+ context window for multi-file work. |
+| **Codex** | Works | Ollama serves the Responses API. Same model advice as Claude Code. |
 
 > **Tip:** Local models default to small context windows in Ollama. For multi-file coding sessions, increase `num_ctx` (for example, 32768) in your Ollama model settings.

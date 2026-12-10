@@ -10,7 +10,7 @@
 1. Open **Settings → Providers** in Ditto.
 2. Select the **LM Studio** preset (base URL `http://127.0.0.1:1234/v1`).
 3. Leave the **API key** field blank unless you enabled authentication in LM Studio's server settings.
-4. Click **Discover models** to pull the loaded model ID from LM Studio, then **Save**.
+4. Click **Discover models** to pull the loaded model ID from LM Studio, then **Save connection**.
 
 ## 3. Check the connection in Chat
 
@@ -24,5 +24,5 @@ Open **Chat**, select your loaded LM Studio model in the composer, and send a sh
 | **Ditto Code** | Works | Lightweight RPC loop suited for local quantization sizes. |
 | **DeepSeek Harness** | Works | Runs via `dsh acp` on your loaded LM Studio model. |
 | **Direct model** | Works | Uses Ditto's built-in file and command approvals. |
-| **Claude Code** | Partial | Needs a model with strong tool-calling support and 32K+ context configured in LM Studio. |
-| **Codex** | Not supported | Codex requires Responses API semantics. |
+| **Claude Code** | Works | Uses LM Studio's Anthropic Messages endpoint (needs a recent LM Studio). Pick a model with strong tool calling and 32K+ context. |
+| **Codex** | Works | Uses LM Studio's Responses endpoint. Same model advice as Claude Code. |
