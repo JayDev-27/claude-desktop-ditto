@@ -317,7 +317,8 @@ const words = (line) =>
     .join(" ");
 
 /** The header shared by the landing page and every product page. */
-export function siteHeader(base, brand, repo, repoApi, current = "") {
+export function siteHeader(base, brand, repo, repoApi, current = "", stars) {
+  const snapshot = /^\d+$/.test(stars ?? "") && Number.isSafeInteger(Number(stars)) ? ` data-stars-snapshot="${stars}"` : "";
   const navLink = (slug, label) => `<a href="${base}${slug}/"${current === slug ? ' aria-current="page"' : ""}>${label}</a>`;
   return `<div class="scroll-progress" data-progress aria-hidden="true"></div>
 <header class="site-header"><div class="header-inner">${brand(base)}
@@ -326,7 +327,7 @@ export function siteHeader(base, brand, repo, repoApi, current = "") {
 <div class="drop-panel" id="product-menu" hidden>${productNav.map(([slug, name, help]) => navLink(slug, `<strong>${e(name)}</strong><small>${e(help)}</small>`)).join("")}
 <div class="drop-mobile-links">${topNav.map(([slug, name]) => navLink(slug, `<strong>${e(name)}</strong>`)).join("")}</div></div></div>
 ${topNav.map(([slug, name]) => navLink(slug, e(name))).join("")}<a class="docs-nav-link" href="${base}docs/" target="_self"${current === "docs" ? ' aria-current="location"' : ""}>Docs</a></nav>
-<div class="header-actions"><a class="github-link" href="${repo}" data-repo-api="${repoApi}" aria-label="Ditto on GitHub"><img src="${base}media/github-mark.png" alt="" width="18" height="18"><span data-repo-stars aria-hidden="true"></span></a><a class="button primary small" href="${base}download/">Download →</a></div></div></header>`;
+<div class="header-actions"><a class="github-link" href="${repo}" data-repo-api="${repoApi}"${snapshot} aria-label="Ditto on GitHub"><img src="${base}media/github-mark.png" alt="" width="18" height="18"><span data-repo-stars aria-hidden="true"></span></a><a class="button primary small" href="${base}download/">Download →</a></div></div></header>`;
 }
 
 /** One product page's main content. */

@@ -34,14 +34,17 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - run: npm run site:build
-      - name: Check Pages is enabled
+      - name: Read GitHub Pages and star count metadata
         id: pages
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          enabled=$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)
-          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+          metadata=$(gh api "repos/$GITHUB_REPOSITORY")
+          echo "enabled=$(jq -r .has_pages <<< "$metadata")" >> "$GITHUB_OUTPUT"
+          echo "stars=$(jq -r .stargazers_count <<< "$metadata")" >> "$GITHUB_OUTPUT"
+      - run: npm run site:build
+        env:
+          DITTO_SITE_STARS: ${{ steps.pages.outputs.stars }}
       - uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: site/dist

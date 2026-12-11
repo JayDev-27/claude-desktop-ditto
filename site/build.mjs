@@ -11,6 +11,7 @@ import { pages as productPages, pageBody, siteHeader } from "./pages.mjs";
 const out = new URL("./dist/", import.meta.url);
 const repo = "https://github.com/JayDev-27/claude-desktop-ditto";
 const repoApi = repo.replace("https://github.com/", "https://api.github.com/repos/");
+const starSnapshot = process.env.DITTO_SITE_STARS;
 const siteUrl = "https://jaydev-27.github.io/claude-desktop-ditto/";
 const previewImage = "ditto-landing-preview.jpg";
 const previewUrl = new URL("media/" + previewImage, siteUrl).href;
@@ -203,6 +204,7 @@ const mark = `<svg class="mark" aria-hidden="true" width="28" height="28" viewBo
 const arrow = '<span aria-hidden="true">↗</span>';
 const brand = (root) =>
   `<a class="brand" href="${root}" target="_self" aria-label="Ditto home">${mark}<strong>Ditto</strong></a>`;
+const header = (base, current) => siteHeader(base, brand, repo, repoApi, current, starSnapshot);
 const head = (
   title,
   description,
@@ -258,7 +260,7 @@ const pixelLetters = (text, offset = 0) => {
 const landing = `${head("Ditto — Your models. Your workspace.", "An open source macOS workspace for chat, coding, and project work with the models you choose.", "./", "")}
 <body class="landing" id="top">
 <a href="#main" class="skip">Skip to content</a>
-${siteHeader("./", brand, repo, repoApi)}
+${header("./")}
 <main id="main">
 <section class="hero" aria-labelledby="hero-title">
 <div class="hero-content"><a class="eyebrow release-pill" href="download/"><span class="status-dot"></span> LATEST DOWNLOAD · DITTO 0.1.0 <span aria-hidden="true">→</span></a>
@@ -374,7 +376,7 @@ for (const p of productPages) {
     `${head(p.title, p.description, "../", p.slug + "/")}
 <body class="landing product-page" id="top" data-page="${p.slug}">
 <a href="#main" class="skip">Skip to content</a>
-${siteHeader("../", brand, repo, repoApi, p.slug)}
+${header("../", p.slug)}
 <main id="main">
 ${pageBody(p, "../")}
 ${homeFooter(repo, mark, brand, "../").replaceAll('src="media/', 'src="../media/')}
@@ -437,7 +439,7 @@ for (const [i, page] of pages.entries()) {
   const html = `${head(page.title + " · Ditto Docs", page.description, root, path)}
   <body class="docs" data-catalog="${docsRoot}search.json" data-docs-root="${docsRoot}">
   <a href="#main" class="skip">Skip to content</a>
-  ${siteHeader(root, brand, repo, repoApi, "docs")}
+  ${header(root, "docs")}
   <aside id="docs-sidebar" class="docs-sidebar">
   <button class="search-button" type="button" data-search>⌕ <span>Search docs</span><kbd>⌘ K</kbd></button>
   <div class="docs-product"><span class="docs-product-icon" aria-hidden="true">⌘</span><div>Ditto Desktop<small>macOS · Open source</small></div></div>

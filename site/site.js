@@ -41,6 +41,17 @@ if (productButton) {
 const repositoryLink = document.querySelector("[data-repo-api]");
 const starCount = repositoryLink?.querySelector("[data-repo-stars]");
 if (starCount) {
+  const validCount = (stars) => Number.isSafeInteger(stars) && stars >= 0;
+  const showCount = (stars, fromSnapshot = false) => {
+    starCount.textContent = new Intl.NumberFormat("en", { notation: "compact" }).format(stars);
+    const label = `${stars.toLocaleString("en")} ${stars === 1 ? "star" : "stars"}${fromSnapshot ? " at last site update" : ""}`;
+    repositoryLink.setAttribute("aria-label", `Ditto on GitHub, ${label}`);
+    repositoryLink.title = label;
+  };
+  const showSnapshot = () => {
+    const stars = Number(repositoryLink.dataset.starsSnapshot);
+    if (validCount(stars)) showCount(stars, true);
+  };
   fetch(repositoryLink.dataset.repoApi, {
     credentials: "omit",
     cache: "no-store",
@@ -49,15 +60,10 @@ if (starCount) {
     .then((response) => (response.ok ? response.json() : null))
     .then((repo) => {
       const stars = repo?.stargazers_count;
-      if (!Number.isInteger(stars) || stars < 0) return;
-      starCount.textContent = new Intl.NumberFormat("en", { notation: "compact" }).format(stars);
-      const label = `${stars.toLocaleString("en")} ${stars === 1 ? "star" : "stars"}`;
-      repositoryLink.setAttribute("aria-label", `Ditto on GitHub, ${label}`);
-      repositoryLink.title = `${label} on GitHub`;
+      if (validCount(stars)) showCount(stars);
+      else showSnapshot();
     })
-    .catch(() => {
-      // The GitHub link still works when the live count is unavailable.
-    });
+    .catch(showSnapshot);
 }
 
 if (document.body.classList.contains("landing"))
