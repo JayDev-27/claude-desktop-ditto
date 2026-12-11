@@ -1,3 +1,14 @@
+## Latest in source
+
+The current source includes these changes. The latest packaged download is still Ditto 0.1.0.
+
+- **Companion.** Keep conversations in channels, schedule check-ins and track tasks. Connector calls show the exact request for approval.
+- **Calls and dictation.** Choose a Companion model and voice independently. Calls support captions, mute and switching to text.
+- **Explore.** Browse rotating showcases of Three.js projects, interactive examples and Awwwards picks.
+- **Desktop pets.** Create or import animated pets and set their size and position on your desktop.
+
+[Build from source](../installation/#build-from-source) or [view the changes on GitHub](https://github.com/JayDev-27/claude-desktop-ditto/pull/17).
+
 ## Ditto 0.1.0
 
 December 9, 2026 · Apple silicon · [Download](https://github.com/JayDev-27/claude-desktop-ditto/releases/download/v0.1.0/Ditto_0.1.0_aarch64.dmg) · [GitHub release](https://github.com/JayDev-27/claude-desktop-ditto/releases/tag/v0.1.0)
@@ -15,4 +26,4 @@ The first release. Everything below ships in the download.
 ### Known limits
 
 - The build isn't signed or notarized yet. See [Installation](../installation/) for the first-open steps.
-- Apple silicon only for the download; Intel Macs can build from source. Windows is under development.
+- The download is for Apple silicon. Intel Macs can build from source. Windows source builds are checked in CI.

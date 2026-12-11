@@ -129,7 +129,7 @@ const groups = [
         "release-notes",
         "Release notes",
         "What's new in Ditto",
-        "Everything in Ditto 0.1.0, the first release.",
+        "See the latest source changes and what ships in the current download.",
       ],
     ],
   ],
@@ -261,7 +261,7 @@ const landing = `${head("Ditto — Your models. Your workspace.", "An open sourc
 ${siteHeader("./", brand, repo, repoApi)}
 <main id="main">
 <section class="hero" aria-labelledby="hero-title">
-<div class="hero-content"><a class="eyebrow release-pill" href="download/"><span class="status-dot"></span> NEW · DITTO 0.1.0 IS OUT <span aria-hidden="true">→</span></a>
+<div class="hero-content"><a class="eyebrow release-pill" href="download/"><span class="status-dot"></span> LATEST DOWNLOAD · DITTO 0.1.0 <span aria-hidden="true">→</span></a>
 <h1 id="hero-title" aria-label="Your models. Your workspace."><span class="headline-line" aria-hidden="true"><span>${pixelLetters("Your models.")}</span></span> <span class="headline-line" aria-hidden="true"><em>${pixelLetters("Your workspace.", 12)}</em></span></h1>
 <p>Chat, code, and work on local projects in one macOS app. Pick the model and coding harness that fit the task.</p>
 <div class="actions"><a class="button primary" href="download/">Download for Mac <span aria-hidden="true">↓</span></a><a class="button secondary" href="docs/" target="_self">Read the docs <span aria-hidden="true">→</span></a></div></div>
@@ -293,7 +293,7 @@ ${homeEcosystem(repo, mark)}
 <details data-reveal><summary>Does Ditto include Codex or Claude Code?</summary><p>Install the CLI for the harness you want to use. Ditto connects to the executable and uses your selected connection for model inference when configured.</p></details>
 <details data-reveal><summary>How do I install Ditto?</summary><p><a href="download/">Download Ditto 0.1.0</a> for Apple silicon, open the disk image and drag Ditto into Applications. The app isn’t notarized yet, so the first time, right-click it and choose Open. You can also <a href="docs/installation/">build it from source</a>.</p></details>
 <details data-reveal><summary>Which coding agents does Ditto run?</summary><p>OpenCode (free models, no account needed), Claude Code, Codex, DeepSeek Harness and Ditto Code. Claude Code and Codex use the CLI and sign-in already on your Mac.</p></details>
-<details data-reveal><summary>Is Ditto available on Windows?</summary><p>Windows support is <a href="docs/installation/#windows">under development</a>. Ditto is currently available on macOS.</p></details></div></section>
+<details data-reveal><summary>Is Ditto available on Windows?</summary><p>Windows source builds are checked in CI. The packaged download is for macOS. <a href="docs/installation/#windows">See platform availability.</a></p></details></div></section>
 ${homeFooter(repo, mark, brand)}
 </body></html>`;
 

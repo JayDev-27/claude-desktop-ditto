@@ -140,17 +140,14 @@ const chapters = [
   },
 ];
 
-/** What shipped in 0.1.0, from the release notes. */
 export function homeWhatsNew() {
   const items = [
-    [Terminal, "Five coding agents", "OpenCode, Claude Code, Codex, DeepSeek Harness and Ditto Code, in one Code tab."],
-    [GitPullRequest, "Review like a pro", "Comment on diff lines, send them to the chat, and restore code to before any message."],
-    [Workflow, "Recaps that ask", "Each working turn ends with a short recap and buttons that answer the agent’s question."],
-    [Laptop, "Cloud & Remote Control", "Run sessions on your SSH server or a Codespace, and steer them from your phone."],
-    [Box, "Artifacts & plugins", "Documents, apps and Mermaid diagrams beside the chat, plus skills, plugins and connectors."],
-    [CircuitBoard, "Voice & pixel pets", "On-device dictation, natural read-aloud voices, and companions that react to your work."],
+    [Workflow, "Companion", "Keep conversations in channels, schedule check-ins and review the exact requests your Companion makes to connected apps."],
+    [CircuitBoard, "Voice calls", "Call your Companion with a model and voice you choose. Switch to typing or turn on captions during a call."],
+    [Box, "Explore", "Browse curated Three.js projects, live examples and Awwwards picks in a rotating showcase."],
+    [Laptop, "Desktop pets", "Create or import an animated pet, resize it, and move it to a position Ditto remembers."],
   ];
-  return `<section class="content-width whats-new" id="whats-new" aria-labelledby="whats-new-title"><div class="section-heading" data-reveal><div><div class="kicker">WHAT’S NEW IN 0.1.0</div><h2 id="whats-new-title">The first release.</h2></div><p>Everything below ships in today’s download. <a href="https://github.com/JayDev-27/claude-desktop-ditto/releases/tag/v0.1.0">Read the release notes ↗</a></p></div>
+  return `<section class="content-width whats-new" id="whats-new" aria-labelledby="whats-new-title"><div class="section-heading" data-reveal><div><div class="kicker">WHAT’S NEW IN SOURCE</div><h2 id="whats-new-title">Meet Companion and Explore.</h2></div><p>Try these features by <a href="docs/installation/#build-from-source">building Ditto from source</a>. The latest packaged download is <a href="download/">Ditto 0.1.0</a>.</p></div>
   <div class="px-grid">${items.map(([Icon, title, text], i) => `<article class="px-card" data-reveal style="--d:${i};--px-c:var(--px-${i % 6})"><span class="px-icon">${icon(Icon, 20)}</span><h3>${title}</h3><p>${text}</p></article>`).join("")}</div></section>`;
 }
 

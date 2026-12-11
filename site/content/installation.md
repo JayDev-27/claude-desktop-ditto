@@ -2,14 +2,14 @@
 
 Ditto 0.1.0 is available as a disk image for Apple silicon Macs (M1 or later):
 
-- [Ditto_0.1.0_aarch64.dmg](https://github.com/JayDev-27/claude-desktop-ditto/releases/download/v0.1.0/Ditto_0.1.0_aarch64.dmg), 77 MB
+- [Ditto_0.1.0_aarch64.dmg](https://github.com/JayDev-27/claude-desktop-ditto/releases/download/v0.1.0/Ditto_0.1.0_aarch64.dmg), 77 MiB
 - [Release notes on GitHub](https://github.com/JayDev-27/claude-desktop-ditto/releases/tag/v0.1.0)
 
 Open the disk image and drag Ditto into **Applications**. This build isn't signed or notarized yet. The first time, right-click Ditto, choose **Open**, then confirm. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/Ditto.app` once.
 
 ## Windows
 
-Windows support is under development. Ditto currently ships for macOS.
+Windows source builds are checked in CI. The public installer is currently available for Apple silicon Macs.
 
 ## Build from source
 

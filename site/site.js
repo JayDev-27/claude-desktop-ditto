@@ -39,23 +39,24 @@ if (productButton) {
 }
 
 const repositoryLink = document.querySelector("[data-repo-api]");
-if (repositoryLink) {
+const starCount = repositoryLink?.querySelector("[data-repo-stars]");
+if (starCount) {
   fetch(repositoryLink.dataset.repoApi, {
     credentials: "omit",
+    cache: "no-store",
     signal: AbortSignal.timeout?.(4000),
   })
     .then((response) => (response.ok ? response.json() : null))
     .then((repo) => {
       const stars = repo?.stargazers_count;
       if (!Number.isInteger(stars) || stars < 0) return;
-      repositoryLink.querySelector("[data-repo-stars]").textContent =
-        new Intl.NumberFormat("en", { notation: "compact" }).format(stars);
+      starCount.textContent = new Intl.NumberFormat("en", { notation: "compact" }).format(stars);
       const label = `${stars.toLocaleString("en")} ${stars === 1 ? "star" : "stars"}`;
       repositoryLink.setAttribute("aria-label", `Ditto on GitHub, ${label}`);
       repositoryLink.title = `${label} on GitHub`;
     })
     .catch(() => {
-      // The published count remains available when GitHub's API can't respond.
+      // The GitHub link still works when the live count is unavailable.
     });
 }
 

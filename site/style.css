@@ -181,6 +181,10 @@ ol {
   display: block;
   flex: none;
 }
+.github-link [data-repo-stars] {
+  min-inline-size: 2ch;
+  text-align: end;
+}
 .header-actions {
   margin-left: auto;
 }
