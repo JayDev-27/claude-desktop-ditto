@@ -47,12 +47,14 @@ export function PetMaker({
   save,
   remove,
   close,
+  hideHeading = false,
 }: {
   s: Store;
   editing?: PetDesign;
   save: (d: PetDesign) => void;
   remove?: (d: PetDesign) => void;
   close: () => void;
+  hideHeading?: boolean;
 }) {
   const [describe, setDescribe] = useState(editing?.prompt ?? "");
   const [image, setImage] = useState<{ name: string; url: string; palette: string[] } | null>(null);
@@ -119,12 +121,14 @@ export function PetMaker({
 
   return (
     <section className="pet-maker" aria-label={editing ? "Edit pet" : "Create a pet"}>
-      <div className="pet-maker-head">
-        <strong>{editing ? "Edit " + editing.name : "Create a pet"}</strong>
-        <button className="iconbutton" aria-label="Close pet maker" onClick={close}>
-          <X size={15} />
-        </button>
-      </div>
+      {!hideHeading && (
+        <div className="pet-maker-head">
+          <strong>{editing ? "Edit " + editing.name : "Create a pet"}</strong>
+          <button className="iconbutton" aria-label="Close pet maker" onClick={close}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
       <div className="pet-maker-grid">
         <div className="pet-maker-stage">
           <div className="pet-maker-pet">
@@ -150,6 +154,7 @@ export function PetMaker({
           <label>
             Describe your pet
             <textarea
+              autoFocus={hideHeading}
               rows={3}
               value={describe}
               placeholder="A sleepy grey cat with round glasses and a green scarf"
@@ -196,10 +201,23 @@ export function PetMaker({
               </label>
             )}
           </div>
-          <button className="primary pet-maker-go" disabled={busy} onClick={() => ask({})}>
-            <PawPrint size={14} />
-            {busy && !change ? "Creating…" : design ? "Create again" : "Create pet"}
-          </button>
+          <div className="pet-maker-start actions">
+            <button className="primary pet-maker-go" disabled={busy} onClick={() => ask({})}>
+              <PawPrint size={14} />
+              {busy && !change ? "Creating…" : design ? "Create again" : "Create pet"}
+            </button>
+            {!design && (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setError("");
+                  setDesign(blankDesign());
+                }}
+              >
+                Customize by hand
+              </button>
+            )}
+          </div>
           {error && (
             <p className="pet-maker-error" role="alert">
               {error}

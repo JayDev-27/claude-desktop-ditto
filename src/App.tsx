@@ -11,21 +11,40 @@ import { Secret, hasSecret, maskSecrets, rehypeSecrets, useMermaid } from "./ric
 import { Chart, chartPrompt, parseChart } from "./Chart";
 import { speak } from "./speech";
 import { ArtifactThumb, ArtifactView, previewKind } from "./ArtifactView";
+import { Explore } from "./Explore";
+import { ExploreVersionCard, SavedExplore } from "./SavedExplore";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
+import { DuoPage } from "./Duo";
+import {
+  companionModel,
+  due,
+  dueTasks,
+  duoSystem,
+  findProject,
+  findTask,
+  newDuo,
+  NOTHING,
+  parseDuo,
+  pauseNote,
+  ruleFor,
+  today,
+  type Duo,
+  type DuoAsk,
+} from "./companion";
 import remarkGfm from "remark-gfm";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
+  Briefcase,
   BriefcaseBusiness,
   Archive,
   ArrowDownToLine,
   ArrowUp,
   ArrowLeft,
-  ArrowRight,
   BookOpen,
   Box,
   Check,
@@ -39,6 +58,7 @@ import {
   Ellipsis,
   FileCode2,
   FileText,
+  Files,
   Folder,
   Ghost,
   FolderOpen,
@@ -54,13 +74,13 @@ import {
   Gauge,
   CircleHelp,
   Share,
-  MessagesSquare,
   Info,
   KeyRound,
   UserRound,
   PanelLeft,
   PanelRight,
   Paperclip,
+  PackageOpen,
   PawPrint,
   Smartphone,
   Pin,
@@ -96,6 +116,7 @@ import {
   PenLine,
   GraduationCap,
   Coffee,
+  Compass,
   Dices,
   Brain,
   Volume2,
@@ -137,7 +158,7 @@ import {
   type ToolCall,
   inQuietHours,
 } from "./model";
-import { desktop, native, persist, stream, agentTurn, type Approval } from "./bridge";
+import { desktop, native, persist, stream, agentTurn, listModels, type Approval, type Model } from "./bridge";
 import { Avatar, Settings, duration, safeImage, usageToday, type SettingTab } from "./Settings";
 import { Extensions, type PluginTab } from "./Extensions";
 import { ConnectorLogo, GITHUB_MCP } from "./Connectors";
@@ -145,8 +166,9 @@ type ConnectorTool = { name: string; description?: string; inputSchema?: unknown
 import { Inspector, Review } from "./Inspector";
 import { RemoteDialog, useRemoteControl } from "./RemoteControl";
 import { readEvents, targetLabel, type CloudTarget } from "./cloud";
-import { Pet, floatPet, stateFor } from "./Pet";
-import { Choice, Empty, IconButton, Elapsed, LiveMark, Mark, Modal, Smooth, Toggle, Verb } from "./UI";
+import { Pet, defaultDesktopPetSize, floatPet, stateFor } from "./Pet";
+import { builtInPets } from "./petDesign";
+import { Choice, Divider, Empty, IconButton, Elapsed, LiveMark, Mark, Modal, Smooth, Toggle, Verb } from "./UI";
 import {
   ApprovalCard,
   SlashMenu,
@@ -218,7 +240,6 @@ const starters: Record<string, [typeof PenLine, string[]]> = {
   ],
 };
 const TerminalPanel = lazy(() => import("./TerminalPanel"));
-type Model = { id: string; name: string; context?: number };
 type Dialog =
   | "search"
   | "settings"
@@ -236,79 +257,23 @@ type Dialog =
   | "about"
   | "templates"
   | "project-order"
-  | "more"
   | "engine"
   | "claude-model"
   | "commands"
   | "remove-project"
   | null;
-const navItems = [
+const chatNavItems = [
   ["search", "Search", Search],
-  ["projects", "Projects", FolderOpen],
-  ["artifacts", "Artifacts", Box],
-  ["scheduled", "Scheduled", Clock3],
+  ["projects", "Projects", Archive],
+  ["artifacts", "Artifacts", Files],
+  ["explore", "Explore", PackageOpen],
   ["plugins", "Plugins", Plug],
+  ["duo", "Companion", PawPrint],
 ] as const;
-/** A draggable column edge. Live width while dragging, saved on release. */
-function Divider({
-  label,
-  value,
-  min,
-  max,
-  edge,
-  onLive,
-  onCommit,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  edge: "left" | "right";
-  onLive: (v: number) => void;
-  onCommit: (v: number) => void;
-}) {
-  const start = useRef<{ x: number; w: number; v: number } | null>(null);
-  const clamp = (v: number) => Math.round(Math.min(max, Math.max(min, v)));
-  return (
-    <div
-      className={"col-divider " + edge}
-      role="separator"
-      aria-label={label}
-      aria-orientation="vertical"
-      aria-valuemin={min}
-      aria-valuemax={max}
-      aria-valuenow={value}
-      tabIndex={0}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        start.current = { x: e.clientX, w: value, v: value };
-        document.body.classList.add("resizing");
-      }}
-      onPointerMove={(e) => {
-        const st = start.current;
-        if (!st) return;
-        const dx = e.clientX - st.x;
-        st.v = clamp(st.w + (edge === "right" ? dx : -dx));
-        onLive(st.v);
-      }}
-      onPointerUp={(e) => {
-        const st = start.current;
-        start.current = null;
-        document.body.classList.remove("resizing");
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-        if (st) onCommit(st.v);
-      }}
-      onDoubleClick={() => onCommit(clamp(edge === "right" ? 260 : 320))}
-      onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        e.preventDefault();
-        const grow = (e.key === "ArrowRight") === (edge === "right");
-        onCommit(clamp(value + (grow ? 8 : -8)));
-      }}
-    />
-  );
-}
+const codeNavItems = [
+  ["scheduled", "Scheduled", Clock3],
+  ["plugins", "Customize", Briefcase],
+] as const;
 /** Claude's response styles; each adds an instruction to Chat's system prompt. */
 const DITTO_REPO = "https://github.com/JayDev-27/claude-desktop-ditto";
 const DITTO_SITE = "https://jaydev-27.github.io/claude-desktop-ditto/";
@@ -629,6 +594,8 @@ export function App({
     return () => window.removeEventListener("keydown", key);
   }, []);
   const [page, setPage] = useState<Page>("home"),
+    [artifactVersionId, setArtifactVersionId] = useState<string | null>(null),
+    [duoCalling, setDuoCalling] = useState(false),
     [dialog, setDialog] = useState<Dialog>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
     [sidebar, setSidebar] = useState(!windowSession && !narrowWindow()),
@@ -922,6 +889,7 @@ export function App({
   };
   // Mouse back and forward buttons move through the same history, like Claude.
   const navRef = useRef(navigateHistory);
+  const duoArtifactSource = useRef<{ id: string; open: () => void } | null>(null);
   navRef.current = navigateHistory;
   useEffect(() => {
     const onMouse = (e: MouseEvent) => {
@@ -961,8 +929,22 @@ export function App({
     window.addEventListener("ditto:preview", onPreview);
     return () => window.removeEventListener("ditto:preview", onPreview);
   }, []);
-  const library = artifacts(s.threads.filter((t) => !t.incognito)),
-    recent = s.threads.filter((t) => !t.archived && !t.incognito).sort((a, b) => b.at - a.at);
+  const library = artifacts(s.threads.filter((t) => !t.incognito && !t.duo)),
+    recent = s.threads.filter((t) => !t.archived && !t.incognito && !t.duo).sort((a, b) => b.at - a.at);
+  const exploreVersions = s.exploreVersions ?? [];
+  const artifactVersion =
+    page === "artifacts" ? exploreVersions.find((item) => item.id === artifactVersionId) : undefined;
+  const artifactLibrary = useRef<HTMLDivElement>(null);
+  const closeArtifactVersion = () => {
+    setArtifactVersionId(null);
+    requestAnimationFrame(() => {
+      const library = artifactLibrary.current;
+      (
+        library?.querySelector<HTMLButtonElement>(`[data-explore-version="${CSS.escape(artifactVersionId ?? "")}"]`) ??
+        library?.querySelector("h1")
+      )?.focus();
+    });
+  };
   // Like Claude Desktop, each mode's sidebar lists only that mode's sessions, so
   // opening one from Code never drops you into a Chat (chats can have folders too).
   const sections = s.sections ?? [];
@@ -1151,6 +1133,7 @@ export function App({
     setDialog("settings");
     setSetting(t);
   };
+  const loadCompanionModels = useCallback((id: string) => listModels(activeProvider(ref.current, id)), []);
   const discover = async (id: string, base?: string) => {
     const snapshot = ref.current;
     const provider = activeProvider(snapshot, id);
@@ -1158,7 +1141,7 @@ export function App({
       if (provider.base !== base) provider.modelsUrl = undefined;
       provider.base = base;
     }
-    const list = await native<Model[]>("list_models", { provider });
+    const list = await listModels(provider);
     if (activeProvider(ref.current, id).base !== provider.base) return list;
     setCatalogs((v) => ({ ...v, [id]: list }));
     if (!ref.current.settings.models[id] && list[0])
@@ -1336,24 +1319,47 @@ export function App({
             ? "Done"
             : "Ready";
   useEffect(() => {
-    if (!desktop) return;
+    if (!desktop || windowSession) return;
     const off = [
-      listen("pet-ready", () => emit("pet-status", stateFor(petStatus.current, petMode.current))),
+      listen("pet-ready", () => {
+        void emit("pet-status", stateFor(petStatus.current, petMode.current));
+        void emit("pet-catalog", ref.current.settings.customPets);
+        void emit("pet-size", ref.current.settings.desktopPetSize ?? defaultDesktopPetSize);
+      }),
       listen("pet-hidden", () =>
         update((a) => ({
           ...a,
           settings: { ...a.settings, floatingPet: false },
         })),
       ),
+      listen<string>("pet-selection", ({ payload: pet }) =>
+        update((a) =>
+          a.settings.floatingPet && (builtInPets.includes(pet) || a.settings.customPets.some((item) => item.id === pet))
+            ? { ...a, settings: { ...a.settings, pet } }
+            : a,
+        ),
+      ),
+      listen("pet-settings", () => {
+        setSetting("Mini & Pets");
+        setDialog("settings");
+      }),
     ];
     return () => {
       off.forEach((p) => p.then((f) => f()));
     };
-  }, [update]);
+  }, [update, windowSession]);
   useEffect(() => {
-    if (desktop && s.settings.floatingPet) floatPet(s.settings.pet).catch((e) => notify(String(e)));
-    else if (desktop && s.settings.pet === "none") floatPet("none").catch(() => {});
-  }, [s.settings.pet, s.settings.floatingPet, notify]);
+    if (desktop && !windowSession && s.settings.floatingPet) void emit("pet-catalog", s.settings.customPets);
+  }, [windowSession, s.settings.floatingPet, s.settings.customPets]);
+  useEffect(() => {
+    if (desktop && !windowSession && s.settings.floatingPet) {
+      void emit("pet-size", s.settings.desktopPetSize ?? defaultDesktopPetSize);
+    }
+  }, [windowSession, s.settings.floatingPet, s.settings.desktopPetSize]);
+  useEffect(() => {
+    if (!desktop || windowSession) return;
+    floatPet(s.settings.floatingPet ? s.settings.pet : "none").catch((e) => notify(String(e)));
+  }, [s.settings.pet, s.settings.floatingPet, notify, windowSession]);
   const startVoiceRecording = async () => {
     if (recorderBusy.current || recordingRef.current) return;
     recorderBusy.current = true;
@@ -1572,16 +1578,22 @@ export function App({
     if (v === "search") {
       setDialog("search");
     } else {
+      if (v === "artifacts") setArtifactVersionId(null);
       setDialog(null);
       setPage(v as Page);
     }
   };
-  const copy = async (v: string) => {
+  useEffect(() => {
+    if (page !== "duo") setDuoCalling(false);
+  }, [page]);
+  const copy = async (v: string, announce = true) => {
     try {
       await navigator.clipboard.writeText(v);
-      notify("Copied to clipboard");
+      if (announce) notify("Copied to clipboard");
+      return true;
     } catch (e) {
-      notify(String(e));
+      if (announce) notify(String(e));
+      return false;
     }
   };
   /** A macOS notification while Ditto is in the background, if Settings allow this kind. */
@@ -1914,8 +1926,18 @@ export function App({
       const webCap = a.settings.research ? 20 : linked.length ? 15 : 5;
       const offered = webSteps < webCap ? [...(localWeb ? webTools : []), ...connectorFns] : [];
       let raw = "";
+      const persona =
+        t.duo && a.duo
+          ? duoSystem(a.duo, {
+              user: (a.settings.displayName || a.settings.fullName || systemName || "").split(" ")[0],
+              now: new Date(),
+              apps: servers.map((v) => v.name),
+              projects: a.projects,
+              channel: t.duo !== "main" ? a.duo.channels.find((c) => c.id === t.duo)?.name : undefined,
+            })
+          : "";
       const system = [
-        "You are Ditto, a desktop assistant. Respond clearly and use Markdown where helpful.",
+        persona || "You are Ditto, a desktop assistant. Respond clearly and use Markdown where helpful.",
         chartPrompt,
         guidance(a.settings),
         autoMem ? autoMemoryPrompt : "",
@@ -2060,7 +2082,8 @@ export function App({
       }
       if (!follow) {
         setFinished(true);
-        autoRead(t.id, mid);
+        // The companion speaks for itself on calls; its replies aren't read twice.
+        if (!t.duo) autoRead(t.id, mid);
       }
     } catch (e) {
       change({ error: String(e).replace(/^Error: /, "") });
@@ -2071,10 +2094,14 @@ export function App({
       // A web step continues below; otherwise the turn is over.
       if (!follow) {
         // Like Claude, a session that finishes while you look elsewhere gets an unread dot.
-        if (ref.current.active !== t.id || document.hidden) modifyThread(t.id, (v) => ({ ...v, unread: true }));
+        if (!t.duo && (ref.current.active !== t.id || document.hidden))
+          modifyThread(t.id, (v) => ({ ...v, unread: true }));
         const last = ref.current.threads.find((v) => v.id === t.id)?.messages.at(-1);
-        if (last?.error) systemNotice("error", t.title, "Stopped: " + last.error);
-        else systemNotice("done", t.title, (last?.content || "Claude finished.").replace(/\s+/g, " ").slice(0, 160));
+        // The companion's replies notify once they've been read for tasks and approvals.
+        if (!t.duo) {
+          if (last?.error) systemNotice("error", t.title, "Stopped: " + last.error);
+          else systemNotice("done", t.title, (last?.content || "Claude finished.").replace(/\s+/g, " ").slice(0, 160));
+        }
         setPermissions((v) => ({ ...v, [t.id]: [] }));
       }
     }
@@ -2793,7 +2820,8 @@ export function App({
   };
   const [remoteFor, setRemoteFor] = useState<string | null>(null);
   const phone = useRemoteControl({
-    threads: s.threads,
+    // The companion's conversation, with Ditto's own prompts in it, stays on this Mac.
+    threads: s.threads.filter((t) => !t.duo),
     all: !!s.settings.remoteAll,
     running,
     permissions,
@@ -2945,6 +2973,403 @@ export function App({
     }));
     void generate(t, sc.provider, sc.model);
   };
+  // ── The companion: a proactive agent with your pet's face (see duo.ts). ──
+  const patchDuo = (fn: (d: Duo) => Duo) => update((a) => (a.duo ? { ...a, duo: fn(a.duo) } : a));
+  /** Its conversation, or one of its channels', made the first time it's needed. */
+  const duoThreadFor = (channel = "main"): Thread => {
+    const a = ref.current;
+    const found = a.threads.find((t) => t.duo === channel);
+    if (found) return found;
+    const t: Thread = {
+      id: uid(),
+      title:
+        channel === "main"
+          ? (a.duo?.name ?? "Companion")
+          : "#" + (a.duo?.channels.find((c) => c.id === channel)?.name ?? "channel"),
+      mode: "chat",
+      root: "",
+      at: Date.now(),
+      messages: [],
+      duo: channel,
+    };
+    update((x) => ({
+      ...x,
+      threads: [t, ...x.threads],
+      duo: x.duo && channel === "main" ? { ...x.duo, thread: t.id } : x.duo,
+    }));
+    return t;
+  };
+  /** Resolves once a session's turn, web steps included, has ended. */
+  const idle = (id: string) =>
+    new Promise<void>((resolve) => {
+      let calm = 0;
+      const tick = () => {
+        calm = jobs.current[id] ? 0 : calm + 1;
+        if (calm >= 3) resolve();
+        else window.setTimeout(tick, 120);
+      };
+      tick();
+    });
+  const duoChannelOf = (threadId: string) => {
+    const c = ref.current.threads.find((t) => t.id === threadId)?.duo;
+    return c && c !== "main" ? c : undefined;
+  };
+  const duoTurns = useRef(new Map<string, Promise<string | null>>());
+  /** Keep each channel's turns in order, including applying the reply's updates to tasks and approvals. */
+  const duoTurn = (text: string, opts: { channel?: string; hidden?: boolean } = {}): Promise<string | null> => {
+    const channel = opts.channel ?? "main";
+    const previous = duoTurns.current.get(channel);
+    const run = () => runDuoTurn(text, channel, opts.hidden);
+    const turn = previous ? previous.then(run, run) : run();
+    duoTurns.current.set(channel, turn);
+    const remove = () => {
+      if (duoTurns.current.get(channel) === turn) duoTurns.current.delete(channel);
+    };
+    void turn.then(remove, remove);
+    return turn;
+  };
+  const runDuoTurn = async (text: string, channel: string, hidden?: boolean): Promise<string | null> => {
+    const a = ref.current;
+    if (!a.duo) return null;
+    const model = companionModel(a);
+    if (!model.id) {
+      if (!hidden) {
+        notify("Choose a model for " + a.duo.name + " first.");
+        settings("Providers");
+      }
+      return null;
+    }
+    let t = duoThreadFor(channel);
+    if (jobs.current[t.id]) await idle(t.id);
+    t = ref.current.threads.find((v) => v.id === t.id) ?? t;
+    const msg: Message = { id: uid(), role: "user", content: text, ...(hidden ? { hidden: true } : {}) };
+    const next: Thread = { ...t, messages: [...t.messages, msg], at: Date.now() };
+    update((x) => ({
+      ...x,
+      threads: x.threads.map((v) => (v.id === t.id ? next : v)),
+      // Writing to it is what keeps check-ins going.
+      duo: x.duo && !hidden ? { ...x.duo, lastSeen: Date.now(), pauseNoted: false } : x.duo,
+    }));
+    await generate(next, model.provider, model.id);
+    await idle(t.id);
+    return duoAfter(t.id, msg);
+  };
+  /** Turn the tags in the companion's reply into tasks, approvals, notes and sessions. */
+  const duoAfter = (threadId: string, asked: Message): string | null => {
+    const a = ref.current;
+    const { duo, threads } = a;
+    const th = threads.find((thread) => thread.id === threadId);
+    if (!duo || !th) return null;
+    const index = th.messages.findIndex((message) => message.id === asked.id);
+    if (index < 0) return null;
+    const next = th.messages.findIndex((message, offset) => offset > index && message.role === "user");
+    const reply = th.messages
+      .slice(index + 1, next < 0 ? undefined : next)
+      .findLast((message) => message.role === "assistant");
+    if (!reply) return null;
+    if (reply.error && !reply.content) return null;
+    const parsed = parseDuo(reply.content);
+    const routine = !!asked.hidden && /^\[check-in\]/.test(asked.content);
+    // A check-in with nothing new leaves no trace, like a colleague who doesn't interrupt.
+    if (
+      routine &&
+      !parsed.tasks.length &&
+      !parsed.asks.length &&
+      new RegExp("^\\W*" + NOTHING + "\\W*$", "i").test(parsed.text || NOTHING)
+    ) {
+      modifyThread(threadId, (v) => ({
+        ...v,
+        messages: v.messages.filter((m) => m.id !== reply.id && m.id !== asked.id),
+      }));
+      return null;
+    }
+    const now = Date.now();
+    const source = asked.hidden ? (/^\[(check-in|briefing)\]/.exec(asked.content)?.[1] ?? "companion") : "chat";
+    const open = new Set(
+      duo.tasks.filter((t) => !["done", "dismissed"].includes(t.status)).map((t) => t.title.toLowerCase()),
+    );
+    const tasks: Duo["tasks"] = [];
+    const approvals: Duo["approvals"] = [];
+    const approved: Duo["approvals"] = [];
+    const coding: { title: string; prompt: string; project: string }[] = [];
+    const addTask = (title: string, detail: string, status: Duo["tasks"][number]["status"], important = false) => {
+      if (open.has(title.toLowerCase())) return;
+      open.add(title.toLowerCase());
+      tasks.push({ id: uid(), title, detail, status, important, source, at: now, updated: now, message: reply.id });
+    };
+    for (const t of parsed.tasks) addTask(t.title, t.detail, "suggested", t.important);
+    const describe = (ask: DuoAsk) =>
+      [ask.app && "Through " + ask.app, ask.to && "To " + ask.to, ask.content].filter(Boolean).join("\n\n");
+    const take = (ask: DuoAsk, project?: string) => {
+      const rule = ruleFor(duo, ask.action);
+      const card = {
+        id: uid(),
+        ...ask,
+        ...(project ? { app: project } : {}),
+        at: now,
+        thread: threadId,
+        message: reply.id,
+      };
+      if (rule === "auto") approved.push({ ...card, status: "approved" });
+      else if (rule === "ask") approvals.push({ ...card, status: "pending" });
+      else addTask(ask.title, describe(ask), rule === "wait" ? "waiting" : "yours");
+    };
+    for (const ask of parsed.asks) take(ask);
+    for (const c of parsed.code) {
+      const project = findProject(a.projects, c.project);
+      if (!project) {
+        addTask(
+          c.title,
+          c.prompt + (c.project ? `\n\n(Project “${c.project}” isn't open in Ditto.)` : ""),
+          "suggested",
+        );
+        continue;
+      }
+      take({ action: "code", title: c.title, content: c.prompt, app: project }, project);
+    }
+    for (const card of approved)
+      if (card.action === "code") coding.push({ title: card.title, prompt: card.content, project: card.app! });
+    const finished = parsed.done
+      .map((d) => ({ task: findTask(duo.tasks, d.task), result: d.result }))
+      .filter((d) => d.task);
+    // A task turn that ended without the done tag: a question means it needs you, otherwise it's done.
+    const worked = /^\[task\][^\n]*\(id ([0-9a-f]{8})\)/.exec(asked.content)?.[1];
+    const untagged =
+      worked && !finished.some((d) => d.task!.id.startsWith(worked)) ? findTask(duo.tasks, worked) : undefined;
+    const asksBack = /\?\s*$/.test(parsed.text) || approvals.length > 0;
+    update((x) => {
+      if (!x.duo) return x;
+      const doneIds = new Map(finished.map((d) => [d.task!.id, d.result]));
+      return {
+        ...x,
+        duo: {
+          ...x.duo,
+          tasks: [
+            ...x.duo.tasks.map((t) =>
+              doneIds.has(t.id)
+                ? { ...t, status: "done" as const, result: doneIds.get(t.id) || t.result, updated: now }
+                : t.id === untagged?.id && t.status === "working"
+                  ? {
+                      ...t,
+                      status: asksBack ? ("yours" as const) : ("done" as const),
+                      result: parsed.text || t.result,
+                      updated: now,
+                    }
+                  : t,
+            ),
+            ...tasks,
+          ],
+          approvals: [...x.duo.approvals, ...approved, ...approvals],
+          notes: [...x.duo.notes, ...parsed.notes.filter((n) => !x.duo!.notes.includes(n))],
+        },
+      };
+    });
+    for (const c of coding) duoCodingSession(c.title, c.prompt, c.project);
+    for (const card of approved)
+      if (card.action !== "code")
+        void duoTurn(
+          `[approved] ${card.title}\nYour rules let you do this without asking. Do it now with your tools, then confirm in one line.`,
+          {
+            hidden: true,
+            channel: duoChannelOf(threadId),
+          },
+        );
+    // While you're elsewhere, what it found reaches you.
+    const elsewhere = pageRef.current !== "duo" || !document.hasFocus();
+    const said = parsed.text.replace(/\s+/g, " ").slice(0, 160);
+    if (asked.hidden && elsewhere && (said || tasks.length || approvals.length)) {
+      if (approvals.length)
+        systemNotice("approval", duo.name + " needs your OK", approvals.map((v) => v.title).join(", "));
+      else systemNotice("done", duo.name, said || tasks.map((v) => v.title).join(", "));
+      if (pageRef.current !== "duo")
+        notify(duo.name + ": " + (said || "has " + (tasks.length + approvals.length) + " new for you"), {
+          label: "Open",
+          run: () => nav("duo"),
+        });
+    }
+    return (
+      parsed.text ||
+      (approvals.length ? "I need your OK first: " + approvals.map((v) => v.title).join(", ") + "." : "") ||
+      (tasks.length ? "I added " + tasks.map((v) => v.title).join(", ") + " to your tasks." : "Done.")
+    );
+  };
+  /** A coding session the companion starts in one of your projects; its task follows the session. */
+  const duoCodingSession = (title: string, prompt: string, project: string, taskId?: string) => {
+    const a = ref.current;
+    const id = taskId ?? uid();
+    const t: Thread = {
+      id: uid(),
+      title,
+      mode: "code",
+      root: project,
+      engine: a.settings.engine,
+      at: Date.now(),
+      messages: [{ id: uid(), role: "user", content: prompt }],
+      duoTask: id,
+    };
+    update((x) => ({
+      ...x,
+      threads: [t, ...x.threads],
+      duo: x.duo
+        ? {
+            ...x.duo,
+            tasks: taskId
+              ? x.duo.tasks.map((v) =>
+                  v.id === taskId ? { ...v, status: "working" as const, session: t.id, updated: Date.now() } : v,
+                )
+              : [
+                  ...x.duo.tasks,
+                  {
+                    id,
+                    title,
+                    detail: prompt,
+                    status: "working" as const,
+                    source: "companion",
+                    at: Date.now(),
+                    updated: Date.now(),
+                    session: t.id,
+                  },
+                ],
+          }
+        : x.duo,
+    }));
+    void (async () => {
+      await generate(t);
+      await idle(t.id);
+      const last = ref.current.threads.find((v) => v.id === t.id)?.messages.findLast((m) => m.role === "assistant");
+      const failed = !last || (!!last.error && !last.content);
+      patchDuo((d) => ({
+        ...d,
+        tasks: d.tasks.map((v) =>
+          v.id === id
+            ? {
+                ...v,
+                status: failed ? ("yours" as const) : ("done" as const),
+                result: failed
+                  ? "The session needs you: " + (last?.error ?? "it stopped.")
+                  : last!.content.slice(0, 1200),
+                updated: Date.now(),
+              }
+            : v,
+        ),
+      }));
+      const name = ref.current.duo?.name ?? "Your companion";
+      systemNotice(
+        failed ? "error" : "done",
+        title,
+        failed ? name + "'s session needs you." : name + "'s session finished.",
+      );
+    })();
+  };
+  const duoStartTask = (id: string) => {
+    const task = ref.current.duo?.tasks.find((t) => t.id === id);
+    if (!task) return;
+    patchDuo((d) => ({
+      ...d,
+      tasks: d.tasks.map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              status: "working" as const,
+              updated: Date.now(),
+              ...(t.every ? { next: Date.now() + t.every * 60000 } : {}),
+            }
+          : t,
+      ),
+    }));
+    const ref8 = id.slice(0, 8);
+    void duoTurn(
+      `[task] Work on this task now (id ${ref8}): ${task.title}${task.detail ? "\n" + task.detail : ""}\nWhen it's finished, include <duo-done task="${ref8}">what you did and the result</duo-done>. If you need something from them first, ask.`,
+      { hidden: true },
+    );
+  };
+  const duoAddTask = (title: string, every: number) => {
+    const id = uid();
+    patchDuo((d) => ({
+      ...d,
+      lastSeen: Date.now(),
+      tasks: [
+        ...d.tasks,
+        {
+          id,
+          title,
+          status: "todo" as const,
+          source: "you",
+          at: Date.now(),
+          updated: Date.now(),
+          ...(every ? { every, next: Date.now() + every * 60000 } : {}),
+        },
+      ],
+    }));
+    duoStartTask(id);
+  };
+  const duoDecide = (id: string, yes: boolean, content?: string) => {
+    const card = ref.current.duo?.approvals.find((v) => v.id === id);
+    if (!card || card.status !== "pending") return;
+    patchDuo((d) => ({
+      ...d,
+      approvals: d.approvals.map((v) =>
+        v.id === id
+          ? { ...v, status: yes ? ("approved" as const) : ("declined" as const), ...(content ? { content } : {}) }
+          : v,
+      ),
+    }));
+    if (yes && card.action === "code") return duoCodingSession(card.title, content ?? card.content, card.app ?? "");
+    if (yes)
+      void duoTurn(
+        `[approved] ${card.title}\n${content && content !== card.content ? "They edited it. Use exactly this:\n" + content + "\n" : ""}Do it now with your tools, then confirm in one line.`,
+        { hidden: true, channel: duoChannelOf(card.thread) },
+      );
+    // A decline is noted for next time without spending a turn.
+    else
+      modifyThread(card.thread, (v) => ({
+        ...v,
+        messages: [
+          ...v.messages,
+          { id: uid(), role: "user", content: `[declined] ${card.title}. Don't do it.`, hidden: true },
+        ],
+      }));
+  };
+  const duoBusy = useRef(false);
+  /** The companion's own schedule: morning briefing, check-ins, repeating tasks, the pause note. */
+  const duoTick = async (force?: "check-in") => {
+    const d = ref.current.duo;
+    if (!d || duoBusy.current) return;
+    if (!companionModel(ref.current).id) {
+      if (force) notify("Choose a model for " + d.name + " first.");
+      return;
+    }
+    const what = force ?? due(d);
+    duoBusy.current = true;
+    try {
+      if (!force) for (const t of dueTasks(d)) duoStartTask(t.id);
+      if (what === "pause-notice") {
+        const t = duoThreadFor();
+        patchDuo((x) => ({ ...x, pauseNoted: true }));
+        modifyThread(t.id, (v) => ({
+          ...v,
+          messages: [...v.messages, { id: uid(), role: "assistant", content: pauseNote() }],
+        }));
+      } else if (what) {
+        const now = new Date();
+        patchDuo((x) => ({ ...x, lastCheck: now.getTime(), ...(what === "briefing" ? { briefed: today() } : {}) }));
+        const said = await duoTurn(
+          what === "briefing"
+            ? `[briefing] Good morning. It's ${now.toLocaleString()}. Give today's briefing.`
+            : `[check-in] It's ${now.toLocaleString()}. Have a look.`,
+          { hidden: true },
+        );
+        // Asked to look now, it says so even when there's nothing to tell.
+        if (force && said === null) notify(d.name + " looked: nothing needs you right now.");
+      }
+    } finally {
+      duoBusy.current = false;
+    }
+  };
+  const duoTickRef = useRef(duoTick);
+  duoTickRef.current = duoTick;
+  const pageRef = useRef(page);
+  pageRef.current = page;
   const quick = useRef<(text: string) => void>(() => {});
   quick.current = (text) => {
     if (!model) {
@@ -2978,11 +3403,18 @@ export function App({
     if (windowSession) return;
     const timer = window.setInterval(() => {
       for (const sc of ref.current.schedules) if (sc.active && sc.next <= Date.now()) scheduleRef.current(sc);
+      void duoTickRef.current();
     }, 5000);
     return () => clearInterval(timer);
   }, []);
   const shortcuts = useRef<(v: string) => void>(() => {});
   shortcuts.current = (v) => {
+    if (v === "duo-call") {
+      if (document.querySelector("dialog[open]")) return;
+      nav("duo");
+      if (ref.current.duo) setDuoCalling(true);
+      return;
+    }
     if (v === "settings") settings();
     else if (v === "new") newChat();
     else if (v === "search") nav("search");
@@ -3063,46 +3495,48 @@ export function App({
       const mod = e.metaKey || (!isMac && e.ctrlKey);
       const k = e.key.toLowerCase();
       const action =
-        mod && !e.shiftKey && e.key === "/"
-          ? "shortcuts"
-          : mod && e.shiftKey && e.code === "BracketRight"
-            ? "next-session"
-            : mod && e.shiftKey && e.code === "BracketLeft"
-              ? "previous-session"
-              : e.ctrlKey && e.key === "Tab"
-                ? e.shiftKey
-                  ? "previous-session"
-                  : "next-session"
-                : mod && !e.shiftKey && k === "u"
-                  ? "attach"
-                  : mod && e.shiftKey && k === "m"
-                    ? "permission-menu"
-                    : mod && e.shiftKey && k === "i"
-                      ? "model-menu"
-                      : mod && e.shiftKey && k === "e"
-                        ? "effort-menu"
-                        : mod && e.shiftKey && k === "d"
-                          ? "changes"
-                          : mod && e.shiftKey && k === "b"
-                            ? "browser"
-                            : mod && e.shiftKey && k === "f"
-                              ? "files"
-                              : mod && !e.shiftKey && e.code === "Semicolon"
-                                ? "side-chat"
-                                : (mod && !e.shiftKey && k === "j") || (e.ctrlKey && e.code === "Backquote")
-                                  ? "terminal"
-                                  : e.ctrlKey && !e.metaKey && k === "o"
-                                    ? "transcript-view"
-                                    : mod && e.key === "\\"
-                                      ? "close-pane"
-                                      : e.metaKey && e.ctrlKey && k === "w"
-                                        ? "close-split"
-                                        : !desktop && mod && !e.shiftKey && k === "w"
-                                          ? "close-session"
-                                          : e.key === "Escape" &&
-                                              !document.querySelector("dialog[open], .menu, .slash-menu")
-                                            ? "stop"
-                                            : "";
+        isMac && e.ctrlKey && e.metaKey && !e.altKey && !e.shiftKey && !e.repeat && e.code === "KeyT"
+          ? "duo-call"
+          : mod && !e.shiftKey && e.key === "/"
+            ? "shortcuts"
+            : mod && e.shiftKey && e.code === "BracketRight"
+              ? "next-session"
+              : mod && e.shiftKey && e.code === "BracketLeft"
+                ? "previous-session"
+                : e.ctrlKey && e.key === "Tab"
+                  ? e.shiftKey
+                    ? "previous-session"
+                    : "next-session"
+                  : mod && !e.shiftKey && k === "u"
+                    ? "attach"
+                    : mod && e.shiftKey && k === "m"
+                      ? "permission-menu"
+                      : mod && e.shiftKey && k === "i"
+                        ? "model-menu"
+                        : mod && e.shiftKey && k === "e"
+                          ? "effort-menu"
+                          : mod && e.shiftKey && k === "d"
+                            ? "changes"
+                            : mod && e.shiftKey && k === "b"
+                              ? "browser"
+                              : mod && e.shiftKey && k === "f"
+                                ? "files"
+                                : mod && !e.shiftKey && e.code === "Semicolon"
+                                  ? "side-chat"
+                                  : (mod && !e.shiftKey && k === "j") || (e.ctrlKey && e.code === "Backquote")
+                                    ? "terminal"
+                                    : e.ctrlKey && !e.metaKey && k === "o"
+                                      ? "transcript-view"
+                                      : mod && e.key === "\\"
+                                        ? "close-pane"
+                                        : e.metaKey && e.ctrlKey && k === "w"
+                                          ? "close-split"
+                                          : !desktop && mod && !e.shiftKey && k === "w"
+                                            ? "close-session"
+                                            : e.key === "Escape" &&
+                                                !document.querySelector("dialog[open], .menu, .slash-menu")
+                                              ? "stop"
+                                              : "";
       // Ctrl+Tab has its own switch in Settings, apart from ⌘⇧[ and ⌘⇧].
       const id = e.ctrlKey && e.key === "Tab" ? "cycle-sessions" : action;
       if (action && !ref.current.settings.disabledShortcuts?.includes(id)) {
@@ -4194,7 +4628,15 @@ export function App({
       )}
     </>
   );
+  const visibleNavItems = claudeCode ? codeNavItems : code ? [...chatNavItems, codeNavItems[0]] : chatNavItems;
+  const newSessionLabel = claudeCode ? "New session" : code ? "New chat" : "New";
+  const navLabel = (key: string, label: string) => (key === "duo" ? (s.duo?.name ?? label) : label);
+  const openNavItem = (key: string) => (key === "plugins" && claudeCode ? openPlugins("all") : nav(key));
   const profileName = s.settings.fullName || s.settings.displayName || systemName;
+  const remixExplore = (prompt: string) => {
+    newChat("chat");
+    setDraft(prompt);
+  };
   const openWeb = (url: string) =>
     native("open_link", { url, browser: s.settings.browser || null }).catch((e) => notify(String(e)));
   /** Claude's account menu: who you are, then settings, usage and help. */
@@ -4237,14 +4679,14 @@ export function App({
       {titleRow && (
         <>
           <IconButton label="Go back" disabled={history.index === 0} onClick={() => navigateHistory(-1)}>
-            <ArrowLeft />
+            <ChevronLeft />
           </IconButton>
           <IconButton
             label="Go forward"
             disabled={history.index >= history.entries.length - 1}
             onClick={() => navigateHistory(1)}
           >
-            <ArrowRight />
+            <ChevronRight />
           </IconButton>
           <div className="title-modes" role="group" aria-label="Mode">
             <IconButton label="Chat" active={mode === "chat"} onClick={() => setMode("chat")}>
@@ -4260,6 +4702,15 @@ export function App({
         </>
       )}
     </>
+  );
+  const usesContentHeader = page === "duo" || page === "explore";
+  const collapsedTitle = !sidebar && (
+    <div
+      className={"traffic-space title-row collapsed-title" + (usesContentHeader ? " standalone-window-controls" : "")}
+      data-tauri-drag-region
+    >
+      {titleControls}
+    </div>
   );
   const markdown = (text: string) => (
     <Markdown
@@ -5017,7 +5468,7 @@ export function App({
   return (
     <div className={"app " + mode + " " + (claudeCode ? "claude-code " : "") + (sidebar ? "with-nav" : "no-nav")}>
       {code && !claudeCode && sidebar && (
-        <aside className="rail">
+        <aside className="rail" aria-label="Code shortcuts">
           <button aria-label="New Code chat" className="rail-home" onClick={() => newChat()}>
             <House />
           </button>
@@ -5027,6 +5478,12 @@ export function App({
           <IconButton label="Scheduled" onClick={() => nav("scheduled")}>
             <Clock3 />
           </IconButton>
+          <IconButton label="Explore" onClick={() => nav("explore")}>
+            <Compass />
+          </IconButton>
+          <IconButton label={s.duo?.name ?? "Companion"} onClick={() => nav("duo")}>
+            <PawPrint />
+          </IconButton>
           <IconButton label="Plugins" onClick={() => nav("plugins")}>
             <LayoutGrid />
           </IconButton>
@@ -5034,47 +5491,6 @@ export function App({
           <IconButton label="Companion settings" onClick={() => settings("Mini & Pets")}>
             <PawPrint />
           </IconButton>
-        </aside>
-      )}
-      {!sidebar && !(code && !claudeCode) && (
-        <aside className="rail mini-rail" aria-label="Collapsed sidebar">
-          {/* Like Claude, the title row stays beside the traffic lights when collapsed. */}
-          <div className="traffic-space title-row floating-title" data-tauri-drag-region>
-            {titleControls}
-          </div>
-          <button
-            className="rail-home"
-            aria-label={code ? "New session" : "New chat"}
-            title={code ? "New session" : "New chat"}
-            onClick={() => newChat()}
-          >
-            <Plus />
-          </button>
-          <IconButton label="Search" onClick={() => nav("search")}>
-            <Search />
-          </IconButton>
-          <IconButton
-            label="Chat history"
-            onClick={() => {
-              setHistoryTab("recent");
-              nav("archive");
-            }}
-          >
-            <MessageCircle />
-          </IconButton>
-          <IconButton label="Projects" onClick={() => nav("projects")}>
-            <FolderOpen />
-          </IconButton>
-          <IconButton label="Artifacts" onClick={() => nav("artifacts")}>
-            <Box />
-          </IconButton>
-          <IconButton label="Plugins" onClick={() => nav("plugins")}>
-            <Plug />
-          </IconButton>
-          <div className="spacer" />
-          <button className="rail-avatar" aria-label="Open settings" title="Settings" onClick={() => settings()}>
-            <Mark size={15} />
-          </button>
         </aside>
       )}
       {sidebar && (
@@ -5114,49 +5530,25 @@ export function App({
             <nav>
               <button className={page === "home" && !thread ? "selected" : ""} onClick={() => newChat()}>
                 {code && !claudeCode ? <SquarePen /> : <Plus />}
-                {code && !claudeCode ? "New chat" : "New"}
+                {newSessionLabel}
               </button>
-              {mode === "chat" && (
-                // Claude's Chats page: every chat, searchable, with Select and Archived.
-                <div className="navitem">
-                  <button
-                    className={page === "archive" ? "selected" : ""}
-                    onClick={() => {
-                      setHistoryTab("recent");
-                      nav("archive");
-                    }}
-                  >
-                    <MessagesSquare />
-                    Chats
+              {visibleNavItems.map(([key, label, Icon]) => (
+                <div key={key} className="navitem">
+                  <button className={page === key ? "selected" : ""} onClick={() => openNavItem(key)}>
+                    {key === "duo" && s.duo ? (
+                      <span className="nav-pet" aria-hidden>
+                        <Pet kind={s.duo.pet} size={18} interactive={false} />
+                      </span>
+                    ) : (
+                      <Icon />
+                    )}
+                    {navLabel(key, label)}
+                    {key === "duo" && !!s.duo?.approvals.some((v) => v.status === "pending") && (
+                      <i className="nav-badge" aria-label="Needs your OK" />
+                    )}
                   </button>
                 </div>
-              )}
-              {navItems
-                .filter(([key]) => !claudeCode || key !== "scheduled")
-                .map(([key, label, I]) => (
-                  <div key={key} className="navitem">
-                    <button className={page === key ? "selected" : ""} onClick={() => nav(key)}>
-                      <I />
-                      {label}
-                    </button>
-                    {claudeCode && key === "artifacts" && (
-                      <IconButton label="New from a template" onClick={() => setDialog("templates")}>
-                        <Plus />
-                      </IconButton>
-                    )}
-                    {claudeCode && key === "projects" && (
-                      <IconButton label="Open a project folder" onClick={addProject}>
-                        <Plus />
-                      </IconButton>
-                    )}
-                  </div>
-                ))}
-              {claudeCode && (
-                <button onClick={() => setDialog("more")}>
-                  <Ellipsis />
-                  More
-                </button>
-              )}
+              ))}
             </nav>
             {(sidebarRecent.some((t) => t.pinned) || starredProjects.length > 0) && (
               <>
@@ -5368,7 +5760,7 @@ export function App({
                       </div>
                     ),
                   )}
-                {(recent.length > 0 || s.threads.some((t) => t.archived)) && (
+                {(mode === "chat" || recent.length > 0 || s.threads.some((t) => t.archived)) && (
                   <button
                     className="view-all"
                     onClick={() => {
@@ -5413,112 +5805,133 @@ export function App({
         </aside>
       )}
       <main>
-        <header data-tauri-drag-region>
-          {claudeCode && !thread && page === "home" && <small>New session</small>}
-          {!sidebar && code && !claudeCode && (
-            <IconButton label="Show sidebar" onClick={() => setSidebar(true)}>
-              <PanelLeft />
-            </IconButton>
-          )}
-          {page === "home" &&
-            thread &&
-            (renaming === thread.id && renameAt === "header" ? (
-              renameField(thread, "rename-input header-rename")
-            ) : (
+        {page === "explore" && (
+          <div className={"explore-window-bar" + (!sidebar ? " after-controls" : "")} data-tauri-drag-region />
+        )}
+        {usesContentHeader ? (
+          collapsedTitle
+        ) : (
+          <header data-tauri-drag-region>
+            {collapsedTitle}
+            {claudeCode && !thread && page === "home" && <small>New session</small>}
+            {page === "home" &&
+              thread &&
+              (renaming === thread.id && renameAt === "header" ? (
+                renameField(thread, "rename-input header-rename")
+              ) : (
+                <button
+                  className="header-title"
+                  aria-haspopup="menu"
+                  onClick={(e) => openSessionMenu(thread, anchorBelow(e.currentTarget))}
+                  onDoubleClick={() => startRename(thread.id, "header")}
+                >
+                  {thread.title}
+                  <ChevronDown />
+                </button>
+              ))}
+            {page === "home" && thread && phone.shared.some((v) => v.id === thread.id) && (
               <button
-                className="header-title"
-                aria-haspopup="menu"
-                onClick={(e) => openSessionMenu(thread, anchorBelow(e.currentTarget))}
-                onDoubleClick={() => startRename(thread.id, "header")}
+                type="button"
+                className={"header-remote" + (phone.phones ? " live" : "")}
+                aria-label={phone.phones ? "Remote Control: phone connected" : "Remote Control is on"}
+                title="Remote Control"
+                onClick={() => setRemoteFor(thread.id)}
               >
-                {thread.title}
-                <ChevronDown />
+                <Smartphone />
               </button>
-            ))}
-          {page === "home" && thread && phone.shared.some((v) => v.id === thread.id) && (
-            <button
-              type="button"
-              className={"header-remote" + (phone.phones ? " live" : "")}
-              aria-label={phone.phones ? "Remote Control: phone connected" : "Remote Control is on"}
-              title="Remote Control"
-              onClick={() => setRemoteFor(thread.id)}
-            >
-              <Smartphone />
-            </button>
-          )}
-          <span className="spacer" data-tauri-drag-region />
-          {page === "home" && mode === "chat" && thread && thread.messages.length > 0 && (
-            // Claude's Share; Ditto keeps chats on this Mac, so it copies or saves the chat instead of a link.
-            <button
-              type="button"
-              className="header-share"
-              aria-haspopup="menu"
-              onClick={(e) =>
-                setMenu({
-                  anchor: anchorBelow(e.currentTarget, "end"),
-                  label: "Share chat",
-                  header: "Chats stay on this Mac",
-                  items: [
-                    {
-                      label: "Copy chat as Markdown",
-                      icon: <Copy />,
-                      onSelect: () => void copy(transcript(thread)),
-                    },
-                    {
-                      label: "Save as Markdown…",
-                      icon: <ArrowDownToLine />,
-                      onSelect: () =>
-                        exportFile({
-                          name:
-                            thread.title
-                              .replace(/[^\w -]+/g, "")
-                              .slice(0, 60)
-                              .trim() + ".md" || "chat.md",
-                          content: transcript(thread),
-                        }).catch((err) => notify(String(err))),
-                    },
-                  ],
-                })
-              }
-            >
-              <Share />
-              Share
-            </button>
-          )}
-          {page === "home" && mode === "chat" && (
-            <IconButton
-              label={incognito || thread?.incognito ? "Leave incognito" : "Incognito chat"}
-              active={incognito || !!thread?.incognito}
-              onClick={() => {
-                // Claude's ghost: start a chat that is not saved to history.
-                if (thread?.incognito || incognito) newChat("chat");
-                else {
-                  if (thread) newChat("chat");
-                  setIncognito(true);
+            )}
+            <span className="spacer" data-tauri-drag-region />
+            {page === "home" && mode === "chat" && thread && thread.messages.length > 0 && (
+              // Claude's Share; Ditto keeps chats on this Mac, so it copies or saves the chat instead of a link.
+              <button
+                type="button"
+                className="header-share"
+                aria-haspopup="menu"
+                onClick={(e) =>
+                  setMenu({
+                    anchor: anchorBelow(e.currentTarget, "end"),
+                    label: "Share chat",
+                    header: "Chats stay on this Mac",
+                    items: [
+                      {
+                        label: "Copy chat as Markdown",
+                        icon: <Copy />,
+                        onSelect: () => void copy(transcript(thread)),
+                      },
+                      {
+                        label: "Save as Markdown…",
+                        icon: <ArrowDownToLine />,
+                        onSelect: () =>
+                          exportFile({
+                            name:
+                              thread.title
+                                .replace(/[^\w -]+/g, "")
+                                .slice(0, 60)
+                                .trim() + ".md" || "chat.md",
+                            content: transcript(thread),
+                          }).catch((err) => notify(String(err))),
+                      },
+                    ],
+                  })
                 }
-              }}
-            >
-              <Ghost />
+              >
+                <Share />
+                Share
+              </button>
+            )}
+            {page === "home" && mode === "chat" && (
+              <IconButton
+                label={incognito || thread?.incognito ? "Leave incognito" : "Incognito chat"}
+                active={incognito || !!thread?.incognito}
+                onClick={() => {
+                  // Claude's ghost: start a chat that is not saved to history.
+                  if (thread?.incognito || incognito) newChat("chat");
+                  else {
+                    if (thread) newChat("chat");
+                    setIncognito(true);
+                  }
+                }}
+              >
+                <Ghost />
+              </IconButton>
+            )}
+            {page === "home" && root && !claudeCode && mode !== "chat" && (
+              <IconButton label="Open terminal" active={terminalOpen} onClick={() => setTerminalOpen((v) => !v)}>
+                <Terminal />
+              </IconButton>
+            )}
+            {page === "home" && (claudeCode || root) && mode !== "chat" && (
+              <IconButton
+                label={claudeCode ? "Open side panel" : "Inspect project"}
+                active={!!inspector}
+                onClick={() => setInspector((v) => (v ? null : claudeCode ? "home" : "files"))}
+              >
+                <PanelRight />
+              </IconButton>
+            )}
+            {claudeCode && (
+              <IconButton
+                label="Workspace"
+                onClick={(event) =>
+                  setMenu({
+                    anchor: anchorBelow(event.currentTarget, "end"),
+                    label: "Workspace",
+                    items: chatNavItems.slice(0, 3).map(([key, label, Icon]) => ({
+                      label,
+                      icon: <Icon />,
+                      onSelect: () => nav(key),
+                    })),
+                  })
+                }
+              >
+                <LayoutGrid />
+              </IconButton>
+            )}
+            <IconButton label="Open settings" onClick={() => settings()}>
+              <Settings2 />
             </IconButton>
-          )}
-          {page === "home" && root && !claudeCode && mode !== "chat" && (
-            <IconButton label="Open terminal" active={terminalOpen} onClick={() => setTerminalOpen((v) => !v)}>
-              <Terminal />
-            </IconButton>
-          )}
-          {page === "home" && (claudeCode || root) && mode !== "chat" && (
-            <IconButton
-              label={claudeCode ? "Open side panel" : "Inspect project"}
-              active={!!inspector}
-              onClick={() => setInspector((v) => (v ? null : claudeCode ? "home" : "files"))}
-            >
-              <PanelRight />
-            </IconButton>
-          )}
-          <IconButton label="Open settings" onClick={() => settings()}>
-            <Settings2 />
-          </IconButton>
-        </header>
+          </header>
+        )}
         <div className="work-area" style={{ "--panel-width": panelWidth + "px" } as React.CSSProperties}>
           <div className="canvas">
             {page === "home" &&
@@ -6183,6 +6596,69 @@ export function App({
                 <img alt="" src={safeImage(lightbox)} />
               </div>
             )}
+            {page === "duo" && (
+              <DuoPage
+                s={s}
+                setSidebarWidth={(width) => patch({ duoSidebarWidth: width })}
+                loadModels={loadCompanionModels}
+                threads={s.threads}
+                running={running}
+                me={(s.settings.displayName || profileName || "").split(" ")[0]}
+                apps={s.servers.filter((v) => v.enabled !== false).map((v) => v.name)}
+                projects={s.projects}
+                markdown={markdown}
+                setup={(pet, name, checkEvery) => {
+                  update((a) => ({ ...a, duo: { ...newDuo(pet, name), checkEvery } }));
+                  duoThreadFor();
+                  // Its first look happens now, not at the next tick.
+                  window.setTimeout(() => void duoTickRef.current(), 300);
+                }}
+                patch={patchDuo}
+                say={(text, channel) => duoTurn(text, { channel })}
+                stop={(id) =>
+                  running[id] &&
+                  Promise.all([
+                    native("stop_run", { id: running[id] }),
+                    native("stop_agent", { id: running[id] }),
+                  ]).catch((e) => notify(String(e)))
+                }
+                startTask={duoStartTask}
+                addTask={duoAddTask}
+                startCoding={(id, project) => {
+                  const task = ref.current.duo?.tasks.find((t) => t.id === id);
+                  if (task)
+                    duoCodingSession(task.title, task.title + (task.detail ? "\n\n" + task.detail : ""), project, id);
+                }}
+                decide={duoDecide}
+                openThread={(id) => {
+                  const t = ref.current.threads.find((v) => v.id === id);
+                  if (t) go(t);
+                }}
+                openPets={() => settings("Mini & Pets")}
+                registerPet={({ id, name }) =>
+                  update((a) => ({
+                    ...a,
+                    settings: {
+                      ...a.settings,
+                      customPets: [...a.settings.customPets.filter((pet) => pet.id !== id), { id, name }],
+                    },
+                  }))
+                }
+                openVoiceSettings={() => settings("General")}
+                openProviderSettings={() => settings("Providers")}
+                calling={duoCalling}
+                setCalling={setDuoCalling}
+                openArtifact={(artifact, open) => {
+                  duoArtifactSource.current = { id: artifact.id, open };
+                  setArt(artifact);
+                }}
+                openConnectors={() => openPlugins("servers")}
+                checkNow={() => {
+                  patchDuo((d) => ({ ...d, lastSeen: Date.now(), pauseNoted: false }));
+                  void duoTickRef.current("check-in");
+                }}
+              />
+            )}
             {page === "plugins" && (
               <Extensions
                 key={pluginTab}
@@ -6451,19 +6927,64 @@ export function App({
                 </div>
               </div>
             )}
-            {page === "artifacts" && (
-              <div className="library">
+            {page === "explore" && <Explore openWeb={openWeb} copy={(url) => copy(url, false)} remix={remixExplore} />}
+            {artifactVersion && (
+              <SavedExplore
+                key={artifactVersion.id}
+                initial={artifactVersion}
+                close={closeArtifactVersion}
+                copy={copy}
+                remix={remixExplore}
+                versions={exploreVersions}
+                updateVersions={(change) => update((a) => ({ ...a, exploreVersions: change(a.exploreVersions ?? []) }))}
+                download={(title, content) => {
+                  const name =
+                    (title
+                      .replace(/[<>:"/\\|?*\p{Cc}]/gu, "-")
+                      .replace(/^\.+|\.+$/g, "")
+                      .trim() || "Explore version") + ".md";
+                  exportFile({ name, content })
+                    .then((saved) => {
+                      if (saved) notify("Saved " + name);
+                    })
+                    .catch((e) => notify(String(e)));
+                }}
+              />
+            )}
+            {page === "artifacts" && !artifactVersion && (
+              <div className="library" ref={artifactLibrary}>
                 <div className="page-kicker">
                   <Box />
                   Workspace
                 </div>
                 <div className="page-title">
-                  <h1>Artifacts</h1>
-                  <button onClick={() => setDialog("templates")}>
-                    <LayoutGrid /> Templates
-                  </button>
+                  <h1 tabIndex={-1}>Artifacts</h1>
+                  <div className="page-title-actions">
+                    <button onClick={() => nav("explore")}>
+                      <Compass /> Explore
+                    </button>
+                    <button onClick={() => setDialog("templates")}>
+                      <LayoutGrid /> Templates
+                    </button>
+                  </div>
                 </div>
-                {!library.length ? (
+                {exploreVersions.length > 0 && (
+                  <section className="artifact-explore-list" aria-labelledby="artifact-explore-heading">
+                    <h2 id="artifact-explore-heading">My Explore versions</h2>
+                    <div className="explore-grid">
+                      {[...exploreVersions]
+                        .sort((a, b) => b.updated - a.updated)
+                        .map((version) => (
+                          <ExploreVersionCard
+                            key={version.id}
+                            version={version}
+                            open={() => setArtifactVersionId(version.id)}
+                          />
+                        ))}
+                    </div>
+                  </section>
+                )}
+                {!library.length && !exploreVersions.length && (
                   <Empty icon={<FileCode2 />} title="No artifacts yet">
                     <p>Code blocks from your conversations appear here.</p>
                     <div className="empty-starters">
@@ -6477,7 +6998,8 @@ export function App({
                       </button>
                     </div>
                   </Empty>
-                ) : (
+                )}
+                {library.length > 0 && (
                   <div className="cards project-cards">
                     {[...library].reverse().map((v) => (
                       <button className="card artifact" key={v.id} onClick={() => setArt(v)}>
@@ -6498,7 +7020,7 @@ export function App({
                 key={historyTab}
                 initialTab={historyTab}
                 onNew={() => newChat("chat")}
-                threads={s.threads.filter((t) => !t.incognito)}
+                threads={s.threads.filter((t) => !t.incognito && !t.duo)}
                 running={running}
                 open={go}
                 setArchived={(ids, archived) =>
@@ -7273,30 +7795,6 @@ export function App({
           </div>
         </Modal>
       )}
-      {dialog === "more" && (
-        <Modal title="More" close={() => setDialog(null)}>
-          <div className="form">
-            <button className="listrow" onClick={() => nav("scheduled")}>
-              <Clock3 />
-              Scheduled
-            </button>
-            <button
-              className="listrow"
-              onClick={() => {
-                setDialog(null);
-                setMode("cowork");
-              }}
-            >
-              <BriefcaseBusiness />
-              Cowork
-            </button>
-            <button className="listrow" onClick={() => settings()}>
-              <Settings2 />
-              Settings
-            </button>
-          </div>
-        </Modal>
-      )}
       {dialog === "settings" && (
         <Settings
           s={s}
@@ -7808,8 +8306,10 @@ export function App({
           copy={copy}
           save={(name, content) => exportFile({ name, content }).catch((e) => notify(String(e)))}
           openChat={() => {
+            const source = duoArtifactSource.current;
             const t = s.threads.find((t) => t.id === art.thread);
-            if (t) go(t);
+            if (page === "duo" && source?.id === art.id) source.open();
+            else if (t) go(t);
             setArt(null);
           }}
         />

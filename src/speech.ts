@@ -19,6 +19,17 @@ export function voices(): SpeechSynthesisVoice[] {
   return typeof speechSynthesis === "undefined" ? [] : speechSynthesis.getVoices();
 }
 
+export function localVoices(): SpeechSynthesisVoice[] {
+  const best = new Map<string, SpeechSynthesisVoice>();
+  for (const voice of voices()) {
+    if (!voice.localService || novelty.test(voice.name)) continue;
+    const label = voice.name + " · " + voice.lang;
+    const previous = best.get(label);
+    if (!previous || quality(voice) > quality(previous)) best.set(label, voice);
+  }
+  return [...best.values()];
+}
+
 /** The best installed voice of a kind, preferring the user's language and Premium quality. */
 export function pickVoice(kind: VoiceKind, list = voices()): SpeechSynthesisVoice | undefined {
   const lang = (navigator.language || "en-US").toLowerCase();
@@ -222,16 +233,28 @@ function speakNatural(
 /** Speaks text in the chosen voice; onEnd runs when it finishes or is stopped. */
 export function speak(
   markdown: string,
-  opts: { kind: VoiceKind; natural?: string; rate?: number; onEnd?: () => void },
+  opts: {
+    kind: VoiceKind;
+    natural?: string;
+    system?: string;
+    naturalOnly?: boolean;
+    rate?: number;
+    onEnd?: () => void;
+    onFail?: () => void;
+  },
 ): { stop: () => void } {
   let current: { stop: () => void } | null = null;
   let stopped = false;
   const system = () => {
-    if (!stopped && typeof speechSynthesis !== "undefined") current = speakSystem(markdown, opts);
-    else if (!stopped) opts.onEnd?.();
+    if (stopped) return;
+    if (!opts.naturalOnly && typeof speechSynthesis !== "undefined") current = speakSystem(markdown, opts);
+    else {
+      opts.onFail?.();
+      opts.onEnd?.();
+    }
   };
   if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
-  if (!modelReady) {
+  if ((!modelReady && !opts.naturalOnly) || opts.system !== undefined) {
     // Mac voice, started right away while the click still allows sound.
     system();
   } else {
@@ -242,11 +265,13 @@ export function speak(
       unlock.volume = 0;
       speechSynthesis.speak(unlock);
     }
-    void loadNaturalVoice().then((ok) => {
-      if (stopped) return;
-      if (ok) current = speakNatural(markdown, { ...opts, onFail: system });
-      else system();
-    });
+    void loadNaturalVoice()
+      .then((ok) => {
+        if (stopped) return;
+        if (ok) current = speakNatural(markdown, { ...opts, onFail: system });
+        else system();
+      })
+      .catch(system);
   }
   return {
     stop: () => {
@@ -260,11 +285,11 @@ export function speak(
 
 function speakSystem(
   markdown: string,
-  opts: { kind: VoiceKind; rate?: number; onEnd?: () => void },
+  opts: { kind: VoiceKind; system?: string; rate?: number; onEnd?: () => void },
 ): { stop: () => void } {
   const synth = speechSynthesis;
   synth.cancel();
-  const voice = pickVoice(opts.kind);
+  const voice = voices().find((v) => v.localService && v.voiceURI === opts.system) ?? pickVoice(opts.kind);
   const chunks = sentences(speakable(markdown));
   let stopped = false;
   chunks.forEach((chunk, i) => {
@@ -274,7 +299,12 @@ function speakSystem(
       u.lang = voice.lang;
     }
     u.rate = opts.rate ?? 1;
-    if (i === chunks.length - 1) u.onend = () => !stopped && opts.onEnd?.();
+    if (i === chunks.length - 1)
+      u.onend = () => {
+        if (stopped) return;
+        stopped = true;
+        opts.onEnd?.();
+      };
     u.onerror = () => {
       if (!stopped) {
         stopped = true;
@@ -286,6 +316,7 @@ function speakSystem(
   if (!chunks.length) opts.onEnd?.();
   return {
     stop: () => {
+      if (stopped) return;
       stopped = true;
       synth.cancel();
       opts.onEnd?.();

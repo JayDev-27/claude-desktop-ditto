@@ -175,6 +175,84 @@ export function Smooth({
 }) {
   return <>{children(useSmoothText(text, live))}</>;
 }
+/** A draggable column edge. Live width while dragging, saved on release. */
+export function Divider({
+  label,
+  value,
+  min,
+  max,
+  edge,
+  reset = edge === "right" ? 260 : 320,
+  onLive,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  edge: "left" | "right";
+  reset?: number;
+  onLive: (v: number | null) => void;
+  onCommit: (v: number) => void;
+}) {
+  const start = useRef<{ x: number; w: number; v: number } | null>(null);
+  const clamp = (v: number) => Math.round(Math.min(max, Math.max(min, v)));
+  const cancel = () => {
+    if (!start.current) return;
+    start.current = null;
+    document.body.classList.remove("resizing");
+    onLive(null);
+  };
+  useEffect(
+    () => () => {
+      if (start.current) document.body.classList.remove("resizing");
+    },
+    [],
+  );
+  return (
+    <div
+      className={"col-divider " + edge}
+      role="separator"
+      aria-label={label}
+      title="Drag to resize. Double-click to reset."
+      aria-orientation="vertical"
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        start.current = { x: e.clientX, w: value, v: value };
+        document.body.classList.add("resizing");
+      }}
+      onPointerMove={(e) => {
+        const st = start.current;
+        if (!st) return;
+        const dx = e.clientX - st.x;
+        st.v = clamp(st.w + (edge === "right" ? dx : -dx));
+        onLive(st.v);
+      }}
+      onPointerUp={(e) => {
+        const st = start.current;
+        start.current = null;
+        document.body.classList.remove("resizing");
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+        if (st) onCommit(st.v);
+      }}
+      onPointerCancel={cancel}
+      onLostPointerCapture={cancel}
+      onDoubleClick={() => onCommit(clamp(reset))}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        const grow = (e.key === "ArrowRight") === (edge === "right");
+        onCommit(clamp(value + (grow ? 8 : -8)));
+      }}
+    />
+  );
+}
 export function IconButton({
   label,
   onClick,

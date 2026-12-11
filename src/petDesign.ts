@@ -1,3 +1,5 @@
+import builtInPetCatalog from "./petCatalog.json";
+
 /**
  * Pets you create: a description (and optionally a reference picture) goes to
  * the chat model, which answers with a design: colours, ears, tail, markings
@@ -40,9 +42,7 @@ export type PetDesign = {
   prompt?: string;
 };
 
-export const blankDesign = (): PetDesign => ({
-  id: "made-" + Math.random().toString(36).slice(2, 10),
-  name: "New pet",
+const baseDesign: Omit<PetDesign, "id" | "name"> = {
   body: "#d9ac75",
   belly: "#f8e3c0",
   marking: "#b4824f",
@@ -54,7 +54,124 @@ export const blankDesign = (): PetDesign => ({
   markings: "none",
   accessory: "none",
   accessoryColor: "#d6544f",
+};
+
+export const blankDesign = (): PetDesign => ({
+  ...baseDesign,
+  id: "made-" + Math.random().toString(36).slice(2, 10),
+  name: "New pet",
 });
+
+const presets = new Map<string, PetDesign>([
+  [
+    "clover",
+    {
+      ...baseDesign,
+      id: "clover",
+      name: "Clover",
+      body: "#e6d8c9",
+      belly: "#fff0d9",
+      marking: "#c0a999",
+      accent: "#b66c77",
+      outline: "#523d4b",
+      ears: "bunny",
+      tail: "stub",
+      accessory: "flower",
+      accessoryColor: "#ed9fa3",
+    },
+  ],
+  [
+    "kumo",
+    {
+      ...baseDesign,
+      id: "kumo",
+      name: "Kumo",
+      body: "#7797b6",
+      belly: "#deebf2",
+      marking: "#506b91",
+      accent: "#ba809d",
+      outline: "#2d344e",
+      tail: "fluffy",
+      markings: "mask",
+      accessory: "scarf",
+      accessoryColor: "#eaa576",
+    },
+  ],
+  [
+    "fig",
+    {
+      ...baseDesign,
+      id: "fig",
+      name: "Fig",
+      body: "#9e633f",
+      belly: "#eac48e",
+      marking: "#74453d",
+      accent: "#cf8c79",
+      outline: "#453030",
+      ears: "round",
+      tail: "stub",
+      accessory: "glasses",
+      accessoryColor: "#eec780",
+    },
+  ],
+  [
+    "dune",
+    {
+      ...baseDesign,
+      id: "dune",
+      name: "Dune",
+      body: "#ddb77e",
+      belly: "#f7e5bb",
+      marking: "#805343",
+      accent: "#ad6663",
+      outline: "#483336",
+      ears: "floppy",
+      tail: "stub",
+      markings: "patch",
+      accessory: "bow",
+      accessoryColor: "#7daa9c",
+    },
+  ],
+  [
+    "fern",
+    {
+      ...baseDesign,
+      id: "fern",
+      name: "Fern",
+      body: "#94af74",
+      belly: "#dae3a8",
+      marking: "#63834e",
+      eye: "#29372f",
+      accent: "#c97872",
+      outline: "#334334",
+      ears: "none",
+      tail: "none",
+      markings: "spots",
+      accessory: "sprout",
+      accessoryColor: "#6d905c",
+    },
+  ],
+  [
+    "orbit",
+    {
+      ...baseDesign,
+      id: "orbit",
+      name: "Orbit",
+      body: "#877bb0",
+      belly: "#ded8f5",
+      marking: "#584f87",
+      accent: "#8fd2c7",
+      outline: "#39304f",
+      ears: "round",
+      tail: "none",
+      markings: "mask",
+      accessory: "headphones",
+      accessoryColor: "#78c8bd",
+    },
+  ],
+]);
+export const builtInPets = builtInPetCatalog;
+export const getPetPreset = (id: string) => presets.get(id);
 
 const hex = (v: unknown, fallback: string) =>
   typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : fallback;

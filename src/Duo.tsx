@@ -1,0 +1,1697 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { listen } from "@tauri-apps/api/event";
+import {
+  ArrowUp,
+  AudioLines,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CloudSun,
+  Code2,
+  CreditCard,
+  FileText,
+  Globe,
+  Hash,
+  History,
+  ImagePlus,
+  Laptop,
+  Layers,
+  LayoutGrid,
+  ListFilter,
+  ListTodo,
+  Mail,
+  MessageSquare,
+  Mic,
+  PanelRight,
+  Pencil,
+  Phone,
+  Plus,
+  Radar,
+  Repeat,
+  Search,
+  Square,
+  Star,
+  Sunrise,
+  Trash2,
+  X,
+} from "lucide-react";
+import { Pet, type PetState } from "./Pet";
+import { PetMaker } from "./PetMaker";
+import { importArt } from "./petArt";
+import { builtInPets, getDesign, saveDesign, type PetDesign } from "./petDesign";
+import { ArtifactThumb } from "./ArtifactView";
+import { desktop, native, type Model } from "./bridge";
+import { CallVoicePicker, DuoCall } from "./DuoCall";
+import { Divider, IconButton, Modal } from "./UI";
+import { artifacts, defaults, providers, type Artifact, type Store, type Thread } from "./model";
+import {
+  actions,
+  ago,
+  companionModel,
+  byDay,
+  checkOptions,
+  everyOptions,
+  paused,
+  ruleFor,
+  ruleLabels,
+  stamp,
+  visible,
+  type Duo,
+  type DuoAction,
+  type DuoApproval,
+  type DuoRule,
+  type DuoTask,
+} from "./companion";
+
+const actionIcon: Record<DuoAction, ReactNode> = {
+  browse: <Globe />,
+  code: <Code2 />,
+  files: <FileText />,
+  message: <MessageSquare />,
+  email: <Mail />,
+  calendar: <Calendar />,
+  purchase: <CreditCard />,
+  delete: <Trash2 />,
+};
+const statusLabel: Record<DuoTask["status"], string> = {
+  suggested: "Suggested",
+  todo: "To do",
+  working: "Working",
+  waiting: "Waiting for you to say go",
+  yours: "Needs you",
+  done: "Completed",
+  dismissed: "Dismissed",
+};
+
+export type DuoProps = {
+  s: Store;
+  threads: Thread[];
+  running: Record<string, string>;
+  me: string;
+  setSidebarWidth: (width: number) => void;
+  apps: string[];
+  projects: string[];
+  markdown: (text: string) => ReactNode;
+  setup: (pet: string, name: string, checkEvery: number) => void;
+  patch: (fn: (d: Duo) => Duo) => void;
+  /** Send a message to the companion (or one of its channels) and wait for the reply. */
+  say: (text: string, channel?: string) => Promise<string | null>;
+  stop: (thread: string) => void;
+  startTask: (id: string) => void;
+  addTask: (title: string, every: number) => void;
+  startCoding: (task: string, project: string) => void;
+  decide: (approval: string, yes: boolean, content?: string) => void;
+  openThread: (id: string) => void;
+  openArtifact: (artifact: Artifact, openSource: () => void) => void;
+  openPets: () => void;
+  registerPet: (pet: Store["settings"]["customPets"][number]) => void;
+  openVoiceSettings: () => void;
+  openProviderSettings: () => void;
+  loadModels: (provider: string) => Promise<Model[]>;
+  calling: boolean;
+  setCalling: (open: boolean) => void;
+  openConnectors: () => void;
+  checkNow: () => void;
+};
+
+/** The companion's page: its ongoing conversation, tasks, channels and sessions. */
+export function DuoPage(p: DuoProps) {
+  const duo = p.s.duo;
+  return duo ? <Companion {...p} duo={duo} /> : <Welcome {...p} />;
+}
+
+/** First visit: pick its face, its name and how often it checks in. */
+function Welcome(p: DuoProps) {
+  const pets = [...builtInPets, ...p.s.settings.customPets.map((v) => v.id)];
+  const first = p.s.settings.pet !== "none" ? p.s.settings.pet : "miso";
+  const [pet, setPet] = useState(first);
+  const petName = (k: string) => p.s.settings.customPets.find((v) => v.id === k)?.name || k;
+  const [name, setName] = useState(petName(first).replace(/^./, (c) => c.toUpperCase()));
+  const [named, setNamed] = useState(false);
+  const [every, setEvery] = useState(3);
+  return (
+    <div className="duo-welcome">
+      <div className="duo-welcome-pet">
+        <Pet kind={pet} state="waving" size={92} interactive={false} />
+      </div>
+      <h1>Meet your companion</h1>
+      <p className="muted">
+        A proactive agent with your pet's face. It picks up tasks, checks in on your apps and keeps things moving while
+        Ditto is open.
+      </p>
+      <div className="duo-welcome-steps">
+        <section aria-labelledby="duo-pick">
+          <h2 id="duo-pick">1 · Choose its face</h2>
+          <div className="duo-pet-grid" role="radiogroup" aria-label="Companion pet">
+            {pets.map((k) => (
+              <button
+                key={k}
+                role="radio"
+                aria-checked={pet === k}
+                aria-label={petName(k)}
+                className={pet === k ? "picked" : ""}
+                onClick={() => {
+                  setPet(k);
+                  if (!named) setName(petName(k).replace(/^./, (c) => c.toUpperCase()));
+                }}
+              >
+                <Pet kind={k} size={44} interactive={false} />
+                <span>{petName(k)}</span>
+              </button>
+            ))}
+            <button className="duo-pet-new" onClick={p.openPets}>
+              <Plus />
+              <span>Design one</span>
+            </button>
+          </div>
+        </section>
+        <section aria-labelledby="duo-name">
+          <h2 id="duo-name">2 · Name it</h2>
+          <input
+            aria-label="Companion name"
+            value={name}
+            maxLength={24}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNamed(true);
+            }}
+          />
+        </section>
+        <section aria-labelledby="duo-check">
+          <h2 id="duo-check">3 · How often it checks in</h2>
+          <div className="duo-segments" role="radiogroup" aria-label="Check-ins">
+            {checkOptions.map((o) => (
+              <button
+                key={o.hours}
+                role="radio"
+                aria-checked={every === o.hours}
+                className={every === o.hours ? "current" : ""}
+                onClick={() => setEvery(o.hours)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+      <button className="primary duo-start" disabled={!name.trim()} onClick={() => p.setup(pet, name.trim(), every)}>
+        Start with {name.trim() || "your companion"}
+      </button>
+      <small className="muted">
+        It runs on this Mac while Ditto is open, with the model you chose in Settings. Payments and deletions always ask
+        you first.
+      </small>
+    </div>
+  );
+}
+
+type View = { kind: "everything" | "tasks" | "make" } | { kind: "channel"; id: string };
+
+function Companion(p: DuoProps & { duo: Duo }) {
+  const { duo } = p;
+  const [view, setView] = useState<View>({ kind: "everything" });
+  const [panel, setPanel] = useState<"activity" | "profile" | null>(null);
+  const [editingPet, setEditingPet] = useState(false);
+  const petButton = useRef<HTMLButtonElement>(null);
+  const closePetPicker = () => {
+    setEditingPet(false);
+    requestAnimationFrame(() => petButton.current?.focus({ preventScroll: true }));
+  };
+  const layout = useRef<HTMLDivElement>(null);
+  const [layoutWidth, setLayoutWidth] = useState(Infinity);
+  const [liveWidth, setLiveWidth] = useState<number | null>(null);
+  const minWidth = 156;
+  const maxWidth = Math.max(minWidth, Math.min(360, Math.floor(layoutWidth * 0.46), layoutWidth - (panel ? 620 : 310)));
+  const sidebarWidth = Math.max(minWidth, Math.min(maxWidth, liveWidth ?? p.s.settings.duoSidebarWidth));
+  useEffect(() => {
+    const element = layout.current;
+    if (!element) return;
+    const measure = () => setLayoutWidth(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const { calling, setCalling } = p;
+  const callAction = useRef<HTMLDivElement>(null);
+  const startCall = () => {
+    setPanel(null);
+    setCalling(true);
+  };
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const main = p.threads.find((t) => t.id === duo.thread);
+  const channel = view.kind === "channel" ? duo.channels.find((c) => c.id === view.id) : undefined;
+  const channelThread = channel ? p.threads.find((t) => t.duo === channel.id) : undefined;
+  const sessions = p.threads.filter((t) => t.duoTask).sort((a, b) => b.at - a.at);
+  const busy = Object.keys(p.running).some((id) => p.threads.some((t) => t.id === id && t.duo));
+  const open = duo.tasks.filter((t) => !["done", "dismissed"].includes(t.status));
+  const [newChannel, setNewChannel] = useState<string | null>(null);
+  const lastActive = Math.max(
+    ...p.threads
+      .filter((t) => t.duo)
+      .flatMap((t) => t.messages.filter((m) => m.role === "assistant").map((m) => m.at ?? t.at)),
+    0,
+  );
+  return (
+    <div
+      ref={layout}
+      className={"duo" + (panel ? " with-panel" : "") + (calling ? " with-call" : "")}
+      style={{ "--duo-sidebar-width": sidebarWidth + "px" } as React.CSSProperties}
+    >
+      <div className="duo-sidebar">
+        <Divider
+          label="Resize Companion sidebar"
+          value={sidebarWidth}
+          min={minWidth}
+          max={maxWidth}
+          edge="right"
+          reset={defaults.settings.duoSidebarWidth}
+          onLive={setLiveWidth}
+          onCommit={(width) => {
+            setLiveWidth(null);
+            p.setSidebarWidth(width);
+          }}
+        />
+        <aside className="duo-rail" aria-label={duo.name}>
+          <div className="duo-rail-title">{duo.name}</div>
+          <nav>
+            <button
+              className={view.kind === "everything" ? "selected" : ""}
+              onClick={() => setView({ kind: "everything" })}
+            >
+              <Layers />
+              Everything
+            </button>
+            <button className={view.kind === "tasks" ? "selected" : ""} onClick={() => setView({ kind: "tasks" })}>
+              <ListTodo />
+              Tasks
+              {open.length > 0 && <span className="duo-count">{open.length}</span>}
+            </button>
+            <button className={view.kind === "make" ? "selected" : ""} onClick={() => setView({ kind: "make" })}>
+              <LayoutGrid />
+              Make
+            </button>
+          </nav>
+          <div className="duo-rail-head">
+            <span>Channels</span>
+            <IconButton label="New channel" onClick={() => setNewChannel("")}>
+              <Plus />
+            </IconButton>
+          </div>
+          {duo.channels.map((c) => (
+            <button
+              key={c.id}
+              className={"duo-rail-row" + (channel?.id === c.id ? " selected" : "")}
+              onClick={() => setView({ kind: "channel", id: c.id })}
+            >
+              <Hash />
+              {c.name}
+            </button>
+          ))}
+          {newChannel !== null ? (
+            <form
+              className="duo-new-channel"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const name = newChannel.trim().replace(/^#/, "");
+                if (!name) return setNewChannel(null);
+                const id = crypto.randomUUID();
+                p.patch((d) => ({ ...d, channels: [...d.channels, { id, name, at: Date.now() }] }));
+                setNewChannel(null);
+                setView({ kind: "channel", id });
+              }}
+            >
+              <Hash />
+              <input
+                autoFocus
+                aria-label="Channel name"
+                placeholder="channel-name"
+                value={newChannel}
+                onChange={(e) => setNewChannel(e.target.value)}
+                onBlur={() => !newChannel.trim() && setNewChannel(null)}
+                onKeyDown={(e) => e.key === "Escape" && setNewChannel(null)}
+              />
+            </form>
+          ) : (
+            !duo.channels.length && (
+              <button className="duo-rail-row muted" onClick={() => setNewChannel("")}>
+                <Plus />
+                New channel
+              </button>
+            )
+          )}
+          <div className="duo-rail-head">
+            <span>Sessions</span>
+          </div>
+          {!sessions.length && <small className="duo-rail-empty">Coding sessions it starts show up here.</small>}
+          {sessions.slice(0, 8).map((t) => {
+            const state = p.running[t.id] ? "Working" : t.messages.at(-1)?.error ? "Needs input" : "Done";
+            return (
+              <button key={t.id} className="duo-rail-row duo-session" onClick={() => p.openThread(t.id)}>
+                <Code2 />
+                <span>
+                  {t.title}
+                  <small className={"duo-state " + state.toLowerCase().replace(" ", "-")}>
+                    {state} · {t.root.split("/").filter(Boolean).at(-1) ?? "Local"}
+                  </small>
+                </span>
+                {t.unread && <i className="duo-dot" aria-label="Unread" />}
+              </button>
+            );
+          })}
+        </aside>
+      </div>
+      <section className="duo-main">
+        <div className="duo-controls" data-tauri-drag-region>
+          {/* When the rail is hidden, switch views from the content pane. */}
+          <select
+            className="duo-switch"
+            aria-label="Show"
+            value={view.kind === "channel" ? view.id : view.kind}
+            onChange={(e) => {
+              const v = e.target.value;
+              setView(v === "everything" || v === "tasks" || v === "make" ? { kind: v } : { kind: "channel", id: v });
+            }}
+          >
+            <option value="everything">Everything</option>
+            <option value="tasks">Tasks{open.length ? ` (${open.length})` : ""}</option>
+            <option value="make">Make</option>
+            {duo.channels.map((c) => (
+              <option key={c.id} value={c.id}>
+                #{c.name}
+              </option>
+            ))}
+          </select>
+          <button
+            ref={petButton}
+            className="duo-face"
+            aria-label={"Edit " + duo.name}
+            title={"Edit " + duo.name}
+            aria-haspopup="dialog"
+            onClick={() => setEditingPet(true)}
+          >
+            <Pet kind={duo.pet} size={44} state={busy ? "reading" : "idle"} interactive={false} />
+            <span className="duo-face-name">{duo.name}</span>
+          </button>
+          <div className="duo-actions" role="group" aria-label="Companion actions">
+            <div ref={callAction}>
+              <IconButton label={"Call " + duo.name} active={calling} onClick={startCall}>
+                <Phone />
+              </IconButton>
+            </div>
+            <IconButton
+              label="Activity"
+              active={panel === "activity"}
+              onClick={() => setPanel(panel === "activity" ? null : "activity")}
+            >
+              <History />
+            </IconButton>
+            <IconButton
+              label="Profile"
+              active={panel === "profile"}
+              onClick={() => setPanel(panel === "profile" ? null : "profile")}
+            >
+              <PanelRight />
+            </IconButton>
+          </div>
+        </div>
+        <div className="duo-body">
+          {calling && (
+            <DuoCall
+              {...p}
+              channel={channel}
+              end={() => {
+                setCalling(false);
+                callAction.current?.querySelector("button")?.focus();
+              }}
+            />
+          )}
+          <div className="duo-view">
+            {view.kind === "tasks" ? (
+              <Tasks {...p} now={now} />
+            ) : view.kind === "make" ? (
+              <Outputs
+                {...p}
+                sessions={sessions}
+                openConversation={(id) => setView(id === "main" ? { kind: "everything" } : { kind: "channel", id })}
+              />
+            ) : (
+              <Feed
+                key={channel?.id ?? "main"}
+                {...p}
+                now={now}
+                thread={channel ? channelThread : main}
+                channel={channel}
+                onCall={startCall}
+              />
+            )}
+          </div>
+        </div>
+      </section>
+      {panel === "activity" && <Activity {...p} now={now} close={() => setPanel(null)} />}
+      {panel === "profile" && (
+        <Profile
+          {...p}
+          now={now}
+          active={busy ? Date.now() : lastActive}
+          sessions={sessions}
+          call={startCall}
+          close={() => setPanel(null)}
+        />
+      )}
+      {editingPet && <PetPicker duo={duo} s={p.s} registerPet={p.registerPet} patch={p.patch} close={closePetPicker} />}
+    </div>
+  );
+}
+
+function PetPicker({
+  duo,
+  s,
+  registerPet,
+  patch,
+  close,
+}: {
+  duo: Duo;
+  s: Store;
+  registerPet: DuoProps["registerPet"];
+  patch: DuoProps["patch"];
+  close: () => void;
+}) {
+  const [pet, setPet] = useState(duo.pet);
+  const [name, setName] = useState(duo.name);
+  const [maker, setMaker] = useState<"new" | PetDesign | null>(null);
+  const [spriteName, setSpriteName] = useState<string | null>(null);
+  const [motion, setMotion] = useState<PetState>("idle");
+  const [importing, setImporting] = useState(false);
+  const [problem, setProblem] = useState("");
+  const customPets = s.settings.customPets;
+  const selected = customPets.find((item) => item.id === pet);
+  const renamingSprite = spriteName !== null;
+  const nameInput = useRef<HTMLInputElement>(null);
+  const trimmed = name.trim();
+  const changed = trimmed !== duo.name || pet !== duo.pet;
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      nameInput.current?.focus({ preventScroll: true });
+      nameInput.current?.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [maker, renamingSprite]);
+
+  const choices = (label: string, pets: { id: string; name: string }[]) => (
+    <fieldset className="duo-identity-section">
+      <legend>{label}</legend>
+      <div className="duo-identity-grid">
+        {pets.map((option) => (
+          <label className="duo-identity-option" key={option.id}>
+            <input
+              type="radio"
+              name="companion-pet"
+              value={option.id}
+              checked={pet === option.id}
+              onChange={() => setPet(option.id)}
+            />
+            <Pet kind={option.id} size={46} interactive={false} animated={false} />
+            <span>{option.name}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+
+  if (maker) {
+    const editing = maker === "new" ? undefined : maker;
+    return (
+      <Modal title={editing ? `Edit ${editing.name}` : "Create a pet"} close={() => setMaker(null)} wide>
+        <PetMaker
+          s={s}
+          hideHeading
+          editing={editing}
+          close={() => setMaker(null)}
+          save={(design) => {
+            saveDesign(design);
+            registerPet(design);
+            setPet(design.id);
+            setMaker(null);
+          }}
+        />
+      </Modal>
+    );
+  }
+
+  if (selected && spriteName !== null) {
+    return (
+      <Modal title="Rename sprite" close={() => setSpriteName(null)}>
+        <form
+          className="duo-sprite-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const name = spriteName.trim();
+            if (!name) return;
+            registerPet({ id: selected.id, name });
+            setSpriteName(null);
+          }}
+        >
+          <label htmlFor="duo-sprite-name">Pet name</label>
+          <input
+            id="duo-sprite-name"
+            autoFocus
+            value={spriteName}
+            maxLength={40}
+            onChange={(event) => setSpriteName(event.target.value)}
+          />
+          <div className="actions end">
+            <button type="button" onClick={() => setSpriteName(null)}>
+              Cancel
+            </button>
+            <button className="primary" type="submit" disabled={!spriteName.trim()}>
+              Save name
+            </button>
+          </div>
+        </form>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal title="Edit companion" close={close}>
+      <form
+        className="duo-identity-editor"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!trimmed || !changed) return;
+          patch((current) => ({ ...current, name: trimmed, pet }));
+          close();
+        }}
+      >
+        <div className="duo-identity-preview" aria-hidden="true">
+          <Pet kind={pet} state={motion} size={84} interactive={false} />
+        </div>
+        <input
+          ref={nameInput}
+          className="duo-identity-name"
+          aria-label="Companion name"
+          placeholder="Companion name"
+          value={name}
+          maxLength={24}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <div className="duo-identity-preview-tools">
+          <select
+            aria-label="Preview pet animation"
+            value={motion}
+            onChange={(event) => setMotion(event.target.value as PetState)}
+          >
+            <option value="idle">Idle preview</option>
+            <option value="running">Walking</option>
+            <option value="reading">Reading</option>
+            <option value="coding">Coding</option>
+            <option value="waiting">Waiting</option>
+            <option value="sleeping">Sleeping</option>
+          </select>
+          {selected && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.preventDefault();
+                const design = getDesign(selected.id);
+                if (design) setMaker(design);
+                else setSpriteName(selected.name);
+              }}
+            >
+              <Pencil /> Edit pet
+            </button>
+          )}
+        </div>
+        <div className="duo-identity-choices">
+          {choices(
+            "Built-in pets",
+            builtInPets.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) })),
+          )}
+          {customPets.length > 0 && choices("Custom pets", customPets)}
+        </div>
+        {problem && (
+          <small role="alert" className="duo-call-problem">
+            {problem}
+          </small>
+        )}
+        <div className="duo-identity-actions">
+          <div className="actions">
+            <button type="button" disabled={importing} onClick={() => setMaker("new")}>
+              <Plus /> Create pet
+            </button>
+            <label className="duo-import-pet">
+              <ImagePlus /> {importing ? "Importing…" : "Import sprite"}
+              <input
+                className="file-hidden"
+                aria-label="Import companion sprite sheet"
+                type="file"
+                accept="image/png,image/webp"
+                disabled={importing}
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!file) return;
+                  setImporting(true);
+                  setProblem("");
+                  try {
+                    const sprite = await importArt(file);
+                    registerPet(sprite);
+                    setPet(sprite.id);
+                  } catch (error) {
+                    setProblem(String(error).replace(/^Error: /, ""));
+                  } finally {
+                    setImporting(false);
+                  }
+                }}
+              />
+            </label>
+          </div>
+          <div className="actions">
+            <button type="button" onClick={close}>
+              Cancel
+            </button>
+            <button className="primary" type="submit" disabled={importing || !trimmed || !changed}>
+              Save
+            </button>
+          </div>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** The ongoing conversation, Duet style: dated cards, approvals and suggestions inline. */
+function Outputs(p: DuoProps & { duo: Duo; sessions: Thread[]; openConversation: (id: string) => void }) {
+  const items = artifacts(p.threads.filter((thread) => (thread.duo || thread.duoTask) && !thread.incognito))
+    .map((artifact) => {
+      const heading = /^(?:md|markdown)$/i.test(artifact.language)
+        ? /^#\s+(.+)$/m.exec(artifact.content)?.[1]
+        : undefined;
+      return heading ? { ...artifact, title: heading } : artifact;
+    })
+    .sort((a, b) => b.date - a.date);
+  return (
+    <section className="duo-make">
+      <h1>Make</h1>
+      {!items.length && !p.sessions.length && (
+        <p className="muted">Ask {p.duo.name} to create a document or start work in a project.</p>
+      )}
+      {items.length > 0 && (
+        <div className="cards project-cards">
+          {items.map((artifact) => (
+            <button
+              key={artifact.id}
+              className="card artifact"
+              aria-label={"Open " + artifact.title}
+              onClick={() =>
+                p.openArtifact(artifact, () => {
+                  const channel = p.threads.find((thread) => thread.id === artifact.thread)?.duo;
+                  if (channel) p.openConversation(channel);
+                  else p.openThread(artifact.thread);
+                })
+              }
+            >
+              <ArtifactThumb art={artifact} />
+              <h3>{artifact.title}</h3>
+              <small>{artifact.language}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      {p.sessions.length > 0 && <h2>Coding sessions</h2>}
+      {p.sessions.map((thread) => (
+        <button key={thread.id} className="duo-output" onClick={() => p.openThread(thread.id)}>
+          <Code2 /> {thread.title}
+        </button>
+      ))}
+    </section>
+  );
+}
+
+function Feed(
+  p: DuoProps & { duo: Duo; now: number; thread?: Thread; channel?: { id: string; name: string }; onCall: () => void },
+) {
+  const { duo, thread } = p;
+  const [draft, setDraft] = useState("");
+  const scroller = useRef<HTMLDivElement>(null);
+  const live = thread ? !!p.running[thread.id] : false;
+  const shown = (thread?.messages ?? []).filter(
+    (m) => !m.hidden && m.role !== "tool" && (m.content.trim() || (m.role === "assistant" && live)),
+  );
+  const last = thread?.messages.at(-1);
+  // Follow new words only while you're at the bottom; reading further up isn't interrupted.
+  const pinned = useRef(true);
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && pinned.current) el.scrollTop = el.scrollHeight;
+  }, [shown.length, last?.content, live, p.calling]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const resize = new ResizeObserver(() => {
+      if (pinned.current) el.scrollTop = el.scrollHeight;
+    });
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, []);
+  const send = () => {
+    const text = draft.trim();
+    if (!text || live) return;
+    setDraft("");
+    pinned.current = true;
+    void p.say(text, p.channel?.id);
+  };
+  const dictation = useDictation((t) => setDraft((v) => (v ? v + " " + t : t)));
+  // Which Ditto prompt started a reply: a check-in or briefing reply is drawn as a card.
+  const kindOf = (index: number) => {
+    // Only the prompt right before a reply says what started it.
+    const before = thread?.messages[index - 1];
+    return before?.role === "user" && before.hidden
+      ? /^\[(check-in|briefing|task|approved|declined)\]/.exec(before.content)?.[1]
+      : undefined;
+  };
+
+  const isPause = paused(duo, p.now);
+  return (
+    <>
+      <div
+        className="duo-feed"
+        ref={scroller}
+        aria-live="polite"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+      >
+        <div className="duo-feed-inner">
+          {!p.channel && (
+            <article className="duo-card duo-intro">
+              <Pet kind={duo.pet} size={46} state="waving" interactive={false} />
+              <p className="duo-hi">Hi{p.me ? ", " + p.me : ""}</p>
+              <p>
+                I'm {duo.name}. I keep an eye on your apps and tasks
+                {duo.checkEvery
+                  ? `, check in ${checkOptions.find((o) => o.hours === duo.checkEvery)?.label.toLowerCase()}`
+                  : ""}{" "}
+                and ask before doing anything you haven't told me to do on my own.
+              </p>
+              {!p.apps.length && (
+                <p>
+                  Connect the apps you use for work, and I can flag what needs your attention in them.{" "}
+                  <button className="link" onClick={p.openConnectors}>
+                    Connect apps
+                  </button>
+                </p>
+              )}
+              {!shown.length && (
+                <div className="duo-starters">
+                  {["Plan my day with me", "What can you do for me?", "Suggest a few tasks for this week"].map((v) => (
+                    <button key={v} onClick={() => void p.say(v)}>
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </article>
+          )}
+          {p.channel && !shown.length && (
+            <div className="duo-empty">
+              <Hash />
+              <strong>#{p.channel.name}</strong>
+              <span>A channel keeps one topic in its own conversation. Say what it's for to get started.</span>
+            </div>
+          )}
+          {shown.map((m, i) => {
+            const index = thread!.messages.indexOf(m);
+            const prev = shown[i - 1];
+            const at = m.at ?? thread!.at;
+            const gap = !prev || at - (prev.at ?? thread!.at) > 30 * 60_000;
+            const kind = m.role === "assistant" ? kindOf(index) : undefined;
+            const text = m.role === "assistant" ? visible(m.content) : m.content;
+            const streaming = live && m === last;
+            const tasks = duo.tasks.filter((t) => t.message === m.id);
+            const asks = duo.approvals.filter((a) => a.message === m.id);
+            return (
+              <div key={m.id} className="duo-turn">
+                {gap && <div className="duo-stamp">{stamp(at, p.now)}</div>}
+                {m.role === "user" ? (
+                  <div className="duo-user">{m.content}</div>
+                ) : (
+                  <article
+                    className={"duo-card" + (kind ? " duo-" + kind : "") + (m.error && !text ? " duo-error" : "")}
+                  >
+                    {(kind === "briefing" || kind === "check-in") && (
+                      <span className="duo-card-icon" aria-hidden>
+                        {kind === "briefing" ? <Sunrise /> : <Radar />}
+                      </span>
+                    )}
+                    {kind === "briefing" && <small className="duo-kicker">Morning briefing</small>}
+                    {kind === "check-in" && <small className="duo-kicker">Check-in</small>}
+                    {text ? (
+                      <div className="duo-md">{p.markdown(text)}</div>
+                    ) : streaming ? (
+                      <div className="duo-thinking">
+                        <Pet kind={duo.pet} size={22} state="reading" interactive={false} />
+                        {duo.name} is thinking…
+                      </div>
+                    ) : m.error ? (
+                      <p className="duo-err">{m.error}</p>
+                    ) : null}
+                    {tasks.length > 0 && (
+                      <div className="duo-suggestions">
+                        <small>{tasks.length === 1 ? "A task I could help with" : "Tasks I could help with"}</small>
+                        {tasks.map((t) => (
+                          <TaskLine key={t.id} t={t} {...p} />
+                        ))}
+                      </div>
+                    )}
+                    {asks.map((a) => (
+                      <ApprovalCard key={a.id} a={a} {...p} />
+                    ))}
+                  </article>
+                )}
+              </div>
+            );
+          })}
+          {isPause && (
+            <div className="duo-paused">
+              Check-ins are paused because you haven't written here in a week. They start again when you send a message.
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="duo-composer-wrap">
+        <form
+          className="duo-composer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <textarea
+            aria-label={"Message " + (p.channel ? "#" + p.channel.name : duo.name)}
+            placeholder={"Message " + (p.channel ? "#" + p.channel.name : duo.name)}
+            value={dictation.live ?? draft}
+            rows={1}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }}
+          />
+          {desktop && (
+            <IconButton
+              label={dictation.on ? "Stop dictation" : "Dictate"}
+              active={dictation.on}
+              disabled={dictation.busy || (p.calling && !dictation.on)}
+              onClick={() => void (dictation.on ? dictation.stop() : dictation.start())}
+            >
+              {dictation.on ? <Square /> : <Mic />}
+            </IconButton>
+          )}
+          {live && thread ? (
+            <IconButton label="Stop" onClick={() => p.stop(thread.id)}>
+              <Square />
+            </IconButton>
+          ) : draft.trim() ? (
+            <button type="submit" className="duo-send" aria-label="Send">
+              <ArrowUp />
+            </button>
+          ) : !p.calling ? (
+            <button
+              type="button"
+              className="duo-send duo-voice"
+              aria-label={"Start a call with " + duo.name}
+              onClick={p.onCall}
+            >
+              <AudioLines />
+            </button>
+          ) : null}
+        </form>
+        {dictation.problem && (
+          <small className="duo-call-problem" role="alert">
+            {dictation.problem}
+          </small>
+        )}
+        <small className="muted">{duo.name} is AI and can make mistakes.</small>
+      </div>
+    </>
+  );
+}
+
+function TaskLine({ t, ...p }: { t: DuoTask } & DuoProps & { duo: Duo }) {
+  return (
+    <div className="duo-taskline">
+      <div>
+        <strong>{t.title}</strong>
+        {t.detail && <span>{t.detail}</span>}
+      </div>
+      {t.status === "suggested" ? (
+        <>
+          <button onClick={() => p.startTask(t.id)}>Start</button>
+          <IconButton
+            label={"Dismiss " + t.title}
+            onClick={() =>
+              p.patch((d) => ({
+                ...d,
+                tasks: d.tasks.map((v) => (v.id === t.id ? { ...v, status: "dismissed", updated: Date.now() } : v)),
+              }))
+            }
+          >
+            <X />
+          </IconButton>
+        </>
+      ) : (
+        <small className={"duo-chip " + t.status}>{statusLabel[t.status]}</small>
+      )}
+    </div>
+  );
+}
+
+/** An action the companion wants to take, shown in full before it happens. */
+function ApprovalCard({ a, ...p }: { a: DuoApproval } & DuoProps & { duo: Duo }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(a.content);
+  const info = actions.find((v) => v.id === a.action)!;
+  return (
+    <div className={"duo-approval " + a.status} role="group" aria-label={"Approval: " + a.title}>
+      <div className="duo-approval-head">
+        {actionIcon[a.action]}
+        <strong>{a.title}</strong>
+        <small>{info.label}</small>
+      </div>
+      <dl>
+        {a.app && (
+          <>
+            <dt>Through</dt>
+            <dd>{a.app}</dd>
+          </>
+        )}
+        {a.to && (
+          <>
+            <dt>To</dt>
+            <dd>{a.to}</dd>
+          </>
+        )}
+      </dl>
+      {editing ? (
+        <textarea aria-label="Edit before approving" value={text} onChange={(e) => setText(e.target.value)} rows={5} />
+      ) : (
+        a.content && <pre className="duo-approval-body">{a.content}</pre>
+      )}
+      {a.status === "pending" ? (
+        <div className="duo-approval-actions">
+          {info.locked && <small className="muted">{info.hint}.</small>}
+          <button onClick={() => p.decide(a.id, false)}>Decline</button>
+          {!editing && a.content && (
+            <button onClick={() => setEditing(true)}>
+              <Pencil />
+              Edit
+            </button>
+          )}
+          <button className="primary" onClick={() => p.decide(a.id, true, editing ? text : undefined)}>
+            {editing ? "Approve edited" : "Approve"}
+          </button>
+        </div>
+      ) : (
+        <small className="duo-decided">
+          {a.status === "approved" ? (
+            <>
+              <Check /> Approved
+            </>
+          ) : (
+            <>
+              <X /> Declined
+            </>
+          )}
+        </small>
+      )}
+    </div>
+  );
+}
+
+type TaskTab = "all" | "suggested" | "scheduled";
+function Tasks(p: DuoProps & { duo: Duo; now: number }) {
+  const { duo } = p;
+  const [tab, setTab] = useState<TaskTab>("all");
+  const [picked, setPicked] = useState<string | null>(null);
+  const [adding, setAdding] = useState("");
+  const [query, setQuery] = useState<string | null>(null);
+  const [showDone, setShowDone] = useState(false);
+  const [openSuggested, setOpenSuggested] = useState(true);
+  const q = (query ?? "").toLowerCase();
+  const match = (t: DuoTask) => !q || (t.title + " " + (t.detail ?? "")).toLowerCase().includes(q);
+  const live = duo.tasks.filter((t) => t.status !== "dismissed" && match(t));
+  const list =
+    tab === "suggested"
+      ? live.filter((t) => t.status === "suggested")
+      : tab === "scheduled"
+        ? live.filter((t) => t.every)
+        : live;
+  const important = list.filter((t) => t.important && t.status !== "done" && t.status !== "suggested");
+  const suggested = list.filter((t) => t.status === "suggested");
+  const going = list.filter((t) => !t.important && ["todo", "working"].includes(t.status));
+  const yours = list.filter((t) => !t.important && ["waiting", "yours"].includes(t.status));
+  const done = list.filter((t) => t.status === "done");
+  const task = duo.tasks.find((t) => t.id === picked);
+  const row = (t: DuoTask) => (
+    <div key={t.id} className={"duo-task" + (picked === t.id ? " selected" : "")}>
+      <button className="duo-task-open" aria-pressed={picked === t.id} onClick={() => setPicked(t.id)}>
+        <span className={"duo-task-mark " + t.status} aria-hidden>
+          {t.status === "done" ? <Check /> : t.status === "working" ? <i className="duo-spin" /> : null}
+        </span>
+        <span className="duo-task-text">
+          <strong>{t.title}</strong>
+          <small>
+            {t.every ? (
+              <>
+                <Repeat /> {everyOptions.find((o) => o.minutes === t.every)?.label ?? "Repeats"} ·{" "}
+              </>
+            ) : null}
+            {t.status === "suggested" ? t.detail || "Suggested" : statusLabel[t.status]}
+          </small>
+        </span>
+      </button>
+      {t.status === "suggested" && (
+        <button className="duo-task-start" aria-label={"Start " + t.title} onClick={() => p.startTask(t.id)}>
+          Start
+        </button>
+      )}
+    </div>
+  );
+  return (
+    <div className="duo-tasks">
+      <div className="duo-task-list">
+        <div className="duo-tabs-row">
+          <div className="duo-tabs" role="tablist" aria-label="Tasks">
+            {(["all", "suggested", "scheduled"] as const).map((v) => (
+              <button
+                key={v}
+                role="tab"
+                aria-selected={tab === v}
+                className={tab === v ? "current" : ""}
+                onClick={() => setTab(v)}
+              >
+                {v[0].toUpperCase() + v.slice(1)}
+              </button>
+            ))}
+          </div>
+          <IconButton
+            label={showDone ? "Hide completed" : "Show completed"}
+            active={showDone}
+            onClick={() => setShowDone((v) => !v)}
+          >
+            <ListFilter />
+          </IconButton>
+          <IconButton label="Search tasks" active={query !== null} onClick={() => setQuery(query === null ? "" : null)}>
+            <Search />
+          </IconButton>
+        </div>
+        {query !== null && (
+          <input
+            className="duo-search"
+            autoFocus
+            aria-label="Search tasks"
+            placeholder="Search tasks"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setQuery(null)}
+          />
+        )}
+        <form
+          className="duo-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!adding.trim()) return;
+            p.addTask(adding.trim(), tab === "scheduled" ? 1440 : 0);
+            setAdding("");
+          }}
+        >
+          <Plus />
+          <input
+            aria-label="Add a task"
+            placeholder={`Add a task and ${duo.name} starts on it`}
+            value={adding}
+            onChange={(e) => setAdding(e.target.value)}
+          />
+        </form>
+        <h3>Important</h3>
+        {important.length ? (
+          important.map(row)
+        ) : (
+          <div className="duo-quiet">
+            <CloudSun />
+            <strong>All quiet</strong>
+            <span>Nothing pressing right now.</span>
+          </div>
+        )}
+        {suggested.length > 0 && (
+          <>
+            <button className="duo-group" aria-expanded={openSuggested} onClick={() => setOpenSuggested((v) => !v)}>
+              Suggested · {suggested.length}
+              {openSuggested ? <ChevronDown /> : <ChevronRight />}
+            </button>
+            {openSuggested && suggested.map(row)}
+          </>
+        )}
+        {going.length > 0 && (
+          <>
+            <h3>In progress</h3>
+            {going.map(row)}
+          </>
+        )}
+        {yours.length > 0 && (
+          <>
+            <h3>Waiting on you</h3>
+            {yours.map(row)}
+          </>
+        )}
+        {showDone && done.length > 0 && (
+          <>
+            <h3>Completed</h3>
+            {done.map(row)}
+          </>
+        )}
+        {tab === "scheduled" && !list.length && (
+          <p className="muted duo-hint">Tasks that repeat show here. Add one above and it runs every day.</p>
+        )}
+      </div>
+      <div className="duo-task-detail">
+        {task ? (
+          <TaskDetail key={task.id} t={task} {...p} close={() => setPicked(null)} />
+        ) : (
+          <div className="duo-select">
+            <span>
+              <ListTodo />
+            </span>
+            Select a task
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TaskDetail({ t, ...p }: { t: DuoTask; close: () => void } & DuoProps & { duo: Duo; now: number }) {
+  const [project, setProject] = useState(p.projects[0] ?? "");
+  const set = (v: Partial<DuoTask>) =>
+    p.patch((d) => ({ ...d, tasks: d.tasks.map((x) => (x.id === t.id ? { ...x, ...v, updated: Date.now() } : x)) }));
+  const session = t.session ? p.threads.find((x) => x.id === t.session) : undefined;
+  return (
+    <div className="duo-detail">
+      <div className="duo-detail-head">
+        <small className={"duo-chip " + t.status}>{statusLabel[t.status]}</small>
+        <IconButton
+          label={t.important ? "Not important" : "Mark important"}
+          active={!!t.important}
+          onClick={() => set({ important: !t.important })}
+        >
+          <Star />
+        </IconButton>
+        <IconButton label="Close task" onClick={p.close}>
+          <X />
+        </IconButton>
+      </div>
+      <h2>{t.title}</h2>
+      {t.detail && <p>{t.detail}</p>}
+      <small className="muted">
+        {t.source === "you" ? "Added by you" : `Suggested by ${p.duo.name}`} · {stamp(t.at, p.now)}
+      </small>
+      {t.result && (
+        <div className="duo-result">
+          <small>Result</small>
+          {p.markdown(t.result)}
+        </div>
+      )}
+      {session && (
+        <button className="duo-session-link" onClick={() => p.openThread(session.id)}>
+          <Code2 />
+          Open coding session · {session.title}
+        </button>
+      )}
+      <div className="duo-detail-actions">
+        {["suggested", "todo", "waiting", "yours"].includes(t.status) && (
+          <button className="primary" onClick={() => p.startTask(t.id)}>
+            {t.status === "waiting" ? "Go ahead" : "Start"}
+          </button>
+        )}
+        {t.status !== "done" && <button onClick={() => set({ status: "done" })}>Mark done</button>}
+        {t.status === "done" && <button onClick={() => set({ status: "todo", result: undefined })}>Reopen</button>}
+        {t.status !== "dismissed" && t.status !== "done" && (
+          <button onClick={() => (set({ status: "dismissed" }), p.close())}>Dismiss</button>
+        )}
+      </div>
+      <label className="duo-field">
+        Repeat
+        <select
+          value={t.every ?? 0}
+          onChange={(e) => {
+            const every = Number(e.target.value);
+            set({ every: every || undefined, next: every ? Date.now() + every * 60000 : undefined });
+          }}
+        >
+          {everyOptions.map((o) => (
+            <option key={o.minutes} value={o.minutes}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {p.projects.length > 0 && !session && t.status !== "done" && (
+        <div className="duo-field">
+          Work on it in a coding session
+          <div className="duo-code-row">
+            <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)}>
+              {p.projects.map((v) => (
+                <option key={v} value={v}>
+                  {v.split("/").filter(Boolean).at(-1)}
+                </option>
+              ))}
+            </select>
+            <button onClick={() => p.startCoding(t.id, project)}>
+              <Code2 />
+              Start session
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Dots' activity view: what it's tracking and what it finished, by day. */
+function Activity(p: DuoProps & { duo: Duo; now: number; close: () => void }) {
+  const items = p.duo.tasks.filter((t) => !["suggested", "dismissed"].includes(t.status));
+  const groups = byDay(items, (t) => t.updated ?? t.at, p.now);
+  return (
+    <aside className="duo-panel" aria-label="Activity">
+      <div className="duo-panel-head">
+        <h2>Activity</h2>
+        <IconButton label="Close activity" onClick={p.close}>
+          <X />
+        </IconButton>
+      </div>
+      {!groups.length && <p className="muted duo-hint">Tasks {p.duo.name} works on and finishes show up here.</p>}
+      {groups.map(([day, list]) => (
+        <section key={day}>
+          <h3>{day}</h3>
+          {list.map((t) => (
+            <div key={t.id} className="duo-activity">
+              <span className="duo-activity-icon">
+                {t.session ? <Code2 /> : t.status === "done" ? <Check /> : <Radar />}
+              </span>
+              <div>
+                <strong>{t.title}</strong>
+                <small>
+                  {t.status === "done" ? "Completed" : t.status === "working" ? "Tracking" : statusLabel[t.status]}
+                  {t.result ? " · " + visible(t.result).replace(/\s+/g, " ").slice(0, 90) : ""}
+                </small>
+              </div>
+            </div>
+          ))}
+        </section>
+      ))}
+    </aside>
+  );
+}
+
+function ModelPicker({ s, duo, patch, openProviderSettings, loadModels }: DuoProps & { duo: Duo }) {
+  const [provider, setProvider] = useState(duo.model?.provider ?? "");
+  const [id, setId] = useState(duo.model?.id ?? "");
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ request: string; models: Model[] | null }>();
+  const request = JSON.stringify([provider, s.settings.bases[provider], attempt]);
+  useEffect(() => {
+    if (!provider) return;
+    let open = true;
+    loadModels(provider).then(
+      (models) => {
+        if (open) setResult({ request, models });
+      },
+      () => {
+        if (open) setResult({ request, models: null });
+      },
+    );
+    return () => {
+      open = false;
+    };
+  }, [provider, request, loadModels]);
+
+  const catalog = result?.request === request ? result.models : undefined;
+  const options = new Map(catalog?.map((model) => [model.id, model.name || model.id]));
+  const savedId = duo.model?.provider === provider ? duo.model.id : "";
+  for (const knownId of [savedId, s.settings.models[provider], id]) {
+    if (knownId && !options.has(knownId)) options.set(knownId, knownId);
+  }
+  const current = companionModel(s);
+  const name = providers.find((item) => item.id === current.provider)?.name;
+  return (
+    <section>
+      <h3>Companion model</h3>
+      <small className="muted duo-model-current">
+        {current.id ? name + " · " + current.id : "Choose a model for messages, calls, and check-ins."}
+      </small>
+      <form
+        className="duo-model-picker"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!provider || id) patch((value) => ({ ...value, model: provider ? { provider, id } : undefined }));
+        }}
+      >
+        <select
+          aria-label="Companion provider"
+          value={provider}
+          onChange={(event) => {
+            const next = event.target.value;
+            setProvider(next);
+            setId(next === duo.model?.provider ? duo.model.id : (s.settings.models[next] ?? ""));
+            setAttempt((value) => value + 1);
+          }}
+        >
+          <option value="">Use app default</option>
+          {providers.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+        {provider && (
+          <select
+            aria-label="Companion model"
+            value={id}
+            disabled={!options.size}
+            onChange={(event) => setId(event.target.value)}
+          >
+            <option value="" disabled>
+              {options.size ? "Choose a model" : catalog === undefined ? "Loading models…" : "No models available"}
+            </option>
+            {Array.from(options, ([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        )}
+        {provider && (catalog === null || catalog?.length === 0) && (
+          <div className="duo-voice-row duo-model-help">
+            <small role="status">
+              {catalog === null ? "Couldn’t load models." : "This provider returned no models."}
+            </small>
+            <button type="button" onClick={() => setAttempt((value) => value + 1)}>
+              Retry
+            </button>
+          </div>
+        )}
+        <div className="duo-voice-row">
+          <button
+            type="submit"
+            disabled={(!!provider && !id) || (provider === (duo.model?.provider ?? "") && id === (duo.model?.id ?? ""))}
+          >
+            Use model
+          </button>
+          <button type="button" onClick={openProviderSettings}>
+            Provider settings
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function Profile(
+  p: DuoProps & { duo: Duo; now: number; active: number; sessions: Thread[]; call: () => void; close: () => void },
+) {
+  const { duo } = p;
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState(duo.name);
+  const [note, setNote] = useState("");
+  const [picking, setPicking] = useState(false);
+  const pets = [...builtInPets, ...p.s.settings.customPets.map((v) => v.id)];
+  const petName = (k: string) => p.s.settings.customPets.find((v) => v.id === k)?.name || k;
+  return (
+    <aside className="duo-panel duo-profile" aria-label="Profile">
+      <div className="duo-panel-head">
+        <span />
+        <IconButton label="Close profile" onClick={p.close}>
+          <X />
+        </IconButton>
+      </div>
+      <div className="duo-id">
+        <button className="duo-id-pet" aria-label="Change face" onClick={() => setPicking((v) => !v)}>
+          <Pet kind={duo.pet} size={56} interactive={false} />
+        </button>
+        <div>
+          {naming ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (name.trim()) p.patch((d) => ({ ...d, name: name.trim() }));
+                setNaming(false);
+              }}
+            >
+              <input
+                autoFocus
+                aria-label="Name"
+                value={name}
+                maxLength={24}
+                onChange={(e) => setName(e.target.value)}
+                onBlur={(e) => e.currentTarget.form?.requestSubmit()}
+              />
+            </form>
+          ) : (
+            <button
+              className="duo-id-name"
+              aria-label={"Rename " + duo.name}
+              onClick={() => {
+                setName(duo.name);
+                setNaming(true);
+              }}
+            >
+              {duo.name}
+              <Pencil />
+            </button>
+          )}
+          <small>{ago(p.active || undefined, p.now)}</small>
+        </div>
+      </div>
+      {picking && (
+        <div className="duo-pet-grid small" role="radiogroup" aria-label="Face">
+          {pets.map((k) => (
+            <button
+              key={k}
+              role="radio"
+              aria-checked={duo.pet === k}
+              aria-label={petName(k)}
+              className={duo.pet === k ? "picked" : ""}
+              onClick={() => p.patch((d) => ({ ...d, pet: k }))}
+            >
+              <Pet kind={k} size={32} interactive={false} />
+            </button>
+          ))}
+          <button className="duo-pet-new" aria-label="Design a pet" onClick={p.openPets}>
+            <Plus />
+          </button>
+        </div>
+      )}
+      <div className="duo-id-actions">
+        <button onClick={p.call}>
+          <Phone />
+          Call
+        </button>
+        <button onClick={p.checkNow}>
+          <Radar />
+          Check in now
+        </button>
+      </div>
+      <ModelPicker {...p} />
+      <section>
+        <h3>Call voice</h3>
+        <CallVoicePicker
+          duo={duo}
+          prefs={p.s.settings}
+          change={(voice) => p.patch((d) => ({ ...d, callVoice: voice }))}
+          onSettings={p.openVoiceSettings}
+        />
+      </section>
+      <section>
+        <h3>Check-ins</h3>
+        <select
+          aria-label="Check-ins"
+          value={duo.checkEvery}
+          onChange={(e) => p.patch((d) => ({ ...d, checkEvery: Number(e.target.value) }))}
+        >
+          {checkOptions.map((o) => (
+            <option key={o.hours} value={o.hours}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <small className="muted">
+          {!duo.checkEvery
+            ? "Only when you write."
+            : paused(duo, p.now)
+              ? "Paused until you write again."
+              : duo.lastCheck
+                ? "Last looked " +
+                  ago(duo.lastCheck, p.now)
+                    .replace(/^Active /, "")
+                    .toLowerCase()
+                : "First look soon."}
+        </small>
+      </section>
+      <section>
+        <h3>Rules</h3>
+        <p className="muted duo-hint">What {duo.name} does when it wants to…</p>
+        {actions.map((a) => {
+          const rule = ruleFor(duo, a.id);
+          return (
+            <label key={a.id} className="duo-rule">
+              <span className="duo-rule-icon">{actionIcon[a.id]}</span>
+              <span>
+                {a.label}
+                <small>{a.hint}</small>
+              </span>
+              <select
+                aria-label={a.label}
+                value={rule}
+                disabled={a.locked}
+                onChange={(e) => p.patch((d) => ({ ...d, rules: { ...d.rules, [a.id]: e.target.value as DuoRule } }))}
+              >
+                {(Object.keys(ruleLabels) as DuoRule[]).map((r) => (
+                  <option key={r} value={r}>
+                    {ruleLabels[r].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
+      </section>
+      <section>
+        <h3>Devices</h3>
+        <div className="duo-device">
+          <Laptop />
+          <span>
+            This Mac
+            <small>Access allowed · while Ditto is open</small>
+          </span>
+        </div>
+      </section>
+      <section>
+        <h3>Notes</h3>
+        {!duo.notes.length && <p className="muted duo-hint">Things it learns about you and your work.</p>}
+        <ul className="duo-notes">
+          {duo.notes.map((n, i) => (
+            <li key={i}>
+              {n}
+              <IconButton
+                label={"Forget: " + n}
+                onClick={() => p.patch((d) => ({ ...d, notes: d.notes.filter((_, j) => j !== i) }))}
+              >
+                <X />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
+        <form
+          className="duo-add small"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!note.trim()) return;
+            p.patch((d) => ({ ...d, notes: [...d.notes, note.trim()] }));
+            setNote("");
+          }}
+        >
+          <Plus />
+          <input
+            aria-label="Add a note"
+            placeholder="Add a note"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </form>
+      </section>
+      <section>
+        <h3>Outputs</h3>
+        {!p.sessions.length && <p className="muted duo-hint">Coding sessions and what they produced.</p>}
+        {p.sessions.slice(0, 6).map((t) => (
+          <button key={t.id} className="duo-output" onClick={() => p.openThread(t.id)}>
+            <Code2 />
+            {t.title}
+          </button>
+        ))}
+      </section>
+    </aside>
+  );
+}
+
+/** Dictation into the companion's composer, with live words while recording. */
+function useDictation(done: (text: string) => void) {
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [live, setLive] = useState("");
+  const [problem, setProblem] = useState("");
+  const mounted = useRef(true);
+  const recording = useRef<{ owner: string; start: Promise<boolean> } | null>(null);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+      const active = recording.current;
+      recording.current = null;
+      if (active) void active.start.then(() => native("cancel_recording", { owner: active.owner })).catch(() => {});
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!on || !desktop) return;
+    const off = listen<string>("dictation-partial", (e) => setLive(e.payload));
+    return () => void off.then((f) => f()).catch(() => {});
+  }, [on]);
+  return {
+    on,
+    busy,
+    problem,
+    live: on && live ? live : null,
+    start: async () => {
+      if (recording.current || busy) return;
+      setProblem("");
+      setBusy(true);
+      const owner = crypto.randomUUID();
+      const active = { owner, start: native<boolean>("start_recording", { owner }) };
+      recording.current = active;
+      try {
+        await active.start;
+        if (mounted.current) setOn(true);
+      } catch (error) {
+        recording.current = null;
+        if (mounted.current) setProblem(String(error));
+      } finally {
+        if (mounted.current) setBusy(false);
+      }
+    },
+    stop: async () => {
+      const active = recording.current;
+      if (!active) return;
+      recording.current = null;
+      setBusy(true);
+      setOn(false);
+      setLive("");
+      try {
+        const text = await native<string>("stop_recording", { owner: active.owner });
+        if (mounted.current && text.trim()) done(text.trim());
+      } catch (error) {
+        if (mounted.current) setProblem(String(error));
+      } finally {
+        if (mounted.current) setBusy(false);
+      }
+    },
+  };
+}
