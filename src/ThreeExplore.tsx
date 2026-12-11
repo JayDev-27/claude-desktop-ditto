@@ -1,0 +1,508 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, Box, Check, Code2, ExternalLink, Link2, Play, Search, X } from "lucide-react";
+import { Modal } from "./UI";
+import catalog from "./explore/three-catalog.json";
+import terrainCover from "./explore/example-terrain.webp";
+import oceanCover from "./explore/example-ocean.webp";
+import hdrCover from "./explore/example-hdr.webp";
+import keyframesCover from "./explore/example-keyframes.webp";
+
+export type ThreeCollection = "showcase" | "examples" | "awwwards";
+
+const three = "https://threejs.org/";
+const awards = "https://www.awwwards.com/awwwards/collections/three-js/";
+const pageSize = 24;
+const showcaseInterval = 8000;
+const prefersReducedMotion = () =>
+  document.documentElement.dataset.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+type Project = {
+  id: string;
+  title: string;
+  url: string;
+  cover: string;
+  credit: string;
+  video?: string;
+  group?: string;
+  keywords?: string;
+  source?: string;
+  canPreview?: boolean;
+};
+
+const proper: Record<string, string> = {
+  css2d: "CSS2D",
+  css3d: "CSS3D",
+  gltf: "glTF",
+  svg: "SVG",
+  vr: "VR",
+  ar: "AR",
+  fps: "FPS",
+  webgl: "WebGL",
+  webgpu: "WebGPU",
+  webxr: "WebXR",
+  webaudio: "Web Audio",
+  lightmap: "Lightmap",
+  pbr: "PBR",
+  tsl: "TSL",
+  "3d": "3D",
+};
+const words = (value: string) =>
+  value
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((word) => proper[word] ?? word[0].toUpperCase() + word.slice(1))
+    .join(" ");
+
+const projectTitles: Record<string, string> = {
+  "2126341282570391875.jpg": "Shopify BFCM 2026",
+  "2118463431817007439.jpg": "Mechanical Pianist",
+  "2112340376086515715.jpg": "Hublot",
+  "2111790397173424431.jpg": "Lost Marbles",
+  "2107735439679615295.jpg": "Endless Drive",
+  "anumberfromtheghost.png": "A Number From the Ghost",
+};
+
+const discoverArtwork: Record<string, string> = {
+  "2126341282570391875.jpg": "https://bfcm.shopify.com/cdn/shopifycloud/data_stories_website/assets/share-CULONpUG.jpg",
+  "2111790397173424431.jpg": "https://meticulai.com/room/shots/lost-marbles.jpg",
+  "2107735439679615295.jpg": "https://mamimumeme.com/endless-drive/og-image.jpg",
+  "anumberfromtheghost.png": "https://www.anumberfromtheghost.com/images/meta/home.jpg",
+};
+
+const exampleArtwork: Record<string, string> = {
+  webgl_geometry_terrain: terrainCover,
+  webgl_shaders_ocean: oceanCover,
+  webgl_materials_envmaps_hdr: hdrCover,
+  webgl_animation_keyframes: keyframesCover,
+};
+
+const liveShowcaseUrls = new Set([
+  "https://bfcm.shopify.com/",
+  "https://csimpkins22.github.io/mechanical-pianist/",
+  "https://hublot.darkroom.engineering/",
+  "https://meticulai.com/games/lost-marbles/",
+]);
+
+const projects: Project[] = catalog.projects.map(([id, url]) => {
+  const { hostname, pathname } = new URL(url);
+  const host = hostname.replace(/^www\./, "");
+  const path = pathname.split("/").filter(Boolean);
+  const slug = path.at(-1)?.replace(/\.(html?|php)$/, "");
+  const coded = path.find((item) => item.startsWith("codevember-"));
+  return {
+    id,
+    title:
+      projectTitles[id] ??
+      (coded && slug
+        ? `${words(coded)} · ${slug}`
+        : slug && /[a-z]/i.test(slug) && /^[\w-]+$/.test(slug)
+          ? words(slug)
+          : words(host.split(".")[0])),
+    credit: host,
+    url,
+    cover: three + "files/projects/" + id,
+    canPreview: liveShowcaseUrls.has(url),
+  };
+});
+
+const examples: Project[] = Object.entries(catalog.examples).flatMap(([group, entries]) =>
+  entries.map((id) => ({
+    id,
+    title: words(id.replace(/^[^_]+_/, "")),
+    group,
+    credit: group.split(" / ").map(words).join(" / "),
+    url: `${three}examples/${id}.html`,
+    cover: `${three}examples/screenshots/${id}.jpg`,
+    source: `https://github.com/mrdoob/three.js/blob/master/examples/${id}.html`,
+    canPreview: true,
+  })),
+);
+
+const awardProjects: Project[] = catalog.awards.map(({ title, url, creator, media, tags }) => {
+  const asset = media && "https://assets.awwwards.com/awards/" + media;
+  const video = /\.(mp4|webm)$/i.test(asset) ? asset : undefined;
+  return {
+    id: url,
+    title,
+    url,
+    cover: video ? video.replace(/\.(mp4|webm)$/i, "_static.jpeg") : asset,
+    video,
+    credit: creator || "Awwwards",
+    keywords: tags.join(" "),
+  };
+});
+
+const collections = {
+  showcase: {
+    items: projects,
+    name: "Three.js showcase",
+    search: "Search projects",
+    browse: three,
+    featured: Object.keys(discoverArtwork),
+  },
+  examples: {
+    items: examples,
+    name: "Three.js examples",
+    search: "Search examples",
+    browse: three + "examples/",
+    featured: Object.keys(exampleArtwork),
+  },
+  awwwards: {
+    items: awardProjects,
+    name: "Awwwards collection",
+    search: "Search Awwwards",
+    browse: awards,
+    featured: [
+      "https://www.awwwards.com/inspiration/globe-switch-mark-clennon",
+      "https://www.awwwards.com/inspiration/3d-planet-slider-astral-frontier",
+      "https://www.awwwards.com/inspiration/environment-transition-schumacher-house",
+      "https://www.awwwards.com/inspiration/expo-dubai-2020-virtual-tour",
+      "https://www.awwwards.com/inspiration/the-race-interparfums-car-racing-game",
+    ],
+  },
+};
+
+function ProjectMedia({
+  project,
+  canPlay = false,
+  featured = false,
+}: {
+  project: Project;
+  canPlay?: boolean;
+  featured?: boolean;
+}) {
+  const artwork =
+    exampleArtwork[project.id] ?? (featured || canPlay ? discoverArtwork[project.id] : undefined) ?? project.cover;
+  return (
+    <div className="three-media">
+      <Box className="three-media-placeholder" aria-hidden="true" />
+      {canPlay && project.video ? (
+        <video
+          src={project.video}
+          poster={artwork}
+          preload="none"
+          playsInline
+          controls
+          aria-label={project.title + " video preview"}
+        />
+      ) : (
+        artwork && (
+          <img
+            key={artwork}
+            src={artwork}
+            loading={featured || canPlay ? "eager" : "lazy"}
+            fetchPriority={featured ? "high" : undefined}
+            decoding="async"
+            alt=""
+            referrerPolicy="no-referrer"
+            onError={(event) => {
+              const image = event.currentTarget;
+              if (image.src !== project.cover) image.src = project.cover;
+              else image.hidden = true;
+            }}
+          />
+        )
+      )}
+    </div>
+  );
+}
+
+function ProjectPreview({
+  project,
+  collection,
+  close,
+  openWeb,
+  remix,
+  copy,
+}: {
+  project: Project;
+  collection: ThreeCollection;
+  close: () => void;
+  openWeb: (url: string) => void;
+  remix: (prompt: string) => void;
+  copy: (text: string) => Promise<boolean>;
+}) {
+  const [scene, setScene] = useState<"poster" | "loading" | "frame" | "error">(
+    project.canPreview ? "loading" : "poster",
+  );
+  const [copyResult, setCopyResult] = useState<"copied" | "error" | null>(null);
+  const running = scene === "loading" || scene === "frame";
+  useEffect(() => {
+    if (scene !== "loading") return;
+    const timeout = window.setTimeout(() => setScene("error"), 15_000);
+    return () => clearTimeout(timeout);
+  }, [scene]);
+  return (
+    <Modal title={project.title} close={close} wide>
+      <div className="three-preview">
+        <div className="three-preview-stage" role="region" aria-label="Project preview" aria-busy={scene === "loading"}>
+          {scene !== "frame" && <ProjectMedia project={project} canPlay />}
+          {running && (
+            <iframe
+              className="three-live"
+              title={project.title + (project.source ? " live example" : " live project")}
+              src={project.url}
+              sandbox="allow-scripts allow-same-origin allow-pointer-lock"
+              allowFullScreen
+              referrerPolicy="no-referrer"
+              style={{ visibility: scene === "frame" ? "visible" : "hidden" }}
+              onLoad={() => setScene("frame")}
+              onError={() => setScene("error")}
+            />
+          )}
+          {scene === "loading" && <span className="three-preview-loading">Loading live preview</span>}
+        </div>
+        <aside aria-label="Project details">
+          <div className="three-preview-credit">
+            <p className="three-overline">{collections[collection].name}</p>
+            {collection !== "showcase" && <p>{project.credit}</p>}
+            {project.keywords && <p className="three-tags">{project.keywords}</p>}
+          </div>
+          <div className="three-preview-links">
+            {project.canPreview && (
+              <button className="three-detail-button" onClick={() => setScene(running ? "poster" : "loading")}>
+                {running ? <X /> : <Play />}{" "}
+                {running ? "Stop preview" : project.source ? "Run live example" : "Run live project"}
+              </button>
+            )}
+            {scene === "error" && <p role="status">The live preview couldn’t load. Open the original to try it.</p>}
+            <button
+              className={project.canPreview ? "three-detail-button" : "three-open"}
+              onClick={() => openWeb(project.url)}
+            >
+              <ExternalLink />{" "}
+              {collection === "awwwards" ? "Open on Awwwards" : project.source ? "Open in browser" : "Visit project"}
+            </button>
+            {project.source && (
+              <button className="three-detail-button" onClick={() => openWeb(project.source!)}>
+                <Code2 /> View source
+              </button>
+            )}
+            <button
+              className="three-detail-button"
+              onClick={async () => setCopyResult((await copy(project.url)) ? "copied" : "error")}
+            >
+              {copyResult === "copied" ? <Check /> : <Link2 />} Copy link
+            </button>
+            {copyResult && <p role="status">{copyResult === "copied" ? "Link copied" : "Couldn’t copy the link"}</p>}
+          </div>
+          <button
+            className="three-preview-remix three-detail-button"
+            onClick={() =>
+              remix(
+                `${project.title} is a Three.js reference. Help me plan an original interactive project informed by it.\n\n${project.source ?? project.url}`,
+              )
+            }
+          >
+            Try in chat <ArrowRight />
+          </button>
+        </aside>
+      </div>
+    </Modal>
+  );
+}
+
+export function ThreeExplore({
+  collection,
+  expanded,
+  openWeb,
+  remix,
+  copy,
+}: {
+  collection: ThreeCollection;
+  expanded: boolean;
+  openWeb: (url: string) => void;
+  remix: (prompt: string) => void;
+  copy: (text: string) => Promise<boolean>;
+}) {
+  const [query, setQuery] = useState("");
+  const [group, setGroup] = useState("");
+  const [limit, setLimit] = useState(pageSize);
+  const [pick, setPick] = useState(0);
+  const [preview, setPreview] = useState<Project | null>(null);
+  const previewOpener = useRef<HTMLButtonElement>(null);
+  const [reducedMotion, setReducedMotion] = useState(prefersReducedMotion);
+  const [hovering, setHovering] = useState(false);
+  const [showcaseFocused, setShowcaseFocused] = useState(false);
+  const [visible, setVisible] = useState(() => !document.hidden);
+  const { items, name, search, browse, featured } = collections[collection];
+  const curated = featured.flatMap((id) => items.find((item) => item.id === id) ?? []);
+  const picks = curated.length ? curated : items.slice(0, 4);
+  const current = picks[pick];
+  const rotating =
+    !expanded && !preview && !reducedMotion && !hovering && !showcaseFocused && visible && picks.length > 1;
+  useEffect(() => {
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const motionChanged = () => setReducedMotion(prefersReducedMotion());
+    const observer = new MutationObserver(motionChanged);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
+    motionChanged();
+    const visibilityChanged = () => setVisible(!document.hidden);
+    motion.addEventListener("change", motionChanged);
+    document.addEventListener("visibilitychange", visibilityChanged);
+    return () => {
+      motion.removeEventListener("change", motionChanged);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", visibilityChanged);
+    };
+  }, []);
+  useEffect(() => {
+    if (!rotating) return;
+    const timer = window.setInterval(() => setPick((index) => (index + 1) % picks.length), showcaseInterval);
+    return () => window.clearInterval(timer);
+  }, [rotating, picks.length]);
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const results = items.filter((item) => {
+    if (group && item.group !== group) return false;
+    const haystack = [item.title, item.credit, item.url, item.keywords].join(" ").toLowerCase();
+    return tokens.every((token) => haystack.includes(token));
+  });
+  const openPreview = (project: Project, opener: HTMLButtonElement) => {
+    previewOpener.current = opener;
+    setPreview(project);
+  };
+  const closePreview = () => {
+    setPreview(null);
+    const opener = previewOpener.current;
+    window.requestAnimationFrame(() => opener?.focus({ preventScroll: true }));
+  };
+  return (
+    <>
+      {!expanded && current && (
+        <section
+          className="three-feature"
+          aria-label="Featured projects"
+          onMouseEnter={() => setHovering(true)}
+          onMouseLeave={() => setHovering(false)}
+          onFocus={() => setShowcaseFocused(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setShowcaseFocused(false);
+          }}
+        >
+          <button
+            className="three-hero-image"
+            aria-label={"Preview " + current.title}
+            onClick={(event) => openPreview(current, event.currentTarget)}
+          >
+            <ProjectMedia key={current.id} project={current} featured />
+          </button>
+          <div className="three-feature-footer">
+            <div>
+              <p className="three-overline">{name}</p>
+              <h2>{current.title}</h2>
+              {collection !== "showcase" && <p className="three-credit">{current.credit}</p>}
+            </div>
+            <button className="three-open" onClick={(event) => openPreview(current, event.currentTarget)}>
+              Open <ArrowRight />
+            </button>
+          </div>
+        </section>
+      )}
+      <section className="explore-collection three-catalog" aria-label={name}>
+        <header className="three-catalog-header">
+          <div>
+            <h2>{name}</h2>
+            <p>
+              {results.length.toLocaleString()} {results.length === 1 ? "entry" : "entries"}
+            </p>
+          </div>
+          <button className="three-detail-button" onClick={() => openWeb(browse)}>
+            Browse source <ExternalLink />
+          </button>
+        </header>
+        <div className="three-filters">
+          <div className="explore-search">
+            <Search />
+            <input
+              type="search"
+              aria-label={search}
+              placeholder={search}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setLimit(pageSize);
+              }}
+            />
+            {!!query && (
+              <button
+                aria-label="Clear project search"
+                onClick={() => {
+                  setQuery("");
+                  setLimit(pageSize);
+                }}
+              >
+                <X />
+              </button>
+            )}
+          </div>
+          {collection === "examples" && (
+            <select
+              aria-label="Example category"
+              value={group}
+              onChange={(event) => {
+                setGroup(event.target.value);
+                setLimit(pageSize);
+              }}
+            >
+              <option value="">All categories</option>
+              {Object.keys(catalog.examples).map((key) => (
+                <option key={key} value={key}>
+                  {key.split(" / ").map(words).join(" / ")}
+                </option>
+              ))}
+            </select>
+          )}
+          {(query || group) && (
+            <button
+              className="three-detail-button"
+              onClick={() => {
+                setQuery("");
+                setGroup("");
+                setLimit(pageSize);
+              }}
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
+        {results.length ? (
+          <div className="three-project-grid">
+            {results.slice(0, limit).map((project) => (
+              <button
+                key={project.id}
+                className="three-card"
+                onClick={(event) => openPreview(project, event.currentTarget)}
+              >
+                <ProjectMedia project={project} />
+                <span className="three-card-text">
+                  <strong>{project.title}</strong>
+                  {collection !== "showcase" && <small>{project.credit}</small>}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="explore-empty">No projects match these filters.</p>
+        )}
+        {limit < results.length && (
+          <button className="three-more" onClick={() => setLimit((visible) => visible + pageSize)}>
+            Show more
+          </button>
+        )}
+      </section>
+      {preview && (
+        <ProjectPreview
+          project={preview}
+          collection={collection}
+          close={closePreview}
+          openWeb={openWeb}
+          remix={(prompt) => {
+            setPreview(null);
+            remix(prompt);
+          }}
+          copy={copy}
+        />
+      )}
+    </>
+  );
+}

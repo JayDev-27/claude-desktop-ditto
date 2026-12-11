@@ -1,6 +1,7 @@
 export type Mode = "chat" | "code" | "cowork";
 export type Engine = "direct" | "codex" | "claude-codex" | "claude" | "opencode" | "deepseek" | "ditto";
-export type Page = "home" | "projects" | "project" | "artifacts" | "scheduled" | "plugins" | "archive";
+export type Page =
+  "home" | "projects" | "project" | "artifacts" | "explore" | "scheduled" | "duo" | "plugins" | "archive";
 export type Provider = {
   id: string;
   name: string;
@@ -99,6 +100,8 @@ export type Message = {
   todos?: import("./ClaudeCode").Todo[];
   /** Code sessions: a snapshot of the project's files taken just before this message ran. */
   checkpoint?: string;
+  /** Sent by Ditto rather than typed (a companion check-in or approval): kept for the model, not shown. */
+  hidden?: boolean;
   cost?: import("./bridge").Cost;
 };
 export type Thread = {
@@ -123,6 +126,10 @@ export type Thread = {
   autoFix?: { on: boolean; tries: number; last?: string; comments?: number };
   /** A sidebar section you made; the session is listed there. */
   section?: string;
+  /** The companion's own conversation ("main") or one of its channels (the channel's id). Never listed in Recents. */
+  duo?: string;
+  /** A coding session the companion started for one of its tasks. */
+  duoTask?: string;
   /** Remote Control: follow and steer this session from your phone. */
   remote?: boolean;
   /** /goal: the session keeps working until the agent says the goal is met. */
@@ -202,6 +209,7 @@ export type Settings = {
   /** "custom" keeps the order projects were dragged into. */
   projectOrder: "recent" | "name" | "custom";
   sidebarWidth: number;
+  duoSidebarWidth: number;
   panelWidth: number;
   dismissedInstructions: string[];
   codeLayout: "claude" | "codex";
@@ -309,12 +317,20 @@ export type Settings = {
   autoMemory?: boolean;
   pet: string;
   petSize: number;
+  desktopPetSize?: number;
   customPets: { id: string; name: string }[];
   provider: string;
   models: Record<string, string>;
   bases: Record<string, string>;
   tools: boolean;
   showRecents: boolean;
+};
+export type ExploreVersion = {
+  id: string;
+  starterId: string;
+  title: string;
+  content: string;
+  updated: number;
 };
 export type Store = {
   version: 1;
@@ -329,6 +345,11 @@ export type Store = {
   schedules: Schedule[];
   /** Your own sidebar sections, in order. */
   sections?: Section[];
+  /** Older Explore working copies, migrated to saved versions when the workspace loads. */
+  exploreDrafts?: Record<string, string>;
+  exploreVersions?: ExploreVersion[];
+  /** Your companion: a proactive agent with your pet as its face. */
+  duo?: import("./companion").Duo;
 };
 export type Section = { id: string; name: string };
 export const uid = () => crypto.randomUUID();
@@ -350,6 +371,7 @@ export const defaults: Store = {
     persistentPopups: false,
     projectOrder: "recent",
     sidebarWidth: 272,
+    duoSidebarWidth: 218,
     panelWidth: 320,
     dismissedInstructions: [],
     codeLayout: "claude",

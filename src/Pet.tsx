@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { native } from "./bridge";
-import { getArt, type PetArt } from "./petArt";
-import { X, ArrowUp } from "lucide-react";
+import { getArt, getBundledPetArt, type PetArt } from "./petArt";
+import { X, ArrowUp, Check, PawPrint, Settings2 } from "lucide-react";
 import { scenes, type Activity, type Px } from "./petScenes";
-import { getDesign, type PetDesign } from "./petDesign";
+import { builtInPets, getDesign, getPetPreset, type PetDesign } from "./petDesign";
 
 /** Codex pet atlas contract: 192×208 cells, 8 columns, rows in this order. */
 export type PetState =
@@ -100,13 +100,13 @@ const reducedMotion = () =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** Advance through a state's frames. One-shot states call `done` after a full pass. */
-function useFrame(state: PetState, timing: { frames: number; ms: number }, done?: () => void) {
+function useFrame(state: PetState, timing: { frames: number; ms: number }, animated: boolean, done?: () => void) {
   const [frame, setFrame] = useState(0);
   const finish = useRef(done);
   finish.current = done;
   useEffect(() => {
     setFrame(0);
-    if (reducedMotion()) {
+    if (!animated || reducedMotion()) {
       if (oneShot.includes(state)) {
         const t = window.setTimeout(() => finish.current?.(), 300);
         return () => clearTimeout(t);
@@ -126,7 +126,7 @@ function useFrame(state: PetState, timing: { frames: number; ms: number }, done?
     }, ms);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, timing.frames, timing.ms]);
+  }, [state, timing.frames, timing.ms, animated]);
   return frame;
 }
 
@@ -189,7 +189,9 @@ export function Pet({
   state,
   size,
   onPointerDown,
+  onKeyDown,
   interactive = true,
+  animated = true,
   design: given,
 }: {
   /** Draw this design instead of looking `kind` up (the pet maker's live preview). */
@@ -199,17 +201,19 @@ export function Pet({
   state?: PetState;
   size?: number;
   onPointerDown?: (e: React.PointerEvent<HTMLButtonElement>) => void;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
   interactive?: boolean;
+  animated?: boolean;
 }) {
   const requested: PetState = state ?? (busy ? "running" : "idle");
   // Doze off after a long idle, like a real companion.
   const [asleep, setAsleep] = useState(false);
   useEffect(() => {
     setAsleep(false);
-    if (requested !== "idle") return;
+    if (!animated || requested !== "idle") return;
     const t = window.setTimeout(() => setAsleep(true), SLEEP_AFTER);
     return () => clearTimeout(t);
-  }, [requested]);
+  }, [requested, animated]);
   const base: PetState = requested === "idle" && asleep ? "sleeping" : requested;
   const [burst, setBurst] = useState<PetState | null>(null);
   // What a tap started: cooking, browsing, reading or coding, for a while.
@@ -219,10 +223,11 @@ export function Pet({
   useEffect(() => setPlay(null), [base]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const shown = oneShot.includes(base) ? base : (burst ?? play ?? base);
-  const [art, setArt] = useState<PetArt>();
+  const [importedArt, setImportedArt] = useState<PetArt>();
+  const art = given ? undefined : (getBundledPetArt(kind) ?? (importedArt?.id === kind ? importedArt : undefined));
   const scene = !art && shown in scenes ? scenes[shown as Activity] : undefined;
-  const frame = useFrame(shown, scene ?? petRows[shown], () => setBurst(null));
-  const life = useLife(!art && shown !== "sleeping", shown !== "idle");
+  const frame = useFrame(shown, scene ?? petRows[shown], animated, () => setBurst(null));
+  const life = useLife(animated && !art && shown !== "sleeping", shown !== "idle");
   const tap = () => {
     if (!interactive) return;
     const at = playOrder.indexOf(play as (typeof playOrder)[number]);
@@ -234,15 +239,14 @@ export function Pet({
   };
   useEffect(() => {
     let alive = true;
-    setArt(undefined);
-    if (kind.startsWith("custom-"))
+    if (!given && kind.startsWith("custom-"))
       getArt(kind)
-        .then((v) => alive && setArt(v))
+        .then((v) => alive && setImportedArt(v))
         .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [kind]);
+  }, [given, kind]);
   // Pets made in Settings: redraw when one is saved or changed in another window.
   const [designRev, setDesignRev] = useState(0);
   useEffect(() => {
@@ -255,7 +259,8 @@ export function Pet({
       window.removeEventListener("storage", bump);
     };
   }, [given, kind]);
-  const design = given ?? (kind.startsWith("made-") && designRev >= 0 ? getDesign(kind) : undefined);
+  const design =
+    given ?? getPetPreset(kind) ?? (kind.startsWith("made-") && designRev >= 0 ? getDesign(kind) : undefined);
   const colors: Record<string, string> = design
     ? { o: design.outline, c: design.body, w: design.belly, d: design.eye, p: design.accent }
     : {
@@ -265,7 +270,7 @@ export function Pet({
         d: "#292729",
         p: "#865550",
       };
-  const { row } = petRows[shown];
+  const row = shown === "sleeping" ? (art?.sleepRow ?? petRows[shown].row) : petRows[shown].row;
   const total = art?.rows ?? 9;
   const box = scene?.box ?? [0, 0, 20, 15];
   const unit = (size ?? 50) / 20;
@@ -510,25 +515,32 @@ export function Pet({
   })();
   const draw = (px: Px[], prefix: string) =>
     px.map(([x, y, w, h, fill], i) => <rect key={prefix + i} x={x} y={y} width={w} height={h} fill={fill} />);
+  const portrait = {
+    className: "pet state-" + shown + (art ? " sprite" : "") + (scene ? " scene" : "") + (!animated ? " still" : ""),
+    "data-state": shown,
+    "data-frame": frame,
+    "data-eyes": art ? undefined : eyeState,
+    style: art
+      ? size
+        ? { width: size, height: size * (208 / 192) }
+        : undefined
+      : { width: box[2] * unit, height: box[3] * unit },
+  };
+  // A portrait (inside another control, or just for show) is a picture, not a button.
+  const Tag = interactive ? "button" : "span";
   return (
-    <button
-      type="button"
-      className={"pet state-" + shown + (art ? " sprite" : "") + (scene ? " scene" : "")}
-      data-state={shown}
-      data-frame={frame}
-      data-eyes={art ? undefined : eyeState}
-      style={
-        art
-          ? size
-            ? { width: size, height: size * (208 / 192) }
-            : undefined
-          : { width: box[2] * unit, height: box[3] * unit }
-      }
-      aria-label={"Play with " + (art?.name || design?.name || kind)}
-      tabIndex={interactive ? 0 : -1}
-      onPointerDown={onPointerDown}
-      onMouseEnter={() => interactive && !burst && base === "idle" && setBurst("waving")}
-      onClick={tap}
+    <Tag
+      {...portrait}
+      {...(interactive
+        ? {
+            type: "button" as const,
+            "aria-label": "Play with " + (art?.name || design?.name || kind),
+            onPointerDown,
+            onKeyDown,
+            onMouseEnter: () => !burst && base === "idle" && setBurst("waving"),
+            onClick: tap,
+          }
+        : { "aria-hidden": true })}
     >
       {art ? (
         <span
@@ -557,7 +569,7 @@ export function Pet({
           {scene && draw(scene.front(frame, body), "f")}
         </svg>
       )}
-    </button>
+    </Tag>
   );
 }
 
@@ -571,24 +583,39 @@ const statusText: Partial<Record<PetState, string>> = {
   reading: "Done — take a look",
 };
 const known = new Set(Object.keys(petRows));
+export const defaultDesktopPetSize = 92;
 export function PetWindow({ kind }: { kind: string }) {
   const [visibleKind, setKind] = useState(kind),
+    [size, setSize] = useState(defaultDesktopPetSize),
+    [custom, setCustom] = useState<{ id: string; name: string }[]>([]),
+    [choosing, setChoosing] = useState(false),
     [status, setStatus] = useState("Ready"),
     [moving, setMoving] = useState<PetState | null>(null),
     [chat, setChat] = useState(false),
     [prompt, setPrompt] = useState(""),
     [error, setError] = useState("");
+  const changePet = useRef<HTMLButtonElement>(null);
+  const selectedPet = useRef<HTMLButtonElement>(null);
+  const closePicker = () => {
+    setChoosing(false);
+    requestAnimationFrame(() => changePet.current?.focus());
+  };
   useEffect(() => {
     document.documentElement.classList.add("companion");
     const off = [
       listen<string>("pet-status", (e) => setStatus(e.payload)),
       listen<string>("pet-kind", (e) => setKind(e.payload)),
+      listen<number>("pet-size", (e) => setSize(e.payload)),
+      listen<{ id: string; name: string }[]>("pet-catalog", (e) => setCustom(e.payload)),
     ];
     Promise.all(off).then(() => emit("pet-ready", true));
     return () => {
       off.forEach((p) => p.then((f) => f()));
     };
   }, []);
+  useEffect(() => {
+    if (choosing) selectedPet.current?.focus();
+  }, [choosing]);
   // Face the direction the companion is being dragged, like the Codex pet.
   useEffect(() => {
     let last: number | undefined,
@@ -598,7 +625,10 @@ export function PetWindow({ kind }: { kind: string }) {
       if (last !== undefined && payload.x !== last) setMoving(payload.x > last ? "running-right" : "running-left");
       last = payload.x;
       clearTimeout(settle);
-      settle = window.setTimeout(() => setMoving(null), 260);
+      settle = window.setTimeout(() => {
+        setMoving(null);
+        void native("pet_remember_position").catch(() => {});
+      }, 260);
     });
     return () => {
       clearTimeout(settle);
@@ -624,6 +654,52 @@ export function PetWindow({ kind }: { kind: string }) {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", cleanup);
   };
+  const choose = (id: string) => {
+    setError("");
+    if (id === visibleKind) return closePicker();
+    native("pet_choose", { kind: id }).then(closePicker, (cause) => setError(String(cause)));
+  };
+  if (choosing) {
+    return (
+      <section
+        className="pet-window-picker"
+        aria-label="Choose desktop pet"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") closePicker();
+        }}
+      >
+        <header>
+          <strong>Desktop pet</strong>
+          <button aria-label="Close pet picker" onClick={closePicker}>
+            <X />
+          </button>
+        </header>
+        <div className="pet-window-options">
+          {[...builtInPets.map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) })), ...custom].map(
+            ({ id, name }) => (
+              <button
+                key={id}
+                ref={id === visibleKind ? selectedPet : undefined}
+                aria-pressed={id === visibleKind}
+                onClick={() => choose(id)}
+              >
+                <Pet kind={id} size={25} animated={false} interactive={false} />
+                <span>{name}</span>
+                {id === visibleKind && <Check />}
+              </button>
+            ),
+          )}
+        </div>
+        {error && <small role="alert">{error}</small>}
+        <button
+          className="pet-window-settings"
+          onClick={() => native("pet_open_settings").then(closePicker, (cause) => setError(String(cause)))}
+        >
+          <Settings2 /> Pet settings
+        </button>
+      </section>
+    );
+  }
   return (
     <div className={"pet-window" + (chat ? " chatting" : "")}>
       {statusText[state] && (
@@ -632,18 +708,44 @@ export function PetWindow({ kind }: { kind: string }) {
         </div>
       )}
       <div className="pet-stage">
-        <Pet kind={visibleKind} state={state} size={92} onPointerDown={startDrag} />
+        <Pet
+          kind={visibleKind}
+          state={state}
+          size={size}
+          onPointerDown={startDrag}
+          onKeyDown={(event) => {
+            if (
+              !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) ||
+              event.altKey ||
+              event.ctrlKey ||
+              event.metaKey
+            )
+              return;
+            event.preventDefault();
+            void native("pet_move", { direction: event.key.slice(5).toLowerCase() }).catch((cause) =>
+              setError(String(cause)),
+            );
+          }}
+        />
         <div className="pet-actions">
           <button aria-label="Quick chat" title="Quick chat" onClick={() => setChat((v) => !v)}>
             <ArrowUp size={11} />
           </button>
           <button
+            ref={changePet}
+            aria-label="Choose desktop pet"
+            title="Choose desktop pet"
+            onClick={() => {
+              setError("");
+              setChoosing(true);
+            }}
+          >
+            <PawPrint size={11} />
+          </button>
+          <button
             aria-label="Close companion"
             title="Close companion"
-            onClick={async () => {
-              await emit("pet-hidden", true);
-              await getCurrentWindow().close();
-            }}
+            onClick={() => native("pet_hide").catch((cause) => setError(String(cause)))}
           >
             <X size={11} />
           </button>

@@ -1,5 +1,5 @@
 import { shortcutGroups } from "./shortcuts";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   BriefcaseBusiness,
   Cloud as CloudIcon,
@@ -43,8 +43,8 @@ import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
 import { PetMaker } from "./PetMaker";
 import { CloudSettings } from "./CloudSettings";
-import { deleteDesign, getDesign, saveDesign, type PetDesign } from "./petDesign";
-import { Pet, floatPet, type PetState } from "./Pet";
+import { builtInPets, getDesign, saveDesign, type PetDesign } from "./petDesign";
+import { Pet, defaultDesktopPetSize, floatPet, type PetState } from "./Pet";
 export type SettingTab =
   | "Account"
   | "General"
@@ -85,6 +85,7 @@ type Props = {
   initial: SettingTab;
   restore: (id: string) => void;
   remove: (id: string) => void;
+  removeCustomPet: (id: string) => void;
   notify: (s: string) => void;
   exportFile: (file: { name: string; content: string }) => Promise<boolean>;
   catalogs: Record<string, { id: string; name: string }[]>;
@@ -98,6 +99,7 @@ export function Settings({
   initial,
   restore,
   remove,
+  removeCustomPet,
   notify,
   exportFile,
   catalogs,
@@ -116,9 +118,19 @@ export function Settings({
     [id, setId] = useState(prefs.models[p.id] || ""),
     [busy, setBusy] = useState(false),
     [status, setStatus] = useState(""),
+    [feedback, setProviderFeedback] = useState<{ connection: string; text: string; kind: "success" | "error" } | null>(
+      null,
+    ),
     [atLogin, setAtLogin] = useState<boolean>(),
     [browsers, setBrowsers] = useState<string[]>([]),
     [systemName, setSystemName] = useState("");
+  const connection = JSON.stringify([p.id, base.trim().replace(/\/+$/, ""), id.trim()]);
+  const currentConnection = useRef(connection);
+  currentConnection.current = connection;
+  const providerFeedback = feedback?.connection === connection ? feedback : null;
+  useEffect(() => {
+    setProviderFeedback((result) => (result?.connection === connection ? result : null));
+  }, [connection]);
   useEffect(() => {
     // The same name the sidebar shows when you haven't set one.
     if (desktop) native<string>("user_name").then(setSystemName, () => {});
@@ -133,15 +145,16 @@ export function Settings({
     setBase(p.base);
     setKey("");
     setId(prefs.models[p.id] || "");
-    setStatus("");
   }, [p.id, p.base, prefs.models[p.id]]);
   const run = async (fn: () => Promise<string>) => {
     setBusy(true);
-    setStatus("");
+    setProviderFeedback(null);
     try {
-      setStatus(await fn());
+      const text = await fn();
+      if (currentConnection.current === connection) setProviderFeedback({ connection, text, kind: "success" });
     } catch (e) {
-      setStatus(String(e));
+      if (currentConnection.current === connection)
+        setProviderFeedback({ connection, text: String(e).replace(/^Error: /, ""), kind: "error" });
     } finally {
       setBusy(false);
     }
@@ -166,7 +179,7 @@ export function Settings({
       models: { ...prefs.models, [p.id]: id.trim() },
     });
     setKey("");
-    return "Provider settings saved.";
+    return "Connection saved";
   };
   return (
     <Modal title="Settings" close={close} wide>
@@ -635,7 +648,14 @@ export function Settings({
               </div>
               <label>
                 Provider
-                <select value={p.id} onChange={(e) => patch({ provider: e.target.value })}>
+                <select
+                  value={p.id}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setProviderFeedback(null);
+                    patch({ provider: e.target.value });
+                  }}
+                >
                   {providers.map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.name}
@@ -645,7 +665,15 @@ export function Settings({
               </label>
               <label>
                 Base URL
-                <input value={base} onChange={(e) => setBase(e.target.value)} spellCheck={false} />
+                <input
+                  value={base}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setProviderFeedback(null);
+                    setBase(e.target.value);
+                  }}
+                  spellCheck={false}
+                />
               </label>
               <label>
                 API key
@@ -654,7 +682,11 @@ export function Settings({
                   value={key}
                   autoComplete="off"
                   placeholder={p.local ? "Optional for local servers" : "Enter a new key to save it on this Mac"}
-                  onChange={(e) => setKey(e.target.value)}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setProviderFeedback(null);
+                    setKey(e.target.value);
+                  }}
                 />
               </label>
               <label>
@@ -662,7 +694,11 @@ export function Settings({
                 <input
                   list="model-options"
                   value={id}
-                  onChange={(e) => setId(e.target.value)}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setProviderFeedback(null);
+                    setId(e.target.value);
+                  }}
                   placeholder="Discover models or enter an ID"
                   spellCheck={false}
                 />
@@ -672,7 +708,7 @@ export function Settings({
                   ))}
                 </datalist>
               </label>
-              <div className="actions">
+              <div className="actions provider-actions">
                 <button className="primary" disabled={busy} onClick={() => run(saveProvider)}>
                   Save connection
                 </button>
@@ -682,7 +718,7 @@ export function Settings({
                     run(async () => {
                       await saveProvider();
                       const list = await discover(p.id, base.trim().replace(/\/+$/, ""));
-                      if (!id && list[0]) setId(list[0].id);
+                      if (currentConnection.current === connection && !id && list[0]) setId(list[0].id);
                       return list.length + " compatible models found.";
                     })
                   }
@@ -703,7 +739,20 @@ export function Settings({
                 >
                   Forget key
                 </button>
+                <span className="provider-feedback" role="status">
+                  {providerFeedback?.kind === "success" && (
+                    <>
+                      <Check size={15} aria-hidden="true" />
+                      {providerFeedback.text}
+                    </>
+                  )}
+                </span>
               </div>
+              {providerFeedback?.kind === "error" && (
+                <p className="provider-error" role="alert">
+                  {providerFeedback.text}
+                </p>
+              )}
               {p.id === "opencode" && (
                 <small>
                   Use a Console model enabled for external inference. OpenCode keeps its free models for its own client:
@@ -711,15 +760,7 @@ export function Settings({
                 </small>
               )}
               {p.freeOnly && (
-                <small>
-                  Discovery includes model IDs with zero-priced input and output. An OpenRouter API key is required for
-                  chat.
-                </small>
-              )}
-              {status && (
-                <p className="notice" role="status">
-                  {status}
-                </p>
+                <small>Discovery lists models with free input and output. Chat requires an OpenRouter API key.</small>
               )}
             </>
           )}
@@ -942,7 +983,7 @@ export function Settings({
             <>
               <p className="muted">Choose a companion for your workspace.</p>
               <div className="pet-options">
-                {["none", "miso", "ember", "moon", ...prefs.customPets.map((v) => v.id)].map((k) => (
+                {["none", ...builtInPets, ...prefs.customPets.map((v) => v.id)].map((k) => (
                   <div key={k} className={prefs.pet === k ? "picked" : ""}>
                     {k === "none" ? <Box size={36} /> : <Pet kind={k} />}
                     <button
@@ -1006,11 +1047,7 @@ export function Settings({
                     setStatus(d.name + " is your pet now.");
                   }}
                   remove={(d) => {
-                    deleteDesign(d.id);
-                    patch({
-                      customPets: prefs.customPets.filter((v) => v.id !== d.id),
-                      ...(prefs.pet === d.id ? { pet: "miso", floatingPet: false } : {}),
-                    });
+                    removeCustomPet(d.id);
                     setMaker(null);
                     setStatus("Deleted " + d.name + ".");
                   }}
@@ -1104,20 +1141,41 @@ export function Settings({
                 />
               </Row>
               {prefs.pet !== "none" && (
-                <Row name="Desktop companion" help="Keep your pet above other windows. Drag its name to move it.">
-                  <button
-                    onClick={async () => {
-                      try {
-                        await floatPet(prefs.floatingPet ? "none" : prefs.pet);
-                        patch({ floatingPet: !prefs.floatingPet });
-                      } catch (e) {
-                        setStatus(String(e));
-                      }
-                    }}
-                  >
-                    {prefs.floatingPet ? "Hide companion" : "Pop out"} <ChevronRight size={13} />
-                  </button>
-                </Row>
+                <>
+                  <Row name="Desktop pet size">
+                    <input
+                      aria-label="Desktop pet size"
+                      type="range"
+                      min="52"
+                      max="118"
+                      value={prefs.desktopPetSize ?? defaultDesktopPetSize}
+                      onChange={(e) => patch({ desktopPetSize: Number(e.target.value) })}
+                    />
+                    <button
+                      disabled={(prefs.desktopPetSize ?? defaultDesktopPetSize) === defaultDesktopPetSize}
+                      onClick={() => patch({ desktopPetSize: defaultDesktopPetSize })}
+                    >
+                      Reset size
+                    </button>
+                  </Row>
+                  <Row name="Desktop companion" help="Drag the pet to move it, or focus it and use the arrow keys.">
+                    <button onClick={() => native("pet_reset_position").catch((e) => notify(String(e)))}>
+                      Reset position
+                    </button>
+                    <button
+                      onClick={async () => {
+                        try {
+                          await floatPet(prefs.floatingPet ? "none" : prefs.pet);
+                          patch({ floatingPet: !prefs.floatingPet });
+                        } catch (e) {
+                          setStatus(String(e));
+                        }
+                      }}
+                    >
+                      {prefs.floatingPet ? "Hide companion" : "Pop out"} <ChevronRight size={13} />
+                    </button>
+                  </Row>
+                </>
               )}
             </>
           )}

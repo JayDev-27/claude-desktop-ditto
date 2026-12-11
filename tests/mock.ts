@@ -1,5 +1,23 @@
 import type { Page } from "@playwright/test";
 
+/** Open a shared workspace page through the navigation in the current layout. */
+export async function openWorkspacePage(page: Page, name: "Search" | "Projects" | "Artifacts" | "Plugins") {
+  await page.locator(".app").waitFor();
+  if (await page.locator(".app.claude-code").count()) {
+    if (name === "Plugins") {
+      await page.getByRole("button", { name: "Customize", exact: true }).click();
+    } else {
+      await page.getByRole("button", { name: "Workspace", exact: true }).click();
+      await page
+        .getByRole("menu", { name: "Workspace", exact: true })
+        .getByRole("menuitem", { name, exact: true })
+        .click();
+    }
+    return;
+  }
+  await page.getByRole("button", { name, exact: true }).first().click();
+}
+
 /** The harness lives in settings now; tests switch it by editing saved state. */
 export async function setEngine(page: Page, engine: string) {
   // Patch on the next load, after the app has flushed its own state on unload.
@@ -25,6 +43,12 @@ export async function workspace(page: Page) {
     // Ditto ships for macOS; report a Mac so Mac-only UI also shows on Linux CI.
     Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
     w.isTauri = true;
+    w.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      unregisterListener: (event: string, handler: number) => {
+        callbacks.delete(handler);
+        w.listeners[event] = (w.listeners[event] ?? []).filter((id: number) => id !== handler);
+      },
+    };
     w.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: "main" } },
       transformCallback: (cb: Function) => {
@@ -40,6 +64,7 @@ export async function workspace(page: Page) {
             (w.listeners[event] ?? []).forEach((h: number) => callbacks.get(h)?.({ event, id: 0, payload }));
           return a.handler;
         }
+        if (cmd === "plugin:event|emit") (w.emitted ||= {})[a.event] = a.payload;
         if (cmd.startsWith("plugin:event")) return 1;
         if (cmd === "stop_agent" || cmd === "stop_run") {
           w.stopped = (w.stopped ?? 0) + 1;
@@ -122,6 +147,7 @@ export async function workspace(page: Page) {
         if (cmd === "pick_download_folder") return "/Users/ada/Exports";
         if (cmd === "export_text") {
           (w.saveDialogs ||= []).push(a.name);
+          w.exportedText = a.content;
           return true;
         }
         if (cmd === "browser_tab")
@@ -252,7 +278,11 @@ export async function workspace(page: Page) {
           localStorage.setItem("workspace", JSON.stringify(a.state));
           return;
         }
-        if (cmd === "list_models") return w.models ?? [{ id: "fixture-model", name: "Fixture model", context: 131072 }];
+        if (cmd === "list_models")
+          return (
+            w.modelCatalog?.(a.provider.id) ??
+            w.models ?? [{ id: "fixture-model", name: "Fixture model", context: 131072 }]
+          );
         if (cmd === "open_session_window") {
           w.openedWindow = a;
           return;
@@ -284,16 +314,22 @@ export async function workspace(page: Page) {
           };
         }
         if (cmd === "start_recording") {
+          if (w.delayMic) await new Promise((resolve) => (w.resolveMic = resolve));
+          if (w.micError) throw w.micError;
+          if (w.recordingStarted) throw "A recording is already in progress.";
+          w.recordingOwner = a?.owner;
           w.recordingStarted = true;
           return !!w.liveDictation;
         }
         if (cmd === "cancel_recording") {
-          w.recordingStarted = false;
+          if (w.recordingOwner === a?.owner) w.recordingStarted = false;
           return;
         }
         if (cmd === "stop_recording") {
+          if (w.recordingOwner !== a?.owner) throw "Start a recording before transcribing.";
           w.recordingStarted = false;
-          return "Make a coding plan";
+          if (w.delayTranscript) await new Promise((resolve) => (w.resolveTranscript = resolve));
+          return w.transcript ?? "Make a coding plan";
         }
         if (cmd === "claude_catalog")
           return {
@@ -673,6 +709,23 @@ export async function workspace(page: Page) {
           w.activePet = a.kind;
           return;
         }
+        if (cmd === "pet_choose") {
+          w.desktopPetChoice = a.kind;
+          w.fire("pet-kind", a.kind);
+          return;
+        }
+        if (cmd === "pet_open_settings") {
+          w.openedPetSettings = true;
+          return;
+        }
+        if (["pet_reset_position", "pet_remember_position", "pet_hide"].includes(cmd)) {
+          (w.petWindowCalls ||= []).push(cmd);
+          return;
+        }
+        if (cmd === "pet_move") {
+          w.petMoveDirection = a.direction;
+          return;
+        }
         if (cmd === "agent_turn" && a.turn.prompt.includes("quick side question")) {
           w.btwTurn = a.turn;
           const cb = callbacks.get(a.events.id)!;
@@ -878,10 +931,55 @@ export async function workspace(page: Page) {
         if (cmd === "chat") {
           w.chats = [...(w.chats ?? []), a.body.messages.map((m: any) => m.content)];
           (w.chatModels ||= []).push(a.body.model);
+          (w.chatProviders ||= []).push(a.provider.id);
           (w.chatBodies ||= []).push(a.body);
           const cb = callbacks.get(a.events.id)!;
           let index = 0;
           const push = (message: unknown) => cb({ index: index++, message });
+          if (String(a.body.messages[0].content).includes("companion inside Ditto")) {
+            // The companion: tests script its replies with window.duoReply(lastMessage).
+            const last = String(a.body.messages.at(-1).content);
+            (w.duoAsks ||= []).push({ last, system: a.body.messages[0].content });
+            if (
+              last === "Look up the release checklist" &&
+              a.body.tools?.some((t: any) => t.function.name === "mcp__Fixture__search_issues")
+            ) {
+              push({
+                choices: [
+                  {
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: "release-checklist",
+                          function: { name: "mcp__Fixture__search_issues", arguments: '{"query":"release checklist"}' },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              });
+              push({ ditto_complete: true });
+              cb({ index, end: true });
+              return;
+            }
+            const reply: string =
+              typeof w.duoReply === "function"
+                ? w.duoReply(last, a.body)
+                : last.startsWith("[check-in]")
+                  ? "NOTHING"
+                  : last.startsWith("[briefing]")
+                    ? 'Good morning! One thing matters today.\n<duo-task title="Review the launch post" important="yes">It goes out Friday.</duo-task>'
+                    : "Got it: " + last;
+            // Two chunks, so a tag can arrive half-written mid-stream.
+            const cut = Math.floor(reply.length / 2);
+            push({ choices: [{ delta: { content: reply.slice(0, cut) } }] });
+            await new Promise((r) => setTimeout(r, w.duoDelay ?? 60));
+            push({ choices: [{ delta: { content: reply.slice(cut) } }] });
+            push({ ditto_complete: true });
+            cb({ index, end: true });
+            return;
+          }
           if (a.body.messages.at(-1).content === "Edit the greeting") {
             push({
               choices: [

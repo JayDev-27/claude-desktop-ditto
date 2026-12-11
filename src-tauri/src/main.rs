@@ -499,21 +499,62 @@ fn pet_request(app: tauri::AppHandle, prompt: String) -> Result<(), String> {
     win.set_focus().map_err(|e| e.to_string())?;
     win.emit("pet-request", prompt).map_err(|e| e.to_string())
 }
-#[tauri::command]
-fn float_pet(app: tauri::AppHandle, kind: String) -> Result<(), String> {
-    if !matches!(kind.as_str(), "miso" | "ember" | "moon" | "none")
-        && !kind
+fn known_pet(kind: &str) -> bool {
+    serde_json::from_str::<Vec<&str>>(include_str!("../../src/petCatalog.json"))
+        .is_ok_and(|pets| pets.contains(&kind))
+        || kind
             .strip_prefix("custom-")
             .is_some_and(|v| v.len() == 36 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))
         // Pets made in Settings: "made-" and eight lowercase letters or digits.
-        && !kind
+        || kind
             .strip_prefix("made-")
             .is_some_and(|v| v.len() == 8 && v.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
-    {
+}
+#[test]
+fn desktop_pet_catalog_accepts_illustrated_and_personal_pets() {
+    assert!(known_pet("bookmark"));
+    assert!(known_pet("rivets"));
+    assert!(known_pet("orbit"));
+    assert!(known_pet("made-abcd1234"));
+    assert!(known_pet("custom-a177dbe6-68fa-46f4-8048-36ed22b40391"));
+    assert!(!known_pet("missing"));
+    assert!(!known_pet("miso&session=other"));
+}
+#[tauri::command]
+fn pet_choose(app: tauri::AppHandle, kind: String) -> Result<(), String> {
+    if !known_pet(&kind) {
+        return Err("Unknown pet.".into());
+    }
+    let main = app
+        .get_webview_window("main")
+        .ok_or("Open the Ditto workspace to choose a pet.")?;
+    main.emit("pet-selection", kind).map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn pet_open_settings(app: tauri::AppHandle) -> Result<(), String> {
+    let main = app
+        .get_webview_window("main")
+        .ok_or("Open the Ditto workspace to customize pets.")?;
+    show_main(&app);
+    main.emit("pet-settings", ()).map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn pet_hide(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "companion" {
+        return Err("The desktop pet window is not open.".into());
+    }
+    let _ = pets::remember_position(&window);
+    window.emit("pet-hidden", true).map_err(|e| e.to_string())?;
+    window.close().map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn float_pet(app: tauri::AppHandle, kind: String) -> Result<(), String> {
+    if kind != "none" && !known_pet(&kind) {
         return Err("Unknown pet.".into());
     }
     if let Some(w) = app.get_webview_window("companion") {
         if kind == "none" {
+            let _ = pets::remember_position(&w);
             return w.close().map_err(|e| e.to_string());
         }
         w.emit("pet-kind", kind).map_err(|e| e.to_string())?;
@@ -522,13 +563,13 @@ fn float_pet(app: tauri::AppHandle, kind: String) -> Result<(), String> {
     if kind == "none" {
         return Ok(());
     }
-    tauri::WebviewWindowBuilder::new(
+    let window = tauri::WebviewWindowBuilder::new(
         &app,
         "companion",
         tauri::WebviewUrl::App(format!("index.html?pet={kind}").into()),
     )
     .title("Ditto Companion")
-    .inner_size(220.0, 210.0)
+    .inner_size(pets::WINDOW_WIDTH, pets::WINDOW_HEIGHT)
     .decorations(false)
     .transparent(true)
     .shadow(false)
@@ -537,9 +578,12 @@ fn float_pet(app: tauri::AppHandle, kind: String) -> Result<(), String> {
     .visible_on_all_workspaces(true)
     .skip_taskbar(true)
     .focused(false)
+    .visible(false)
+    .accept_first_mouse(true)
     .build()
     .map_err(|e| e.to_string())?;
-    Ok(())
+    pets::restore_position(&app, &window);
+    window.show().map_err(|e| e.to_string())
 }
 /// Claude's Quick entry: ⌥Space anywhere opens a small floating prompt.
 fn toggle_quick_entry(app: &tauri::AppHandle) {
@@ -1007,7 +1051,13 @@ fn main() {
             quick_entry_send,
             workspace::take_screenshot,
             pet_request,
+            pet_choose,
+            pet_open_settings,
+            pet_hide,
             float_pet,
+            pets::pet_remember_position,
+            pets::pet_reset_position,
+            pets::pet_move,
             pets::codex_pets,
             claude::claude_catalog,
             claude::claude_auth,

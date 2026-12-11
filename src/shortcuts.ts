@@ -59,6 +59,7 @@ export const shortcutGroups = (sendEnter: boolean): [string, Shortcut[]][] => [
       ["Files", "⌘ ⇧ F", "files"],
       ["Terminal", "⌘ J or ⌃ `", "terminal"],
       ["Side chat", "⌘ ;", "side-chat"],
+      ["Call companion (Mac)", "⌃ ⌘ T", "duo-call"],
       ["Close focused pane", "⌘ \\", "close-pane"],
     ],
   ],

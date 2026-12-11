@@ -5,15 +5,25 @@ export async function native<T>(cmd: string, args: Record<string, unknown> = {})
   if (!desktop) throw new Error("Open the Ditto app to use this Mac feature.");
   return invoke<T>(cmd, args);
 }
+export type Model = { id: string; name: string; context?: number };
+export const listModels = (provider: Provider) => native<Model[]>("list_models", { provider });
 export async function loadStore(): Promise<Store> {
-  const data = desktop
+  const data: Store | null = desktop
     ? await native<Store | null>("load_state")
     : JSON.parse(localStorage.getItem("ditto-state") || "null");
   if (!data) return structuredClone(defaults);
   if (data.version !== 1) throw new Error("This workspace uses an unsupported storage version.");
+  const versions = data.exploreVersions ?? [];
+  const drafts = Object.entries(data.exploreDrafts ?? {}).flatMap(([starterId, content]) => {
+    if (versions.some((version) => version.starterId === starterId && version.content === content)) return [];
+    const title = /^#\s+(.+)$/m.exec(content)?.[1].trim() || starterId.replace(/-/g, " ");
+    return [{ id: "explore-draft-" + starterId, starterId, title, content, updated: 0 }];
+  });
   return {
     ...structuredClone(defaults),
     ...data,
+    exploreDrafts: undefined,
+    exploreVersions: drafts.length ? [...versions, ...drafts] : data.exploreVersions,
     settings: {
       ...defaults.settings,
       ...data.settings,
@@ -128,6 +138,7 @@ export type Approval = {
   /** A chat connector's tool: the card shows its logo and a readable name, like Claude's. */
   connector?: { server: Server; tool: string };
 };
+export type DictationPartial = { owner: string | null; text: string };
 export type AgentEvent = {
   usage?: TokenUsage;
   text?: string;

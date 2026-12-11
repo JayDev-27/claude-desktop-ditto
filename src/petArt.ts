@@ -1,4 +1,16 @@
-export type PetArt = { id: string; name: string; url: string; rows?: number };
+import bookmark from "./pets/bookmark.webp";
+import thimble from "./pets/thimble.webp";
+import rivets from "./pets/rivets.webp";
+
+export type PetArt = { id: string; name: string; url: string; rows?: number; sleepRow?: number };
+export const petSpritesKey = "ditto-pet-sprites";
+
+const bundled = new Map<string, PetArt>([
+  ["bookmark", { id: "bookmark", name: "Bookmark", url: bookmark, rows: 11, sleepRow: 5 }],
+  ["thimble", { id: "thimble", name: "Thimble", url: thimble, rows: 11, sleepRow: 5 }],
+  ["rivets", { id: "rivets", name: "Rivets", url: rivets, rows: 11, sleepRow: 5 }],
+]);
+export const getBundledPetArt = (id: string) => bundled.get(id);
 function openArt(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open("ditto-companions", 1);
@@ -37,24 +49,41 @@ const dataUrl = (blob: Blob) =>
     r.onerror = () => reject(r.error);
     r.readAsDataURL(blob);
   });
-export async function saveArt(blob: Blob, name: string) {
+export async function readSprite(blob: Blob) {
   if (!["image/png", "image/webp"].includes(blob.type) || blob.size > 20 * 1024 * 1024)
     throw Error("Choose a PNG or WebP sprite sheet under 20 MB.");
   const rows = await atlasRows(blob);
-  const record = {
-    id: "custom-" + crypto.randomUUID(),
-    name,
-    url: await dataUrl(blob),
-    rows,
-  };
+  return { url: await dataUrl(blob), rows };
+}
+async function changeArt(write: (sheets: IDBObjectStore) => void) {
   const db = await openArt();
   await new Promise<void>((resolve, reject) => {
     const txn = db.transaction("sheets", "readwrite");
-    txn.objectStore("sheets").put(record);
     txn.oncomplete = () => resolve();
-    txn.onerror = () => reject(txn.error);
-    txn.onabort = () => reject(txn.error);
+    txn.onabort = () => reject(txn.error ?? Error("Couldn’t update the sprite library."));
+    write(txn.objectStore("sheets"));
   }).finally(() => db.close());
+}
+function announceSprite(id: string) {
+  window.dispatchEvent(new CustomEvent(petSpritesKey, { detail: id }));
+  // Other Ditto windows share this origin and read the new record from IndexedDB.
+  try {
+    localStorage.setItem(petSpritesKey, `${id}:${crypto.randomUUID()}`);
+  } catch {
+    // The IndexedDB change is already committed even if storage events are unavailable.
+  }
+}
+export async function writeArt(record: PetArt) {
+  await changeArt((sheets) => sheets.put(record));
+  announceSprite(record.id);
+}
+export async function deleteArt(id: string) {
+  await changeArt((sheets) => sheets.delete(id));
+  announceSprite(id);
+}
+export async function saveArt(blob: Blob, name: string) {
+  const record = { id: "custom-" + crypto.randomUUID(), name, ...(await readSprite(blob)) };
+  await writeArt(record);
   return { id: record.id, name: record.name };
 }
 export const importArt = (file: File) => saveArt(file, file.name.replace(/\.[^.]+$/, ""));

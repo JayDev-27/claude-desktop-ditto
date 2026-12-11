@@ -28,7 +28,7 @@ CI runs the same checks, plus CodeQL and dependency review.
 
 ## Conventions
 
-- **Tests:** new UI behaviour gets a Playwright test in `tests/desktop.spec.ts`, using the Tauri mock in `tests/mock.ts`. Add a row to `docs/coverage.md`.
+- **Tests:** new UI behaviour gets a Playwright test in `tests/desktop.spec.ts` or the relevant feature spec, using the Tauri mock in `tests/mock.ts`. Add a row to `docs/coverage.md`.
 - **Accessibility:** controls need an accessible name; tests find them by role and name.
 - **Commits:** a short imperative summary ("Drag sessions onto a section heading"). Credit an AI agent with a `Co-authored-by` trailer only when it actually wrote part of the change.
 - **Formatting:** Prettier (120 columns) and rustfmt, checked in CI.
