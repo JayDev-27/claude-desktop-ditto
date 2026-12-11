@@ -19,7 +19,11 @@ unsafe extern "C" {
     fn ditto_live_cancel();
 }
 
-pub struct VoiceState(Mutex<Option<Recording>>);
+pub struct VoiceState(Mutex<Option<OwnedRecording>>);
+struct OwnedRecording {
+    owner: Option<String>,
+    input: Recording,
+}
 enum Recording {
     /// Apple's on-device recognizer, streaming words while you speak.
     #[cfg(target_os = "macos")]
@@ -67,7 +71,7 @@ impl Default for VoiceState {
         Self(Mutex::new(None))
     }
 }
-fn lock(s: &VoiceState) -> Result<MutexGuard<'_, Option<Recording>>> {
+fn lock(s: &VoiceState) -> Result<MutexGuard<'_, Option<OwnedRecording>>> {
     s.0.lock()
         .map_err(|_| "Voice recorder is unavailable.".into())
 }
@@ -306,22 +310,34 @@ mod win_rec {
 }
 
 #[tauri::command]
-pub fn start_recording(app: AppHandle, state: tauri::State<'_, VoiceState>) -> Result<bool> {
+pub async fn start_recording(app: AppHandle, owner: Option<String>) -> Result<bool> {
+    tokio::task::spawn_blocking(move || start_input(app, owner))
+        .await
+        .map_err(|e| format!("Could not start the microphone: {e}"))?
+}
+
+fn start_input(app: AppHandle, owner: Option<String>) -> Result<bool> {
+    let state = app.state::<VoiceState>();
     let mut active = lock(&state)?;
     if active.is_some() {
         return Err("A recording is already in progress.".into());
     }
     #[cfg(target_os = "macos")]
     {
-        if unsafe { ditto_mic_permission() } != 1 {
-            return Err("Microphone access is off. Allow Ditto in System Settings → Privacy & Security → Microphone.".into());
+        match unsafe { ditto_mic_permission() } {
+            1 => {}
+            -1 => return Err("Microphone access needs the Ditto app bundle. You can type instead.".into()),
+            _ => return Err("Microphone access is off. Allow Ditto in System Settings → Privacy & Security → Microphone.".into()),
         }
         // Live, on-device dictation first; Whisper when this Mac can't do it.
         if unsafe { ditto_live_available() } == 1 {
             let _ = APP.set(app.clone());
             match owned(unsafe { ditto_live_start(on_partial) }) {
                 None => {
-                    *active = Some(Recording::Live);
+                    *active = Some(OwnedRecording {
+                        owner,
+                        input: Recording::Live,
+                    });
                     return Ok(true);
                 }
                 Some(e) => eprintln!("Live dictation unavailable, using Whisper: {e}"),
@@ -343,9 +359,12 @@ pub fn start_recording(app: AppHandle, state: tauri::State<'_, VoiceState>) -> R
         if let Some(message) = owned(unsafe { ditto_record(path.as_ptr()) }) {
             return Err(message);
         }
-        *active = Some(Recording::Whisper {
-            _directory: directory,
-            audio,
+        *active = Some(OwnedRecording {
+            owner,
+            input: Recording::Whisper {
+                _directory: directory,
+                audio,
+            },
         });
         Ok(false)
     }
@@ -363,35 +382,41 @@ pub fn start_recording(app: AppHandle, state: tauri::State<'_, VoiceState>) -> R
             .map_err(|e| e.to_string())?;
         let audio = directory.path().join("dictation.wav");
         let recorder = win_rec::start()?;
-        *active = Some(Recording::Whisper {
-            _directory: directory,
-            audio,
-            recorder,
+        *active = Some(OwnedRecording {
+            owner,
+            input: Recording::Whisper {
+                _directory: directory,
+                audio,
+                recorder,
+            },
         });
         Ok(false)
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        let _ = app;
+        let _ = owner;
         Err("Voice recording is not supported on this platform.".into())
     }
 }
 #[tauri::command]
-pub async fn stop_recording(app: AppHandle, state: tauri::State<'_, VoiceState>) -> Result<String> {
-    let recording = lock(&state)?
-        .take()
-        .ok_or("Start a recording before transcribing.")?;
+pub async fn stop_recording(app: AppHandle, owner: Option<String>) -> Result<String> {
+    tokio::task::spawn_blocking(move || transcribe(app, owner))
+        .await
+        .map_err(|e| format!("Transcription failed: {e}"))?
+}
+
+fn transcribe(app: AppHandle, owner: Option<String>) -> Result<String> {
+    let state = app.state::<VoiceState>();
+    let mut active = lock(&state)?;
+    let recording =
+        take_input(&mut active, owner).ok_or("Start a recording before transcribing.")?;
     let (directory, audio) = match recording {
         #[cfg(target_os = "macos")]
         Recording::Live => {
-            return tokio::task::spawn_blocking(|| {
-                owned(unsafe { ditto_live_stop() })
-                    .unwrap_or_default()
-                    .trim()
-                    .to_owned()
-            })
-            .await
-            .map_err(|e| format!("Transcription failed: {e}"));
+            return Ok(owned(unsafe { ditto_live_stop() })
+                .unwrap_or_default()
+                .trim()
+                .to_owned());
         }
         #[cfg(target_os = "macos")]
         Recording::Whisper { _directory, audio } => {
@@ -410,32 +435,49 @@ pub async fn stop_recording(app: AppHandle, state: tauri::State<'_, VoiceState>)
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         Recording::Whisper { _directory, audio } => (_directory, audio),
     };
+    drop(active);
     let model_dir = resources(&app)?;
-    tokio::task::spawn_blocking(move || {
-        let output = directory.path().join("transcript");
-        let result = Command::new(model_dir.join(WHISPER_BIN))
-            .args(["-m"])
-            .arg(model_dir.join("ggml-base-q5_1.bin"))
-            .args(["-f"])
-            .arg(&audio)
-            .args(["-l", "auto", "-otxt", "-of"])
-            .arg(&output)
-            .args(["-t", "4", "-np", "-ng"])
-            .output()
-            .map_err(|e| format!("Could not start local transcription: {e}"))?;
-        if !result.status.success() {
-            return Err(String::from_utf8_lossy(&result.stderr).trim().to_owned());
-        }
-        let text = std::fs::read_to_string(output.with_extension("txt"))
-            .map_err(|e| format!("Could not read the transcript: {e}"))?;
-        Ok(text.trim().to_owned())
-    })
-    .await
-    .map_err(|e| format!("Transcription failed: {e}"))?
+    let output = directory.path().join("transcript");
+    let result = Command::new(model_dir.join(WHISPER_BIN))
+        .args(["-m"])
+        .arg(model_dir.join("ggml-base-q5_1.bin"))
+        .args(["-f"])
+        .arg(&audio)
+        .args(["-l", "auto", "-otxt", "-of"])
+        .arg(&output)
+        .args(["-t", "4", "-np", "-ng"])
+        .output()
+        .map_err(|e| format!("Could not start local transcription: {e}"))?;
+    if !result.status.success() {
+        return Err(String::from_utf8_lossy(&result.stderr).trim().to_owned());
+    }
+    let text = std::fs::read_to_string(output.with_extension("txt"))
+        .map_err(|e| format!("Could not read the transcript: {e}"))?;
+    Ok(text.trim().to_owned())
 }
+
+fn take_input(active: &mut Option<OwnedRecording>, owner: Option<String>) -> Option<Recording> {
+    if active
+        .as_ref()
+        .is_some_and(|recording| recording.owner == owner)
+    {
+        active.take().map(|recording| recording.input)
+    } else {
+        None
+    }
+}
+
 #[tauri::command]
-pub fn cancel_recording(state: tauri::State<'_, VoiceState>) -> Result<()> {
-    match lock(&state)?.take() {
+pub async fn cancel_recording(app: AppHandle, owner: Option<String>) -> Result<()> {
+    tokio::task::spawn_blocking(move || cancel_input(app, owner))
+        .await
+        .map_err(|e| format!("Could not stop the microphone: {e}"))?
+}
+
+fn cancel_input(app: AppHandle, owner: Option<String>) -> Result<()> {
+    let state = app.state::<VoiceState>();
+    let mut active = lock(&state)?;
+    match take_input(&mut active, owner) {
         #[cfg(target_os = "macos")]
         Some(Recording::Live) => unsafe { ditto_live_cancel() },
         #[cfg(target_os = "macos")]

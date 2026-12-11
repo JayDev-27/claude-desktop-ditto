@@ -1,6 +1,187 @@
 use base64::Engine;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use tauri::{
+    AppHandle, Manager, Monitor, PhysicalPosition, PhysicalRect, PhysicalSize, WebviewWindow,
+};
+
+pub const WINDOW_WIDTH: f64 = 220.0;
+pub const WINDOW_HEIGHT: f64 = 210.0;
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Placement {
+    display: Option<String>,
+    origin: PhysicalPosition<i32>,
+    offset: [f64; 2],
+}
+
+fn usable_space(area: &PhysicalRect<i32, u32>, window: PhysicalSize<u32>) -> [f64; 2] {
+    [
+        f64::from(area.size.width.saturating_sub(window.width)),
+        f64::from(area.size.height.saturating_sub(window.height)),
+    ]
+}
+
+fn position_in(
+    area: &PhysicalRect<i32, u32>,
+    window: PhysicalSize<u32>,
+    offset: [f64; 2],
+) -> PhysicalPosition<i32> {
+    let [width, height] = usable_space(area, window);
+    PhysicalPosition::new(
+        area.position
+            .x
+            .saturating_add((width * offset[0].clamp(0.0, 1.0)).round() as i32),
+        area.position
+            .y
+            .saturating_add((height * offset[1].clamp(0.0, 1.0)).round() as i32),
+    )
+}
+
+fn offset_in(
+    area: &PhysicalRect<i32, u32>,
+    window: PhysicalSize<u32>,
+    position: PhysicalPosition<i32>,
+) -> [f64; 2] {
+    let [width, height] = usable_space(area, window);
+    [
+        ((f64::from(position.x) - f64::from(area.position.x)) / width.max(1.0)).clamp(0.0, 1.0),
+        ((f64::from(position.y) - f64::from(area.position.y)) / height.max(1.0)).clamp(0.0, 1.0),
+    ]
+}
+
+fn placement_file(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(crate::workspace::dir(app)?.join("desktop-pet-position.json"))
+}
+
+fn window_size(monitor: &Monitor) -> PhysicalSize<u32> {
+    tauri::LogicalSize::new(WINDOW_WIDTH, WINDOW_HEIGHT).to_physical(monitor.scale_factor())
+}
+
+fn default_monitor(app: &AppHandle) -> Option<Monitor> {
+    app.get_webview_window("main")
+        .and_then(|window| window.current_monitor().ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten())
+}
+
+fn save_placement(app: &AppHandle, monitor: &Monitor, offset: [f64; 2]) -> Result<(), String> {
+    let placement = Placement {
+        display: monitor.name().cloned(),
+        origin: *monitor.position(),
+        offset,
+    };
+    let data = serde_json::to_vec(&placement).map_err(|e| e.to_string())?;
+    crate::workspace::atomic(&placement_file(app)?, &data)
+}
+
+fn default_offset(monitor: &Monitor) -> [f64; 2] {
+    let [width, height] = usable_space(monitor.work_area(), window_size(monitor));
+    let inset = 18.0 * monitor.scale_factor();
+    [
+        ((width - inset) / width.max(1.0)).max(0.0),
+        ((height - inset) / height.max(1.0)).max(0.0),
+    ]
+}
+
+pub fn restore_position(app: &AppHandle, window: &WebviewWindow) {
+    let saved: Option<Placement> = placement_file(app)
+        .ok()
+        .and_then(|path| std::fs::read(path).ok())
+        .and_then(|data| serde_json::from_slice(&data).ok());
+    if let Some(saved) = saved {
+        let displays = app.available_monitors().unwrap_or_default();
+        let target = displays
+            .iter()
+            .filter(|monitor| monitor.name() == saved.display.as_ref())
+            .min_by_key(|monitor| {
+                i64::from(monitor.position().x).abs_diff(i64::from(saved.origin.x))
+                    + i64::from(monitor.position().y).abs_diff(i64::from(saved.origin.y))
+            });
+        if let Some(monitor) = target {
+            let _ = window.set_position(position_in(
+                monitor.work_area(),
+                window_size(monitor),
+                saved.offset,
+            ));
+            return;
+        }
+    }
+    if let Some(monitor) = default_monitor(app) {
+        let _ = window.set_position(position_in(
+            monitor.work_area(),
+            window_size(&monitor),
+            default_offset(&monitor),
+        ));
+    }
+}
+
+pub fn remember_position(window: &WebviewWindow) -> Result<(), String> {
+    let Some(monitor) = window.current_monitor().map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    let window_size = window.outer_size().map_err(|e| e.to_string())?;
+    let position = window.outer_position().map_err(|e| e.to_string())?;
+    save_placement(
+        window.app_handle(),
+        &monitor,
+        offset_in(monitor.work_area(), window_size, position),
+    )
+}
+
+#[tauri::command]
+pub fn pet_remember_position(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != "companion" {
+        return Err("The desktop pet window is not open.".into());
+    }
+    remember_position(&window)
+}
+
+#[tauri::command]
+pub fn pet_reset_position(app: AppHandle) -> Result<(), String> {
+    let monitor = default_monitor(&app).ok_or("No active display is available.")?;
+    let offset = default_offset(&monitor);
+    if let Some(window) = app.get_webview_window("companion") {
+        window
+            .set_position(position_in(
+                monitor.work_area(),
+                window_size(&monitor),
+                offset,
+            ))
+            .map_err(|e| e.to_string())?;
+    }
+    save_placement(&app, &monitor, offset)
+}
+
+#[tauri::command]
+pub fn pet_move(window: WebviewWindow, direction: String) -> Result<(), String> {
+    if window.label() != "companion" {
+        return Err("The desktop pet window is not open.".into());
+    }
+    let (x, y) = match direction.as_str() {
+        "left" => (-1, 0),
+        "right" => (1, 0),
+        "up" => (0, -1),
+        "down" => (0, 1),
+        _ => return Err("Unknown direction.".into()),
+    };
+    let monitor = window
+        .current_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or("No active display is available.")?;
+    let size = window.outer_size().map_err(|e| e.to_string())?;
+    let current = window.outer_position().map_err(|e| e.to_string())?;
+    let amount = (16.0 * monitor.scale_factor()).round() as i32;
+    let moved = PhysicalPosition::new(
+        current.x.saturating_add(x * amount),
+        current.y.saturating_add(y * amount),
+    );
+    let offset = offset_in(monitor.work_area(), size, moved);
+    window
+        .set_position(position_in(monitor.work_area(), size, offset))
+        .map_err(|e| e.to_string())?;
+    save_placement(window.app_handle(), &monitor, offset)
+}
 
 fn codex_home() -> Option<PathBuf> {
     std::env::var_os("CODEX_HOME")
@@ -83,6 +264,36 @@ pub fn codex_pets() -> Vec<Value> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn placement_restores_inside_the_display_work_area() {
+        let original = PhysicalRect {
+            position: PhysicalPosition::new(-1600, 25),
+            size: PhysicalSize::new(1600, 875),
+        };
+        let window = PhysicalSize::new(220, 210);
+        let point = PhysicalPosition::new(-650, 480);
+        let offset = offset_in(&original, window, point);
+        assert_eq!(position_in(&original, window, offset), point);
+        let smaller = PhysicalRect {
+            position: PhysicalPosition::new(100, 22),
+            size: PhysicalSize::new(1024, 600),
+        };
+        assert_eq!(
+            position_in(&smaller, window, offset),
+            PhysicalPosition::new(653, 289)
+        );
+        assert_eq!(
+            position_in(&smaller, window, [2.0, -1.0]),
+            PhysicalPosition::new(904, 22)
+        );
+        assert_eq!(
+            position_in(&smaller, PhysicalSize::new(1800, 900), offset),
+            smaller.position
+        );
+    }
+
     #[test]
     fn reads_named_and_fallback_sheets() {
         let d = tempfile::tempdir().unwrap();

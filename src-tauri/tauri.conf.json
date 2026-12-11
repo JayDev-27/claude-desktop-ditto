@@ -26,7 +26,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: blob: https://github.com https://avatars.githubusercontent.com https://www.google.com https://*.gstatic.com; connect-src 'self' ipc: http://ipc.localhost; frame-src 'self' blob: ditto-preview: http://ditto-preview.localhost; object-src 'none'; base-uri 'self'"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data: blob: https://github.com https://avatars.githubusercontent.com https://www.google.com https://*.gstatic.com https://threejs.org/files/projects/ https://threejs.org/examples/screenshots/ https://assets.awwwards.com/awards/ https://bfcm.shopify.com/cdn/shopifycloud/data_stories_website/assets/share-CULONpUG.jpg https://meticulai.com/room/shots/lost-marbles.jpg https://mamimumeme.com/endless-drive/og-image.jpg https://www.anumberfromtheghost.com/images/meta/home.jpg; media-src 'self' blob: https://assets.awwwards.com/awards/; connect-src 'self' ipc: http://ipc.localhost; frame-src 'self' blob: ditto-preview: http://ditto-preview.localhost https://threejs.org/examples/ https://bfcm.shopify.com/ https://csimpkins22.github.io/mechanical-pianist/ https://hublot.darkroom.engineering/ https://meticulai.com/games/lost-marbles/; object-src 'none'; base-uri 'self'"
     },
     "macOSPrivateApi": true
   },
@@ -43,6 +43,7 @@
     "macOS": {
       "signingIdentity": "-",
       "minimumSystemVersion": "12.0",
+      "entitlements": "Entitlements.plist",
       "infoPlist": "Info.plist"
     },
     "resources": {

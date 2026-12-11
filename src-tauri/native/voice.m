@@ -1,10 +1,12 @@
 #import <AVFoundation/AVFoundation.h>
+#import "privacy.h"
 
 // The Rust recorder mutex serializes start and stop, and owns the private temp directory.
 static AVAudioRecorder *recorder;
 
 int ditto_mic_permission(void) {
     @autoreleasepool {
+        if (!ditto_has_usage_description(@"NSMicrophoneUsageDescription")) return -1;
         AVAuthorizationStatus status = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
         if (status != AVAuthorizationStatusNotDetermined) return status == AVAuthorizationStatusAuthorized;
         dispatch_semaphore_t result = dispatch_semaphore_create(0);
@@ -12,8 +14,7 @@ int ditto_mic_permission(void) {
         [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL allowed) {
             ok = allowed; dispatch_semaphore_signal(result);
         }];
-        dispatch_semaphore_wait(result, DISPATCH_TIME_FOREVER);
-        return ok;
+        return dispatch_semaphore_wait(result, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC)) == 0 && ok;
     }
 }
 char *ditto_record(const char *path) {

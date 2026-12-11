@@ -17,7 +17,7 @@ pub struct Workspaces(pub Mutex<HashSet<PathBuf>>);
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
-fn dir<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<PathBuf> {
+pub(crate) fn dir<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<PathBuf> {
     #[cfg(all(test, target_os = "windows"))]
     let dir = {
         let _ = app;
@@ -31,7 +31,7 @@ fn dir<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<PathBuf> {
     fs::create_dir_all(&dir).map_err(err)?;
     Ok(dir)
 }
-fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut tmp =
         tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing parent directory.")?)
             .map_err(err)?;

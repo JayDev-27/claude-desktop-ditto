@@ -1,5 +1,6 @@
 #import <AVFoundation/AVFoundation.h>
 #import <Speech/Speech.h>
+#import "privacy.h"
 
 // Live dictation: Apple's on-device speech recognizer, fed straight from the
 // microphone, reports words while you speak. Rust serializes start and stop.
@@ -10,17 +11,31 @@ static AVAudioEngine *engine;
 static SFSpeechRecognizer *recognizer;
 static SFSpeechAudioBufferRecognitionRequest *request;
 static SFSpeechRecognitionTask *task;
-static NSString *latest;
-static BOOL finished;
-static NSCondition *done;
+
+@interface DittoSpeechTurn : NSObject
+@property (strong) NSCondition *condition;
+@property (copy) NSString *latest;
+@property BOOL finished;
+@property BOOL closed;
+@end
+@implementation DittoSpeechTurn
+@end
+static DittoSpeechTurn *turn;
+
+static SFSpeechRecognizer *on_device_recognizer(void) {
+    SFSpeechRecognizer *r = [[SFSpeechRecognizer alloc] initWithLocale:[NSLocale currentLocale]];
+    if (!r.supportsOnDeviceRecognition)
+        r = [[SFSpeechRecognizer alloc] initWithLocale:[NSLocale localeWithLocaleIdentifier:@"en-US"]];
+    return r.supportsOnDeviceRecognition ? r : nil;
+}
 
 /// 1 when on-device recognition is available and allowed, 0 when it isn't
 /// (Ditto then uses Whisper), -1 when the user turned speech recognition off.
 int ditto_live_available(void) {
     @autoreleasepool {
-        SFSpeechRecognizer *r = [[SFSpeechRecognizer alloc] initWithLocale:[NSLocale currentLocale]];
-        if (!r) r = [[SFSpeechRecognizer alloc] initWithLocale:[NSLocale localeWithLocaleIdentifier:@"en-US"]];
-        if (!r || !r.supportsOnDeviceRecognition) return 0;
+        // TCC may attribute an unbundled dev process to its launcher instead of its embedded plist.
+        if (![[NSBundle mainBundle].bundleURL.pathExtension isEqualToString:@"app"] ||
+            !ditto_has_usage_description(@"NSSpeechRecognitionUsageDescription") || !on_device_recognizer()) return 0;
         SFSpeechRecognizerAuthorizationStatus status = [SFSpeechRecognizer authorizationStatus];
         if (status == SFSpeechRecognizerAuthorizationStatusNotDetermined) {
             dispatch_semaphore_t asked = dispatch_semaphore_create(0);
@@ -35,49 +50,60 @@ int ditto_live_available(void) {
     }
 }
 
+static void close_turn(void) {
+    [turn.condition lock];
+    turn.closed = YES;
+    [turn.condition unlock];
+    [task cancel];
+    task = nil; request = nil; recognizer = nil; turn = nil;
+}
+
 char *ditto_live_start(ditto_partial_cb on_partial) {
     @autoreleasepool {
-        recognizer = [[SFSpeechRecognizer alloc] initWithLocale:[NSLocale currentLocale]];
-        if (!recognizer || !recognizer.supportsOnDeviceRecognition)
-            recognizer = [[SFSpeechRecognizer alloc] initWithLocale:[NSLocale localeWithLocaleIdentifier:@"en-US"]];
-        request = [[SFSpeechAudioBufferRecognitionRequest alloc] init];
-        request.shouldReportPartialResults = YES;
-        request.requiresOnDeviceRecognition = YES;  // Audio never leaves the Mac.
-        request.addsPunctuation = YES;
-        request.taskHint = SFSpeechRecognitionTaskHintDictation;
-        latest = @"";
-        finished = NO;
-        done = [[NSCondition alloc] init];
+        recognizer = on_device_recognizer();
+        if (!recognizer || !recognizer.available) {
+            recognizer = nil;
+            return strdup("On-device speech recognition is unavailable.");
+        }
 
         engine = [[AVAudioEngine alloc] init];
         AVAudioInputNode *input = engine.inputNode;
         AVAudioFormat *format = [input outputFormatForBus:0];
-        if (format.sampleRate == 0) {
+        if (format.sampleRate == 0 || format.channelCount == 0) {
             engine = nil;
+            recognizer = nil;
             return strdup("No microphone is available. Check your input device.");
         }
+        request = [[SFSpeechAudioBufferRecognitionRequest alloc] init];
+        request.shouldReportPartialResults = YES;
+        request.requiresOnDeviceRecognition = YES;  // Audio never leaves the Mac.
+        if (@available(macOS 13.0, *)) request.addsPunctuation = YES;
+        request.taskHint = SFSpeechRecognitionTaskHintDictation;
+        DittoSpeechTurn *current = [[DittoSpeechTurn alloc] init];
+        current.condition = [[NSCondition alloc] init];
+        turn = current;
         SFSpeechAudioBufferRecognitionRequest *feed = request;
         [input installTapOnBus:0 bufferSize:1024 format:format block:^(AVAudioPCMBuffer *buffer, AVAudioTime *when) {
             [feed appendAudioPCMBuffer:buffer];
         }];
         task = [recognizer recognitionTaskWithRequest:request resultHandler:^(SFSpeechRecognitionResult *result, NSError *error) {
-            [done lock];
-            if (result) {
-                latest = result.bestTranscription.formattedString ?: @"";
-                if (on_partial) on_partial(latest.UTF8String);
+            [current.condition lock];
+            if (!current.closed && result) {
+                current.latest = result.bestTranscription.formattedString ?: @"";
+                if (on_partial) on_partial(current.latest.UTF8String);
             }
             if (error || result.isFinal) {
-                finished = YES;
-                [done broadcast];
+                current.finished = YES;
+                [current.condition broadcast];
             }
-            [done unlock];
+            [current.condition unlock];
         }];
         [engine prepare];
         NSError *error = nil;
         if (![engine startAndReturnError:&error]) {
             [input removeTapOnBus:0];
-            [task cancel];
-            engine = nil; task = nil; request = nil;
+            engine = nil;
+            close_turn();
             return strdup((error.localizedDescription ?: @"Could not start the microphone.").UTF8String);
         }
         return NULL;
@@ -96,13 +122,13 @@ char *ditto_live_stop(void) {
         if (!request) return strdup("");
         stop_audio();
         [request endAudio];
-        [done lock];
+        [turn.condition lock];
         NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2.0];
-        while (!finished && [done waitUntilDate:deadline]) {}
-        NSString *text = latest ?: @"";
-        [done unlock];
-        [task cancel];
-        task = nil; request = nil; recognizer = nil;
+        while (!turn.finished && [turn.condition waitUntilDate:deadline]) {}
+        NSString *text = turn.latest ?: @"";
+        turn.closed = YES;
+        [turn.condition unlock];
+        close_turn();
         return strdup(text.UTF8String);
     }
 }
@@ -111,7 +137,6 @@ void ditto_live_cancel(void) {
     @autoreleasepool {
         if (!request) return;
         stop_audio();
-        [task cancel];
-        task = nil; request = nil; recognizer = nil;
+        close_turn();
     }
 }
