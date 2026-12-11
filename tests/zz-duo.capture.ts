@@ -1,18 +1,17 @@
 import { test } from "@playwright/test";
 import { workspace } from "./mock";
-const out = (n: string) => "/private/tmp/claude-501/s/012391291525/scratchpad/duo/" + n;
-test("capture", async ({ page }) => {
+test("capture", async ({ page }, info) => {
   page.on("console", (m) => m.type() === "error" && console.log("console:", m.text()));
   page.on("pageerror", (e) => console.log("pageerror:", e.message));
   await page.setViewportSize({ width: 1440, height: 900 });
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Companion", exact: true }).click();
-  await page.screenshot({ path: out("1-welcome.png") });
+  await page.screenshot({ path: info.outputPath("1-welcome.png") });
   await page.getByRole("radio", { name: "ember" }).click();
   await page.getByRole("button", { name: /^Start with/ }).click();
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: out("2-feed.png") });
+  await page.screenshot({ path: info.outputPath("2-feed.png") });
   await page.evaluate(() => {
     (window as any).duoReply = (last: string) =>
       last.startsWith("[approved]")
@@ -22,22 +21,22 @@ test("capture", async ({ page }) => {
   await page.getByRole("textbox", { name: /Message/ }).fill("Reply to Ada about Friday");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(1200);
-  await page.screenshot({ path: out("3-approval.png") });
+  await page.screenshot({ path: info.outputPath("3-approval.png") });
   await page.getByRole("button", { name: /^Tasks/ }).click();
   await page.waitForTimeout(300);
   await page.locator(".duo-task").first().click();
-  await page.screenshot({ path: out("4-tasks.png") });
+  await page.screenshot({ path: info.outputPath("4-tasks.png") });
   await page.getByRole("button", { name: "Profile" }).click();
   await page.waitForTimeout(400);
-  await page.screenshot({ path: out("5-profile.png") });
+  await page.screenshot({ path: info.outputPath("5-profile.png") });
   await page.getByRole("button", { name: "Activity" }).click();
   await page.waitForTimeout(400);
-  await page.screenshot({ path: out("6-activity.png") });
+  await page.screenshot({ path: info.outputPath("6-activity.png") });
   await page.getByRole("button", { name: /^Call / }).click();
   await page.waitForTimeout(600);
-  await page.screenshot({ path: out("7-call.png") });
+  await page.screenshot({ path: info.outputPath("7-call.png") });
 });
-test("capture light and narrow", async ({ page }) => {
+test("capture light and narrow", async ({ page }, info) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize({ width: 1280, height: 820 });
   await workspace(page);
@@ -52,14 +51,14 @@ test("capture light and narrow", async ({ page }) => {
   await page.getByRole("textbox", { name: /Message/ }).fill("What should I focus on?");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(1200);
-  await page.screenshot({ path: out("8-light.png") });
+  await page.screenshot({ path: info.outputPath("8-light.png") });
   await page.setViewportSize({ width: 760, height: 820 });
   await page.waitForTimeout(300);
-  await page.screenshot({ path: out("9-narrow.png") });
+  await page.screenshot({ path: info.outputPath("9-narrow.png") });
   await page.getByRole("combobox", { name: "Show" }).selectOption("tasks");
   await page.waitForTimeout(300);
-  await page.screenshot({ path: out("10-narrow-tasks.png") });
+  await page.screenshot({ path: info.outputPath("10-narrow-tasks.png") });
   await page.getByRole("button", { name: "Profile" }).click();
   await page.waitForTimeout(300);
-  await page.screenshot({ path: out("11-narrow-profile.png") });
+  await page.screenshot({ path: info.outputPath("11-narrow-profile.png") });
 });

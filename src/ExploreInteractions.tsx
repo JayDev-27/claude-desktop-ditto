@@ -183,7 +183,19 @@ export function ExploreInteractions({
             const headingLine = `## ${heading}`;
             const index = lines.indexOf(headingLine);
             if (index < 0) change(content.trimEnd() + `\n\n${headingLine}\n\n- ${value}\n`);
-            else change([...lines.slice(0, index + 2), `- ${value}`, ...lines.slice(index + 2)].join("\n"));
+            else {
+              const rest = lines.slice(index + 1);
+              if (rest[0]?.trim() === "") rest.shift();
+              change(
+                [
+                  ...lines.slice(0, index + 1),
+                  "",
+                  `- ${value}`,
+                  ...(rest[0]?.startsWith("#") ? [""] : []),
+                  ...rest,
+                ].join("\n"),
+              );
+            }
           }}
         />
       );

@@ -1,6 +1,6 @@
-import { Children, isValidElement, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowDownToLine, ArrowRight, Copy, Pencil, Trash2 } from "lucide-react";
-import Markdown from "react-markdown";
+import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ExploreInteractions, MilestoneStatus, milestoneAt, type StarterId } from "./ExploreInteractions";
 import { uid, type ExploreVersion } from "./model";
@@ -14,6 +14,80 @@ import weeklyReset from "./explore/weekly-reset.webp";
 import meetingBrief from "./explore/meeting-brief.webp";
 import moodboardStudio from "./explore/moodboard-studio.webp";
 import weeknightTable from "./explore/weeknight-table.webp";
+
+const VersionContent = createContext({
+  starter: "" as string,
+  lines: [] as string[],
+  change: (_content: string) => {},
+});
+const TaskCheckbox = createContext<{ line: number; task: RegExpMatchArray } | null>(null);
+const versionComponents: Components = {
+  h2: function VersionHeading({ node, ...props }) {
+    const { starter, lines } = useContext(VersionContent);
+    const line = (node?.position?.start.line ?? 0) - 1;
+    const day = starter === "weekend-atlas" && /^##\s+(Saturday|Sunday)\s*$/.exec(lines[line]);
+    return <h2 {...props} id={day ? "starter-" + day[1].toLowerCase() : undefined} tabIndex={day ? -1 : undefined} />;
+  },
+  td: function VersionCell({ node, children, ...props }) {
+    const { starter, lines, change } = useContext(VersionContent);
+    const start = node?.position?.start;
+    if (starter !== "launch-room" || !start) return <td {...props}>{children}</td>;
+    const line = start.line - 1;
+    const milestone = milestoneAt(lines[line], start.column);
+    return (
+      <td {...props}>
+        {milestone ? (
+          <MilestoneStatus
+            title={milestone.title}
+            status={milestone.status}
+            change={(status) => {
+              const next = [...lines];
+              next[line] = milestone.before + status + milestone.after;
+              change(next.join("\n"));
+            }}
+          />
+        ) : (
+          children
+        )}
+      </td>
+    );
+  },
+  li: function VersionListItem({ node, children, ...props }) {
+    const { lines } = useContext(VersionContent);
+    const line = (node?.position?.start.line ?? 0) - 1;
+    const task = lines[line]?.match(/^(\s*(?:[-+*]|\d+[.)])\s+\[)([ xX])(\]\s+)(.*)$/);
+    return (
+      <li {...props}>
+        <TaskCheckbox.Provider value={task ? { line, task } : null}>{children}</TaskCheckbox.Provider>
+      </li>
+    );
+  },
+  input: function VersionInput({ node: _node, ...props }) {
+    const item = useContext(TaskCheckbox);
+    const { lines, change } = useContext(VersionContent);
+    if (!item || props.type !== "checkbox") return <input {...props} />;
+    const { task, line } = item;
+    return (
+      <input
+        type="checkbox"
+        aria-label={task[4]}
+        checked={task[2].toLowerCase() === "x"}
+        onChange={(event) => {
+          const next = [...lines];
+          next[line] = task[1] + (event.target.checked ? "x" : " ") + task[3] + task[4];
+          change(next.join("\n"));
+        }}
+      />
+    );
+  },
+  table({ node: _node, ...props }) {
+    return (
+      <div className="explore-table-scroll" role="region" aria-label="Table" tabIndex={0}>
+        <table {...props} />
+      </div>
+    );
+  },
+};
 
 type Example = {
   id: StarterId;
@@ -284,72 +358,11 @@ function SavedVersionPreview({
             ) : (
               <div className="explore-starter-document message-text">
                 <ExploreInteractions id={example.id} content={content} change={onChange} copy={copy} />
-                <Markdown
-                  remarkPlugins={[remarkGfm]}
-                  components={{
-                    h2: ({ node, ...props }) => {
-                      const index = (node?.position?.start.line ?? 0) - 1;
-                      const day = example.id === "weekend-atlas" && /^##\s+(Saturday|Sunday)\s*$/.exec(lines[index]);
-                      return (
-                        <h2
-                          {...props}
-                          id={day ? "starter-" + day[1].toLowerCase() : undefined}
-                          tabIndex={day ? -1 : undefined}
-                        />
-                      );
-                    },
-                    td: ({ node, children, ...props }) => {
-                      const start = node?.position?.start;
-                      if (example.id !== "launch-room" || !start) return <td {...props}>{children}</td>;
-                      const index = start.line - 1;
-                      const milestone = milestoneAt(lines[index], start.column);
-                      return (
-                        <td {...props}>
-                          {milestone ? (
-                            <MilestoneStatus
-                              title={milestone.title}
-                              status={milestone.status}
-                              change={(status) => {
-                                const next = [...lines];
-                                next[index] = milestone.before + status + milestone.after;
-                                onChange(next.join("\n"));
-                              }}
-                            />
-                          ) : (
-                            children
-                          )}
-                        </td>
-                      );
-                    },
-                    li: ({ node, children, ...props }) => {
-                      const index = (node?.position?.start.line ?? 0) - 1;
-                      const task = lines[index]?.match(/^(\s*(?:[-+*]|\d+[.)])\s+\[)([ xX])(\]\s+)(.*)$/);
-                      if (!task) return <li {...props}>{children}</li>;
-                      return (
-                        <li {...props}>
-                          {Children.map(children, (child) =>
-                            isValidElement(child) && child.type === "input" ? (
-                              <input
-                                type="checkbox"
-                                aria-label={task[4]}
-                                checked={task[2].toLowerCase() === "x"}
-                                onChange={(event) => {
-                                  const next = [...lines];
-                                  next[index] = task[1] + (event.target.checked ? "x" : " ") + task[3] + task[4];
-                                  onChange(next.join("\n"));
-                                }}
-                              />
-                            ) : (
-                              child
-                            ),
-                          )}
-                        </li>
-                      );
-                    },
-                  }}
-                >
-                  {body}
-                </Markdown>
+                <VersionContent.Provider value={{ starter: example.id, lines, change: onChange }}>
+                  <Markdown remarkPlugins={[remarkGfm]} components={versionComponents}>
+                    {body}
+                  </Markdown>
+                </VersionContent.Provider>
               </div>
             )}
           </div>

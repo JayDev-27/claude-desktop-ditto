@@ -279,14 +279,13 @@ export function findTask(tasks: DuoTask[], ref: string): DuoTask | undefined {
 
 /** Pick the project a model named ("ditto", "~/code/ditto", "/Users/a/ditto"). */
 export function findProject(projects: string[], name: string): string | undefined {
-  const n = name.trim().replace(/\/+$/, "").toLowerCase();
+  const n = name.trim().replace(/[\\/]+$/, "");
   if (!n) return projects.length === 1 ? projects[0] : undefined;
-  const leaf = (p: string) => p.replace(/\/+$/, "").split("/").at(-1)!.toLowerCase();
-  return (
-    projects.find((p) => p.toLowerCase() === n) ??
-    projects.find((p) => leaf(p) === leaf(n)) ??
-    projects.find((p) => leaf(p).includes(leaf(n)))
-  );
+  const normalize = (path: string) => path.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (/[\\/]/.test(n)) return projects.find((p) => normalize(p) === normalize(n));
+  const leaf = (p: string) => normalize(p).split("/").at(-1)?.toLowerCase();
+  const matches = projects.filter((p) => leaf(p) === n.toLowerCase());
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 /** "Today", "Yesterday", "Wednesday", "9 Dec". */
@@ -298,7 +297,11 @@ export function dayLabel(at: number, now = Date.now()): string {
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return d.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    ...(d.getFullYear() !== n.getFullYear() ? { year: "numeric" } : {}),
+  });
 }
 /** "Yesterday 8:23 am", like Duet's separators. */
 export const stamp = (at: number, now = Date.now()) =>
@@ -319,10 +322,10 @@ export function ago(at: number | undefined, now = Date.now()): string {
 export function byDay<T>(items: T[], at: (v: T) => number, now = Date.now()): [string, T[]][] {
   const groups = new Map<string, T[]>();
   for (const v of [...items].sort((a, b) => at(b) - at(a))) {
-    const k = dayLabel(at(v), now);
+    const k = ymd(new Date(at(v)));
     groups.set(k, [...(groups.get(k) ?? []), v]);
   }
-  return [...groups];
+  return [...groups.values()].map((group) => [dayLabel(at(group[0]), now), group]);
 }
 
 export const everyOptions = [

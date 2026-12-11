@@ -59,6 +59,18 @@ fn window_size(monitor: &Monitor) -> PhysicalSize<u32> {
     tauri::LogicalSize::new(WINDOW_WIDTH, WINDOW_HEIGHT).to_physical(monitor.scale_factor())
 }
 
+fn placement_position(
+    monitor: &Monitor,
+    size: PhysicalSize<u32>,
+    offset: [f64; 2],
+) -> tauri::Position {
+    let point = position_in(monitor.work_area(), size, offset);
+    #[cfg(target_os = "macos")]
+    return tauri::Position::Logical(point.to_logical::<f64>(monitor.scale_factor()));
+    #[cfg(not(target_os = "macos"))]
+    return tauri::Position::Physical(point);
+}
+
 fn default_monitor(app: &AppHandle) -> Option<Monitor> {
     app.get_webview_window("main")
         .and_then(|window| window.current_monitor().ok().flatten())
@@ -99,8 +111,8 @@ pub fn restore_position(app: &AppHandle, window: &WebviewWindow) {
                     + i64::from(monitor.position().y).abs_diff(i64::from(saved.origin.y))
             });
         if let Some(monitor) = target {
-            let _ = window.set_position(position_in(
-                monitor.work_area(),
+            let _ = window.set_position(placement_position(
+                monitor,
                 window_size(monitor),
                 saved.offset,
             ));
@@ -108,8 +120,8 @@ pub fn restore_position(app: &AppHandle, window: &WebviewWindow) {
         }
     }
     if let Some(monitor) = default_monitor(app) {
-        let _ = window.set_position(position_in(
-            monitor.work_area(),
+        let _ = window.set_position(placement_position(
+            &monitor,
             window_size(&monitor),
             default_offset(&monitor),
         ));
@@ -143,11 +155,7 @@ pub fn pet_reset_position(app: AppHandle) -> Result<(), String> {
     let offset = default_offset(&monitor);
     if let Some(window) = app.get_webview_window("companion") {
         window
-            .set_position(position_in(
-                monitor.work_area(),
-                window_size(&monitor),
-                offset,
-            ))
+            .set_position(placement_position(&monitor, window_size(&monitor), offset))
             .map_err(|e| e.to_string())?;
     }
     save_placement(&app, &monitor, offset)
@@ -178,7 +186,7 @@ pub fn pet_move(window: WebviewWindow, direction: String) -> Result<(), String> 
     );
     let offset = offset_in(monitor.work_area(), size, moved);
     window
-        .set_position(position_in(monitor.work_area(), size, offset))
+        .set_position(placement_position(&monitor, size, offset))
         .map_err(|e| e.to_string())?;
     save_placement(window.app_handle(), &monitor, offset)
 }

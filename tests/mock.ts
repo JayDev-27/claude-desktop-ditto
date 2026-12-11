@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 /** Open a shared workspace page through the navigation in the current layout. */
 export async function openWorkspacePage(page: Page, name: "Search" | "Projects" | "Artifacts" | "Plugins") {
+  await page.locator(".app").waitFor();
   if (await page.locator(".app.claude-code").count()) {
     if (name === "Plugins") {
       await page.getByRole("button", { name: "Customize", exact: true }).click();
@@ -939,6 +940,29 @@ export async function workspace(page: Page) {
             // The companion: tests script its replies with window.duoReply(lastMessage).
             const last = String(a.body.messages.at(-1).content);
             (w.duoAsks ||= []).push({ last, system: a.body.messages[0].content });
+            if (
+              last === "Look up the release checklist" &&
+              a.body.tools?.some((t: any) => t.function.name === "mcp__Fixture__search_issues")
+            ) {
+              push({
+                choices: [
+                  {
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: "release-checklist",
+                          function: { name: "mcp__Fixture__search_issues", arguments: '{"query":"release checklist"}' },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              });
+              push({ ditto_complete: true });
+              cb({ index, end: true });
+              return;
+            }
             const reply: string =
               typeof w.duoReply === "function"
                 ? w.duoReply(last, a.body)

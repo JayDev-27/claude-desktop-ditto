@@ -138,6 +138,7 @@ export type Approval = {
   /** A chat connector's tool: the card shows its logo and a readable name, like Claude's. */
   connector?: { server: Server; tool: string };
 };
+export type DictationPartial = { owner: string | null; text: string };
 export type AgentEvent = {
   usage?: TokenUsage;
   text?: string;

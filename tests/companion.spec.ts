@@ -32,6 +32,46 @@ async function say(page: Page, text: string) {
   await composer(page).press("Enter");
 }
 
+test("Companion asks for the exact connector call even with a chat grant and Stop cancels it", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({
+        version: 1,
+        mode: "chat",
+        servers: [
+          {
+            id: "fixture",
+            name: "Fixture",
+            url: "https://example.test/mcp",
+            enabled: true,
+            allowed: ["search_issues"],
+          },
+        ],
+      }),
+    );
+  });
+  await meet(page, { name: "Pip" });
+  const invocations = () => page.evaluate(() => ((window as any).mcpCalls ?? []).filter((call: any) => call.tool));
+  const approval = page.locator(".duo-feed .approval-card");
+  await say(page, "Look up the release checklist");
+  await expect(approval).toContainText('"query": "release checklist"');
+  await expect(approval.getByRole("button", { name: "Always allow" })).toHaveCount(0);
+  expect(await invocations()).toHaveLength(0);
+  await approval.getByRole("button", { name: "Allow once" }).click();
+  await expect.poll(invocations).toMatchObject([{ tool: "search_issues", arguments: { query: "release checklist" } }]);
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+  await say(page, "Look up the release checklist");
+  await expect(approval).toBeVisible();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(approval).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("Stopped");
+  expect(await invocations()).toHaveLength(1);
+  await say(page, "Thanks");
+  await expect(page.locator(".duo-card", { hasText: "Got it: Thanks" })).toBeVisible();
+});
+
 test("setup gives the companion a face, a name and a home in the sidebar, apart from Recents", async ({ page }) => {
   await meet(page, { name: "Pip", pet: "ember" });
   // The sidebar entry takes its name; the conversation never shows in Recents or search.
@@ -300,9 +340,16 @@ test("a call listens, answers aloud, and listens again; mute, typing and hanging
   // It's listening: words show as they're heard, and a pause ends the turn.
   await expect(call).toContainText("Listening");
   await expect.poll(() => page.evaluate(() => (window as any).recordingStarted)).toBe(true);
-  await page.evaluate(() => (window as any).fire("dictation-partial", "What's on my"));
+  await page.evaluate(() =>
+    (window as any).fire("dictation-partial", { owner: (window as any).recordingOwner, text: "What's on my" }),
+  );
   await expect(call).toContainText("What's on my");
-  await page.evaluate(() => (window as any).fire("dictation-partial", "What's on my plate today"));
+  await page.evaluate(() =>
+    (window as any).fire("dictation-partial", {
+      owner: (window as any).recordingOwner,
+      text: "What's on my plate today",
+    }),
+  );
   await expect(call).toContainText("You have two reviews and a standup at ten.");
   expect((await asks(page)).at(-1)!.last).toBe("What's on my plate today");
   // Then it listens again.
@@ -631,10 +678,14 @@ test("ending a call during permission or transcription never leaks a recording o
   await call.getByRole("button", { name: "Done talking" }).click();
   await expect(call).toContainText("Transcribing");
   await expect.poll(() => page.evaluate(() => typeof (window as any).resolveTranscript)).toBe("function");
-  await call.getByRole("button", { name: "End call" }).click();
+  await call.getByRole("button", { name: "Type instead" }).click();
+  await call.getByRole("textbox", { name: "Say something" }).fill("Use the typed reply");
+  await call.getByRole("button", { name: "Say it" }).click();
+  await expect.poll(async () => (await asks(page)).map((turn) => turn.last)).toEqual(["Use the typed reply"]);
   await page.evaluate(() => (window as any).resolveTranscript());
+  await call.getByRole("button", { name: "End call" }).click();
   await expect(call).toHaveCount(0);
-  expect(await asks(page)).toHaveLength(0);
+  expect((await asks(page)).map((turn) => turn.last)).toEqual(["Use the typed reply"]);
 });
 
 test("Make collects generated artifacts from the companion", async ({ page }) => {

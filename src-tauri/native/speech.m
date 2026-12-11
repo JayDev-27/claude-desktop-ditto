@@ -5,7 +5,7 @@
 // Live dictation: Apple's on-device speech recognizer, fed straight from the
 // microphone, reports words while you speak. Rust serializes start and stop.
 
-typedef void (*ditto_partial_cb)(const char *text);
+typedef void (*ditto_partial_cb)(const char *owner, const char *text);
 
 static AVAudioEngine *engine;
 static SFSpeechRecognizer *recognizer;
@@ -15,6 +15,7 @@ static SFSpeechRecognitionTask *task;
 @interface DittoSpeechTurn : NSObject
 @property (strong) NSCondition *condition;
 @property (copy) NSString *latest;
+@property (copy) NSString *failure;
 @property BOOL finished;
 @property BOOL closed;
 @end
@@ -58,7 +59,7 @@ static void close_turn(void) {
     task = nil; request = nil; recognizer = nil; turn = nil;
 }
 
-char *ditto_live_start(ditto_partial_cb on_partial) {
+char *ditto_live_start(const char *owner, ditto_partial_cb on_partial) {
     @autoreleasepool {
         recognizer = on_device_recognizer();
         if (!recognizer || !recognizer.available) {
@@ -81,6 +82,7 @@ char *ditto_live_start(ditto_partial_cb on_partial) {
         request.taskHint = SFSpeechRecognitionTaskHintDictation;
         DittoSpeechTurn *current = [[DittoSpeechTurn alloc] init];
         current.condition = [[NSCondition alloc] init];
+        NSString *captureOwner = owner ? [NSString stringWithUTF8String:owner] : nil;
         turn = current;
         SFSpeechAudioBufferRecognitionRequest *feed = request;
         [input installTapOnBus:0 bufferSize:1024 format:format block:^(AVAudioPCMBuffer *buffer, AVAudioTime *when) {
@@ -90,9 +92,10 @@ char *ditto_live_start(ditto_partial_cb on_partial) {
             [current.condition lock];
             if (!current.closed && result) {
                 current.latest = result.bestTranscription.formattedString ?: @"";
-                if (on_partial) on_partial(current.latest.UTF8String);
+                if (on_partial) on_partial(captureOwner.UTF8String, current.latest.UTF8String);
             }
             if (error || result.isFinal) {
+                if (error && !current.closed) current.failure = error.localizedDescription;
                 current.finished = YES;
                 [current.condition broadcast];
             }
@@ -117,7 +120,7 @@ static void stop_audio(void) {
 }
 
 /// Stops listening and returns the final transcript (waits briefly for the last words).
-char *ditto_live_stop(void) {
+char *ditto_live_stop(char **failure) {
     @autoreleasepool {
         if (!request) return strdup("");
         stop_audio();
@@ -126,6 +129,8 @@ char *ditto_live_stop(void) {
         NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2.0];
         while (!turn.finished && [turn.condition waitUntilDate:deadline]) {}
         NSString *text = turn.latest ?: @"";
+        if (turn.failure && ![text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length)
+            *failure = strdup(turn.failure.UTF8String);
         turn.closed = YES;
         [turn.condition unlock];
         close_turn();

@@ -13,9 +13,10 @@ unsafe extern "C" {
     fn ditto_stop_recording();
     fn ditto_live_available() -> i32;
     fn ditto_live_start(
-        on_partial: extern "C" fn(*const std::ffi::c_char),
+        owner: *const std::ffi::c_char,
+        on_partial: extern "C" fn(*const std::ffi::c_char, *const std::ffi::c_char),
     ) -> *mut std::ffi::c_char;
-    fn ditto_live_stop() -> *mut std::ffi::c_char;
+    fn ditto_live_stop(failure: *mut *mut std::ffi::c_char) -> *mut std::ffi::c_char;
     fn ditto_live_cancel();
 }
 
@@ -41,7 +42,7 @@ enum Recording {
 #[cfg(target_os = "macos")]
 static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
 #[cfg(target_os = "macos")]
-extern "C" fn on_partial(text: *const std::ffi::c_char) {
+extern "C" fn on_partial(owner: *const std::ffi::c_char, text: *const std::ffi::c_char) {
     if text.is_null() {
         return;
     }
@@ -50,7 +51,15 @@ extern "C" fn on_partial(text: *const std::ffi::c_char) {
         .into_owned();
     if let Some(app) = APP.get() {
         use tauri::Emitter;
-        let _ = app.emit("dictation-partial", text);
+        let owner = (!owner.is_null()).then(|| {
+            unsafe { std::ffi::CStr::from_ptr(owner) }
+                .to_string_lossy()
+                .into_owned()
+        });
+        let _ = app.emit(
+            "dictation-partial",
+            serde_json::json!({ "owner": owner, "text": text }),
+        );
     }
 }
 /// Takes ownership of a C string the native code allocated.
@@ -327,12 +336,21 @@ fn start_input(app: AppHandle, owner: Option<String>) -> Result<bool> {
         match unsafe { ditto_mic_permission() } {
             1 => {}
             -1 => return Err("Microphone access needs the Ditto app bundle. You can type instead.".into()),
+            -2 => return Err("Respond to the microphone permission prompt, then try recording again.".into()),
             _ => return Err("Microphone access is off. Allow Ditto in System Settings → Privacy & Security → Microphone.".into()),
         }
         // Live, on-device dictation first; Whisper when this Mac can't do it.
         if unsafe { ditto_live_available() } == 1 {
             let _ = APP.set(app.clone());
-            match owned(unsafe { ditto_live_start(on_partial) }) {
+            let capture_owner = owner
+                .as_deref()
+                .map(std::ffi::CString::new)
+                .transpose()
+                .map_err(|e| e.to_string())?;
+            let owner_ptr = capture_owner
+                .as_ref()
+                .map_or(std::ptr::null(), |value| value.as_ptr());
+            match owned(unsafe { ditto_live_start(owner_ptr, on_partial) }) {
                 None => {
                     *active = Some(OwnedRecording {
                         owner,
@@ -413,10 +431,12 @@ fn transcribe(app: AppHandle, owner: Option<String>) -> Result<String> {
     let (directory, audio) = match recording {
         #[cfg(target_os = "macos")]
         Recording::Live => {
-            return Ok(owned(unsafe { ditto_live_stop() })
-                .unwrap_or_default()
-                .trim()
-                .to_owned());
+            let mut failure = std::ptr::null_mut();
+            let transcript = owned(unsafe { ditto_live_stop(&mut failure) }).unwrap_or_default();
+            return match owned(failure) {
+                Some(message) => Err(message),
+                None => Ok(transcript.trim().to_owned()),
+            };
         }
         #[cfg(target_os = "macos")]
         Recording::Whisper { _directory, audio } => {

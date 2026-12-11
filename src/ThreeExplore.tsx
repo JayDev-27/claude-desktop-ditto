@@ -13,6 +13,8 @@ const three = "https://threejs.org/";
 const awards = "https://www.awwwards.com/awwwards/collections/three-js/";
 const pageSize = 24;
 const showcaseInterval = 8000;
+const prefersReducedMotion = () =>
+  document.documentElement.dataset.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 type Project = {
   id: string;
@@ -95,7 +97,7 @@ const projects: Project[] = catalog.projects.map(([id, url]) => {
         ? `${words(coded)} · ${slug}`
         : slug && /[a-z]/i.test(slug) && /^[\w-]+$/.test(slug)
           ? words(slug)
-          : host),
+          : words(host.split(".")[0])),
     credit: host,
     url,
     cover: three + "files/projects/" + id,
@@ -220,16 +222,21 @@ function ProjectPreview({
   remix: (prompt: string) => void;
   copy: (text: string) => Promise<boolean>;
 }) {
-  const [scene, setScene] = useState<"poster" | "loading" | "live" | "error">(
+  const [scene, setScene] = useState<"poster" | "loading" | "frame" | "error">(
     project.canPreview ? "loading" : "poster",
   );
   const [copyResult, setCopyResult] = useState<"copied" | "error" | null>(null);
-  const running = scene === "loading" || scene === "live";
+  const running = scene === "loading" || scene === "frame";
+  useEffect(() => {
+    if (scene !== "loading") return;
+    const timeout = window.setTimeout(() => setScene("error"), 15_000);
+    return () => clearTimeout(timeout);
+  }, [scene]);
   return (
     <Modal title={project.title} close={close} wide>
       <div className="three-preview">
         <div className="three-preview-stage" role="region" aria-label="Project preview" aria-busy={scene === "loading"}>
-          {scene !== "live" && <ProjectMedia project={project} canPlay />}
+          {scene !== "frame" && <ProjectMedia project={project} canPlay />}
           {running && (
             <iframe
               className="three-live"
@@ -238,8 +245,8 @@ function ProjectPreview({
               sandbox="allow-scripts allow-same-origin allow-pointer-lock"
               allowFullScreen
               referrerPolicy="no-referrer"
-              style={{ visibility: scene === "live" ? "visible" : "hidden" }}
-              onLoad={() => setScene("live")}
+              style={{ visibility: scene === "frame" ? "visible" : "hidden" }}
+              onLoad={() => setScene("frame")}
               onError={() => setScene("error")}
             />
           )}
@@ -248,7 +255,7 @@ function ProjectPreview({
         <aside aria-label="Project details">
           <div className="three-preview-credit">
             <p className="three-overline">{collections[collection].name}</p>
-            <p>{project.credit}</p>
+            {collection !== "showcase" && <p>{project.credit}</p>}
             {project.keywords && <p className="three-tags">{project.keywords}</p>}
           </div>
           <div className="three-preview-links">
@@ -314,7 +321,7 @@ export function ThreeExplore({
   const [pick, setPick] = useState(0);
   const [preview, setPreview] = useState<Project | null>(null);
   const previewOpener = useRef<HTMLButtonElement>(null);
-  const [reducedMotion, setReducedMotion] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [reducedMotion, setReducedMotion] = useState(prefersReducedMotion);
   const [hovering, setHovering] = useState(false);
   const [showcaseFocused, setShowcaseFocused] = useState(false);
   const [visible, setVisible] = useState(() => !document.hidden);
@@ -326,12 +333,16 @@ export function ThreeExplore({
     !expanded && !preview && !reducedMotion && !hovering && !showcaseFocused && visible && picks.length > 1;
   useEffect(() => {
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    const motionChanged = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
+    const motionChanged = () => setReducedMotion(prefersReducedMotion());
+    const observer = new MutationObserver(motionChanged);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
+    motionChanged();
     const visibilityChanged = () => setVisible(!document.hidden);
     motion.addEventListener("change", motionChanged);
     document.addEventListener("visibilitychange", visibilityChanged);
     return () => {
       motion.removeEventListener("change", motionChanged);
+      observer.disconnect();
       document.removeEventListener("visibilitychange", visibilityChanged);
     };
   }, []);

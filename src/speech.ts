@@ -245,12 +245,19 @@ export function speak(
 ): { stop: () => void } {
   let current: { stop: () => void } | null = null;
   let stopped = false;
+  let settled = false;
+  const complete = () => {
+    if (settled) return;
+    settled = true;
+    opts.onEnd?.();
+  };
   const system = () => {
-    if (stopped) return;
-    if (!opts.naturalOnly && typeof speechSynthesis !== "undefined") current = speakSystem(markdown, opts);
+    if (stopped || settled) return;
+    if (!opts.naturalOnly && typeof speechSynthesis !== "undefined")
+      current = speakSystem(markdown, { ...opts, onEnd: complete });
     else {
       opts.onFail?.();
-      opts.onEnd?.();
+      complete();
     }
   };
   if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
@@ -268,24 +275,24 @@ export function speak(
     void loadNaturalVoice()
       .then((ok) => {
         if (stopped) return;
-        if (ok) current = speakNatural(markdown, { ...opts, onFail: system });
+        if (ok) current = speakNatural(markdown, { ...opts, onEnd: complete, onFail: system });
         else system();
       })
       .catch(system);
   }
   return {
     stop: () => {
-      if (stopped) return;
+      if (stopped || settled) return;
       stopped = true;
       if (current) current.stop();
-      else opts.onEnd?.();
+      complete();
     },
   };
 }
 
 function speakSystem(
   markdown: string,
-  opts: { kind: VoiceKind; system?: string; rate?: number; onEnd?: () => void },
+  opts: { kind: VoiceKind; system?: string; rate?: number; onEnd?: () => void; onFail?: () => void },
 ): { stop: () => void } {
   const synth = speechSynthesis;
   synth.cancel();
@@ -308,12 +315,17 @@ function speakSystem(
     u.onerror = () => {
       if (!stopped) {
         stopped = true;
+        synth.cancel();
+        opts.onFail?.();
         opts.onEnd?.();
       }
     };
     synth.speak(u);
   });
-  if (!chunks.length) opts.onEnd?.();
+  if (!chunks.length) {
+    stopped = true;
+    opts.onEnd?.();
+  }
   return {
     stop: () => {
       if (stopped) return;

@@ -14,7 +14,8 @@ int ditto_mic_permission(void) {
         [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL allowed) {
             ok = allowed; dispatch_semaphore_signal(result);
         }];
-        return dispatch_semaphore_wait(result, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC)) == 0 && ok;
+        if (dispatch_semaphore_wait(result, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC)) != 0) return -2;
+        return ok;
     }
 }
 char *ditto_record(const char *path) {

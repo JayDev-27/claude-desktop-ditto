@@ -1,5 +1,5 @@
 import { shortcutGroups } from "./shortcuts";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   BriefcaseBusiness,
   Cloud as CloudIcon,
@@ -43,7 +43,7 @@ import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
 import { PetMaker } from "./PetMaker";
 import { CloudSettings } from "./CloudSettings";
-import { builtInPets, deleteDesign, getDesign, saveDesign, type PetDesign } from "./petDesign";
+import { builtInPets, getDesign, saveDesign, type PetDesign } from "./petDesign";
 import { Pet, defaultDesktopPetSize, floatPet, type PetState } from "./Pet";
 export type SettingTab =
   | "Account"
@@ -85,6 +85,7 @@ type Props = {
   initial: SettingTab;
   restore: (id: string) => void;
   remove: (id: string) => void;
+  removeCustomPet: (id: string) => void;
   notify: (s: string) => void;
   exportFile: (file: { name: string; content: string }) => Promise<boolean>;
   catalogs: Record<string, { id: string; name: string }[]>;
@@ -98,6 +99,7 @@ export function Settings({
   initial,
   restore,
   remove,
+  removeCustomPet,
   notify,
   exportFile,
   catalogs,
@@ -116,10 +118,19 @@ export function Settings({
     [id, setId] = useState(prefs.models[p.id] || ""),
     [busy, setBusy] = useState(false),
     [status, setStatus] = useState(""),
-    [providerFeedback, setProviderFeedback] = useState<{ text: string; kind: "success" | "error" } | null>(null),
+    [feedback, setProviderFeedback] = useState<{ connection: string; text: string; kind: "success" | "error" } | null>(
+      null,
+    ),
     [atLogin, setAtLogin] = useState<boolean>(),
     [browsers, setBrowsers] = useState<string[]>([]),
     [systemName, setSystemName] = useState("");
+  const connection = JSON.stringify([p.id, base.trim().replace(/\/+$/, ""), id.trim()]);
+  const currentConnection = useRef(connection);
+  currentConnection.current = connection;
+  const providerFeedback = feedback?.connection === connection ? feedback : null;
+  useEffect(() => {
+    setProviderFeedback((result) => (result?.connection === connection ? result : null));
+  }, [connection]);
   useEffect(() => {
     // The same name the sidebar shows when you haven't set one.
     if (desktop) native<string>("user_name").then(setSystemName, () => {});
@@ -139,9 +150,11 @@ export function Settings({
     setBusy(true);
     setProviderFeedback(null);
     try {
-      setProviderFeedback({ text: await fn(), kind: "success" });
+      const text = await fn();
+      if (currentConnection.current === connection) setProviderFeedback({ connection, text, kind: "success" });
     } catch (e) {
-      setProviderFeedback({ text: String(e).replace(/^Error: /, ""), kind: "error" });
+      if (currentConnection.current === connection)
+        setProviderFeedback({ connection, text: String(e).replace(/^Error: /, ""), kind: "error" });
     } finally {
       setBusy(false);
     }
@@ -705,7 +718,7 @@ export function Settings({
                     run(async () => {
                       await saveProvider();
                       const list = await discover(p.id, base.trim().replace(/\/+$/, ""));
-                      if (!id && list[0]) setId(list[0].id);
+                      if (currentConnection.current === connection && !id && list[0]) setId(list[0].id);
                       return list.length + " compatible models found.";
                     })
                   }
@@ -1034,11 +1047,7 @@ export function Settings({
                     setStatus(d.name + " is your pet now.");
                   }}
                   remove={(d) => {
-                    deleteDesign(d.id);
-                    patch({
-                      customPets: prefs.customPets.filter((v) => v.id !== d.id),
-                      ...(prefs.pet === d.id ? { pet: "miso", floatingPet: false } : {}),
-                    });
+                    removeCustomPet(d.id);
                     setMaker(null);
                     setStatus("Deleted " + d.name + ".");
                   }}

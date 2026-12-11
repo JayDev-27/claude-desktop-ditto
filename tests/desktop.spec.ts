@@ -768,9 +768,9 @@ test("live dictation shows words while the microphone is held", async ({ page })
   await expect(live).toHaveText("Listening…");
   // The live mode doesn't show the Whisper "release to transcribe" popup.
   await expect(page.getByText("release to transcribe on this Mac")).toHaveCount(0);
-  await page.evaluate(() => (window as any).fire("dictation-partial", "Make a"));
+  await page.evaluate(() => (window as any).fire("dictation-partial", { owner: null, text: "Make a" }));
   await expect(live).toHaveText("Make a");
-  await page.evaluate(() => (window as any).fire("dictation-partial", "Make a coding"));
+  await page.evaluate(() => (window as any).fire("dictation-partial", { owner: null, text: "Make a coding" }));
   await expect(live).toHaveText("Make a coding");
   await page.locator(".voice-toggle").dispatchEvent("pointerup", { pointerId: 1, isPrimary: true, button: 0 });
   await expect(live).toHaveCount(0);

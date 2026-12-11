@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { ArrowUp, AudioLines, Captions, Keyboard, Mic, MicOff, PhoneOff, Play, Square } from "lucide-react";
-import { desktop, native } from "./bridge";
+import { desktop, native, type DictationPartial } from "./bridge";
 import type { DuoProps } from "./Duo";
 import { visible, type Duo } from "./companion";
 import type { Store } from "./model";
@@ -17,7 +17,12 @@ function callVoice(duo: Duo, prefs: Prefs) {
   if (selection.startsWith("system:"))
     return { kind: prefs.voice ?? "female", system: selection.slice("system:".length), rate } as const;
   const natural = naturalVoiceList.find((v) => v.id === selection);
-  return { kind: natural?.kind ?? "female", natural: natural?.id ?? "af_heart", naturalOnly: true, rate } as const;
+  return {
+    kind: natural?.kind ?? "female",
+    natural: natural?.id ?? "af_heart",
+    naturalOnly: true,
+    rate,
+  } as const;
 }
 
 export function CallVoicePicker({
@@ -158,6 +163,7 @@ export function DuoCall(
   const currentInput = useRef<Input>(input);
   const capture = useRef<{ owner: string; start: Promise<boolean>; at: number; ready: boolean } | null>(null);
   const partial = useRef({ text: "", at: 0 });
+  const transcribing = useRef<string | null>(null);
   const playback = useRef<(() => void) | null>(null);
   const go = (next: Phase) => {
     currentPhase.current = next;
@@ -227,11 +233,15 @@ export function DuoCall(
       clearTimeout(timer);
       player?.stop();
     };
-    const timer = window.setTimeout(() => end(true), 4500 + text.split(/\s+/).length * 520);
+    const voice = callVoice(latest.current.duo, latest.current.s.settings);
+    const timer = window.setTimeout(
+      () => end(true),
+      4500 + (text.split(/\s+/).length * 520) / Math.max(0.1, voice.rate ?? 1),
+    );
     playback.current = cancel;
     try {
       player = speak(text, {
-        ...callVoice(latest.current.duo, latest.current.s.settings),
+        ...voice,
         onFail: () => setSpeechProblem(true),
         onEnd: () => end(),
       });
@@ -262,17 +272,19 @@ export function DuoCall(
     const old = capture.current;
     if (!old?.ready) return;
     capture.current = null;
+    transcribing.current = old.owner;
     const fallback = partial.current.text.trim();
     go("transcribing");
     try {
       const result = await native<string>("stop_recording", { owner: old.owner });
-      if (!alive.current) return;
+      if (!alive.current || transcribing.current !== old.owner) return;
+      transcribing.current = null;
       const text = result.trim() || fallback;
       if (text) return void answer(text);
       ready();
     } catch (error) {
-      if (!alive.current) return;
-      if (fallback) return void answer(fallback);
+      if (!alive.current || transcribing.current !== old.owner) return;
+      transcribing.current = null;
       setProblem(String(error));
       chooseInput("keyboard");
       go("idle");
@@ -281,7 +293,10 @@ export function DuoCall(
   const switchInput = (next: Input) => {
     chooseInput(next);
     releaseMic();
-    if (currentPhase.current === "idle" || currentPhase.current === "connecting") ready();
+    if (currentPhase.current === "transcribing") {
+      transcribing.current = null;
+      ready();
+    } else if (currentPhase.current === "idle" || currentPhase.current === "connecting") ready();
   };
   const disconnect = () => {
     alive.current = false;
@@ -296,9 +311,9 @@ export function DuoCall(
     const { duo: companion, me } = latest.current;
     flow.current.talk(`Hi${me ? " " + me : ""}, it's ${companion.name}. What's up?`);
     const listener = desktop
-      ? listen<string>("dictation-partial", (event) => {
-          if (!capture.current) return;
-          const text = event.payload;
+      ? listen<DictationPartial>("dictation-partial", (event) => {
+          if (!capture.current || event.payload.owner !== capture.current.owner) return;
+          const text = event.payload.text;
           if (text === partial.current.text) return;
           partial.current = { text, at: Date.now() };
           setHeard(text);

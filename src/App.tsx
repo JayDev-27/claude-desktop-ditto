@@ -158,7 +158,17 @@ import {
   type ToolCall,
   inQuietHours,
 } from "./model";
-import { desktop, native, persist, stream, agentTurn, listModels, type Approval, type Model } from "./bridge";
+import {
+  desktop,
+  native,
+  persist,
+  stream,
+  agentTurn,
+  listModels,
+  type Approval,
+  type DictationPartial,
+  type Model,
+} from "./bridge";
 import { Avatar, Settings, duration, safeImage, usageToday, type SettingTab } from "./Settings";
 import { Extensions, type PluginTab } from "./Extensions";
 import { ConnectorLogo, GITHUB_MCP } from "./Connectors";
@@ -167,7 +177,7 @@ import { Inspector, Review } from "./Inspector";
 import { RemoteDialog, useRemoteControl } from "./RemoteControl";
 import { readEvents, targetLabel, type CloudTarget } from "./cloud";
 import { Pet, defaultDesktopPetSize, floatPet, stateFor } from "./Pet";
-import { builtInPets } from "./petDesign";
+import { builtInPets, deleteDesign } from "./petDesign";
 import { Choice, Divider, Empty, IconButton, Elapsed, LiveMark, Mark, Modal, Smooth, Toggle, Verb } from "./UI";
 import {
   ApprovalCard,
@@ -596,6 +606,7 @@ export function App({
   const [page, setPage] = useState<Page>("home"),
     [artifactVersionId, setArtifactVersionId] = useState<string | null>(null),
     [duoCalling, setDuoCalling] = useState(false),
+    [requestedCompanionConversation, setRequestedCompanionConversation] = useState<{ id: string }>(),
     [dialog, setDialog] = useState<Dialog>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
     [sidebar, setSidebar] = useState(!windowSession && !narrowWindow()),
@@ -957,6 +968,7 @@ export function App({
       .flatMap((m) => m.calls || [])
       .filter((c) => !isWebCall(c) && !t.messages.some((m) => m.callId === c.id)) || [];
   const requests = pending(thread);
+  const stoppedCompanionRuns = useRef(new Set<string>());
   // Only a file the user approved gets a "Tool result added" note; web and
   // connector results show as the step above the reply, as in Claude.
   const fileCallIds = new Set(
@@ -1431,8 +1443,8 @@ export function App({
   // Live dictation: words arrive while the microphone is held.
   useEffect(() => {
     if (!desktop || !recording) return;
-    const off = listen<string>("dictation-partial", (e) => {
-      if (recordingRef.current) setLiveWords(e.payload);
+    const off = listen<DictationPartial>("dictation-partial", (e) => {
+      if (recordingRef.current && e.payload.owner === null) setLiveWords(e.payload.text);
     });
     return () => void off.then((f) => f());
   }, [recording]);
@@ -1849,6 +1861,7 @@ export function App({
             }
           },
         );
+        if (stoppedCompanionRuns.current.has(rid)) throw new Error("Stopped");
         modifyThread(t.id, (v) => ({
           ...v,
           engine: selectedEngine,
@@ -1983,6 +1996,7 @@ export function App({
         raw = content;
         change({ content: stripMemory(content), calls, reasoning });
       });
+      if (stoppedCompanionRuns.current.has(rid)) throw new Error("Stopped");
       change({ error: undefined });
       if (autoMem) rememberAll(memoriesIn(raw));
       // Web tool calls run here, then the model continues with the results.
@@ -1992,6 +2006,7 @@ export function App({
         const results: Message[] = [];
         const steps: string[] = [];
         for (const c of webCalls) {
+          if (stoppedCompanionRuns.current.has(rid)) throw new Error("Stopped");
           let args: { query?: string; url?: string; [k: string]: unknown } = {};
           try {
             args = JSON.parse(c.function.arguments || "{}");
@@ -2003,22 +2018,24 @@ export function App({
           try {
             if (link) {
               const label = link.server.name + " · " + link.tool;
-              let allow = link.server.allowed?.includes(link.tool) ?? false;
+              // Connector schemas don't establish authority. Companion always reviews the exact call.
+              let allow = !t.duo && (link.server.allowed?.includes(link.tool) ?? false);
               if (!allow) {
+                const requestId = uid();
                 // The approval card says what is waiting; no step line repeats it.
                 const d = await new Promise<{ allow: boolean; always?: boolean; stopped?: boolean }>((resolve) => {
-                  connectorWaits.current[c.id] = { tid: t.id, resolve };
+                  connectorWaits.current[requestId] = { tid: t.id, resolve };
                   setPermissions((v) => ({
                     ...v,
                     [t.id]: [
                       ...(v[t.id] || []),
-                      { id: c.id, name: c.function.name, input: args, always: true, connector: link },
+                      { id: requestId, name: c.function.name, input: args, always: !t.duo, connector: link },
                     ],
                   }));
                 });
-                if (d.stopped) throw new Error("Stopped");
+                if (d.stopped || stoppedCompanionRuns.current.has(rid)) throw new Error("Stopped");
                 allow = d.allow;
-                if (d.always)
+                if (!t.duo && d.always)
                   update((s0) => ({
                     ...s0,
                     servers: s0.servers.map((x) =>
@@ -2031,6 +2048,12 @@ export function App({
                 change({ activity: [...steps] });
                 content = "The user declined this tool call. Don't retry it; continue without it.";
               } else {
+                if (
+                  t.duo &&
+                  !ref.current.servers.some((server) => server === link.server && server.enabled !== false)
+                ) {
+                  throw new Error("The connector changed while this request was waiting. Request approval again.");
+                }
                 steps.push("Used " + label);
                 change({ activity: [...steps] });
                 const r = await native<{ content?: { type: string; text?: string }[]; isError?: boolean }>("mcp", {
@@ -2074,6 +2097,7 @@ export function App({
           }
           results.push({ id: uid(), role: "tool", callId: c.id, content });
         }
+        if (stoppedCompanionRuns.current.has(rid)) throw new Error("Stopped");
         if (jobs.current[t.id] === rid) {
           const latest = ref.current.threads.find((v) => v.id === t.id);
           if (latest) follow = { ...latest, messages: [...latest.messages, ...results] };
@@ -2086,13 +2110,15 @@ export function App({
         if (!t.duo) autoRead(t.id, mid);
       }
     } catch (e) {
-      change({ error: String(e).replace(/^Error: /, "") });
+      change({ error: String(e).replace(/^Error: /, ""), ...(t.duo ? { calls: undefined } : {}) });
     } finally {
+      stoppedCompanionRuns.current.delete(rid);
       if (reasoned && !answered) change({ thoughtMs: Date.now() - started });
       delete jobs.current[t.id];
       setRunning({ ...jobs.current });
       // A web step continues below; otherwise the turn is over.
       if (!follow) {
+        if (t.duoTask) finishCompanionCode(t.id, t.duoTask);
         // Like Claude, a session that finishes while you look elsewhere gets an unread dot.
         if (!t.duo && (ref.current.active !== t.id || document.hidden))
           modifyThread(t.id, (v) => ({ ...v, unread: true }));
@@ -2774,12 +2800,13 @@ export function App({
     focusDraft(0);
   };
   const stopThread = (id: string) => {
+    const job = jobs.current[id];
+    if (job && ref.current.threads.some((thread) => thread.id === id && (thread.duo || thread.duoTask)))
+      stoppedCompanionRuns.current.add(job);
     denyWaiting(id);
-    if (running[id]?.startsWith("cloud:")) return stopCloud(id);
-    if (running[id])
-      Promise.all([native("stop_run", { id: running[id] }), native("stop_agent", { id: running[id] })]).catch((e) =>
-        notify(String(e)),
-      );
+    if (job?.startsWith("cloud:")) return stopCloud(id);
+    if (job)
+      Promise.all([native("stop_run", { id: job }), native("stop_agent", { id: job })]).catch((e) => notify(String(e)));
   };
   const decideFor = async (tid: string, req: Approval, allow: boolean, input?: unknown, always?: boolean) => {
     // A connector tool in a chat waits here, not in an agent.
@@ -3014,9 +3041,10 @@ export function App({
     const c = ref.current.threads.find((t) => t.id === threadId)?.duo;
     return c && c !== "main" ? c : undefined;
   };
-  const duoTurns = useRef(new Map<string, Promise<string | null>>());
+  type CompanionReply = { kind: "reply"; text: string } | { kind: "quiet" | "failed" };
+  const duoTurns = useRef(new Map<string, Promise<CompanionReply>>());
   /** Keep each channel's turns in order, including applying the reply's updates to tasks and approvals. */
-  const duoTurn = (text: string, opts: { channel?: string; hidden?: boolean } = {}): Promise<string | null> => {
+  const duoTurn = (text: string, opts: { channel?: string; hidden?: boolean } = {}): Promise<CompanionReply> => {
     const channel = opts.channel ?? "main";
     const previous = duoTurns.current.get(channel);
     const run = () => runDuoTurn(text, channel, opts.hidden);
@@ -3028,16 +3056,16 @@ export function App({
     void turn.then(remove, remove);
     return turn;
   };
-  const runDuoTurn = async (text: string, channel: string, hidden?: boolean): Promise<string | null> => {
+  const runDuoTurn = async (text: string, channel: string, hidden?: boolean): Promise<CompanionReply> => {
     const a = ref.current;
-    if (!a.duo) return null;
+    if (!a.duo) return { kind: "failed" };
     const model = companionModel(a);
     if (!model.id) {
       if (!hidden) {
         notify("Choose a model for " + a.duo.name + " first.");
         settings("Providers");
       }
-      return null;
+      return { kind: "failed" };
     }
     let t = duoThreadFor(channel);
     if (jobs.current[t.id]) await idle(t.id);
@@ -3055,19 +3083,18 @@ export function App({
     return duoAfter(t.id, msg);
   };
   /** Turn the tags in the companion's reply into tasks, approvals, notes and sessions. */
-  const duoAfter = (threadId: string, asked: Message): string | null => {
+  const duoAfter = (threadId: string, asked: Message): CompanionReply => {
     const a = ref.current;
     const { duo, threads } = a;
     const th = threads.find((thread) => thread.id === threadId);
-    if (!duo || !th) return null;
+    if (!duo || !th) return { kind: "failed" };
     const index = th.messages.findIndex((message) => message.id === asked.id);
-    if (index < 0) return null;
+    if (index < 0) return { kind: "failed" };
     const next = th.messages.findIndex((message, offset) => offset > index && message.role === "user");
     const reply = th.messages
       .slice(index + 1, next < 0 ? undefined : next)
       .findLast((message) => message.role === "assistant");
-    if (!reply) return null;
-    if (reply.error && !reply.content) return null;
+    if (!reply || reply.error) return { kind: "failed" };
     const parsed = parseDuo(reply.content);
     const routine = !!asked.hidden && /^\[check-in\]/.test(asked.content);
     // A check-in with nothing new leaves no trace, like a colleague who doesn't interrupt.
@@ -3075,13 +3102,17 @@ export function App({
       routine &&
       !parsed.tasks.length &&
       !parsed.asks.length &&
+      !parsed.notes.length &&
+      !parsed.code.length &&
+      !parsed.done.length &&
       new RegExp("^\\W*" + NOTHING + "\\W*$", "i").test(parsed.text || NOTHING)
     ) {
+      const exchange = new Set(th.messages.slice(index, next < 0 ? undefined : next).map((message) => message.id));
       modifyThread(threadId, (v) => ({
         ...v,
-        messages: v.messages.filter((m) => m.id !== reply.id && m.id !== asked.id),
+        messages: v.messages.filter((m) => !exchange.has(m.id)),
       }));
-      return null;
+      return { kind: "quiet" };
     }
     const now = Date.now();
     const source = asked.hidden ? (/^\[(check-in|briefing)\]/.exec(asked.content)?.[1] ?? "companion") : "chat";
@@ -3146,7 +3177,7 @@ export function App({
           ...x.duo,
           tasks: [
             ...x.duo.tasks.map((t) =>
-              doneIds.has(t.id)
+              doneIds.has(t.id) && t.status !== "dismissed"
                 ? { ...t, status: "done" as const, result: doneIds.get(t.id) || t.result, updated: now }
                 : t.id === untagged?.id && t.status === "working"
                   ? {
@@ -3168,7 +3199,7 @@ export function App({
     for (const card of approved)
       if (card.action !== "code")
         void duoTurn(
-          `[approved] ${card.title}\nYour rules let you do this without asking. Do it now with your tools, then confirm in one line.`,
+          `[approved] ${card.title}\n${describe(card)}\nYour rules allow this plan. Prepare the exact connector request for review.`,
           {
             hidden: true,
             channel: duoChannelOf(threadId),
@@ -3187,15 +3218,23 @@ export function App({
           run: () => nav("duo"),
         });
     }
-    return (
-      parsed.text ||
-      (approvals.length ? "I need your OK first: " + approvals.map((v) => v.title).join(", ") + "." : "") ||
-      (tasks.length ? "I added " + tasks.map((v) => v.title).join(", ") + " to your tasks." : "Done.")
-    );
+    return {
+      kind: "reply",
+      text:
+        parsed.text ||
+        (approvals.length ? "I need your OK first: " + approvals.map((v) => v.title).join(", ") + "." : "") ||
+        (tasks.length ? "I added " + tasks.map((v) => v.title).join(", ") + " to your tasks." : "Done."),
+    };
   };
   /** A coding session the companion starts in one of your projects; its task follows the session. */
   const duoCodingSession = (title: string, prompt: string, project: string, taskId?: string) => {
     const a = ref.current;
+    if (!a.projects.includes(project)) {
+      notify("Open the selected project in Ditto before starting a coding session.");
+      return;
+    }
+    if (taskId && !a.duo?.tasks.some((task) => task.id === taskId && !["dismissed", "working"].includes(task.status)))
+      return;
     const id = taskId ?? uid();
     const t: Thread = {
       id: uid(),
@@ -3233,37 +3272,42 @@ export function App({
           }
         : x.duo,
     }));
-    void (async () => {
-      await generate(t);
-      await idle(t.id);
-      const last = ref.current.threads.find((v) => v.id === t.id)?.messages.findLast((m) => m.role === "assistant");
-      const failed = !last || (!!last.error && !last.content);
-      patchDuo((d) => ({
-        ...d,
-        tasks: d.tasks.map((v) =>
-          v.id === id
-            ? {
-                ...v,
-                status: failed ? ("yours" as const) : ("done" as const),
-                result: failed
-                  ? "The session needs you: " + (last?.error ?? "it stopped.")
-                  : last!.content.slice(0, 1200),
-                updated: Date.now(),
-              }
-            : v,
-        ),
-      }));
-      const name = ref.current.duo?.name ?? "Your companion";
-      systemNotice(
-        failed ? "error" : "done",
-        title,
-        failed ? name + "'s session needs you." : name + "'s session finished.",
-      );
-    })();
+    void generate(t);
   };
+  function finishCompanionCode(threadId: string, taskId: string) {
+    const thread = ref.current.threads.find((v) => v.id === threadId);
+    const task = ref.current.duo?.tasks.find(
+      (v) => v.id === taskId && v.session === threadId && v.status === "working",
+    );
+    if (!thread || !task) return;
+    const last = thread.messages.findLast((m) => m.role === "assistant");
+    if (!last?.error && pending(thread).length) return;
+    const failed = !last?.content.trim() || !!last.error;
+    patchDuo((d) => ({
+      ...d,
+      tasks: d.tasks.map((v) =>
+        v.id === taskId
+          ? {
+              ...v,
+              status: failed ? ("yours" as const) : ("done" as const),
+              result: failed
+                ? "The session needs you: " + (last?.error ?? "it stopped.")
+                : last!.content.slice(0, 1200),
+              updated: Date.now(),
+            }
+          : v,
+      ),
+    }));
+    const name = ref.current.duo?.name ?? "Your companion";
+    systemNotice(
+      failed ? "error" : "done",
+      task.title,
+      failed ? name + "'s session needs you." : name + "'s session finished.",
+    );
+  }
   const duoStartTask = (id: string) => {
     const task = ref.current.duo?.tasks.find((t) => t.id === id);
-    if (!task) return;
+    if (!task || task.status === "dismissed" || task.status === "working") return;
     patchDuo((d) => ({
       ...d,
       tasks: d.tasks.map((t) =>
@@ -3281,7 +3325,17 @@ export function App({
     void duoTurn(
       `[task] Work on this task now (id ${ref8}): ${task.title}${task.detail ? "\n" + task.detail : ""}\nWhen it's finished, include <duo-done task="${ref8}">what you did and the result</duo-done>. If you need something from them first, ask.`,
       { hidden: true },
-    );
+    ).then((reply) => {
+      if (reply.kind !== "failed") return;
+      patchDuo((d) => ({
+        ...d,
+        tasks: d.tasks.map((t) =>
+          t.id === id && t.status === "working"
+            ? { ...t, status: "todo", result: "The task couldn’t finish. You can try again.", updated: Date.now() }
+            : t,
+        ),
+      }));
+    });
   };
   const duoAddTask = (title: string, every: number) => {
     const id = uid();
@@ -3305,19 +3359,23 @@ export function App({
   };
   const duoDecide = (id: string, yes: boolean, content?: string) => {
     const card = ref.current.duo?.approvals.find((v) => v.id === id);
-    if (!card || card.status !== "pending") return;
+    if (!card || card.status !== "pending" || (yes && content !== undefined && !content.trim())) return;
     patchDuo((d) => ({
       ...d,
       approvals: d.approvals.map((v) =>
         v.id === id
-          ? { ...v, status: yes ? ("approved" as const) : ("declined" as const), ...(content ? { content } : {}) }
+          ? {
+              ...v,
+              status: yes ? ("approved" as const) : ("declined" as const),
+              ...(content !== undefined ? { content } : {}),
+            }
           : v,
       ),
     }));
     if (yes && card.action === "code") return duoCodingSession(card.title, content ?? card.content, card.app ?? "");
     if (yes)
       void duoTurn(
-        `[approved] ${card.title}\n${content && content !== card.content ? "They edited it. Use exactly this:\n" + content + "\n" : ""}Do it now with your tools, then confirm in one line.`,
+        `[approved] ${card.title}\n${card.app ? "App: " + card.app + "\n" : ""}${card.to ? "Recipient: " + card.to + "\n" : ""}${content ?? card.content}\nPrepare the exact connector request for review. This approves the plan, not a connector call.`,
         { hidden: true, channel: duoChannelOf(card.thread) },
       );
     // A decline is noted for next time without spending a turn.
@@ -3331,6 +3389,7 @@ export function App({
       }));
   };
   const duoBusy = useRef(false);
+  const retryCompanionCheckAt = useRef(0);
   /** The companion's own schedule: morning briefing, check-ins, repeating tasks, the pause note. */
   const duoTick = async (force?: "check-in") => {
     const d = ref.current.duo;
@@ -3339,7 +3398,7 @@ export function App({
       if (force) notify("Choose a model for " + d.name + " first.");
       return;
     }
-    const what = force ?? due(d);
+    const what = force ?? (Date.now() >= retryCompanionCheckAt.current ? due(d) : null);
     duoBusy.current = true;
     try {
       if (!force) for (const t of dueTasks(d)) duoStartTask(t.id);
@@ -3352,15 +3411,24 @@ export function App({
         }));
       } else if (what) {
         const now = new Date();
-        patchDuo((x) => ({ ...x, lastCheck: now.getTime(), ...(what === "briefing" ? { briefed: today() } : {}) }));
         const said = await duoTurn(
           what === "briefing"
             ? `[briefing] Good morning. It's ${now.toLocaleString()}. Give today's briefing.`
             : `[check-in] It's ${now.toLocaleString()}. Have a look.`,
           { hidden: true },
         );
+        if (said.kind === "failed") retryCompanionCheckAt.current = Date.now() + 5 * 60_000;
+        else {
+          retryCompanionCheckAt.current = 0;
+          patchDuo((x) => ({
+            ...x,
+            lastCheck: now.getTime(),
+            ...(what === "briefing" ? { briefed: today(now.getTime()) } : {}),
+          }));
+        }
         // Asked to look now, it says so even when there's nothing to tell.
-        if (force && said === null) notify(d.name + " looked: nothing needs you right now.");
+        if (force && said.kind === "quiet") notify(d.name + " looked: nothing needs you right now.");
+        if (force && said.kind === "failed") notify(d.name + " couldn’t complete the check-in.");
       }
     } finally {
       duoBusy.current = false;
@@ -6614,14 +6682,14 @@ export function App({
                   window.setTimeout(() => void duoTickRef.current(), 300);
                 }}
                 patch={patchDuo}
-                say={(text, channel) => duoTurn(text, { channel })}
-                stop={(id) =>
-                  running[id] &&
-                  Promise.all([
-                    native("stop_run", { id: running[id] }),
-                    native("stop_agent", { id: running[id] }),
-                  ]).catch((e) => notify(String(e)))
-                }
+                say={async (text, channel) => {
+                  const reply = await duoTurn(text, { channel });
+                  return reply.kind === "reply" ? reply.text : null;
+                }}
+                stop={stopThread}
+                permissions={permissions}
+                decidePermission={decideFor}
+                requestedConversation={requestedCompanionConversation}
                 startTask={duoStartTask}
                 addTask={duoAddTask}
                 startCoding={(id, project) => {
@@ -7314,7 +7382,12 @@ export function App({
                   id: t.id,
                   title: t.title,
                   since: runSince.current[t.id] ?? Date.now(),
-                  open: () => go(t),
+                  open: () => {
+                    if (t.duo) {
+                      setRequestedCompanionConversation({ id: t.duo });
+                      nav("duo");
+                    } else go(t);
+                  },
                   stop: () => stopThread(t.id),
                 }))}
               chooseProject={addProject}
@@ -7812,6 +7885,18 @@ export function App({
             }))
           }
           restore={(id) => modifyThread(id, (t) => ({ ...t, archived: false }))}
+          removeCustomPet={(id) => {
+            deleteDesign(id);
+            update((a) => ({
+              ...a,
+              duo: a.duo?.pet === id ? { ...a.duo, pet: "miso" } : a.duo,
+              settings: {
+                ...a.settings,
+                customPets: a.settings.customPets.filter((pet) => pet.id !== id),
+                ...(a.settings.pet === id ? { pet: "miso", floatingPet: false } : {}),
+              },
+            }));
+          }}
           remove={(id) => {
             update((a) => ({ ...a, threads: a.threads.filter((t) => t.id !== id) }));
             notify("Session deleted");

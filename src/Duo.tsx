@@ -41,7 +41,8 @@ import { PetMaker } from "./PetMaker";
 import { importArt } from "./petArt";
 import { builtInPets, getDesign, saveDesign, type PetDesign } from "./petDesign";
 import { ArtifactThumb } from "./ArtifactView";
-import { desktop, native, type Model } from "./bridge";
+import { desktop, native, type Approval, type DictationPartial, type Model } from "./bridge";
+import { ApprovalCard as ConnectorApprovalCard } from "./ClaudeCode";
 import { CallVoicePicker, DuoCall } from "./DuoCall";
 import { Divider, IconButton, Modal } from "./UI";
 import { artifacts, defaults, providers, type Artifact, type Store, type Thread } from "./model";
@@ -98,6 +99,9 @@ export type DuoProps = {
   /** Send a message to the companion (or one of its channels) and wait for the reply. */
   say: (text: string, channel?: string) => Promise<string | null>;
   stop: (thread: string) => void;
+  permissions: Record<string, Approval[]>;
+  decidePermission: (thread: string, approval: Approval, allow: boolean) => Promise<void>;
+  requestedConversation?: { id: string };
   startTask: (id: string) => void;
   addTask: (title: string, every: number) => void;
   startCoding: (task: string, project: string) => void;
@@ -145,20 +149,20 @@ function Welcome(p: DuoProps) {
           <h2 id="duo-pick">1 · Choose its face</h2>
           <div className="duo-pet-grid" role="radiogroup" aria-label="Companion pet">
             {pets.map((k) => (
-              <button
-                key={k}
-                role="radio"
-                aria-checked={pet === k}
-                aria-label={petName(k)}
-                className={pet === k ? "picked" : ""}
-                onClick={() => {
-                  setPet(k);
-                  if (!named) setName(petName(k).replace(/^./, (c) => c.toUpperCase()));
-                }}
-              >
-                <Pet kind={k} size={44} interactive={false} />
+              <label key={k} className={pet === k ? "picked" : ""}>
+                <input
+                  type="radio"
+                  name="setup-face"
+                  aria-label={petName(k)}
+                  checked={pet === k}
+                  onChange={() => {
+                    setPet(k);
+                    if (!named) setName(petName(k).replace(/^./, (c) => c.toUpperCase()));
+                  }}
+                />
+                <Pet kind={k} size={44} interactive={false} animated={false} />
                 <span>{petName(k)}</span>
-              </button>
+              </label>
             ))}
             <button className="duo-pet-new" onClick={p.openPets}>
               <Plus />
@@ -182,15 +186,15 @@ function Welcome(p: DuoProps) {
           <h2 id="duo-check">3 · How often it checks in</h2>
           <div className="duo-segments" role="radiogroup" aria-label="Check-ins">
             {checkOptions.map((o) => (
-              <button
-                key={o.hours}
-                role="radio"
-                aria-checked={every === o.hours}
-                className={every === o.hours ? "current" : ""}
-                onClick={() => setEvery(o.hours)}
-              >
+              <label key={o.hours} className={every === o.hours ? "current" : ""}>
+                <input
+                  type="radio"
+                  name="setup-check-ins"
+                  checked={every === o.hours}
+                  onChange={() => setEvery(o.hours)}
+                />
                 {o.label}
-              </button>
+              </label>
             ))}
           </div>
         </section>
@@ -211,6 +215,10 @@ type View = { kind: "everything" | "tasks" | "make" } | { kind: "channel"; id: s
 function Companion(p: DuoProps & { duo: Duo }) {
   const { duo } = p;
   const [view, setView] = useState<View>({ kind: "everything" });
+  useEffect(() => {
+    const id = p.requestedConversation?.id;
+    if (id) setView(id === "main" ? { kind: "everything" } : { kind: "channel", id });
+  }, [p.requestedConversation]);
   const [panel, setPanel] = useState<"activity" | "profile" | null>(null);
   const [editingPet, setEditingPet] = useState(false);
   const petButton = useRef<HTMLButtonElement>(null);
@@ -251,6 +259,14 @@ function Companion(p: DuoProps & { duo: Duo }) {
   const busy = Object.keys(p.running).some((id) => p.threads.some((t) => t.id === id && t.duo));
   const open = duo.tasks.filter((t) => !["done", "dismissed"].includes(t.status));
   const [newChannel, setNewChannel] = useState<string | null>(null);
+  const createChannel = (value: string) => {
+    const name = value.trim().replace(/^#\s*/, "");
+    if (!name) return;
+    const id = crypto.randomUUID();
+    p.patch((d) => ({ ...d, channels: [...d.channels, { id, name, at: Date.now() }] }));
+    setNewChannel(null);
+    setView({ kind: "channel", id });
+  };
   const lastActive = Math.max(
     ...p.threads
       .filter((t) => t.duo)
@@ -318,12 +334,7 @@ function Companion(p: DuoProps & { duo: Duo }) {
               className="duo-new-channel"
               onSubmit={(e) => {
                 e.preventDefault();
-                const name = newChannel.trim().replace(/^#/, "");
-                if (!name) return setNewChannel(null);
-                const id = crypto.randomUUID();
-                p.patch((d) => ({ ...d, channels: [...d.channels, { id, name, at: Date.now() }] }));
-                setNewChannel(null);
-                setView({ kind: "channel", id });
+                createChannel(newChannel);
               }}
             >
               <Hash />
@@ -375,7 +386,9 @@ function Companion(p: DuoProps & { duo: Duo }) {
             value={view.kind === "channel" ? view.id : view.kind}
             onChange={(e) => {
               const v = e.target.value;
-              setView(v === "everything" || v === "tasks" || v === "make" ? { kind: v } : { kind: "channel", id: v });
+              if (v === "new-channel") setNewChannel("");
+              else
+                setView(v === "everything" || v === "tasks" || v === "make" ? { kind: v } : { kind: "channel", id: v });
             }}
           >
             <option value="everything">Everything</option>
@@ -386,6 +399,7 @@ function Companion(p: DuoProps & { duo: Duo }) {
                 #{c.name}
               </option>
             ))}
+            <option value="new-channel">New channel</option>
           </select>
           <button
             ref={petButton}
@@ -420,6 +434,28 @@ function Companion(p: DuoProps & { duo: Duo }) {
             </IconButton>
           </div>
         </div>
+        {newChannel !== null && (
+          <form
+            className="duo-new-channel duo-new-channel-compact"
+            onSubmit={(event) => {
+              event.preventDefault();
+              createChannel(newChannel);
+            }}
+          >
+            <input
+              aria-label="Channel name"
+              autoFocus
+              value={newChannel}
+              onChange={(event) => setNewChannel(event.target.value)}
+            />
+            <button type="button" onClick={() => setNewChannel(null)}>
+              Cancel
+            </button>
+            <button className="primary" disabled={!newChannel.trim()}>
+              Create
+            </button>
+          </form>
+        )}
         <div className="duo-body">
           {calling && (
             <DuoCall
@@ -741,16 +777,22 @@ function Feed(
   const [draft, setDraft] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   const live = thread ? !!p.running[thread.id] : false;
-  const shown = (thread?.messages ?? []).filter(
-    (m) => !m.hidden && m.role !== "tool" && (m.content.trim() || (m.role === "assistant" && live)),
-  );
+  const shown = (thread?.messages ?? [])
+    .map((message, index) => ({ message, index }))
+    .filter(
+      ({ message }) =>
+        !message.hidden &&
+        message.role !== "tool" &&
+        (message.content.trim() || message.error || (message.role === "assistant" && live)),
+    );
+  const requests = thread ? p.permissions[thread.id] : undefined;
   const last = thread?.messages.at(-1);
   // Follow new words only while you're at the bottom; reading further up isn't interrupted.
   const pinned = useRef(true);
   useEffect(() => {
     const el = scroller.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [shown.length, last?.content, live, p.calling]);
+  }, [shown.length, last?.content, live, p.calling, requests?.length]);
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -762,7 +804,7 @@ function Feed(
   }, []);
   const send = () => {
     const text = draft.trim();
-    if (!text || live) return;
+    if (!text || live || dictation.on || dictation.busy) return;
     setDraft("");
     pinned.current = true;
     void p.say(text, p.channel?.id);
@@ -827,9 +869,8 @@ function Feed(
               <span>A channel keeps one topic in its own conversation. Say what it's for to get started.</span>
             </div>
           )}
-          {shown.map((m, i) => {
-            const index = thread!.messages.indexOf(m);
-            const prev = shown[i - 1];
+          {shown.map(({ message: m, index }, i) => {
+            const prev = shown[i - 1]?.message;
             const at = m.at ?? thread!.at;
             const gap = !prev || at - (prev.at ?? thread!.at) > 30 * 60_000;
             const kind = m.role === "assistant" ? kindOf(index) : undefined;
@@ -860,9 +901,12 @@ function Feed(
                         <Pet kind={duo.pet} size={22} state="reading" interactive={false} />
                         {duo.name} is thinking…
                       </div>
-                    ) : m.error ? (
-                      <p className="duo-err">{m.error}</p>
                     ) : null}
+                    {m.error && !streaming && (
+                      <p className="duo-err" role="alert">
+                        {m.error}
+                      </p>
+                    )}
                     {tasks.length > 0 && (
                       <div className="duo-suggestions">
                         <small>{tasks.length === 1 ? "A task I could help with" : "Tasks I could help with"}</small>
@@ -879,6 +923,14 @@ function Feed(
               </div>
             );
           })}
+          {thread &&
+            requests?.map((req) => (
+              <ConnectorApprovalCard
+                key={req.id}
+                req={req}
+                decide={(allow) => p.decidePermission(thread.id, req, allow)}
+              />
+            ))}
           {isPause && (
             <div className="duo-paused">
               Check-ins are paused because you haven't written here in a week. They start again when you send a message.
@@ -922,7 +974,7 @@ function Feed(
               <Square />
             </IconButton>
           ) : draft.trim() ? (
-            <button type="submit" className="duo-send" aria-label="Send">
+            <button type="submit" className="duo-send" aria-label="Send" disabled={dictation.on || dictation.busy}>
               <ArrowUp />
             </button>
           ) : !p.calling ? (
@@ -1017,7 +1069,11 @@ function ApprovalCard({ a, ...p }: { a: DuoApproval } & DuoProps & { duo: Duo })
               Edit
             </button>
           )}
-          <button className="primary" onClick={() => p.decide(a.id, true, editing ? text : undefined)}>
+          <button
+            className="primary"
+            disabled={editing && !text.trim()}
+            onClick={() => p.decide(a.id, true, editing ? text : undefined)}
+          >
             {editing ? "Approve edited" : "Approve"}
           </button>
         </div>
@@ -1485,16 +1541,16 @@ function Profile(
       {picking && (
         <div className="duo-pet-grid small" role="radiogroup" aria-label="Face">
           {pets.map((k) => (
-            <button
-              key={k}
-              role="radio"
-              aria-checked={duo.pet === k}
-              aria-label={petName(k)}
-              className={duo.pet === k ? "picked" : ""}
-              onClick={() => p.patch((d) => ({ ...d, pet: k }))}
-            >
-              <Pet kind={k} size={32} interactive={false} />
-            </button>
+            <label key={k} className={duo.pet === k ? "picked" : ""}>
+              <input
+                type="radio"
+                name="profile-face"
+                aria-label={petName(k)}
+                checked={duo.pet === k}
+                onChange={() => p.patch((d) => ({ ...d, pet: k }))}
+              />
+              <Pet kind={k} size={32} interactive={false} animated={false} />
+            </label>
           ))}
           <button className="duo-pet-new" aria-label="Design a pet" onClick={p.openPets}>
             <Plus />
@@ -1536,7 +1592,7 @@ function Profile(
         </select>
         <small className="muted">
           {!duo.checkEvery
-            ? "Only when you write."
+            ? "Automatic check-ins are off."
             : paused(duo, p.now)
               ? "Paused until you write again."
               : duo.lastCheck
@@ -1550,6 +1606,7 @@ function Profile(
       <section>
         <h3>Rules</h3>
         <p className="muted duo-hint">What {duo.name} does when it wants to…</p>
+        <p className="muted duo-hint">Companion connector requests always need approval for the exact call.</p>
         {actions.map((a) => {
           const rule = ruleFor(duo, a.id);
           return (
@@ -1652,9 +1709,31 @@ function useDictation(done: (text: string) => void) {
   );
   useEffect(() => {
     if (!on || !desktop) return;
-    const off = listen<string>("dictation-partial", (e) => setLive(e.payload));
-    return () => void off.then((f) => f()).catch(() => {});
+    const off = listen<DictationPartial>("dictation-partial", (e) => {
+      if (e.payload.owner === recording.current?.owner) setLive(e.payload.text);
+    });
+    const maximum = window.setTimeout(() => void stop(), 120_000);
+    return () => {
+      clearTimeout(maximum);
+      void off.then((f) => f()).catch(() => {});
+    };
   }, [on]);
+  const stop = async () => {
+    const active = recording.current;
+    if (!active) return;
+    recording.current = null;
+    setBusy(true);
+    setOn(false);
+    setLive("");
+    try {
+      const text = await native<string>("stop_recording", { owner: active.owner });
+      if (mounted.current && text.trim()) done(text.trim());
+    } catch (error) {
+      if (mounted.current) setProblem(String(error));
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  };
   return {
     on,
     busy,
@@ -1677,21 +1756,6 @@ function useDictation(done: (text: string) => void) {
         if (mounted.current) setBusy(false);
       }
     },
-    stop: async () => {
-      const active = recording.current;
-      if (!active) return;
-      recording.current = null;
-      setBusy(true);
-      setOn(false);
-      setLive("");
-      try {
-        const text = await native<string>("stop_recording", { owner: active.owner });
-        if (mounted.current && text.trim()) done(text.trim());
-      } catch (error) {
-        if (mounted.current) setProblem(String(error));
-      } finally {
-        if (mounted.current) setBusy(false);
-      }
-    },
+    stop,
   };
 }

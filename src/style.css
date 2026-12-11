@@ -1253,7 +1253,7 @@ button.subtle {
   color: var(--chart-3);
 }
 .provider-error {
-  color: var(--accent);
+  color: var(--text);
   font-size: 12px;
   margin: 0 0 8px;
   overflow-wrap: anywhere;
@@ -1601,6 +1601,10 @@ button.subtle {
 }
 .pet:hover {
   background: transparent;
+}
+.pet.still,
+.pet.still * {
+  animation: none !important;
 }
 .pet svg {
   width: 100%;
@@ -7958,7 +7962,7 @@ span.pet {
   display: flex;
   flex-direction: column;
   position: relative;
-  container-type: inline-size;
+  container: companion / inline-size;
 }
 .duo-body {
   flex: 1;
@@ -8459,7 +8463,6 @@ button.link {
   font-size: 14.5px;
   padding: 3px 0;
   box-shadow: none;
-  outline: none;
 }
 .duo-add.small {
   padding: 6px 0;
@@ -8930,7 +8933,30 @@ button.link {
   flex-wrap: wrap;
   gap: 10px;
 }
-.duo-pet-grid button {
+.duo-pet-grid label,
+.duo-segments label {
+  position: relative;
+  cursor: pointer;
+}
+.duo-pet-grid input[type="radio"],
+.duo-segments input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.duo-pet-grid label:focus-within,
+.duo-segments label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.duo-pet-grid :is(button, label) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-direction: column;
   gap: 6px;
   width: 92px;
@@ -8940,13 +8966,13 @@ button.link {
   background: var(--surface);
   font-size: 12.5px;
 }
-.duo-pet-grid button[role="radio"] span {
+.duo-pet-grid label span {
   text-transform: capitalize;
 }
-.duo-pet-grid button:hover {
+.duo-pet-grid :is(button, label):hover {
   border-color: var(--border);
 }
-.duo-pet-grid button.picked {
+.duo-pet-grid label.picked {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
 }
@@ -8954,7 +8980,7 @@ button.link {
   margin-top: 12px;
   gap: 6px;
 }
-.duo-pet-grid.small button {
+.duo-pet-grid.small :is(button, label) {
   width: 48px;
   height: 48px;
   padding: 4px;
@@ -9190,13 +9216,13 @@ input.duo-identity-name {
   display: grid;
   gap: 4px;
 }
-.duo-segments button {
+.duo-segments label {
   justify-content: flex-start;
   padding: 8px 11px;
   font-size: 13.5px;
   border: 1px solid transparent;
 }
-.duo-segments button.current {
+.duo-segments label.current {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
@@ -9465,7 +9491,7 @@ input.duo-identity-name {
 
 @media (max-width: 1100px) {
   .duo.with-panel {
-    grid-template-columns: 0 minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr) 300px;
   }
   .duo.with-panel .duo-sidebar {
     display: none;
@@ -9506,11 +9532,26 @@ input.duo-identity-name {
     width: auto;
     box-shadow: none;
   }
-  .duo-tasks {
-    grid-template-columns: 1fr;
-  }
   .duo-task-detail:has(.duo-select) {
     display: none;
+  }
+}
+@container companion (width < 580px) {
+  .duo-tasks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.duo-new-channel-compact {
+  display: none;
+}
+@media (max-width: 760px) {
+  .duo-new-channel-compact {
+    display: flex;
+  }
+}
+@media (761px <= width <= 1100px) {
+  .duo.with-panel .duo-new-channel-compact {
+    display: flex;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -10206,6 +10247,10 @@ input.duo-identity-name {
 }
 .explore-starter-document table {
   width: 100%;
+}
+.explore-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
 }
 .explore-starter-edit {
   display: grid;

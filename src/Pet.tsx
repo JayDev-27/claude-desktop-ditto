@@ -516,7 +516,7 @@ export function Pet({
   const draw = (px: Px[], prefix: string) =>
     px.map(([x, y, w, h, fill], i) => <rect key={prefix + i} x={x} y={y} width={w} height={h} fill={fill} />);
   const portrait = {
-    className: "pet state-" + shown + (art ? " sprite" : "") + (scene ? " scene" : ""),
+    className: "pet state-" + shown + (art ? " sprite" : "") + (scene ? " scene" : "") + (!animated ? " still" : ""),
     "data-state": shown,
     "data-frame": frame,
     "data-eyes": art ? undefined : eyeState,
