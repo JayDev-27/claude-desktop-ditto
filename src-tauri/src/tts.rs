@@ -44,6 +44,12 @@ struct Progress {
 /// Downloads the model, reporting "tts-download" progress, then verifies it.
 #[tauri::command]
 pub async fn download_tts_model(app: AppHandle) -> Result<()> {
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        let _ = app;
+        return Err(NO_NATIVE.into());
+    }
+    #[allow(unreachable_code)]
     let path = model_path(&app)?;
     if ready(&path) {
         return Ok(());
@@ -90,10 +96,20 @@ pub async fn download_tts_model(app: AppHandle) -> Result<()> {
     std::fs::rename(&partial, &path).map_err(|e| e.to_string())
 }
 
+#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+type Model = ort::session::Session;
+/// ONNX Runtime has no Intel Mac build, so natural voices aren't available there.
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+type Model = ();
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+const NO_NATIVE: &str =
+    "Natural voices need a Mac with Apple silicon. Read aloud uses the system voice instead.";
+
 /// The loaded model, kept for the life of the app once read aloud is used.
 #[derive(Default)]
-pub struct TtsState(std::sync::Arc<std::sync::Mutex<Option<ort::session::Session>>>);
+pub struct TtsState(std::sync::Arc<std::sync::Mutex<Option<Model>>>);
 
+#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
 fn session(path: &std::path::Path) -> Result<ort::session::Session> {
     let env = ort::init()
         .with_name("ditto-voice")
@@ -123,10 +139,36 @@ pub async fn tts_speak(
         return Err("The voice model isn't downloaded.".into());
     }
     let shared = state.0.clone();
-    tokio::task::spawn_blocking(move || {
-        let mut guard = shared.lock().map_err(|_| "Voice engine is busy.".to_string())?;
+    tokio::task::spawn_blocking(move || speak(shared, &path, tokens, style, speed))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+fn speak(
+    _: std::sync::Arc<std::sync::Mutex<Option<Model>>>,
+    _: &std::path::Path,
+    _: Vec<i64>,
+    _: Vec<f32>,
+    _: f32,
+) -> Result<tauri::ipc::Response> {
+    Err(NO_NATIVE.into())
+}
+
+#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+fn speak(
+    shared: std::sync::Arc<std::sync::Mutex<Option<Model>>>,
+    path: &std::path::Path,
+    tokens: Vec<i64>,
+    style: Vec<f32>,
+    speed: f32,
+) -> Result<tauri::ipc::Response> {
+    {
+        let mut guard = shared
+            .lock()
+            .map_err(|_| "Voice engine is busy.".to_string())?;
         if guard.is_none() {
-            *guard = Some(session(&path)?);
+            *guard = Some(session(path)?);
         }
         let model = guard.as_mut().unwrap();
         let n = tokens.len();
@@ -140,11 +182,12 @@ pub async fn tts_speak(
             .try_extract_tensor::<f32>()
             .map_err(|e| e.to_string())?;
         Ok(tauri::ipc::Response::new(
-            samples.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>(),
+            samples
+                .iter()
+                .flat_map(|s| s.to_le_bytes())
+                .collect::<Vec<u8>>(),
         ))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    }
 }
 
 /// Removes the downloaded model.
@@ -179,7 +222,7 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(all(target_os = "macos", target_arch = "x86_64"))))]
 mod model_tests {
     /// Runs the real model when DITTO_TTS_MODEL points at it: `cargo test -- --ignored`.
     #[test]
@@ -210,7 +253,7 @@ mod model_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(all(target_os = "macos", target_arch = "x86_64"))))]
 mod reference_tests {
     /// Same tokens and style as kokoro-js → the same speech, give or take the
     /// duration rounding of a different ONNX Runtime build.
