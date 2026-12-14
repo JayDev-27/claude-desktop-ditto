@@ -528,3 +528,38 @@ function InstallExtension({
     </Modal>
   );
 }
+
+/**
+ * Connect a directory entry from anywhere (the Plugins page or the companion's
+ * Plugins sheet): add it, check it, and open the browser sign-in if it needs one.
+ * Resolves to whether it ended up connected.
+ */
+export async function connectDirectoryEntry(
+  e: DirectoryEntry,
+  update: (fn: (s: Store) => Store) => void,
+  notify: (v: string) => void,
+) {
+  const server: Server = { id: uid(), name: e.name, command: "", args: [], url: e.url, auth: e.auth, site: e.site };
+  update((a) => ({ ...a, servers: [...a.servers.filter((v) => v.url !== e.url), server] }));
+  const probe = async () => {
+    try {
+      const v = await native<{ tools: unknown[] }>("mcp", { server, tool: null, arguments: {} });
+      checked[server.id] = { tools: v.tools.length };
+      return true;
+    } catch (err) {
+      checked[server.id] = { error: String(err).replace(/^Error: /, "") };
+      return false;
+    }
+  };
+  let ok = await probe();
+  if (!ok && e.auth === "oauth" && needsSignIn(checked[server.id]?.error)) {
+    try {
+      await native("connector_sign_in", { id: server.id, url: server.url });
+      ok = await probe();
+    } catch (err) {
+      checked[server.id] = { error: String(err).replace(/^Error: /, "") };
+    }
+  }
+  notify(ok ? "Connected " + e.name : e.name + ": " + (checked[server.id]?.error ?? "couldn't connect"));
+  return ok;
+}

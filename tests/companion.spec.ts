@@ -861,7 +861,7 @@ test("Companion keeps its own actions in the content pane without the app header
   await expectCenteredPet();
   await expect(main.locator(":scope > header")).toHaveCount(0);
   await expect(main.getByRole("button", { name: "Open settings", exact: true })).toHaveCount(0);
-  await expect(actions.getByRole("button")).toHaveCount(3);
+  await expect(actions.getByRole("button")).toHaveCount(4);
   await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
   await page.setViewportSize({ width: 740, height: 560 });
   const toggle = page.getByRole("button", { name: "Show sidebar", exact: true });
@@ -874,4 +874,52 @@ test("Companion keeps its own actions in the content pane without the app header
   await expect(profile).toBeVisible();
   await profile.getByRole("button", { name: "Provider settings", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
+});
+
+test("the Plugins sheet, like Claude Duet's, browses apps by category, connects one and searches", async ({ page }) => {
+  await meet(page, { name: "Pip" });
+  // "Connect apps" in its welcome opens the same sheet as the Plugins button.
+  await page.getByRole("button", { name: "Connect apps" }).click();
+  const sheet = page.getByRole("dialog", { name: "Plugins" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /0 connected/ })).toBeVisible();
+  await expect(sheet.getByRole("region", { name: "Popular with engineers" })).toBeVisible();
+  // The drifting rows pause and play.
+  await sheet.getByRole("button", { name: "Pause" }).click();
+  await expect(sheet.locator(".plugin-marquee")).toHaveClass(/paused/);
+  await sheet.getByRole("button", { name: "Play" }).click();
+  await expect(sheet.locator(".plugin-marquee")).not.toHaveClass(/paused/);
+
+  // A category tab shows only its apps; Connect signs in through the browser.
+  await sheet.getByRole("tab", { name: "Work & tasks" }).click();
+  await expect(sheet.getByRole("tab", { name: "Work & tasks" })).toHaveAttribute("aria-selected", "true");
+  const work = sheet.getByRole("region", { name: "Work & tasks" });
+  await expect(work.getByText("Linear", { exact: true })).toBeVisible();
+  await expect(work.getByText("Sentry", { exact: true })).toHaveCount(0);
+  await work.getByRole("button", { name: "Connect Linear" }).click();
+  await expect(work.locator(".plugin-sheet-item", { hasText: "Linear" })).toContainText("Connected");
+  await expect(sheet.getByRole("button", { name: /1 connected/ })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (JSON.parse(localStorage.getItem("workspace") || "{}").servers ?? []).map((v: { name: string }) => v.name),
+      ),
+    )
+    .toContain("Linear");
+  await sheet.getByRole("button", { name: /1 connected/ }).click();
+  await expect(sheet.getByRole("region", { name: "Connected" }).locator(".plugin-sheet-item strong")).toHaveText([
+    "Linear",
+  ]);
+
+  // Search across every category; Escape clears it first, then closes the sheet.
+  await sheet.getByRole("textbox", { name: "Search plugins" }).fill("merge requests");
+  await expect(sheet.getByRole("region", { name: "Results" }).locator(".plugin-sheet-item")).toHaveText([/GitLab/]);
+  await page.keyboard.press("Escape");
+  await expect(sheet.getByRole("textbox", { name: "Search plugins" })).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole("group", { name: "Companion actions" }).getByRole("button", { name: "Plugins" }).click();
+  await expect(page.getByRole("dialog", { name: "Plugins" })).toBeVisible();
+  await page.getByRole("button", { name: "Close plugins" }).click();
+  await expect(page.getByRole("dialog", { name: "Plugins" })).toHaveCount(0);
 });

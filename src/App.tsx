@@ -173,7 +173,7 @@ import {
 } from "./bridge";
 import { Avatar, Settings, duration, safeImage, usageToday, type SettingTab } from "./Settings";
 import { Extensions, type PluginTab } from "./Extensions";
-import { ConnectorLogo, GITHUB_MCP } from "./Connectors";
+import { ConnectorLogo, GITHUB_MCP, connectDirectoryEntry } from "./Connectors";
 type ConnectorTool = { name: string; description?: string; inputSchema?: unknown };
 import { Inspector, Review } from "./Inspector";
 import { RemoteDialog, useRemoteControl } from "./RemoteControl";
@@ -6859,6 +6859,8 @@ export function App({
                   setArt(artifact);
                 }}
                 openConnectors={() => openPlugins("servers")}
+                servers={s.servers}
+                connectPlugin={(e) => connectDirectoryEntry(e, update, notify)}
                 checkNow={() => {
                   patchDuo((d) => ({ ...d, lastSeen: Date.now(), pauseNoted: false }));
                   void duoTickRef.current("check-in");

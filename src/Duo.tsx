@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
+  Blocks,
   ArrowUp,
   AudioLines,
   Calendar,
@@ -46,11 +47,13 @@ import { PetMaker } from "./PetMaker";
 import { importArt } from "./petArt";
 import { builtInPets, getDesign, saveDesign, type PetDesign } from "./petDesign";
 import { ArtifactThumb } from "./ArtifactView";
+import PluginSheet from "./PluginSheet";
+import type { DirectoryEntry } from "./connectorDirectory";
 import { desktop, native, type Approval, type DictationPartial, type Model } from "./bridge";
 import { ApprovalCard as ConnectorApprovalCard } from "./ClaudeCode";
 import { CallVoicePicker, DuoCall } from "./DuoCall";
 import { Divider, IconButton, Modal } from "./UI";
-import { artifacts, defaults, providers, type Artifact, type Store, type Thread } from "./model";
+import { artifacts, defaults, providers, type Artifact, type Server, type Store, type Thread } from "./model";
 import {
   actions,
   ago,
@@ -122,6 +125,9 @@ export type DuoProps = {
   calling: boolean;
   setCalling: (open: boolean) => void;
   openConnectors: () => void;
+  /** Connected apps, and how to connect one from the Plugins sheet. */
+  servers: Server[];
+  connectPlugin: (e: DirectoryEntry) => Promise<boolean>;
   checkNow: () => void;
 };
 
@@ -226,6 +232,7 @@ function Companion(p: DuoProps & { duo: Duo }) {
     if (id) setView(id === "main" ? { kind: "everything" } : { kind: "channel", id });
   }, [p.requestedConversation]);
   const [panel, setPanel] = useState<"activity" | "profile" | null>(null);
+  const [pluginsOpen, setPluginsOpen] = useState(false);
   const [editingPet, setEditingPet] = useState(false);
   const petButton = useRef<HTMLButtonElement>(null);
   const closePetPicker = () => {
@@ -419,6 +426,10 @@ function Companion(p: DuoProps & { duo: Duo }) {
             <span className="duo-face-name">{duo.name}</span>
           </button>
           <div className="duo-actions" role="group" aria-label="Companion actions">
+            {/* Claude Duet keeps its Plugins sheet at the top right. */}
+            <IconButton label="Plugins" active={pluginsOpen} onClick={() => setPluginsOpen(true)}>
+              <Blocks />
+            </IconButton>
             <div ref={callAction}>
               <IconButton label={"Call " + duo.name} active={calling} onClick={startCall}>
                 <Phone />
@@ -491,6 +502,7 @@ function Companion(p: DuoProps & { duo: Duo }) {
                 thread={channel ? channelThread : main}
                 channel={channel}
                 onCall={startCall}
+                openPlugins={() => setPluginsOpen(true)}
               />
             )}
           </div>
@@ -508,6 +520,7 @@ function Companion(p: DuoProps & { duo: Duo }) {
         />
       )}
       {editingPet && <PetPicker duo={duo} s={p.s} registerPet={p.registerPet} patch={p.patch} close={closePetPicker} />}
+      {pluginsOpen && <PluginSheet servers={p.servers} connect={p.connectPlugin} close={() => setPluginsOpen(false)} />}
     </div>
   );
 }
@@ -995,7 +1008,14 @@ function Make(
 }
 
 function Feed(
-  p: DuoProps & { duo: Duo; now: number; thread?: Thread; channel?: { id: string; name: string }; onCall: () => void },
+  p: DuoProps & {
+    duo: Duo;
+    now: number;
+    thread?: Thread;
+    channel?: { id: string; name: string };
+    onCall: () => void;
+    openPlugins: () => void;
+  },
 ) {
   const { duo, thread } = p;
   const [draft, setDraft] = useState("");
@@ -1070,7 +1090,7 @@ function Feed(
               {!p.apps.length && (
                 <p>
                   Connect the apps you use for work, and I can flag what needs your attention in them.{" "}
-                  <button className="link" onClick={p.openConnectors}>
+                  <button className="link" onClick={p.openPlugins}>
                     Connect apps
                   </button>
                 </p>
