@@ -705,6 +705,62 @@ test("Make collects generated artifacts from the companion", async ({ page }) =>
   await expect(page.getByText("Here is the plan.")).toBeVisible();
 });
 
+test("Make builds what you describe, lists it in a grid or list, and templates fill the prompt", async ({ page }) => {
+  await meet(page, { name: "Pip" });
+  await script(
+    page,
+    `if (last.startsWith("Make a web page")) return "Here it is.\\n\\n\`\`\`html\\n<!doctype html><title>Counter</title><button>+1</button>\\n\`\`\`";
+     if (last.startsWith("Make a slide deck")) return "\`\`\`html\\n<section><h1>Pitch</h1></section>\\n\`\`\`";
+     return "\`\`\`csv\\nDay,Hours\\nMon,4\\n\`\`\`";`,
+  );
+  await page.getByRole("button", { name: "Make", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Make something that works for you" })).toBeVisible();
+  // A web page is what it makes unless you pick something else.
+  await expect(page.getByRole("radio", { name: "Web page" })).toHaveAttribute("aria-checked", "true");
+  const field = page.getByRole("textbox", { name: "Describe what to build" });
+  await expect(page.getByRole("button", { name: "Build it" })).toBeDisabled();
+  await field.fill("a counter");
+  await field.press("Enter");
+  // It asks in the companion's conversation, where the answer appears.
+  await expect(composer(page)).toBeVisible();
+  await expect(page.locator(".duo-user", { hasText: "Make a web page: a counter" })).toBeVisible();
+  await expect.poll(async () => (await asks(page)).at(-1)?.last).toBe("Make a web page: a counter");
+  expect((await asks(page)).at(-1)?.system).toContain("Ditto shows it on their Make page");
+  await page.getByRole("button", { name: "Make", exact: true }).click();
+  const card = page.getByRole("button", { name: "Open Counter" });
+  await expect(card).toContainText("Made just now");
+
+  // Removing the chip, by its button or Backspace, sends your words as they are.
+  await page.getByRole("button", { name: "Remove Web page" }).click();
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
+  await page.getByRole("radio", { name: "Spreadsheet" }).click();
+  await expect(page.getByRole("button", { name: "Remove Spreadsheet" })).toBeVisible();
+  await field.press("Backspace");
+  await expect(page.getByRole("button", { name: "Remove Spreadsheet" })).toHaveCount(0);
+  await field.fill("Track my hours");
+  await field.press("Enter");
+  await expect.poll(async () => (await asks(page)).at(-1)?.last).toBe("Track my hours");
+
+  // A template picks the kind and writes the prompt; you can still edit it.
+  await page.getByRole("button", { name: "Make", exact: true }).click();
+  await page.getByRole("button", { name: /^Pitch deck/ }).click();
+  await expect(page.getByRole("radio", { name: "Slides" })).toHaveAttribute("aria-checked", "true");
+  await expect(field).toHaveValue(/ten-slide pitch deck/);
+  await field.press("Enter");
+  await expect
+    .poll(async () => (await asks(page)).at(-1)?.last ?? "")
+    .toMatch(/^Make a slide deck: a ten-slide pitch deck/);
+
+  // Newest first; titles come from the thing itself, or from what you asked for.
+  await page.getByRole("button", { name: "Make", exact: true }).click();
+  await expect(page.locator(".duo-make-card strong")).toHaveText(["Pitch", "Track my hours", "Counter"]);
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await expect(page.locator(".duo-make-row")).toHaveCount(3);
+  await expect(page.locator(".duo-make-row").nth(1)).toContainText("csv");
+  await page.locator(".duo-make-row", { hasText: "Counter" }).click();
+  await expect(page.getByRole("dialog", { name: /Counter/ })).toBeVisible();
+});
+
 test("muting during a model turn keeps the microphone off after the reply", async ({ page }) => {
   await meet(page, { name: "Pip" });
   await page.evaluate(() => {
