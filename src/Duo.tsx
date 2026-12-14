@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  CornerDownLeft,
   CloudSun,
   Code2,
   CreditCard,
@@ -18,6 +19,7 @@ import {
   Laptop,
   Layers,
   LayoutGrid,
+  List,
   ListFilter,
   ListTodo,
   Mail,
@@ -27,13 +29,16 @@ import {
   Pencil,
   Phone,
   Plus,
+  Presentation,
   Radar,
   Repeat,
   Search,
   Square,
   Star,
   Sunrise,
+  Table2,
   Trash2,
+  Workflow,
   X,
 } from "lucide-react";
 import { Pet, type PetState } from "./Pet";
@@ -55,6 +60,7 @@ import {
   everyOptions,
   paused,
   ruleFor,
+  since,
   ruleLabels,
   stamp,
   visible,
@@ -471,9 +477,10 @@ function Companion(p: DuoProps & { duo: Duo }) {
             {view.kind === "tasks" ? (
               <Tasks {...p} now={now} />
             ) : view.kind === "make" ? (
-              <Outputs
+              <Make
                 {...p}
-                sessions={sessions}
+                now={now}
+                showEverything={() => setView({ kind: "everything" })}
                 openConversation={(id) => setView(id === "main" ? { kind: "everything" } : { kind: "channel", id })}
               />
             ) : (
@@ -723,49 +730,273 @@ function PetPicker({
 }
 
 /** The ongoing conversation, Duet style: dated cards, approvals and suggestions inline. */
-function Outputs(p: DuoProps & { duo: Duo; sessions: Thread[]; openConversation: (id: string) => void }) {
+/** What Make can build. Each kind says which block the companion answers with (see duoSystem). */
+const makeKinds = [
+  { id: "page", label: "Web page", icon: <Globe />, ask: "Make a web page" },
+  { id: "doc", label: "Document", icon: <FileText />, ask: "Write a document" },
+  { id: "slides", label: "Slides", icon: <Presentation />, ask: "Make a slide deck" },
+  { id: "sheet", label: "Spreadsheet", icon: <Table2 />, ask: "Make a spreadsheet" },
+  { id: "diagram", label: "Diagram", icon: <Workflow />, ask: "Draw a diagram" },
+] as const;
+type MakeKind = (typeof makeKinds)[number]["id"];
+const makeTemplates: { kind: MakeKind; title: string; detail: string; prompt: string }[] = [
+  {
+    kind: "page",
+    title: "Landing page",
+    detail: "A one-page site for a product or idea",
+    prompt: "a landing page for my project, with a hero, three features and a call to action",
+  },
+  {
+    kind: "doc",
+    title: "Project brief",
+    detail: "Goal, audience, milestones and open questions",
+    prompt: "a project brief with the goal, audience, deliverables, milestones and open questions",
+  },
+  {
+    kind: "slides",
+    title: "Pitch deck",
+    detail: "Ten slides from problem to ask",
+    prompt: "a ten-slide pitch deck: problem, solution, demo, market, traction, team and the ask",
+  },
+  {
+    kind: "sheet",
+    title: "Weekly planner",
+    detail: "Days, priorities and time blocks",
+    prompt: "a weekly planner with days, top priorities and time blocks",
+  },
+  {
+    kind: "diagram",
+    title: "Flowchart",
+    detail: "Steps and decisions of a process",
+    prompt: "a flowchart of how a pull request goes from opened to merged",
+  },
+  {
+    kind: "page",
+    title: "Dashboard",
+    detail: "Key numbers, a chart and a table",
+    prompt: "a dashboard page with four key numbers, a bar chart and a recent-activity table",
+  },
+];
+
+/** A name for something the companion made: its own heading or <title>, else what was asked for. */
+function makeTitle(artifact: Artifact, threads: Thread[]): string {
+  const text = (html: string) =>
+    html
+      .replace(/<[^>]*>/g, " ")
+      // Plain text only: drop any angle bracket a nested or broken tag left behind.
+      .replace(/[<>]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const own = /^(?:md|markdown)$/i.test(artifact.language)
+    ? /^#{1,2}\s+(.+)$/m.exec(artifact.content)?.[1]
+    : /^(?:html|svg)$/i.test(artifact.language)
+      ? text(
+          /<title[^>]*>([\s\S]*?)<\/title>/i.exec(artifact.content)?.[1] ??
+            /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(artifact.content)?.[1] ??
+            "",
+        )
+      : "";
+  if (own?.trim()) return own.trim().replace(/[*_`]/g, "");
+  const thread = threads.find((t) => t.id === artifact.thread);
+  const at = thread?.messages.findIndex((m) => artifact.id.startsWith(m.id + "-")) ?? -1;
+  const asked = thread?.messages
+    .slice(0, Math.max(0, at))
+    .reverse()
+    .find((m) => m.role === "user" && !m.hidden)?.content;
+  if (asked) {
+    const what = asked.replace(/^(?:make|write|draw|create|build)\b[^:]*:\s*/i, "").replace(/^(?:a|an|the)\s+/i, "");
+    const line = what.split("\n")[0].trim();
+    if (line) return (line[0].toUpperCase() + line.slice(1)).slice(0, 60);
+  }
+  return artifact.title;
+}
+
+/** Make: describe a thing and the companion builds it; what it made sits under Recent. */
+function Make(
+  p: DuoProps & { duo: Duo; now: number; openConversation: (id: string) => void; showEverything: () => void },
+) {
+  const [kind, setKind] = useState<MakeKind | null>("page");
+  const [draft, setDraft] = useState("");
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const [all, setAll] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
   const items = artifacts(p.threads.filter((thread) => (thread.duo || thread.duoTask) && !thread.incognito))
-    .map((artifact) => {
-      const heading = /^(?:md|markdown)$/i.test(artifact.language)
-        ? /^#\s+(.+)$/m.exec(artifact.content)?.[1]
-        : undefined;
-      return heading ? { ...artifact, title: heading } : artifact;
-    })
+    .map((artifact) => ({
+      ...artifact,
+      title: makeTitle(artifact, p.threads),
+      // When the reply that made it arrived, not when its conversation began.
+      date:
+        p.threads.find((t) => t.id === artifact.thread)?.messages.find((m) => artifact.id.startsWith(m.id + "-"))?.at ??
+        artifact.date,
+    }))
     .sort((a, b) => b.date - a.date);
+  const shown = all ? items : items.slice(0, 8);
+  const picked = makeKinds.find((k) => k.id === kind);
+  const submit = () => {
+    const text = draft.trim();
+    if (!text) return;
+    setDraft("");
+    p.showEverything();
+    void p.say(picked ? `${picked.ask}: ${text}` : text);
+  };
+  const open = (artifact: Artifact) =>
+    p.openArtifact(artifact, () => {
+      const channel = p.threads.find((thread) => thread.id === artifact.thread)?.duo;
+      if (channel) p.openConversation(channel);
+      else p.openThread(artifact.thread);
+    });
   return (
-    <section className="duo-make">
-      <h1>Make</h1>
-      {!items.length && !p.sessions.length && (
-        <p className="muted">Ask {p.duo.name} to create a document or start work in a project.</p>
-      )}
-      {items.length > 0 && (
-        <div className="cards project-cards">
-          {items.map((artifact) => (
+    <section className="duo-make" aria-label="Make">
+      <div className="duo-make-hero">
+        <h1>Make something that works for you</h1>
+        <form
+          className="duo-make-prompt"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          {picked && (
+            <span className="duo-make-chip">
+              {picked.icon}
+              {picked.label}
+              <button
+                type="button"
+                aria-label={"Remove " + picked.label}
+                onClick={() => {
+                  setKind(null);
+                  field.current?.focus();
+                }}
+              >
+                <X />
+              </button>
+            </span>
+          )}
+          <input
+            ref={field}
+            aria-label="Describe what to build"
+            placeholder="Describe what to build"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === "Backspace" && !draft && setKind(null)}
+          />
+          <button className="duo-make-go" aria-label="Build it" disabled={!draft.trim()}>
+            <CornerDownLeft />
+          </button>
+        </form>
+        <div className="duo-make-kinds" role="radiogroup" aria-label="What to make">
+          {makeKinds.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              role="radio"
+              aria-checked={kind === k.id}
+              onClick={() => {
+                setKind(k.id);
+                field.current?.focus();
+              }}
+            >
+              {k.icon}
+              {k.label}
+            </button>
+          ))}
+        </div>
+        <div className="duo-make-art" aria-hidden>
+          <i className="a" />
+          <i className="b" />
+          <i className="c" />
+          <i className="d" />
+          <i className="e" />
+        </div>
+      </div>
+      <div className="duo-make-head">
+        <h2>Recent</h2>
+        {items.length > 0 && (
+          <>
+            <div className="duo-make-layout" role="group" aria-label="Layout">
+              <IconButton label="Grid" active={layout === "grid"} onClick={() => setLayout("grid")}>
+                <LayoutGrid />
+              </IconButton>
+              <IconButton label="List" active={layout === "list"} onClick={() => setLayout("list")}>
+                <List />
+              </IconButton>
+            </div>
+            {items.length > 8 && (
+              <button className="link" onClick={() => setAll(!all)}>
+                {all ? "Show less" : "See all"}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {!items.length ? (
+        <p className="duo-make-empty">Ask {p.duo.name} to create a document, page or deck and it shows up here.</p>
+      ) : layout === "grid" ? (
+        <div className="duo-make-grid">
+          {shown.map((artifact) => (
             <button
               key={artifact.id}
-              className="card artifact"
+              className="duo-make-card"
               aria-label={"Open " + artifact.title}
-              onClick={() =>
-                p.openArtifact(artifact, () => {
-                  const channel = p.threads.find((thread) => thread.id === artifact.thread)?.duo;
-                  if (channel) p.openConversation(channel);
-                  else p.openThread(artifact.thread);
-                })
-              }
+              onClick={() => open(artifact)}
             >
               <ArtifactThumb art={artifact} />
-              <h3>{artifact.title}</h3>
+              <strong>{artifact.title}</strong>
+              <small>Made {since(artifact.date, p.now)}</small>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="duo-make-list">
+          {shown.map((artifact) => (
+            <button
+              key={artifact.id}
+              className="duo-make-row"
+              aria-label={"Open " + artifact.title}
+              onClick={() => open(artifact)}
+            >
+              {/^(?:html|svg)$/i.test(artifact.language) ? (
+                <Globe />
+              ) : /^(?:csv|tsv)$/i.test(artifact.language) ? (
+                <Table2 />
+              ) : /^mermaid$/i.test(artifact.language) ? (
+                <Workflow />
+              ) : /^(?:md|markdown|text)$/i.test(artifact.language) ? (
+                <FileText />
+              ) : (
+                <Code2 />
+              )}
+              <strong>{artifact.title}</strong>
               <small>{artifact.language}</small>
+              <small>Made {since(artifact.date, p.now)}</small>
             </button>
           ))}
         </div>
       )}
-      {p.sessions.length > 0 && <h2>Coding sessions</h2>}
-      {p.sessions.map((thread) => (
-        <button key={thread.id} className="duo-output" onClick={() => p.openThread(thread.id)}>
-          <Code2 /> {thread.title}
-        </button>
-      ))}
+      <h2>Start from a template</h2>
+      <div className="duo-make-templates">
+        {makeTemplates.map((t) => {
+          const k = makeKinds.find((x) => x.id === t.kind)!;
+          return (
+            <button
+              key={t.title}
+              className={"duo-make-template " + t.kind}
+              onClick={() => {
+                setKind(t.kind);
+                setDraft(t.prompt);
+                field.current?.focus();
+                field.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+              }}
+            >
+              <span className="duo-make-template-art" aria-hidden>
+                {k.icon}
+              </span>
+              <strong>{t.title}</strong>
+              <small>{t.detail}</small>
+            </button>
+          );
+        })}
+      </div>
     </section>
   );
 }

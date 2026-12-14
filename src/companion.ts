@@ -188,6 +188,7 @@ export function duoSystem(
       rules,
     '- <duo-code project="folder name" title="Short title">Instructions for a coding agent.</duo-code> starts a coding session in one of their projects.',
     "- <duo-note>A lasting fact about them or their work.</duo-note> saves to your notes.",
+    "When they ask you to make something (a web page, document, slides, spreadsheet or diagram), reply with the finished thing in one fenced block: html for pages and slides (one self-contained file), markdown for documents, csv for spreadsheets, mermaid for diagrams. Ditto shows it on their Make page.",
     '- <duo-done task="task id">What you did and the result.</duo-done> marks a task done.',
     "Messages that start with [check-in], [briefing], [task] or [approved] come from Ditto, not from them. For [check-in]: look at their connected apps and open tasks, and tell them only what is new and needs them, in a few lines. If nothing does, reply with exactly " +
       NOTHING +
@@ -333,3 +334,22 @@ export const everyOptions = [
   { minutes: 1440, label: "Every day" },
   { minutes: 10080, label: "Every week" },
 ];
+
+/** "just now", "5 min ago", "3 days ago", "last wk", "2 mo ago": how long since, the way Make shows it. */
+export function since(at: number, now = Date.now()): string {
+  const m = Math.max(0, Math.round((now - at) / 60_000));
+  if (m < 1) return "just now";
+  if (m < 60) return m + " min ago";
+  const h = Math.round(m / 60);
+  if (h < 24) return h + (h === 1 ? " hr ago" : " hrs ago");
+  const d = Math.round(h / 24);
+  if (d === 1) return "yesterday";
+  if (d < 7) return d + " days ago";
+  if (d < 14) return "last wk";
+  if (d < 31) return Math.round(d / 7) + " wks ago";
+  const mo = Math.round(d / 30);
+  if (mo <= 1) return "last mo";
+  if (mo < 12) return mo + " mo ago";
+  const y = Math.round(d / 365);
+  return y <= 1 ? "last yr" : y + " yrs ago";
+}
