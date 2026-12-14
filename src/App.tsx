@@ -6310,9 +6310,6 @@ export function App({
                 <PanelRight />
               </IconButton>
             )}
-            <IconButton label="Open settings" onClick={() => settings()}>
-              <Settings2 />
-            </IconButton>
           </header>
         )}
         <div className="work-area" style={{ "--panel-width": panelWidth + "px" } as React.CSSProperties}>
@@ -8531,7 +8528,11 @@ export function App({
           );
         })()}
       {dialog === "delete-thread" && picked && (
-        <Modal title={picked.mode === "chat" ? "Delete chat?" : "Delete session?"} close={() => setDialog(null)}>
+        <Modal
+          confirm
+          title={picked.mode === "chat" ? "Delete chat?" : "Delete session?"}
+          close={() => setDialog(null)}
+        >
           <div className="form">
             <p className="confirm-text">
               <strong>{picked.title}</strong> and its messages will be permanently deleted from Ditto. This can't be
@@ -8546,7 +8547,7 @@ export function App({
               <button onClick={() => setDialog(null)}>Cancel</button>
               <button
                 className="danger"
-                autoFocus
+                data-autofocus
                 onClick={() => {
                   forgetCloud([picked.id]);
                   update((a) => ({
@@ -8565,7 +8566,7 @@ export function App({
         </Modal>
       )}
       {dialog === "delete-threads" && chosen.length > 0 && (
-        <Modal title={"Delete " + chosen.length + " sessions?"} close={() => setDialog(null)}>
+        <Modal confirm title={"Delete " + chosen.length + " sessions?"} close={() => setDialog(null)}>
           <div className="form">
             <p className="confirm-text">
               <strong>{chosen.length} sessions</strong> and their messages will be permanently deleted from Ditto. This
@@ -8575,7 +8576,7 @@ export function App({
               <button onClick={() => setDialog(null)}>Cancel</button>
               <button
                 className="danger"
-                autoFocus
+                data-autofocus
                 onClick={() => {
                   const ids = chosen;
                   forgetCloud(ids);

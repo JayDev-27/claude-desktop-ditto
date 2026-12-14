@@ -210,6 +210,7 @@ export function History({
       </div>
       {confirm && (
         <Modal
+          confirm
           title={picked.length === 1 ? "Delete chat?" : "Delete " + picked.length + " chats?"}
           close={() => setConfirm(false)}
         >
@@ -222,7 +223,7 @@ export function History({
               <button onClick={() => setConfirm(false)}>Cancel</button>
               <button
                 className="danger"
-                autoFocus
+                data-autofocus
                 onClick={() => {
                   remove(picked);
                   setConfirm(false);

@@ -286,22 +286,44 @@ export function Modal({
   close,
   children,
   wide = false,
+  confirm = false,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
   wide?: boolean;
+  /** A yes-or-no question, like Claude's "Delete chat?": a title and buttons, no close button or divider. */
+  confirm?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current;
+    // A button the dialog focused itself (autoFocus) keeps focus; otherwise
+    // showModal would move it to the close button and draw its focus ring.
+    const wanted = document.activeElement;
     if (el && !el.open) el.showModal();
-    return () => el?.close();
+    const marked = el?.querySelector<HTMLElement>("[data-autofocus]");
+    if (marked) marked.focus();
+    else if (el && wanted instanceof HTMLElement && el.contains(wanted)) wanted.focus();
+    else if (el && document.activeElement?.closest(".modal-head")) el.focus();
+    // A menu that opened this dialog hands focus back to its button as it
+    // closes; bring it back inside on the next frame.
+    const back = requestAnimationFrame(() => {
+      if (!el || el.contains(document.activeElement)) return;
+      if (marked) marked.focus();
+      else if (wanted instanceof HTMLElement && el.contains(wanted)) wanted.focus();
+      else el.focus();
+    });
+    return () => {
+      cancelAnimationFrame(back);
+      el?.close();
+    };
   }, []);
   return (
     <dialog
       ref={ref}
-      className={"modal" + (wide ? " wide" : "")}
+      className={"modal" + (wide ? " wide" : "") + (confirm ? " confirm" : "")}
+      tabIndex={-1}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
@@ -314,12 +336,16 @@ export function Modal({
         }
       }}
     >
-      <div className="modal-head">
-        <strong>{title}</strong>
-        <IconButton label="Close dialog" onClick={close}>
-          <X />
-        </IconButton>
-      </div>
+      {confirm ? (
+        <h2 className="modal-title">{title}</h2>
+      ) : (
+        <div className="modal-head">
+          <strong>{title}</strong>
+          <IconButton label="Close dialog" onClick={close}>
+            <X />
+          </IconButton>
+        </div>
+      )}
       {children}
     </dialog>
   );

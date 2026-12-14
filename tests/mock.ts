@@ -1189,3 +1189,8 @@ export async function workspace(page: Page) {
   });
   await page.goto("/");
 }
+
+/** Opens Settings the way Claude does from the keyboard: ⌘, from the app menu. */
+export async function openSettings(page: Page) {
+  await page.evaluate(() => (window as any).fire("menu-action", { id: "settings", to: "main" }));
+}

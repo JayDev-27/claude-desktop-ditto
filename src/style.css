@@ -12069,3 +12069,73 @@ button.duo-activity:hover {
   color: #4a8ff7;
   flex: none;
 }
+
+/* Claude's confirmations: a title, a sentence, Cancel and a red Delete; no close button or divider. */
+.modal.confirm {
+  width: min(440px, 92vw);
+  border-radius: 16px;
+  padding: 22px 24px 20px;
+}
+.modal.confirm .modal-title {
+  margin: 0 0 10px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.modal.confirm .form {
+  padding: 0;
+  gap: 22px;
+}
+.modal.confirm .confirm-text {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.modal.confirm .actions {
+  gap: 8px;
+}
+.modal.confirm .actions button {
+  height: 34px;
+  padding: 0 15px;
+  border-radius: 9px;
+  font-weight: 500;
+}
+.modal.confirm .form .actions button:not(.danger):not(.plain) {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.modal.confirm .form .actions button:not(.danger):not(.plain):hover {
+  background: var(--hover);
+}
+.modal.confirm .form .actions button.danger:not(.plain) {
+  background: #c4473a;
+  border: 1px solid transparent;
+  color: #fff;
+}
+.modal.confirm .form .actions button.danger:not(.plain):hover {
+  background: #d45446;
+}
+.modal.confirm .actions button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+/* Claude's Chat/Code switch: two wider segments in a dark rounded track. */
+.title-row .title-modes {
+  padding: 3px;
+  border-radius: 10px;
+  margin-left: 8px;
+}
+.title-row .title-modes .iconbutton {
+  width: 33px;
+  height: 25px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.title-row .title-modes .iconbutton svg {
+  width: 17px;
+  height: 17px;
+}
+.modal:focus {
+  outline: none;
+}

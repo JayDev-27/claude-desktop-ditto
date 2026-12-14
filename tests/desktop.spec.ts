@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import zlib from "node:zlib";
-import { onEngine, openWorkspacePage, setEngine, workspace } from "./mock";
+import { onEngine, openWorkspacePage, setEngine, workspace, openSettings } from "./mock";
 
 // Exercise the renderer through its normal controls. Native provider, filesystem,
 // MCP, and terminal checks run separately on macOS.
@@ -29,7 +29,7 @@ test("conversation survives restart, can be found, pinned, archived and restored
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Options for Show a greeting" }).first().click();
   await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Archived chats", exact: true }).click();
   await page.getByRole("button", { name: "Unarchive", exact: true }).click();
   await expect(page.getByText("No archived chats.")).toBeVisible();
@@ -70,7 +70,7 @@ test("skills, artifacts, appearance and pets are accessible from the workspace",
   await page.getByRole("button", { name: /python/i }).click();
   await expect(page.getByRole("dialog").locator(".artifact-code code")).toContainText("Hello, Ditto!");
   await page.getByRole("button", { name: "Close dialog" }).click();
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
   await page.getByRole("button", { name: "ember", exact: true }).click();
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
@@ -101,7 +101,7 @@ test("Codex receives a plan-mode session and a user approval", async ({ page }) 
 });
 test("switching an open companion updates the floating window", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
   await page.getByRole("button", { name: "miso", exact: true }).click();
   await page.getByRole("button", { name: "Pop out" }).click();
@@ -211,7 +211,7 @@ test("Code homepage supports narrow windows, project navigation and persistent p
   await mouseButton(4);
   await expect(page.getByRole("heading", { name: /Scheduled/i }).first()).toBeVisible();
   await button("Go back").click();
-  await button("Open settings").click();
+  await openSettings(page);
   await button("Appearance").click();
   await page.getByLabel("Interface font").selectOption("serif");
   await page.getByLabel("Response font").selectOption("mono");
@@ -730,7 +730,7 @@ test("Research searches the web, reads pages and answers with sources", async ({
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeEnabled();
 
   // A Brave Search key can be saved in Settings.
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
   await page.getByRole("textbox", { name: "Brave Search API key" }).fill("brave-test-key");
   await page.getByRole("button", { name: "Save search key" }).click();
@@ -935,7 +935,7 @@ test("plugins page lists Claude Code plugins and toggles them", async ({ page })
 
 test("pets follow the Codex atlas rows for each workspace state", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
   await page.getByRole("button", { name: "miso", exact: true }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
@@ -980,7 +980,7 @@ test("pets follow the Codex atlas rows for each workspace state", async ({ page 
 
 test("imported Codex v2 pet sheets animate only the frames each row defines", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
   const input = page.locator(".pet-import input[type=file]");
   await input.evaluate(async (el: HTMLInputElement) => {
@@ -1049,7 +1049,7 @@ test("sidebar and side panel columns resize in every mode", async ({ page }) => 
 test("built-in pets type on a laptop in Code and cook in Chat", async ({ page }) => {
   await onEngine(page, "claude");
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
   await page.getByRole("button", { name: "ember", exact: true }).click();
   const preview = page.locator(".pet-preview .pet");
@@ -1136,6 +1136,9 @@ test("session menu renames, marks unread, forks and deletes like Claude", async 
   await page.getByRole("menuitem", { name: "Delete" }).click();
   const confirm = page.getByRole("dialog", { name: "Delete chat?" });
   await expect(confirm).toContainText("can't be undone");
+  // Like Claude's: no close button, and Delete (not the dialog's X) has focus.
+  await expect(confirm.getByRole("button", { name: "Close dialog" })).toHaveCount(0);
+  await expect(confirm.getByRole("button", { name: "Delete" })).toBeFocused();
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(fork).toBeVisible();
   await fork.click({ button: "right" });
@@ -1182,8 +1185,8 @@ test("permission and model pickers are menus with keyboard shortcuts", async ({ 
   await page.keyboard.press("2");
   await expect(page.getByRole("button", { name: "Accept edits", exact: true })).toBeVisible();
   // Bypass appears only after enabling it in settings.
-  await page.getByRole("button", { name: "Open settings" }).click();
-  await page.getByRole("button", { name: "Code", exact: true }).last().click();
+  await openSettings(page);
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Code", exact: true }).click();
   await expect(page.getByRole("radio", { name: /^Claude Code Your skills/ })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("radiogroup", { name: "Coding harness" }).getByRole("radio")).toHaveCount(5);
   await page.getByRole("switch", { name: "Allow bypass permissions mode" }).click();
@@ -1594,7 +1597,7 @@ test("the interface uses the system font by default, and Figtree loads when chos
   await workspace(page);
   const font = () => page.evaluate(() => getComputedStyle(document.documentElement).fontFamily);
   expect(await font()).toMatch(/^ui-sans-serif/);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await page.getByLabel("Interface font").selectOption("figtree");
   await expect.poll(font).toContain("Figtree");
@@ -1718,8 +1721,8 @@ test("the Code model menu offers signed-in Codex models and custom models", asyn
 
 test("Settings → Code installs and signs in to the harnesses", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
-  await page.getByRole("button", { name: "Code", exact: true }).last().click();
+  await openSettings(page);
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Code", exact: true }).click();
   await expect(page.getByText("2.1.337 (Claude Code) · signed in")).toBeVisible();
   // The five harnesses, OpenCode first and the default.
   await expect(page.getByRole("radiogroup", { name: "Coding harness" }).getByRole("radio")).toHaveText([
@@ -2219,7 +2222,7 @@ test("Mermaid blocks draw as diagrams, keys are masked and triple-click selects 
 
 test("Settings shows disk use, frees space and turns shortcuts off", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Device storage", exact: true }).click();
   const disk = page.getByRole("region", { name: "Disk use" });
   await expect(disk).toContainText("5.0 MB");
@@ -2245,7 +2248,7 @@ test("Settings shows disk use, frees space and turns shortcuts off", async ({ pa
   await page.waitForTimeout(300);
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toHaveCount(0);
   // Menu keys and ⌥Space are switched off natively.
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Keyboard shortcuts", exact: true }).click();
   await page.getByRole("switch", { name: "New session shortcut" }).click();
   await page.getByRole("switch", { name: "Quick entry (from any app) shortcut" }).click();
@@ -2254,7 +2257,7 @@ test("Settings shows disk use, frees space and turns shortcuts off", async ({ pa
     .toEqual(["shortcuts", "new", "quick-entry"]);
   await page.keyboard.press("Escape");
   // Restore defaults brings it back.
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Keyboard shortcuts", exact: true }).click();
   await page.getByRole("button", { name: "Restore", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -2944,7 +2947,7 @@ test("Appearance has a code font, Increase contrast and scroll-on-send", async (
     page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--muted").trim());
   const before = await muted();
 
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await page.getByRole("combobox", { name: "Code font" }).selectOption("menlo");
   await page.getByRole("switch", { name: "Increase contrast" }).click();
@@ -3004,7 +3007,7 @@ test("code blocks are syntax highlighted, with a Code colours setting", async ({
   const ditto = await colour();
   expect(ditto).not.toBe(text);
 
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await page.getByRole("combobox", { name: "Code colours" }).selectOption("github");
   await expect(page.locator("html")).toHaveAttribute("data-code-theme", "github");
@@ -3026,7 +3029,7 @@ test("notifications can be chosen per event: finished, error and approval", asyn
   await page.waitForTimeout(300);
   await setEngine(page, "codex");
 
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Notifications", exact: true }).click();
   const events = page.getByRole("group", { name: "Notify me when a session" });
   await expect(events.getByRole("switch")).toHaveCount(3);
@@ -3052,7 +3055,7 @@ test("notifications can be chosen per event: finished, error and approval", asyn
 
 test("Chrome control pairs the extension and adds a connector", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
   await expect(page.getByLabel("Chrome connection")).toHaveText("Not connected");
   await page.getByRole("button", { name: "Set up" }).click();
@@ -3075,7 +3078,7 @@ test("email notifications go through Mail once you've been away", async ({ page 
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await page.waitForTimeout(300);
   await setEngine(page, "codex");
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Notifications", exact: true }).click();
   await page.getByRole("switch", { name: "Email notifications" }).click();
   const address = page.getByRole("textbox", { name: "Email address" });
@@ -3159,7 +3162,7 @@ test("On Windows the browser tab and test email say what Ditto could do", async 
   await page.evaluate(() => {
     (window as any).emailReply = "Opened an email to ada@example.com in your mail app. Send it from there.";
   });
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Notifications", exact: true }).click();
   await page.getByRole("switch", { name: "Email notifications" }).click();
   await page.getByRole("textbox", { name: "Email address" }).fill("ada@example.com");
@@ -3188,7 +3191,7 @@ test("Keep awake holds off sleep only while a session runs, and only when turned
   expect(await calls()).not.toContain(true);
   await stop.click();
 
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
   await page.getByRole("switch", { name: "Keep awake while a session runs" }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
@@ -3203,7 +3206,7 @@ test("Keep awake holds off sleep only while a session runs, and only when turned
 
 test("Open at login reads and writes the login item", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
   const toggle = page.getByRole("switch", { name: "Open at login" });
   await expect(toggle).toHaveAttribute("aria-checked", "false");
@@ -3220,7 +3223,7 @@ test("Show in menu bar is on by default and can be turned off", async ({ page })
   const calls = () => page.evaluate(() => (window as any).menuBar ?? []);
   // On by default, like Claude: the icon is added at start.
   await expect.poll(async () => (await calls()).at(-1)).toBe(true);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
   const toggle = page.getByRole("switch", { name: "Show in menu bar" });
   await expect(toggle).toHaveAttribute("aria-checked", "true");
@@ -3247,7 +3250,7 @@ test("Bounce Dock icon asks for attention on approvals only when turned on", asy
   await page.getByRole("button", { name: "Allow once" }).click();
   await expect(page.getByText("Codex finished.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Notifications", exact: true }).click();
   await page.getByRole("switch", { name: "Bounce Dock icon for approvals" }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
@@ -3317,7 +3320,7 @@ test("Downloads: ask each time, or save straight to a chosen folder", async ({ p
   await exportIt();
   await expect.poll(() => page.evaluate(() => (window as any).saveDialogs ?? [])).toEqual(["Show a greeting.md"]);
 
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
   await page.getByRole("combobox", { name: "Downloads" }).selectOption("folder");
   await expect(page.getByText("Download folder")).toBeVisible();
@@ -3352,7 +3355,7 @@ test("Open links in sends chat links to the chosen browser", async ({ page }) =>
   await page.getByRole("link", { name: "the docs" }).click();
   await expect.poll(links).toEqual([{ url: "https://example.com/docs", browser: null }]);
 
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
   const choice = page.getByRole("combobox", { name: "Open links in" });
   await expect(choice.locator("option")).toHaveText(["Default browser", "Safari", "Google Chrome", "Firefox"]);
@@ -3371,7 +3374,7 @@ test("Break reminder suggests a break after active time, and can snooze", async 
   await page.clock.install();
   await workspace(page);
   await page.evaluate(() => (document.hasFocus = () => true));
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Wellbeing", exact: true }).click();
   await page.getByRole("combobox", { name: "Break reminder" }).selectOption("30");
   await page.getByRole("button", { name: "Close dialog" }).click();
@@ -3410,7 +3413,7 @@ test("Daily limit says once a day when today's active time reaches it", async ({
   );
   await workspace(page);
   await page.evaluate(() => (document.hasFocus = () => true));
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Wellbeing", exact: true }).click();
   await expect(page.getByText("Today so far: 58 minutes.")).toBeVisible();
   await page.getByRole("combobox", { name: "Daily limit" }).selectOption("60");
@@ -3483,7 +3486,7 @@ test("Wellbeing: Reflect recaps your chats and quiet hours pause notifications",
     localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
   });
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Wellbeing", exact: true }).click();
   const recap = page.getByRole("region", { name: "Reflect" });
   // Past month: three chats (not incognito, not April), five messages on four days.
@@ -3582,7 +3585,7 @@ test("Memory: Remember this, edit in Settings, and send with chats", async ({ pa
   await page.locator("article.message.user").hover();
   await page.getByRole("button", { name: "Remember this" }).click();
 
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Your Ditto", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Memory 1" })).toHaveValue("Show a greeting");
   await expect(page.getByRole("textbox", { name: "Memory 2" })).toHaveCount(0);
@@ -3598,7 +3601,7 @@ test("Memory: Remember this, edit in Settings, and send with chats", async ({ pa
   expect(await system()).not.toContain("- Show a greeting");
 
   // Turning memory off leaves it out.
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Your Ditto", exact: true }).click();
   await page.getByRole("switch", { name: "Use memory" }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
@@ -3623,7 +3626,7 @@ test("Remember automatically saves facts the model marks, hidden from the reply"
   expect(await system()).not.toContain("<remember>");
   expect(await memory()).toEqual([]);
 
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Your Ditto", exact: true }).click();
   await page.getByRole("switch", { name: "Remember automatically" }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
@@ -3729,7 +3732,7 @@ test("Read aloud speaks replies in the chosen female or male voice", async ({ pa
   await expect(page.getByRole("button", { name: "Read aloud" })).toBeVisible();
 
   // Male voice, faster.
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
   await expect(page.getByText("Ava (Premium), a Mac system voice.")).toBeVisible();
   await page.getByRole("combobox", { name: "Read-aloud voice" }).selectOption("male");
@@ -3782,7 +3785,7 @@ test("Natural voices download once and then read replies on this Mac", async ({ 
       return new Float32Array(2400).buffer;
     };
   });
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
   await expect(page.getByText("A one-time 92 MB download", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Download" }).click();
@@ -3816,7 +3819,7 @@ test("Natural voices download once and then read replies on this Mac", async ({ 
   expect(await page.evaluate(() => (window as any).spoken.filter((t: string) => t.trim()))).toEqual([]);
 
   // Removing the model falls back to the Mac's voice.
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
   await page.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByRole("button", { name: "Download" })).toBeVisible();
@@ -4456,7 +4459,7 @@ test("Artifact cards show a picture of each artifact and when it was edited, lik
 test("Settings has Capabilities, like Claude's, and it shares switches with the + menu", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Capabilities", exact: true }).click();
   const web = page.getByRole("switch", { name: "Web search" });
   await expect(web).toHaveAttribute("aria-checked", "false");
@@ -4625,7 +4628,7 @@ test("Settings opens as a centred panel in Code too, like Claude's, never the wh
   await page.setViewportSize({ width: 1440, height: 900 });
   await workspace(page);
   await page.getByRole("button", { name: "Code", exact: true }).first().click();
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   const box = (await page.getByRole("dialog", { name: "Settings" }).boundingBox())!;
   expect(box.x).toBeGreaterThan(40);
   expect(box.y).toBeGreaterThan(20);
@@ -4636,8 +4639,8 @@ test("Settings opens as a centred panel in Code too, like Claude's, never the wh
 
 test("Settings → Code starts with Claude's Your setup rows and sets the default transcript view", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
-  await page.getByRole("button", { name: "Code", exact: true }).last().click();
+  await openSettings(page);
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Code", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog.getByRole("heading", { name: "Your setup" })).toBeVisible();
   await expect(dialog.locator(".row-badge", { hasText: "Local only" })).toHaveCount(3);
@@ -4654,7 +4657,7 @@ test("Settings → Code starts with Claude's Your setup rows and sets the defaul
   // Code theme and font goes to Appearance; Personal instructions to Personalization.
   await dialog.getByRole("button", { name: "Open Appearance" }).click();
   await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeVisible();
-  await page.getByRole("button", { name: "Code", exact: true }).last().click();
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Code", exact: true }).click();
   await dialog.locator(".row", { hasText: "Personal instructions" }).getByRole("button", { name: "Edit" }).click();
   await expect(dialog.getByRole("heading", { name: "Your Ditto", level: 2 })).toBeVisible();
   // Notifications have their own section, like Claude's.
@@ -4702,7 +4705,7 @@ test("Create a pet: the chat model designs it from a description and reference i
   page,
 }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
   await page.getByRole("button", { name: "Create a pet" }).click();
   const maker = page.getByRole("region", { name: "Create a pet" });
@@ -4771,7 +4774,7 @@ test("Create a pet: the chat model designs it from a description and reference i
   await expect(page.locator(".workspace-pet .pet")).toHaveAttribute("aria-label", "Play with Pippa");
 
   // Edit it again, then delete it.
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
   await page.getByRole("button", { name: "Edit pet" }).click();
   const edit = page.getByRole("region", { name: "Edit pet" });
@@ -4784,7 +4787,7 @@ test("Create a pet: the chat model designs it from a description and reference i
 
 test("Create a pet explains a reply that isn't a design", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
   await page.getByRole("button", { name: "Create a pet" }).click();
   const maker = page.getByRole("region", { name: "Create a pet" });
@@ -4858,7 +4861,7 @@ test("Remote Control shares a session with your phone: pair by code, read along,
   await expect.poll(async () => (await w()).remoteStops).toBe(stops + 1);
 
   // Or share every session from Settings.
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
   await page.getByRole("switch", { name: "Remote Control for all sessions" }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
@@ -4871,7 +4874,7 @@ test("Remote Control: approve a tool and stop a session from the phone", async (
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await page.waitForTimeout(300);
   await setEngine(page, "codex");
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
   await page.getByRole("switch", { name: "Remote Control for all sessions" }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
@@ -4911,7 +4914,7 @@ test("Cloud sessions on your SSH server: set it up, start a session there, read 
   await page.waitForTimeout(300);
 
   // Settings → Cloud offers the hosts in ~/.ssh/config and checks each one.
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Cloud", exact: true }).click();
   const known = page.getByLabel("Hosts in your SSH config");
   await known.getByRole("button", { name: "devbox" }).click();
@@ -4986,7 +4989,7 @@ test("Cloud sessions in a Codespace run Codex in its repository", async ({ page 
   await workspace(page);
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await page.waitForTimeout(300);
-  await page.getByRole("button", { name: "Open settings" }).click();
+  await openSettings(page);
   await page.getByRole("button", { name: "Cloud", exact: true }).click();
   await page.getByRole("combobox", { name: "Cloud agent" }).selectOption("codex");
   await page.getByRole("button", { name: "Find Codespaces" }).click();
@@ -5216,8 +5219,8 @@ test("Restore code puts the project back to before a message, as in Claude's che
 
 test("Output style and Fast mode in Code settings go to Claude Code turns", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
-  await page.getByRole("button", { name: "Code", exact: true }).last().click();
+  await openSettings(page);
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Code", exact: true }).click();
   await page.getByRole("combobox", { name: "Output style" }).selectOption("Learning");
   await page.getByRole("switch", { name: "Fast mode" }).click();
   await expect
@@ -5324,7 +5327,7 @@ test("A reply's next-step block shows as Claude's end-of-turn box, and its butto
 
 test("provider save feedback stays with the controls after changing the model", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings", exact: true }).click();
+  await openSettings(page);
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await settings.getByRole("button", { name: "Providers", exact: true }).click();
   await settings.getByRole("combobox", { name: "Provider", exact: true }).selectOption("free");
