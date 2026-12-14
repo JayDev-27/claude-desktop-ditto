@@ -26,20 +26,37 @@ test("Chat shows Claude's destinations, with Cowork inside it, and Companion", a
   await expect(page.getByRole("button", { name: "Open settings", exact: true })).toHaveCount(0);
 });
 
-test("Claude Code shows three primary entries and hides them on collapse", async ({ page }) => {
+test("Claude Code's sidebar matches Claude's: Projects is Beta, Scheduled and Explore wait under More", async ({
+  page,
+}) => {
   await workspace(page);
   const primary = page.locator(".sidebar nav button");
-  await expect(primary).toHaveText(["New session", "Scheduled", "Customize"]);
-  await primary.filter({ hasText: /^Customize$/ }).click();
-  await expect(page.getByRole("heading", { name: "Plugins" })).toBeVisible();
-  await primary.filter({ hasText: /^Scheduled$/ }).click();
+  await expect(primary).toHaveText(["New", "Search", "ProjectsBeta", "Your library", "Plugins", "More"]);
+  // More holds Scheduled and Explore, then Edit sidebar.
+  await primary.filter({ hasText: /^More$/ }).click();
+  const more = page.getByRole("menu", { name: "More" });
+  await expect(more.getByRole("menuitem")).toHaveText(["Scheduled", "ExploreBeta", "Edit sidebar…"]);
+  await more.getByRole("menuitem", { name: "Scheduled" }).click();
   await expect(page.getByRole("heading", { name: "Scheduled", exact: true })).toBeVisible();
+  // The page you're on stays in the list while you're there.
+  await expect(primary.filter({ hasText: /^Scheduled$/ })).toBeVisible();
+  await primary.filter({ hasText: /^Plugins$/ }).click();
+  await expect(page.getByRole("heading", { name: "Plugins" })).toBeVisible();
+
+  // Edit sidebar keeps Code's choice apart from Chat's.
+  await primary.filter({ hasText: /^More$/ }).click();
+  await page.getByRole("menuitem", { name: "Edit sidebar…" }).click();
+  await page.getByRole("switch", { name: "Show Scheduled in the sidebar" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(primary.filter({ hasText: /^Scheduled$/ })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace")!).settings))
+    .toMatchObject({ codeSidebarHidden: ["explore"], sidebarHidden: [] });
 
   await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
   await expect(page.locator(".app > :is(.sidebar, .rail)")).toHaveCount(0);
   await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
-  await expect(primary).toHaveText(["New session", "Scheduled", "Customize"]);
-  await primary.filter({ hasText: /^New session$/ }).click();
+  await primary.filter({ hasText: /^New$/ }).click();
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
 });
 

@@ -193,7 +193,9 @@ test("Code homepage supports narrow windows, project navigation and persistent p
   expect(controls!.x + controls!.width).toBeLessThanOrEqual(740);
   await button("Sort projects").click();
   await button("Name (A to Z)").click();
-  await button("Scheduled").click();
+  // Claude Code keeps Scheduled under More.
+  await button("More").click();
+  await page.getByRole("menuitem", { name: "Scheduled" }).click();
   await button("Go back").click();
   await expect(page.locator("main > header").getByText("New session", { exact: true })).toBeVisible();
   await button("Go forward").click();
@@ -4430,7 +4432,8 @@ test("A starred project sits under Starred in Chat's sidebar, like Claude's", as
 });
 test("Empty Scheduled and Artifacts pages offer starting points, like Claude's", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Scheduled", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Scheduled" }).click();
   await page.getByRole("button", { name: "Weekly project summary" }).click();
   const form = page.getByRole("dialog", { name: "Schedule a task" });
   await expect(form.getByRole("textbox", { name: "Task name" })).toHaveValue("Weekly project summary");

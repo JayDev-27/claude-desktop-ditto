@@ -3,20 +3,11 @@ import type { Page } from "@playwright/test";
 /** Open a shared workspace page through the navigation in the current layout. */
 export async function openWorkspacePage(page: Page, name: "Search" | "Projects" | "Artifacts" | "Plugins") {
   await page.locator(".app").waitFor();
-  if (await page.locator(".app.claude-code").count()) {
-    if (name === "Plugins") {
-      await page.getByRole("button", { name: "Customize", exact: true }).click();
-    } else {
-      await page.getByRole("button", { name: "Workspace", exact: true }).click();
-      await page
-        .getByRole("menu", { name: "Workspace", exact: true })
-        .getByRole("menuitem", { name: name === "Artifacts" ? "Your library" : name, exact: true })
-        .click();
-    }
-    return;
-  }
+  // Chat and Claude Code share these sidebar places; Artifacts is called Your library, as in Claude.
   await page
-    .getByRole("button", { name: name === "Artifacts" ? "Your library" : name, exact: true })
+    .locator(".sidebar nav")
+    // Claude Code marks Projects as Beta, which joins its name.
+    .getByRole("button", { name: new RegExp("^" + (name === "Artifacts" ? "Your library" : name) + "( Beta)?$") })
     .first()
     .click();
 }

@@ -11381,3 +11381,25 @@ input.duo-identity-name {
   margin: 0 10px;
   padding: 4px 0 8px;
 }
+
+/* Claude Code's folder groups: a muted name with the chevron after it, and
+   their sessions at the same indent. */
+.claude-code .projectrow > button:first-child {
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.claude-code .projectrow > button:first-child .lucide-folder {
+  display: none;
+}
+.claude-code .projectrow > button:first-child :is(.lucide-chevron-down, .lucide-chevron-right) {
+  order: 2;
+  width: 13px;
+  height: 13px;
+}
+.claude-code .projectrow > button:first-child .project-status {
+  order: 3;
+}
+.claude-code .nested {
+  padding-left: 0;
+}

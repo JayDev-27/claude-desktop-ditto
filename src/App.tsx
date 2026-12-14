@@ -40,7 +40,6 @@ import remarkGfm from "remark-gfm";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  Briefcase,
   BriefcaseBusiness,
   Archive,
   ArrowDownToLine,
@@ -294,9 +293,16 @@ const chatNavItems = [
 ] as const;
 const fixedNav = ["search", "projects", "artifacts"];
 const navBadge: Record<string, string> = { explore: "Beta" };
+// Claude Code also marks Projects as Beta.
+const codeNavBadge: Record<string, string> = { projects: "Beta", explore: "Beta" };
+// Claude Code's sidebar: the same places as Chat, without the companion.
 const codeNavItems = [
+  ["search", "Search", Search],
+  ["projects", "Projects", Archive],
+  ["artifacts", "Your library", LibraryBig],
   ["scheduled", "Scheduled", Clock3],
-  ["plugins", "Customize", Briefcase],
+  ["explore", "Explore", PackageOpen],
+  ["plugins", "Plugins", Plug],
 ] as const;
 /** Claude's response styles; each adds an instruction to Chat's system prompt. */
 const DITTO_REPO = "https://github.com/JayDev-27/claude-desktop-ditto";
@@ -4747,18 +4753,20 @@ export function App({
       )}
     </>
   );
-  const hiddenNav = claudeCode ? [] : (s.settings.sidebarHidden ?? []).filter((k) => !fixedNav.includes(k));
+  const hiddenKey = claudeCode ? "codeSidebarHidden" : "sidebarHidden";
+  const hiddenNav = (s.settings[hiddenKey] ?? defaults.settings[hiddenKey]).filter((k) => !fixedNav.includes(k));
+  const badges = claudeCode ? codeNavBadge : navBadge;
   const allNavItems = claudeCode ? codeNavItems : chatNavItems;
   // The page you're on stays in the list even when it lives under More.
   const visibleNavItems = allNavItems.filter(([key]) => !hiddenNav.includes(key) || page === key);
   const moreNavItems = allNavItems.filter(([key]) => hiddenNav.includes(key) && page !== key);
-  const newSessionLabel = claudeCode ? "New session" : code ? "New chat" : "New";
+  const newSessionLabel = claudeCode ? "New" : code ? "New chat" : "New";
   const navLabel = (key: string, label: string) => (key === "duo" ? (s.duo?.name ?? label) : label);
   const openNavItem = (key: string) => (key === "plugins" && claudeCode ? openPlugins("all") : nav(key));
   const setNavHidden = (key: string, hidden: boolean) =>
     update((a) => {
-      const now = (a.settings.sidebarHidden ?? []).filter((k) => k !== key);
-      return { ...a, settings: { ...a.settings, sidebarHidden: hidden ? [...now, key] : now } };
+      const now = (a.settings[hiddenKey] ?? defaults.settings[hiddenKey]).filter((k) => k !== key);
+      return { ...a, settings: { ...a.settings, [hiddenKey]: hidden ? [...now, key] : now } };
     });
   /** Claude's More: the destinations you moved out of the list, then Edit sidebar. */
   const openMoreMenu = (el: HTMLElement) => {
@@ -4770,7 +4778,7 @@ export function App({
         ...moreNavItems.map(([key, label, Icon]) => ({
           label: navLabel(key, label),
           icon: <Icon />,
-          badge: navBadge[key],
+          badge: badges[key],
           onSelect: () => openNavItem(key),
         })),
         ...(moreNavItems.length ? (["separator"] as const) : []),
@@ -5722,14 +5730,10 @@ export function App({
                   <button
                     className={page === key ? "selected" : ""}
                     onClick={() => openNavItem(key)}
-                    onContextMenu={
-                      claudeCode
-                        ? undefined
-                        : (e) => {
-                            e.preventDefault();
-                            openNavContext(key, { x: e.clientX, y: e.clientY });
-                          }
-                    }
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      openNavContext(key, { x: e.clientX, y: e.clientY });
+                    }}
                   >
                     {key === "duo" && s.duo ? (
                       <span className="nav-pet" aria-hidden>
@@ -5739,7 +5743,7 @@ export function App({
                       <Icon />
                     )}
                     {navLabel(key, label)}
-                    {navBadge[key] && <span className="nav-beta">{navBadge[key]}</span>}
+                    {badges[key] && <span className="nav-beta">{badges[key]}</span>}
                     {key === "duo" && !!s.duo?.approvals.some((v) => v.status === "pending") && (
                       <i className="nav-badge" aria-label="Needs your OK" />
                     )}
@@ -5747,7 +5751,7 @@ export function App({
                 </div>
               ))}
               {/* Claude shows More only once something has been moved under it. */}
-              {!claudeCode && hiddenNav.length > 0 && (
+              {hiddenNav.length > 0 && (
                 <div className="navitem">
                   <button
                     aria-haspopup="menu"
@@ -6116,24 +6120,6 @@ export function App({
                 onClick={() => setInspector((v) => (v ? null : claudeCode ? "home" : "files"))}
               >
                 <PanelRight />
-              </IconButton>
-            )}
-            {claudeCode && (
-              <IconButton
-                label="Workspace"
-                onClick={(event) =>
-                  setMenu({
-                    anchor: anchorBelow(event.currentTarget, "end"),
-                    label: "Workspace",
-                    items: chatNavItems.slice(0, 3).map(([key, label, Icon]) => ({
-                      label,
-                      icon: <Icon />,
-                      onSelect: () => nav(key),
-                    })),
-                  })
-                }
-              >
-                <LayoutGrid />
               </IconButton>
             )}
             <IconButton label="Open settings" onClick={() => settings()}>
@@ -7888,15 +7874,15 @@ export function App({
               Choose what shows in the sidebar. Everything else stays under More.
             </p>
             <ul className="edit-sidebar" aria-label="Sidebar items">
-              {chatNavItems.map(([key, label, Icon]) => {
+              {allNavItems.map(([key, label, Icon]) => {
                 const fixed = fixedNav.includes(key);
-                const shown = fixed || !(s.settings.sidebarHidden ?? []).includes(key);
+                const shown = fixed || !hiddenNav.includes(key);
                 return (
                   <li key={key}>
                     <Icon />
                     <span>
                       {navLabel(key, label)}
-                      {navBadge[key] && <span className="nav-beta">{navBadge[key]}</span>}
+                      {badges[key] && <span className="nav-beta">{badges[key]}</span>}
                     </span>
                     {fixed ? (
                       <small>Always shown</small>
@@ -7917,7 +7903,7 @@ export function App({
                 onClick={() =>
                   update((a) => ({
                     ...a,
-                    settings: { ...a.settings, sidebarHidden: [...defaults.settings.sidebarHidden] },
+                    settings: { ...a.settings, [hiddenKey]: [...defaults.settings[hiddenKey]] },
                   }))
                 }
               >

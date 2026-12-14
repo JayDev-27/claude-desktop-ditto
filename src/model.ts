@@ -211,6 +211,8 @@ export type Settings = {
   sidebarWidth: number;
   /** Sidebar destinations kept under More instead of in the list, as in Claude. */
   sidebarHidden: string[];
+  /** Code's own choice, since Claude Code starts with Scheduled and Explore under More. */
+  codeSidebarHidden: string[];
   duoSidebarWidth: number;
   panelWidth: number;
   dismissedInstructions: string[];
@@ -375,6 +377,7 @@ export const defaults: Store = {
     sidebarWidth: 272,
     // Claude's chat sidebar shows every destination until you move some under More.
     sidebarHidden: [],
+    codeSidebarHidden: ["scheduled", "explore"],
     duoSidebarWidth: 218,
     panelWidth: 320,
     dismissedInstructions: [],
