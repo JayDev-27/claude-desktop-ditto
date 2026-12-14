@@ -799,6 +799,9 @@ dependencies = [
  "tokio-util",
  "url",
  "uuid",
+ "webview2-com",
+ "windows-core",
+ "wry",
  "zip",
 ]
 
