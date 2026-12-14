@@ -186,7 +186,7 @@ export async function workspace(page: Page) {
           };
         if (cmd === "send_email_notice") {
           (w.emails ||= []).push(a);
-          return null;
+          return w.emailReply ?? null;
         }
         if (cmd === "preview_html") {
           (w.previews ||= []).push(a.html);

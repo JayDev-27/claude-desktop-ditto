@@ -18,10 +18,14 @@ mod preview;
 mod provider;
 mod remote;
 mod simulator;
+#[cfg(any(target_os = "windows", test))]
+mod snip;
 mod terminal;
 mod tts;
 mod voice;
 mod web;
+#[cfg(target_os = "windows")]
+mod win;
 mod workspace;
 use tauri::{
     menu::{Menu, MenuItemBuilder, SubmenuBuilder},
@@ -318,9 +322,8 @@ $aumid = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershe
         Ok(())
     }
 }
-/// Arguments for sending a notice through the Mac's Mail app. The address,
-/// subject and body go in as script arguments, never into the script text.
-fn email_args(to: &str, subject: &str, body: &str) -> Result<Vec<String>, String> {
+/// The notice address, trimmed, if it looks like a single plain email address.
+fn email_address(to: &str) -> Result<&str, String> {
     let to = to.trim();
     let valid = to.len() <= 254
         && !to
@@ -335,6 +338,13 @@ fn email_args(to: &str, subject: &str, body: &str) -> Result<Vec<String>, String
     if !valid {
         return Err("Enter a valid email address.".into());
     }
+    Ok(to)
+}
+/// Arguments for sending a notice through the Mac's Mail app. The address,
+/// subject and body go in as script arguments, never into the script text.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn email_args(to: &str, subject: &str, body: &str) -> Result<Vec<String>, String> {
+    let to = email_address(to)?;
     let clip = |s: &str, n: usize| s.chars().take(n).collect::<String>();
     let mut args: Vec<String> = [
         "on run argv",
@@ -351,19 +361,61 @@ fn email_args(to: &str, subject: &str, body: &str) -> Result<Vec<String>, String
     args.extend([to.to_string(), clip(subject, 200), clip(body, 4000)]);
     Ok(args)
 }
-/// Emails a session notice to the user's own address through Mail (Settings → General).
+/// A mailto: link for a notice (RFC 6068). Everything but unreserved characters
+/// is percent-encoded and lines end in CRLF. Mail apps cut long links, so the
+/// body is kept to about 1,500 characters.
+#[cfg(any(target_os = "windows", test))]
+fn mailto_url(to: &str, subject: &str, body: &str) -> Result<String, String> {
+    fn encode(s: &str) -> String {
+        let mut out = String::with_capacity(s.len() * 3);
+        for b in s.bytes() {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                out.push(b as char);
+            } else {
+                out.push_str(&format!("%{b:02X}"));
+            }
+        }
+        out
+    }
+    let to = email_address(to)?;
+    let crlf = |s: &str| s.replace("\r\n", "\n").replace('\n', "\r\n");
+    let subject: String = subject
+        .replace(['\r', '\n'], " ")
+        .chars()
+        .take(200)
+        .collect();
+    let mut clipped: String = body.chars().take(1500).collect();
+    if clipped.len() < body.len() {
+        clipped.push('…');
+    }
+    let body = clipped;
+    Ok(format!(
+        "mailto:{}?subject={}&body={}",
+        encode(to).replace("%40", "@"),
+        encode(&subject),
+        encode(&crlf(&body))
+    ))
+}
+/// Emails a session notice to the user's own address (Settings → General): sent
+/// through Mail on macOS; on Windows your mail app opens a draft for you to
+/// send, since Windows has no way to send one quietly. Returns what to tell you
+/// when that differs from "sent".
 #[tauri::command]
-async fn send_email_notice(to: String, subject: String, body: String) -> Result<(), String> {
-    let args = email_args(&to, &subject, &body)?;
+async fn send_email_notice(
+    to: String,
+    subject: String,
+    body: String,
+) -> Result<Option<String>, String> {
     #[cfg(target_os = "macos")]
     {
+        let args = email_args(&to, &subject, &body)?;
         let out = tokio::process::Command::new("/usr/bin/osascript")
             .args(args)
             .output()
             .await
             .map_err(|e| e.to_string())?;
         if out.status.success() {
-            Ok(())
+            Ok(None)
         } else {
             let why = String::from_utf8_lossy(&out.stderr);
             Err(if why.contains("-1743") || why.contains("Not authorized") {
@@ -374,10 +426,25 @@ async fn send_email_notice(to: String, subject: String, body: String) -> Result<
             })
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
-        let _ = args;
-        Err("Email notifications via Mail are only available on macOS.".into())
+        let url = mailto_url(&to, &subject, &body)?;
+        let to = email_address(&to)?.to_string();
+        tauri::async_runtime::spawn_blocking(move || win::shell_open(&url))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|_| {
+                "No email app is set up to write emails. Choose one in Windows Settings → Apps → Default apps (MAILTO), then try again.".to_string()
+            })?;
+        Ok(Some(format!(
+            "Opened an email to {to} in your mail app. Send it from there."
+        )))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        email_address(&to)?;
+        let _ = (subject, body);
+        Err("Email notifications are available on macOS and Windows.".into())
     }
 }
 #[cfg(test)]
@@ -400,7 +467,27 @@ mod email_tests {
             "a@.com",
         ] {
             assert!(super::email_args(bad, "s", "b").is_err(), "{bad}");
+            assert!(super::mailto_url(bad, "s", "b").is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn mailto_links_encode_every_value() {
+        let url = super::mailto_url(
+            " me@example.com ",
+            "Ditto: done & dusted?\nbcc=x",
+            "Line one\nLine two: 100% ✓",
+        )
+        .unwrap();
+        assert_eq!(
+            url,
+            "mailto:me@example.com?subject=Ditto%3A%20done%20%26%20dusted%3F%20bcc%3Dx\
+             &body=Line%20one%0D%0ALine%20two%3A%20100%25%20%E2%9C%93"
+        );
+        // Long bodies are cut so the link stays short enough for mail apps.
+        let long = super::mailto_url("me@example.com", "s", &"a".repeat(10_000)).unwrap();
+        assert!(long.len() < 1_700, "{}", long.len());
+        assert!(long.ends_with(&format!("{}%E2%80%A6", "a".repeat(1500))));
     }
 }
 /// Show a project folder in Finder / Explorer or open Terminal there.

@@ -1512,7 +1512,7 @@ function ReadAloud({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) 
   );
 }
 
-/** Settings → General: email notices through the Mac's Mail app when you're away. */
+/** Settings → General: email notices when you're away, through Mail on a Mac or a draft in the default mail app on Windows. */
 function EmailNotices({
   prefs,
   patch,
@@ -1530,7 +1530,12 @@ function EmailNotices({
     <>
       <Row
         name="Email notifications"
-        help="Email me about sessions after I've been away from Ditto for a while. Sent from your own Mail app."
+        help={
+          "Email me about sessions after I've been away from Ditto for a while. " +
+          (/\bWin/i.test(navigator.platform)
+            ? "Opens a draft in your default mail app for you to send."
+            : "Sent from your own Mail app.")
+        }
       >
         <Toggle
           label="Email notifications"
@@ -1562,12 +1567,13 @@ function EmailNotices({
               type="button"
               disabled={!prefs.emailTo}
               onClick={() =>
-                native("send_email_notice", {
+                native<string | null>("send_email_notice", {
                   to: prefs.emailTo,
                   subject: "Ditto: test email",
                   body: "Email notifications from Ditto are working.",
                 })
-                  .then(() => notify("Test email sent to " + prefs.emailTo))
+                  // On Windows the mail app opens a draft, and Ditto says so.
+                  .then((said) => notify(said ?? "Test email sent to " + prefs.emailTo))
                   .catch((e) => notify(String(e)))
               }
             >
