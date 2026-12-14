@@ -821,14 +821,7 @@ function Make(
   const [all, setAll] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const items = artifacts(p.threads.filter((thread) => (thread.duo || thread.duoTask) && !thread.incognito))
-    .map((artifact) => ({
-      ...artifact,
-      title: makeTitle(artifact, p.threads),
-      // When the reply that made it arrived, not when its conversation began.
-      date:
-        p.threads.find((t) => t.id === artifact.thread)?.messages.find((m) => artifact.id.startsWith(m.id + "-"))?.at ??
-        artifact.date,
-    }))
+    .map((artifact) => ({ ...artifact, title: makeTitle(artifact, p.threads) }))
     .sort((a, b) => b.date - a.date);
   const shown = all ? items : items.slice(0, 8);
   const picked = makeKinds.find((k) => k.id === kind);

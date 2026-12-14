@@ -488,6 +488,7 @@ export type Artifact = {
   title: string;
   language: string;
   content: string;
+  /** When its latest version was written. */
   date: number;
   /** Every version, oldest first; content is the latest. */
   versions: string[];
@@ -517,6 +518,7 @@ export function artifacts(threads: Thread[]): Artifact[] {
           if (same) {
             same.versions.push(content);
             same.content = content;
+            same.date = m.at ?? same.date;
           } else if (!groups.some((g) => g.language === language && g.content === content))
             groups.push({
               id: m.id + "-" + i,
@@ -524,7 +526,8 @@ export function artifacts(threads: Thread[]): Artifact[] {
               title: t.title,
               language,
               content,
-              date: t.at,
+              // When the reply that made it arrived; older history has no message times.
+              date: m.at ?? t.at,
               versions: [content],
             });
         }),

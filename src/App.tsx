@@ -276,6 +276,13 @@ type Dialog =
   | "edit-sidebar"
   | null;
 /** Claude's sidebar order. Search, Projects and Artifacts always show; the rest can move under More. */
+/** "Dec 11", or "Dec 11, 2025" for another year, like Claude's recent cards. */
+const shortDate = (at: number) =>
+  new Date(at).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
+  });
 const chatNavItems = [
   ["search", "Search", Search],
   ["projects", "Projects", Archive],
@@ -6264,13 +6271,16 @@ export function App({
                         <button onClick={() => nav("artifacts")}>View all</button>
                       </div>
                       <div className="art-grid">
-                        {library
-                          .slice(-3)
-                          .reverse()
+                        {[...library]
+                          .sort((a, b) => b.date - a.date)
+                          .slice(0, 3)
                           .map((x) => (
                             <button key={x.id} onClick={() => setArt(x)}>
                               <ArtifactThumb art={x} />
-                              <span>{x.title}</span>
+                              <span className="art-card-foot">
+                                <span>{x.title}</span>
+                                <time dateTime={new Date(x.date).toISOString()}>{shortDate(x.date)}</time>
+                              </span>
                             </button>
                           ))}
                       </div>

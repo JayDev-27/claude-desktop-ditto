@@ -5347,3 +5347,53 @@ test("Without a daily limit, the usage popover offers to set one", async ({ page
   await expect(pop).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Wellbeing" })).toHaveClass(/selected/);
 });
+
+test("Home shows the three newest artifacts with their dates, like Claude's recent cards", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const day = 86_400_000;
+    const now = Date.now();
+    const block = (title: string) => "```markdown\n# " + title + "\nBody.\n```";
+    const thread = (id: string, title: string, started: number, replies: [number, string][]) => ({
+      id,
+      title,
+      mode: "chat",
+      root: "",
+      at: now - started,
+      messages: replies.map(([ago, content], i) => ({ id: id + i, role: "assistant", content, at: now - ago })),
+    });
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({
+        version: 1,
+        mode: "chat",
+        threads: [
+          // An old chat whose artifact was revised today counts as today's.
+          thread("t1", "Old chat", 30 * day, [
+            [30 * day, "```markdown\n# Roadmap\nShip v1 in spring.\n```"],
+            [0, "```markdown\n# Roadmap\nShip v1 in spring, v2 in autumn.\n```"],
+          ]),
+          thread("t2", "Plan", 6 * day, [[6 * day, block("Build plan")]]),
+          thread("t3", "Notes", 3 * day, [[3 * day, block("Meeting notes")]]),
+          thread("t4", "Oldest", 40 * day, [[40 * day, block("Archive")]]),
+        ],
+      }),
+    );
+  });
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const cards = page.locator(".recent-art .art-card-foot");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.locator("> span")).toHaveText(["Old chat", "Notes", "Plan"]);
+  const short = (ago: number) =>
+    page.evaluate(
+      (at) => new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+      Date.now() - ago,
+    );
+  await expect(cards.locator("time")).toHaveText([
+    await short(0),
+    await short(3 * 86_400_000),
+    await short(6 * 86_400_000),
+  ]);
+});

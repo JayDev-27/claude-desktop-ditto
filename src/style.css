@@ -692,6 +692,22 @@ header .spacer {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.art-grid .art-card-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.art-card-foot > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.art-card-foot time {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
 /* The home screen's recent artifacts use the same pictures, smaller. */
 .art-grid .art-thumb {
   height: 76px;
