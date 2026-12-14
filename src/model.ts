@@ -209,6 +209,8 @@ export type Settings = {
   /** "custom" keeps the order projects were dragged into. */
   projectOrder: "recent" | "name" | "custom";
   sidebarWidth: number;
+  /** Sidebar destinations kept under More instead of in the list, as in Claude. */
+  sidebarHidden: string[];
   duoSidebarWidth: number;
   panelWidth: number;
   dismissedInstructions: string[];
@@ -371,6 +373,7 @@ export const defaults: Store = {
     persistentPopups: false,
     projectOrder: "recent",
     sidebarWidth: 272,
+    sidebarHidden: ["scheduled", "explore"],
     duoSidebarWidth: 218,
     panelWidth: 320,
     dismissedInstructions: [],

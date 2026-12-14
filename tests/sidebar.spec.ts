@@ -6,7 +6,8 @@ test("Chat and Cowork show the shared destinations and Companion", async ({ page
   const primary = page.locator(".sidebar nav button");
   for (const mode of ["Chat", "Cowork"]) {
     await page.getByRole("button", { name: mode, exact: true }).click();
-    await expect(primary).toHaveText(["New", "Search", "Projects", "Artifacts", "Explore", "Plugins", "Companion"]);
+    // Claude's order; Scheduled and Explore start under More.
+    await expect(primary).toHaveText(["New", "Search", "Projects", "Artifacts", "Companion", "Plugins", "More"]);
     await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
     await expect(page.locator(".app > :is(.sidebar, .rail)")).toHaveCount(0);
     await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
@@ -96,4 +97,58 @@ test("hiding the app sidebar lets Companion reach the window edge", async ({ pag
   const reset = (await handle.boundingBox())!;
   await page.mouse.dblclick(reset.x - 1, reset.y + 90);
   await expect(handle).toHaveAttribute("aria-valuenow", "218");
+});
+
+test("More holds the hidden destinations, and Edit sidebar moves them back", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const primary = page.locator(".sidebar nav button");
+  const more = page.getByRole("button", { name: "More", exact: true });
+  await more.click();
+  const menu = page.getByRole("menu", { name: "More" });
+  await expect(menu.getByRole("menuitem")).toHaveText(["Scheduled", "ExploreBeta", "Edit sidebar…"]);
+  // A second click closes it, as in Claude.
+  await more.click();
+  await expect(menu).toHaveCount(0);
+
+  // Opening one from More keeps it in the list while you're there.
+  await more.click();
+  await menu.getByRole("menuitem", { name: /Explore/ }).click();
+  await expect(primary.filter({ hasText: /^ExploreBeta$/ })).toHaveClass(/selected/);
+  await primary.filter({ hasText: /^Projects$/ }).click();
+  await expect(primary.filter({ hasText: /^ExploreBeta$/ })).toHaveCount(0);
+
+  // Edit sidebar: show Scheduled, hide Plugins. Search, Projects and Artifacts can't be hidden.
+  await more.click();
+  await menu.getByRole("menuitem", { name: "Edit sidebar…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit sidebar" });
+  await expect(dialog.getByRole("switch")).toHaveCount(4);
+  await expect(dialog.locator("li", { hasText: "Projects" })).toContainText("Always shown");
+  await dialog.getByRole("switch", { name: "Show Scheduled in the sidebar" }).click();
+  await dialog.getByRole("switch", { name: "Show Plugins in the sidebar" }).click();
+  await expect(primary).toHaveText(["New", "Search", "Projects", "Artifacts", "Scheduled", "Companion", "More"]);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
+  await more.click();
+  await expect(menu.getByRole("menuitem")).toHaveText(["ExploreBeta", "Plugins", "Edit sidebar…"]);
+  await page.keyboard.press("Escape");
+
+  // Right-click moves one to More; the choice is saved.
+  await primary.filter({ hasText: /^Companion$/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to More" }).click();
+  await expect(primary).toHaveText(["New", "Search", "Projects", "Artifacts", "Scheduled", "More"]);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings?.sidebarHidden),
+    )
+    .toEqual(["explore", "plugins", "duo"]);
+  await page.reload();
+  await expect(primary).toHaveText(["New", "Search", "Projects", "Artifacts", "Scheduled", "More"]);
+
+  // Reset puts Claude's default back.
+  await primary.filter({ hasText: /^Search$/ }).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Move to More" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Edit sidebar…" }).click();
+  await dialog.getByRole("button", { name: "Reset to default" }).click();
+  await expect(primary).toHaveText(["New", "Search", "Projects", "Artifacts", "Companion", "Plugins", "More"]);
 });

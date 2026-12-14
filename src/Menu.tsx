@@ -9,6 +9,8 @@ export type MenuItem =
       icon?: ReactNode;
       shortcut?: string;
       hint?: string;
+      /** A small pill after the label, like Claude's "Beta". */
+      badge?: string;
       description?: string;
       danger?: boolean;
       disabled?: boolean;
@@ -222,6 +224,7 @@ export function Menu({
               </span>
               <span className="menu-label">
                 {v.label}
+                {v.badge && <span className="menu-badge">{v.badge}</span>}
                 {v.description && <small>{v.description}</small>}
               </span>
               {v.hint && <small className="menu-hint">{v.hint}</small>}
