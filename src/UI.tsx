@@ -259,19 +259,21 @@ export function IconButton({
   children,
   active = false,
   disabled = false,
+  className = "",
 }: {
   label: string;
   onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
   active?: boolean;
   disabled?: boolean;
+  className?: string;
 }) {
   return (
     <button
       type="button"
       title={label}
       aria-label={label}
-      className={"iconbutton " + (active ? "selected" : "")}
+      className={"iconbutton " + (active ? "selected " : "") + className}
       onClick={onClick}
       disabled={disabled}
     >

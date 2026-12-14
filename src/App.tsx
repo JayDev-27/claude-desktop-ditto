@@ -1,7 +1,7 @@
 import { WorkspaceSearch } from "./WorkspaceSearch";
 import { pickKnowledge, type KnowledgeFile } from "./knowledge";
 import type { GitInfo } from "./GitBar";
-import { shortcutGroups } from "./shortcuts";
+import { keyLabel, shortcutGroups } from "./shortcuts";
 import { History, ago } from "./History";
 import { SplitPane } from "./SplitPane";
 import { FindBar } from "./FindBar";
@@ -75,10 +75,10 @@ import {
   Gauge,
   CircleHelp,
   Share,
-  Info,
   KeyRound,
-  UserRound,
+  MonitorSmartphone,
   PanelLeft,
+  Megaphone,
   PanelRight,
   Paperclip,
   PackageOpen,
@@ -126,6 +126,9 @@ import {
   CalendarDays,
   Play,
   History as HistoryIcon,
+  TriangleAlert,
+  SquareTerminal,
+  BookMarked,
 } from "lucide-react";
 import {
   activeProvider,
@@ -674,6 +677,7 @@ export function App({
       anchor: MenuAnchor;
       label: string;
       header?: string;
+      search?: string;
     } | null>(null),
     [renaming, setRenaming] = useState<string | null>(null),
     [renameAt, setRenameAt] = useState<"row" | "header">("row"),
@@ -2609,6 +2613,18 @@ export function App({
   }, [running, s.threads]);
   // The project's current branch, for the composer's folder · Local · branch line.
   const [branchOf, setBranchOf] = useState<Record<string, string>>({});
+  // Claude shows "Folder not found" when the session's folder was moved or deleted.
+  const [rootMissing, setRootMissing] = useState(false);
+  useEffect(() => {
+    if (!code || !root) return setRootMissing(false);
+    let live = true;
+    native<string[]>("folder_kinds", { paths: [root] })
+      .then((k) => live && setRootMissing(k?.[0] === "missing"))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [code, root, thread?.id]);
   useEffect(() => {
     if (!code || !root || !desktop) return;
     let live = true;
@@ -4262,6 +4278,16 @@ export function App({
     setDialog(null);
     focusDraft(40);
   };
+  const newWorktree = async () => {
+    try {
+      const folder = await native<string>("new_worktree", { root, prefix: s.settings.branchPrefix });
+      setDialog(null);
+      update((a) => ({ ...a, projects: [...a.projects, folder] }));
+      newChat("code", folder);
+    } catch (e) {
+      notify(String(e));
+    }
+  };
   const projectChoose = (folder: string) => {
     newChat(mode, folder);
   };
@@ -4472,32 +4498,107 @@ export function App({
       checked: s.settings.effort === v,
       onSelect: () => patch({ effort: v }),
     }));
-  /** Where a new Code session runs, like Claude's environment picker: this Mac, your servers or Codespaces. */
-  const environmentMenu = (anchor: MenuAnchor) => {
+  /** Where a new Code session runs, like Claude's "Runs on" menu: this Mac, the cloud or another machine. */
+  const environmentItems = (): MenuItem[] => {
     const hosts = s.settings.cloudHosts ?? [];
     const spaces = s.settings.cloudSpaces ?? [];
+    return [
+      { label: "Local", icon: <Laptop />, checked: !envTarget, onSelect: () => setEnvTarget(null) },
+      spaces.length
+        ? {
+            label: "Cloud",
+            icon: <Cloud />,
+            checked: envTarget?.kind === "codespace",
+            items: [
+              ...spaces.map((c) => ({
+                label: c.label,
+                hint: "Codespace",
+                checked: envTarget?.kind === "codespace" && envTarget.name === c.name,
+                onSelect: () => setEnvTarget({ kind: "codespace", name: c.name, label: c.label }),
+              })),
+              "separator" as const,
+              { label: "Set up cloud environments…", onSelect: () => settings("Cloud") },
+            ],
+          }
+        : { label: "Cloud", icon: <Cloud />, hint: "Set up", onSelect: () => settings("Cloud") },
+      {
+        label: "Other machines",
+        icon: <SquareTerminal />,
+        checked: envTarget?.kind === "ssh",
+        items: [
+          ...hosts.map((h) => ({
+            label: h.name,
+            checked: envTarget?.kind === "ssh" && envTarget.name === h.name,
+            onSelect: () => setEnvTarget({ kind: "ssh", name: h.name }),
+          })),
+          ...(hosts.length ? (["separator"] as const) : []),
+          { label: "Add a machine…", onSelect: () => settings("Cloud") },
+        ],
+      },
+    ];
+  };
+  const environmentMenu = (anchor: MenuAnchor) =>
+    setMenu({ anchor, label: "Runs on", header: "Runs on", items: environmentItems() });
+  /** Claude Code's folder menu: search, start fresh, open a folder, recent folders and more. */
+  const folderMenu = async (anchor: MenuAnchor) => {
+    const folders =
+      s.settings.projectOrder === "name"
+        ? [...s.projects].sort((a, b) => leaf(a).localeCompare(leaf(b)))
+        : [...s.projects].reverse();
+    const kinds = await native<string[]>("folder_kinds", { paths: folders }).catch(() => [] as string[]);
+    const kind = (v: string) => kinds[folders.indexOf(v)];
+    const pick = (v: string) =>
+      kind(v) === "missing" ? notify("“" + leaf(v) + "” was moved or deleted.") : projectChoose(v);
+    const row = (v: string): MenuItem => ({
+      label: leaf(v),
+      icon: <Folder />,
+      hint: kind(v) === "missing" ? "Not found" : undefined,
+      checked: root === v,
+      onSelect: () => pick(v),
+    });
+    const repos = folders.filter((v) => kind(v) === "git");
     setMenu({
       anchor,
-      label: "Environment",
+      label: "Folder",
+      search: "Search",
       items: [
-        { label: "Local", icon: <Laptop />, checked: !envTarget, onSelect: () => setEnvTarget(null) },
-        ...(hosts.length || spaces.length ? (["separator"] as const) : []),
-        ...hosts.map((h) => ({
-          label: h.name,
-          icon: <Cloud />,
-          hint: "Server",
-          checked: envTarget?.kind === "ssh" && envTarget.name === h.name,
-          onSelect: () => setEnvTarget({ kind: "ssh", name: h.name }),
-        })),
-        ...spaces.map((c) => ({
-          label: c.label,
-          icon: <Cloud />,
-          hint: "Codespace",
-          checked: envTarget?.kind === "codespace" && envTarget.name === c.name,
-          onSelect: () => setEnvTarget({ kind: "codespace", name: c.name, label: c.label }),
-        })),
+        {
+          label: "Start from scratch",
+          icon: <Plus />,
+          onSelect: async () => {
+            try {
+              const folder = await native<string>("new_project", { name: "Untitled" });
+              update((a) => ({ ...a, projects: a.projects.includes(folder) ? a.projects : [...a.projects, folder] }));
+              newChat("code", folder);
+            } catch (e) {
+              notify(String(e));
+            }
+          },
+        },
+        { label: "Open a folder", icon: <FolderOpen />, onSelect: () => void addProject("code") },
+        ...folders.slice(0, 5).map(row),
         "separator",
-        { label: "Set up cloud environments…", onSelect: () => settings("Cloud") },
+        {
+          label: "Folders",
+          icon: <Folder />,
+          search: "Search folders",
+          items: folders.length
+            ? [...folders.map(row), "separator", { label: "Open a folder…", onSelect: () => void addProject("code") }]
+            : [{ label: "Open a folder…", onSelect: () => void addProject("code") }],
+        },
+        {
+          label: "Repositories",
+          icon: <BookMarked />,
+          items: [
+            ...repos.map(row),
+            ...(repos.length ? (["separator"] as const) : []),
+            ...(root && kind(root) === "git"
+              ? [{ label: "New worktree from " + leaf(root), icon: <GitBranch />, onSelect: () => void newWorktree() }]
+              : []),
+            { label: "Cloud repositories…", onSelect: () => settings("Cloud") },
+          ],
+        },
+        { label: "Environments", icon: <Box />, items: environmentItems() },
       ],
     });
   };
@@ -4822,30 +4923,32 @@ export function App({
       anchor: anchorAbove(el),
       label: "Account",
       header: profileName || "Ditto",
+      // Claude's order: settings and usage, help, feedback; then apps and API keys.
       items: [
         { label: "Settings", icon: <Settings2 />, shortcut: "⌘ ,", onSelect: () => settings() },
-        { label: "Account", icon: <UserRound />, onSelect: () => settings("Account") },
         { label: "Usage", icon: <Gauge />, onSelect: () => setDialog("usage") },
         {
-          label: "Get help",
+          label: "Help",
           icon: <CircleHelp />,
-          external: true,
-          onSelect: () => openWeb(DITTO_REPO + "/issues"),
-        },
-        {
-          label: "Learn more",
-          icon: <Info />,
           items: [
-            { label: "About Ditto", onSelect: () => setDialog("about") },
+            { label: "Get help", external: true, onSelect: () => openWeb(DITTO_REPO + "/issues") },
             { label: "Release notes", external: true, onSelect: () => openWeb(DITTO_REPO + "/releases") },
             { label: "Keyboard shortcuts", shortcut: "⌘ /", onSelect: () => setDialog("shortcuts") },
             { label: "Slash commands", onSelect: () => setDialog("commands") },
             { label: "Website", external: true, onSelect: () => openWeb(DITTO_SITE) },
+            "separator",
+            { label: "About Ditto", onSelect: () => setDialog("about") },
           ],
         },
+        { label: "Send feedback", icon: <MessageCircle />, onSelect: () => openWeb(DITTO_REPO + "/issues/new") },
         "separator",
-        { label: "Providers and API keys", icon: <KeyRound />, onSelect: () => settings("Providers") },
-        { label: "Companions", icon: <PawPrint />, onSelect: () => settings("Mini & Pets") },
+        {
+          label: "Get apps and extensions",
+          icon: <MonitorSmartphone />,
+          external: true,
+          onSelect: () => openWeb(DITTO_REPO + "/releases/latest"),
+        },
+        { label: "Get API keys", icon: <KeyRound />, onSelect: () => settings("Providers") },
       ],
     });
   const titleControls = (
@@ -4865,15 +4968,18 @@ export function App({
           >
             <ChevronRight />
           </IconButton>
-          <div className="title-modes" role="group" aria-label="Mode">
-            {/* Claude has two places, Chat and Code; Cowork is a chat with a folder added. */}
-            <IconButton label="Chat" active={mode !== "code"} onClick={() => setMode("chat")}>
-              <MessageCircle />
-            </IconButton>
-            <IconButton label="Code" active={code} onClick={() => setMode("code")}>
-              <Code2 />
-            </IconButton>
-          </div>
+          {/* Collapsed, Claude keeps only the sidebar button and back and forward. */}
+          {sidebar && (
+            <div className="title-modes" role="group" aria-label="Mode">
+              {/* Claude has two places, Chat and Code; Cowork is a chat with a folder added. */}
+              <IconButton label="Chat" active={mode !== "code"} onClick={() => setMode("chat")}>
+                <MessageCircle />
+              </IconButton>
+              <IconButton label="Code" active={code} onClick={() => setMode("code")}>
+                <Code2 />
+              </IconButton>
+            </div>
+          )}
         </>
       )}
     </>
@@ -4900,7 +5006,47 @@ export function App({
         </span>
         <ChevronDown />
       </button>
-      <UsageRing title={"Usage limits · " + p.name} limits={usageLimits} seeAll={() => setDialog("usage")} />
+      {/* Claude's Chat puts its apps-and-extensions button here; Code shows the usage ring,
+          and so does Chat once you set a daily limit, so the warning stays in sight. */}
+      {code || s.settings.dailyLimit ? (
+        <UsageRing title={"Usage limits · " + p.name} limits={usageLimits} seeAll={() => setDialog("usage")} />
+      ) : (
+        <IconButton label="Get apps and extensions" onClick={() => openWeb(DITTO_REPO + "/releases/latest")}>
+          <MonitorSmartphone />
+        </IconButton>
+      )}
+    </div>
+  );
+  // Claude Duet's footer: you, then your phone (Remote Control) and feedback.
+  const duoFoot = (
+    <div className="sidebar-foot duo-foot">
+      <button
+        className="profile"
+        aria-label="Account menu"
+        aria-haspopup="menu"
+        aria-expanded={menu?.label === "Account"}
+        onClick={(e) => (menu?.label === "Account" ? setMenu(null) : openAccountMenu(e.currentTarget))}
+      >
+        <Avatar name={profileName} src={s.settings.avatar} size={28} />
+        <span>
+          {profileName || "Set up your profile"}
+          <small>{s.settings.work || "Ditto"}</small>
+        </span>
+      </button>
+      <IconButton
+        label="Use on your phone"
+        onClick={() => {
+          const id = s.duo?.thread;
+          if (!id) return;
+          if (!s.settings.remoteAll) modifyThread(id, (v) => ({ ...v, remote: true }));
+          setRemoteFor(id);
+        }}
+      >
+        <Smartphone />
+      </IconButton>
+      <IconButton label="Send feedback" onClick={() => openWeb(DITTO_REPO + "/issues/new")}>
+        <Megaphone />
+      </IconButton>
     </div>
   );
 
@@ -5039,9 +5185,13 @@ export function App({
       )}
       {code && (
         <div className="environment">
-          <button onClick={() => setDialog("project")}>
-            <Folder />
-            {root ? leaf(root) : "Select project"}
+          <button
+            aria-haspopup="menu"
+            className={rootMissing ? "environment-missing" : undefined}
+            onClick={(e) => void folderMenu(anchorBelow(e.currentTarget))}
+          >
+            {rootMissing ? <TriangleAlert /> : <Folder />}
+            {rootMissing ? "Folder not found" : root ? leaf(root) : "Select folder"}
             <ChevronDown />
           </button>
           {thread?.cloud ? (
@@ -5058,7 +5208,7 @@ export function App({
             <button
               aria-haspopup="menu"
               aria-label={"Environment: " + (envTarget ? targetLabel(envTarget) : "Local")}
-              onClick={(e) => environmentMenu(anchorAbove(e.currentTarget))}
+              onClick={(e) => environmentMenu(anchorBelow(e.currentTarget))}
             >
               {envTarget ? <Cloud /> : <Laptop />}
               {envTarget ? targetLabel(envTarget) : "Local"}
@@ -5308,7 +5458,7 @@ export function App({
           aria-label="Message"
           placeholder={
             busy && thread
-              ? (s.settings.sendEnter ? "⏎" : "⌘⏎") + " to queue"
+              ? keyLabel(s.settings.sendEnter ? "⏎" : "⌘⏎") + " to queue"
               : code
                 ? claudeCode
                   ? "Type / for commands"
@@ -5371,7 +5521,7 @@ export function App({
                   {
                     label: "Add files or photos",
                     icon: <Paperclip />,
-                    shortcut: isMac ? "⌘U" : "Ctrl U",
+                    shortcut: "⌘U",
                     onSelect: () => void upload(),
                   },
                   ...((isMac || isWindows) && desktop
@@ -6886,11 +7036,22 @@ export function App({
                 connectPlugin={(e) => connectDirectoryEntry(e, update, notify)}
                 rail={sidebar}
                 windowBar={
+                  // Like Claude Duet: the sidebar toggle and a way back, nothing else.
                   <div className="traffic-space title-row" data-tauri-drag-region>
-                    {titleControls}
+                    <IconButton label="Hide sidebar" onClick={() => setSidebar(false)}>
+                      <PanelLeft />
+                    </IconButton>
+                    <IconButton label="Go back" onClick={() => (history.index > 0 ? navigateHistory(-1) : nav("home"))}>
+                      <ArrowLeft />
+                    </IconButton>
                   </div>
                 }
-                accountFoot={accountFoot}
+                accountFoot={duoFoot}
+                newSession={() => newChat("code")}
+                showSessions={() => {
+                  setMode("code");
+                  nav("home");
+                }}
                 checkNow={() => {
                   patchDuo((d) => ({ ...d, lastSeen: Date.now(), pauseNoted: false }));
                   void duoTickRef.current("check-in");
@@ -8228,23 +8389,7 @@ export function App({
               Open a folder…
             </button>
             {root && (
-              <button
-                onClick={async () => {
-                  try {
-                    const folder = await native<string>("new_worktree", {
-                      root,
-                      prefix: s.settings.branchPrefix,
-                    });
-                    update((a) => ({
-                      ...a,
-                      projects: [...a.projects, folder],
-                    }));
-                    newChat("code", folder);
-                  } catch (e) {
-                    notify(String(e));
-                  }
-                }}
-              >
+              <button onClick={() => void newWorktree()}>
                 <GitBranch />
                 Create worktree from HEAD
               </button>
@@ -8556,7 +8701,7 @@ export function App({
                     {id && s.settings.disabledShortcuts?.includes(id) ? (
                       <span className="muted">Off</span>
                     ) : (
-                      <kbd>{v}</kbd>
+                      <kbd>{keyLabel(v)}</kbd>
                     )}
                   </div>
                 ))}
@@ -8602,6 +8747,7 @@ export function App({
           anchor={menu.anchor}
           label={menu.label}
           header={menu.header}
+          search={menu.search}
           close={() => setMenu(null)}
         />
       )}

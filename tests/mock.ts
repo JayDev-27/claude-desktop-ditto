@@ -639,6 +639,11 @@ export async function workspace(page: Page) {
         if (cmd === "harness_status") return { codex: "/fixture/codex", claude: "/fixture/claude" };
         if (cmd === "pick_project") return "/sample/workspace";
         if (cmd === "new_project") return "/Documents/Ditto/" + a.name;
+        // Folders whose name contains "gone" were moved or deleted; "/sample/workspace" is a repository.
+        if (cmd === "folder_kinds")
+          return (a.paths as string[]).map((v) =>
+            v.includes("gone") ? "missing" : v === "/sample/workspace" ? "git" : "folder",
+          );
         if (cmd === "start_terminal") {
           const id = Number(String(a.events).split(":")[1]);
           const prompt = Array.from(new TextEncoder().encode("ada@mac % "));

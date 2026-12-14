@@ -88,7 +88,7 @@ test("setup gives the companion a face, a name and a home in the sidebar, apart 
   expect(s.duo).toMatchObject({ name: "Pip", pet: "ember", checkEvery: 0 });
   expect(s.threads.find((t: any) => t.duo === "main").id).toBe(s.duo.thread);
   // Back in Chat, Ditto's sidebar entry takes its name; the conversation never shows in Recents.
-  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.locator(".duo-sidebar").getByRole("button", { name: "Go back" }).click();
   await expect(page.locator(".sidebar nav").getByRole("button", { name: "Pip", exact: true })).toBeVisible();
   await expect(page.locator(".thread-row")).toHaveCount(0);
   // Its system prompt carries its name, the rules and how to ask.
@@ -178,8 +178,21 @@ test("declining costs no turn, and each action follows its rule", async ({ page 
   await page.getByRole("button", { name: "Everything" }).click();
   // Spending money always asks, whatever you choose.
   await expect(page.getByRole("combobox", { name: "Spend money" })).toBeDisabled();
+  // Allow all sets every other action to "Just do it"; spending and deleting still ask.
+  const allowAll = page.getByRole("switch", { name: "Allow all actions" });
+  await expect(allowAll).toHaveAttribute("aria-checked", "false");
+  await allowAll.click();
+  await expect(allowAll).toHaveAttribute("aria-checked", "true");
+  for (const name of ["Research and read", "Start coding sessions", "Write documents", "Send messages", "Send email"])
+    await expect(page.getByRole("combobox", { name })).toHaveValue("auto");
+  await expect(page.getByRole("combobox", { name: "Spend money" })).toHaveValue("ask");
+  await expect(page.getByRole("combobox", { name: "Delete things" })).toHaveValue("ask");
   await say(page, "buy the domain");
   await expect(page.getByRole("group", { name: "Approval: Buy the domain" })).toContainText("always ask");
+  // Turning it off puts each action back to its default.
+  await allowAll.click();
+  await expect(page.getByRole("combobox", { name: "Send messages" })).toHaveValue("ask");
+  await expect(page.getByRole("combobox", { name: "Research and read" })).toHaveValue("auto");
 });
 
 test("tasks: add one and it starts, it reports back done, and the views filter and repeat", async ({ page }) => {
@@ -196,19 +209,19 @@ test("tasks: add one and it starts, it reports back done, and the views filter a
   await page.getByRole("textbox", { name: "Add a task" }).fill("Draft the changelog");
   await page.getByRole("textbox", { name: "Add a task" }).press("Enter");
   await expect.poll(async () => (await asks(page)).at(-1)?.last ?? "").toMatch(/^\[task\] Work on this task now/);
-  // Done tasks leave the list unless you ask to see them, and show in Activity.
+  // Done tasks leave the list unless you ask to see them, and show in the Tasks panel.
   await expect(page.locator(".duo-task", { hasText: "Draft the changelog" })).toHaveCount(0);
   await page.getByRole("button", { name: "Show completed" }).click();
   await page.locator(".duo-task", { hasText: "Draft the changelog" }).click();
   await expect(page.locator(".duo-detail")).toContainText("Completed");
   await expect(page.locator(".duo-detail")).toContainText("Drafted 5 entries in CHANGELOG.md");
   await expect(page.locator(".duo-detail")).toContainText("Added by you");
-  await page.getByRole("button", { name: "Activity" }).click();
-  const activity = page.getByRole("complementary", { name: "Activity" });
+  await page.getByRole("button", { name: "Task panel" }).click();
+  const activity = page.getByRole("complementary", { name: "Tasks" });
   await expect(activity.getByRole("heading", { name: "Today" })).toBeVisible();
   await expect(activity).toContainText("Draft the changelog");
   await expect(activity).toContainText("Completed · Drafted 5 entries");
-  await page.getByRole("button", { name: "Close activity" }).click();
+  await page.getByRole("button", { name: "Close tasks" }).click();
   // Repeat it daily: it shows under Scheduled.
   await page.locator(".duo-detail").getByRole("combobox").selectOption("1440");
   await page.getByRole("tab", { name: "Scheduled" }).click();
@@ -255,6 +268,7 @@ test("check-ins: quiet ones leave no trace, findings arrive as cards, a briefing
   await page.getByRole("button", { name: "Check in now" }).click();
   await expect(page.locator(".duo-card.duo-check-in")).toContainText("Your PR #42 has a failing check.");
   // Elsewhere in Ditto, it reaches you.
+  await page.locator(".duo-sidebar").getByRole("button", { name: "Go back" }).click();
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await page.clock.fastForward("03:00:05");
   await expect(page.getByText("Pip: Your PR #42 has a failing check.").first()).toBeVisible();
@@ -339,7 +353,7 @@ test("a call listens, answers aloud, and listens again; mute, typing and hanging
     w.speechSynthesis.speak = (u: SpeechSynthesisUtterance) => setTimeout(() => u.onend?.({} as any), 50);
   });
   await script(page, `return "You have two reviews and a standup at ten.";`);
-  await page.getByRole("button", { name: "Start a call with Pip" }).click();
+  await page.getByRole("button", { name: "Call Pip" }).click();
   const call = page.getByRole("region", { name: "Call with Pip" });
   await call.getByRole("button", { name: "Captions" }).click();
   await expect(call).toContainText("it's Pip. What's up?");
@@ -857,7 +871,7 @@ test("Companion keeps its own actions in the content pane without the app header
   await meet(page, { name: "Pip" });
   const main = page.getByRole("main");
   const actions = page.getByRole("group", { name: "Companion actions" });
-  const call = actions.getByRole("button", { name: "Call Pip", exact: true });
+  const call = page.getByRole("button", { name: "Call Pip", exact: true });
   const pet = page.getByRole("button", { name: "Edit Pip", exact: true });
   const expectCenteredPet = async () => {
     const [row, avatar] = await Promise.all([page.locator(".duo-controls").boundingBox(), pet.boundingBox()]);
@@ -867,7 +881,8 @@ test("Companion keeps its own actions in the content pane without the app header
   await expectCenteredPet();
   await expect(main.locator(":scope > header")).toHaveCount(0);
   await expect(main.getByRole("button", { name: "Open settings", exact: true })).toHaveCount(0);
-  await expect(actions.getByRole("button")).toHaveCount(4);
+  // Like Claude Duet: only Plugins and Tasks up top; the call lives in the composer.
+  await expect(actions.getByRole("button")).toHaveCount(2);
   await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
   await page.setViewportSize({ width: 740, height: 560 });
   const toggle = page.getByRole("button", { name: "Show sidebar", exact: true });
@@ -875,7 +890,8 @@ test("Companion keeps its own actions in the content pane without the app header
   const [windowControl, callControl] = await Promise.all([toggle.boundingBox(), call.boundingBox()]);
   expect(callControl!.y).toBeGreaterThan(windowControl!.y + windowControl!.height);
   await expectCenteredPet();
-  await actions.getByRole("button", { name: "Profile", exact: true }).click();
+  await toggle.click();
+  await page.getByRole("button", { name: "Pip profile", exact: true }).click();
   const profile = page.getByRole("complementary", { name: "Profile" });
   await expect(profile).toBeVisible();
   await profile.getByRole("button", { name: "Provider settings", exact: true }).click();

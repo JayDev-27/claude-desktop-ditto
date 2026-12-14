@@ -24,7 +24,8 @@ test("Explore leads with the published Three.js showcase and browses its full ca
   await expect(featured.getByText("bfcm.shopify.com")).toHaveCount(0);
   await expect(featured.locator("img")).toHaveAttribute("src", /share-CULONpUG\.jpg$/);
   await expect(page.getByRole("button", { name: "Starters", exact: true })).toHaveCount(0);
-  await expect(featured.getByRole("button", { name: /^(Next|Previous) project$/ })).toHaveCount(0);
+  // Like Claude's Explore, arrows beside Open step through the picks.
+  await expect(featured.getByRole("button", { name: /^(Next|Previous) project$/ })).toHaveCount(2);
   await page.clock.fastForward(8050);
   await expect(featured.getByRole("heading")).toHaveText("Lost Marbles");
   await open.click();
@@ -152,10 +153,28 @@ test("Explore rotates without visible playback buttons and pauses during interac
     await expect(page.locator(".three-feature h2")).toHaveText(second);
     await button("Close dialog").click();
   }
+  // The arrows step through the picks by hand, both ways.
+  await button("Discover").click();
+  await featured.getByRole("button", { name: "Next project" }).click();
+  await expect(featured.getByRole("heading")).toHaveText("Lost Marbles");
+  await featured.getByRole("button", { name: "Previous project" }).click();
+  await expect(featured.getByRole("heading")).toHaveText("Shopify BFCM 2026");
+  // "Make yours next" starts a chat from a pick's prompt, and you can switch the pick.
+  const make = page.getByRole("region", { name: "Make yours next" });
+  await expect(make.getByRole("textbox", { name: "Starting prompt" })).toHaveValue(
+    /^Shopify BFCM 2026 is a Three\.js reference/,
+  );
+  await make.getByRole("button", { name: "Start from Lost Marbles" }).click();
+  await expect(make.getByRole("textbox", { name: "Starting prompt" })).toHaveValue(
+    /^Lost Marbles is a Three\.js reference/,
+  );
   await page.emulateMedia({ reducedMotion: "reduce" });
   await button("Discover").click();
   await page.clock.fastForward(17_000);
   await expect(featured.getByRole("heading")).toHaveText("Shopify BFCM 2026");
+  await make.getByRole("textbox", { name: "Starting prompt" }).fill("Make a tiny marble run");
+  await make.getByRole("button", { name: "Try in chat" }).click();
+  await expect(page.getByRole("textbox", { name: "Message" })).toContainText("Make a tiny marble run");
 });
 
 test("existing versions and old drafts stay editable and export from Artifacts", async ({ page }) => {

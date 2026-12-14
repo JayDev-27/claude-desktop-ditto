@@ -5,6 +5,7 @@ import {
   ArrowUp,
   AudioLines,
   Calendar,
+  ClipboardList,
   Check,
   ChevronDown,
   ChevronRight,
@@ -15,7 +16,6 @@ import {
   FileText,
   Globe,
   Hash,
-  History,
   ImagePlus,
   Laptop,
   Layers,
@@ -26,7 +26,6 @@ import {
   Mail,
   MessageSquare,
   Mic,
-  PanelRight,
   Pencil,
   Phone,
   Plus,
@@ -34,6 +33,7 @@ import {
   Radar,
   Repeat,
   Search,
+  ShieldCheck,
   Square,
   Star,
   Sunrise,
@@ -52,7 +52,7 @@ import type { DirectoryEntry } from "./connectorDirectory";
 import { desktop, native, type Approval, type DictationPartial, type Model } from "./bridge";
 import { ApprovalCard as ConnectorApprovalCard } from "./ClaudeCode";
 import { CallVoicePicker, DuoCall } from "./DuoCall";
-import { Divider, IconButton, Modal } from "./UI";
+import { Divider, IconButton, Modal, Toggle } from "./UI";
 import { artifacts, defaults, providers, type Artifact, type Server, type Store, type Thread } from "./model";
 import {
   actions,
@@ -132,6 +132,9 @@ export type DuoProps = {
   rail?: boolean;
   windowBar?: ReactNode;
   accountFoot?: ReactNode;
+  /** Sessions' + and Show all: a new Code session, and Code's session list. */
+  newSession?: () => void;
+  showSessions?: () => void;
   checkNow: () => void;
 };
 
@@ -235,7 +238,11 @@ function Companion(p: DuoProps & { duo: Duo }) {
     const id = p.requestedConversation?.id;
     if (id) setView(id === "main" ? { kind: "everything" } : { kind: "channel", id });
   }, [p.requestedConversation]);
-  const [panel, setPanel] = useState<"activity" | "profile" | null>(null);
+  const [panel, setPanel] = useState<"tasks" | "profile" | null>(null);
+  // Claude Duet's channel search and order.
+  const [channelQuery, setChannelQuery] = useState<string | null>(null);
+  const [channelOrder, setChannelOrder] = useState<"recent" | "name">("recent");
+  const [allSessions, setAllSessions] = useState(false);
   const [pluginsOpen, setPluginsOpen] = useState(false);
   const [editingPet, setEditingPet] = useState(false);
   const petButton = useRef<HTMLButtonElement>(null);
@@ -259,7 +266,6 @@ function Companion(p: DuoProps & { duo: Duo }) {
     return () => observer.disconnect();
   }, []);
   const { calling, setCalling } = p;
-  const callAction = useRef<HTMLDivElement>(null);
   const startCall = () => {
     setPanel(null);
     setCalling(true);
@@ -273,6 +279,15 @@ function Companion(p: DuoProps & { duo: Duo }) {
   const channel = view.kind === "channel" ? duo.channels.find((c) => c.id === view.id) : undefined;
   const channelThread = channel ? p.threads.find((t) => t.duo === channel.id) : undefined;
   const sessions = p.threads.filter((t) => t.duoTask).sort((a, b) => b.at - a.at);
+  // A channel's last message, for ordering by recent.
+  const lastIn = (id: string) => p.threads.find((t) => t.duo === id)?.at ?? 0;
+  const shownChannels = duo.channels
+    .filter((c) => !channelQuery || c.name.toLowerCase().includes(channelQuery.toLowerCase()))
+    .sort((a, b) =>
+      channelOrder === "name"
+        ? a.name.localeCompare(b.name)
+        : Math.max(lastIn(b.id), b.at) - Math.max(lastIn(a.id), a.at),
+    );
   const busy = Object.keys(p.running).some((id) => p.threads.some((t) => t.id === id && t.duo));
   const open = duo.tasks.filter((t) => !["done", "dismissed"].includes(t.status));
   const [newChannel, setNewChannel] = useState<string | null>(null);
@@ -315,7 +330,15 @@ function Companion(p: DuoProps & { duo: Duo }) {
             }}
           />
           <aside className="duo-rail" aria-label={duo.name}>
-            <div className="duo-rail-title">{duo.name}</div>
+            <button
+              className="duo-rail-title"
+              aria-label={duo.name + " profile"}
+              title={duo.name + "'s profile"}
+              aria-pressed={panel === "profile"}
+              onClick={() => setPanel(panel === "profile" ? null : "profile")}
+            >
+              {duo.name}
+            </button>
             <nav>
               <button
                 className={view.kind === "everything" ? "selected" : ""}
@@ -339,11 +362,35 @@ function Companion(p: DuoProps & { duo: Duo }) {
             </nav>
             <div className="duo-rail-head">
               <span>Channels</span>
+              <IconButton
+                label="Find a channel"
+                active={channelQuery !== null}
+                onClick={() => setChannelQuery(channelQuery === null ? "" : null)}
+              >
+                <Search />
+              </IconButton>
               <IconButton label="New channel" onClick={() => setNewChannel("")}>
                 <Plus />
               </IconButton>
+              <IconButton
+                label={channelOrder === "name" ? "Channels by name" : "Channels by recent"}
+                onClick={() => setChannelOrder(channelOrder === "name" ? "recent" : "name")}
+              >
+                <ListFilter />
+              </IconButton>
             </div>
-            {duo.channels.map((c) => (
+            {channelQuery !== null && (
+              <input
+                className="duo-rail-find"
+                autoFocus
+                aria-label="Channel search"
+                placeholder="Find a channel"
+                value={channelQuery}
+                onChange={(e) => setChannelQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setChannelQuery(null)}
+              />
+            )}
+            {shownChannels.map((c) => (
               <button
                 key={c.id}
                 className={"duo-rail-row" + (channel?.id === c.id ? " selected" : "")}
@@ -382,9 +429,25 @@ function Companion(p: DuoProps & { duo: Duo }) {
             )}
             <div className="duo-rail-head">
               <span>Sessions</span>
+              {p.newSession && (
+                <IconButton label="New session" onClick={p.newSession}>
+                  <Plus />
+                </IconButton>
+              )}
+              {sessions.length > 4 ? (
+                <button className="duo-rail-more" onClick={() => setAllSessions(!allSessions)}>
+                  {allSessions ? "Show less" : "Show all"}
+                </button>
+              ) : (
+                p.showSessions && (
+                  <button className="duo-rail-more" onClick={p.showSessions}>
+                    Show all
+                  </button>
+                )
+              )}
             </div>
             {!sessions.length && <small className="duo-rail-empty">Coding sessions it starts show up here.</small>}
-            {sessions.slice(0, 8).map((t) => {
+            {sessions.slice(0, allSessions ? sessions.length : 4).map((t) => {
               const state = p.running[t.id] ? "Working" : t.messages.at(-1)?.error ? "Needs input" : "Done";
               return (
                 <button key={t.id} className="duo-rail-row duo-session" onClick={() => p.openThread(t.id)}>
@@ -413,6 +476,7 @@ function Companion(p: DuoProps & { duo: Duo }) {
             onChange={(e) => {
               const v = e.target.value;
               if (v === "new-channel") setNewChannel("");
+              else if (v === "profile") setPanel("profile");
               else
                 setView(v === "everything" || v === "tasks" || v === "make" ? { kind: v } : { kind: "channel", id: v });
             }}
@@ -426,6 +490,7 @@ function Companion(p: DuoProps & { duo: Duo }) {
               </option>
             ))}
             <option value="new-channel">New channel</option>
+            <option value="profile">Profile</option>
           </select>
           <button
             ref={petButton}
@@ -443,24 +508,12 @@ function Companion(p: DuoProps & { duo: Duo }) {
             <IconButton label="Plugins" active={pluginsOpen} onClick={() => setPluginsOpen(true)}>
               <Blocks />
             </IconButton>
-            <div ref={callAction}>
-              <IconButton label={"Call " + duo.name} active={calling} onClick={startCall}>
-                <Phone />
-              </IconButton>
-            </div>
             <IconButton
-              label="Activity"
-              active={panel === "activity"}
-              onClick={() => setPanel(panel === "activity" ? null : "activity")}
+              label="Task panel"
+              active={panel === "tasks"}
+              onClick={() => setPanel(panel === "tasks" ? null : "tasks")}
             >
-              <History />
-            </IconButton>
-            <IconButton
-              label="Profile"
-              active={panel === "profile"}
-              onClick={() => setPanel(panel === "profile" ? null : "profile")}
-            >
-              <PanelRight />
+              <ListTodo />
             </IconButton>
           </div>
         </div>
@@ -493,7 +546,8 @@ function Companion(p: DuoProps & { duo: Duo }) {
               channel={channel}
               end={() => {
                 setCalling(false);
-                callAction.current?.querySelector("button")?.focus();
+                // The call button comes back on the next frame; focus it then.
+                requestAnimationFrame(() => layout.current?.querySelector<HTMLButtonElement>(".duo-voice")?.focus());
               }}
             />
           )}
@@ -521,7 +575,9 @@ function Companion(p: DuoProps & { duo: Duo }) {
           </div>
         </div>
       </section>
-      {panel === "activity" && <Activity {...p} now={now} close={() => setPanel(null)} />}
+      {panel === "tasks" && (
+        <TasksPanel {...p} now={now} close={() => setPanel(null)} openTasks={() => setView({ kind: "tasks" })} />
+      )}
       {panel === "profile" && (
         <Profile
           {...p}
@@ -1231,14 +1287,22 @@ function Feed(
               <Square />
             </IconButton>
           ) : draft.trim() ? (
-            <button type="submit" className="duo-send" aria-label="Send" disabled={dictation.on || dictation.busy}>
-              <ArrowUp />
-            </button>
+            <>
+              {!p.calling && (
+                <IconButton label={"Call " + duo.name} className="duo-voice" onClick={p.onCall}>
+                  <AudioLines />
+                </IconButton>
+              )}
+              <button type="submit" className="duo-send" aria-label="Send" disabled={dictation.on || dictation.busy}>
+                <ArrowUp />
+              </button>
+            </>
           ) : !p.calling ? (
             <button
               type="button"
               className="duo-send duo-voice"
-              aria-label={"Start a call with " + duo.name}
+              aria-label={"Call " + duo.name}
+              title={"Start a call with " + duo.name}
               onClick={p.onCall}
             >
               <AudioLines />
@@ -1601,37 +1665,141 @@ function TaskDetail({ t, ...p }: { t: DuoTask; close: () => void } & DuoProps & 
 }
 
 /** Dots' activity view: what it's tracking and what it finished, by day. */
-function Activity(p: DuoProps & { duo: Duo; now: number; close: () => void }) {
-  const items = p.duo.tasks.filter((t) => !["suggested", "dismissed"].includes(t.status));
-  const groups = byDay(items, (t) => t.updated ?? t.at, p.now);
+/**
+ * Claude Duet's Tasks panel: All, Suggested and Scheduled, a box that hands
+ * Claude a task, and what it finished, by day.
+ */
+function TasksPanel(p: DuoProps & { duo: Duo; now: number; close: () => void; openTasks: () => void }) {
+  const { duo } = p;
+  const [tab, setTab] = useState<TaskTab>("all");
+  const [adding, setAdding] = useState("");
+  const [query, setQuery] = useState<string | null>(null);
+  const [showDone, setShowDone] = useState(true);
+  const input = useRef<HTMLInputElement>(null);
+  const q = (query ?? "").toLowerCase();
+  const match = (t: DuoTask) => !q || (t.title + " " + (t.detail ?? "")).toLowerCase().includes(q);
+  const live = duo.tasks.filter((t) => t.status !== "dismissed" && match(t));
+  const list = (
+    tab === "suggested"
+      ? live.filter((t) => t.status === "suggested")
+      : tab === "scheduled"
+        ? live.filter((t) => t.every)
+        : live
+  ).filter((t) => t.status !== "done");
+  const done =
+    tab === "suggested" || !showDone ? [] : live.filter((t) => t.status === "done" && (tab === "all" || t.every));
+  const groups = byDay(done, (t) => t.updated ?? t.at, p.now);
   return (
-    <aside className="duo-panel" aria-label="Activity">
+    <aside className="duo-panel duo-tasks-panel" aria-label="Tasks">
       <div className="duo-panel-head">
-        <h2>Activity</h2>
-        <IconButton label="Close activity" onClick={p.close}>
+        <h2>Tasks</h2>
+        <IconButton label="Close tasks" onClick={p.close}>
           <X />
         </IconButton>
       </div>
-      {!groups.length && <p className="muted duo-hint">Tasks {p.duo.name} works on and finishes show up here.</p>}
-      {groups.map(([day, list]) => (
-        <section key={day}>
-          <h3>{day}</h3>
+      <div className="duo-tabs-row">
+        <div className="duo-tabs" role="tablist" aria-label="Which tasks">
+          {(["all", "suggested", "scheduled"] as const).map((v) => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={tab === v}
+              className={tab === v ? "current" : ""}
+              onClick={() => setTab(v)}
+            >
+              {v[0].toUpperCase() + v.slice(1)}
+            </button>
+          ))}
+        </div>
+        <IconButton
+          label={showDone ? "Hide completed" : "Show completed"}
+          active={!showDone}
+          onClick={() => setShowDone(!showDone)}
+        >
+          <ListFilter />
+        </IconButton>
+        <IconButton label="Search tasks" active={query !== null} onClick={() => setQuery(query === null ? "" : null)}>
+          <Search />
+        </IconButton>
+      </div>
+      {query !== null && (
+        <input
+          className="duo-panel-find"
+          autoFocus
+          aria-label="Task search"
+          placeholder="Search tasks"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && setQuery(null)}
+        />
+      )}
+      <form
+        className="duo-panel-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!adding.trim()) return;
+          p.addTask(adding.trim(), tab === "scheduled" ? 1440 : 0);
+          setAdding("");
+        }}
+      >
+        <Plus />
+        <input
+          ref={input}
+          aria-label="Hand off a task"
+          placeholder={"Add a task and " + duo.name + " starts on it"}
+          value={adding}
+          onChange={(e) => setAdding(e.target.value)}
+        />
+        <button type="submit" aria-label="Add task" disabled={!adding.trim()}>
+          <CornerDownLeft />
+        </button>
+      </form>
+      {!list.length && !groups.length ? (
+        <div className="duo-panel-empty">
+          <ClipboardList />
+          <strong>{q ? "No matching tasks" : "No tasks yet"}</strong>
+          <p className="muted">Tasks {duo.name} takes on for you will show up here.</p>
+          {!q && (
+            <button type="button" onClick={() => input.current?.focus()}>
+              Add a task
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="duo-panel-list">
           {list.map((t) => (
-            <div key={t.id} className="duo-activity">
+            <button key={t.id} className="duo-activity" onClick={p.openTasks}>
               <span className="duo-activity-icon">
-                {t.session ? <Code2 /> : t.status === "done" ? <Check /> : <Radar />}
+                {t.session ? <Code2 /> : t.status === "working" ? <i className="duo-spin" /> : <Radar />}
               </span>
               <div>
                 <strong>{t.title}</strong>
                 <small>
-                  {t.status === "done" ? "Completed" : t.status === "working" ? "Tracking" : statusLabel[t.status]}
-                  {t.result ? " · " + visible(t.result).replace(/\s+/g, " ").slice(0, 90) : ""}
+                  {t.every ? (everyOptions.find((o) => o.minutes === t.every)?.label ?? "Repeats") + " · " : ""}
+                  {t.status === "suggested" ? t.detail || "Suggested" : statusLabel[t.status]}
                 </small>
               </div>
-            </div>
+            </button>
           ))}
-        </section>
-      ))}
+          {groups.map(([day, items]) => (
+            <section key={day}>
+              <h3>{day}</h3>
+              {items.map((t) => (
+                <button key={t.id} className="duo-activity" onClick={p.openTasks}>
+                  <span className="duo-activity-icon">{t.session ? <Code2 /> : <Check />}</span>
+                  <div>
+                    <strong>{t.title}</strong>
+                    <small>
+                      Completed
+                      {t.result ? " · " + visible(t.result).replace(/\s+/g, " ").slice(0, 90) : ""}
+                    </small>
+                  </div>
+                </button>
+              ))}
+            </section>
+          ))}
+        </div>
+      )}
     </aside>
   );
 }
@@ -1864,6 +2032,28 @@ function Profile(
         <h3>Rules</h3>
         <p className="muted duo-hint">What {duo.name} does when it wants to…</p>
         <p className="muted duo-hint">Companion connector requests always need approval for the exact call.</p>
+        {/* One switch for every action it may take on its own; spending and deleting always ask. */}
+        <div className="duo-rule duo-allow-all">
+          <span className="duo-rule-icon">
+            <ShieldCheck />
+          </span>
+          <span>
+            Allow all
+            <small>Just do it for everything except spending money and deleting</small>
+          </span>
+          <Toggle
+            label="Allow all actions"
+            value={actions.every((a) => a.locked || ruleFor(duo, a.id) === "auto")}
+            onChange={(on) =>
+              p.patch((d) => ({
+                ...d,
+                rules: Object.fromEntries(
+                  actions.filter((a) => !a.locked).map((a) => [a.id, on ? "auto" : a.rule]),
+                ) as Duo["rules"],
+              }))
+            }
+          />
+        </div>
         {actions.map((a) => {
           const rule = ruleFor(duo, a.id);
           return (

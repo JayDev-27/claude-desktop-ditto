@@ -1,5 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Box, Check, Code2, ExternalLink, Link2, Play, Search, X } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUp,
+  Box,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Code2,
+  ExternalLink,
+  Link2,
+  Maximize2,
+  Play,
+  Search,
+  X,
+} from "lucide-react";
 import { Modal } from "./UI";
 import catalog from "./explore/three-catalog.json";
 import terrainCover from "./explore/example-terrain.webp";
@@ -357,6 +371,12 @@ export function ThreeExplore({
     const haystack = [item.title, item.credit, item.url, item.keywords].join(" ").toLowerCase();
     return tokens.every((token) => haystack.includes(token));
   });
+  const remixPrompt = (project: Project) =>
+    `${project.title} is a Three.js reference. Help me plan an original interactive project informed by it.\n\n${project.source ?? project.url}`;
+  const [starter, setStarter] = useState(0);
+  const start = picks[starter % Math.max(picks.length, 1)];
+  const [startDraft, setStartDraft] = useState<string | null>(null);
+  const step = (by: number) => setPick((index) => (index + by + picks.length) % picks.length);
   const openPreview = (project: Project, opener: HTMLButtonElement) => {
     previewOpener.current = opener;
     setPreview(project);
@@ -392,15 +412,82 @@ export function ThreeExplore({
               <h2>{current.title}</h2>
               {collection !== "showcase" && <p className="three-credit">{current.credit}</p>}
             </div>
+            {/* Like Claude's Explore: step through the picks, then open one. */}
+            {picks.length > 1 && (
+              <div className="three-steps">
+                <button className="three-step" aria-label="Previous project" onClick={() => step(-1)}>
+                  <ChevronLeft />
+                </button>
+                <button className="three-step" aria-label="Next project" onClick={() => step(1)}>
+                  <ChevronRight />
+                </button>
+              </div>
+            )}
             <button className="three-open" onClick={(event) => openPreview(current, event.currentTarget)}>
-              Open <ArrowRight />
+              Open
             </button>
+          </div>
+        </section>
+      )}
+      {!expanded && start && (
+        // Claude's "Make yours next": a creator's prompt you can change, then send to chat.
+        <section className="three-make" aria-label="Make yours next">
+          <h2>
+            Make <em>yours</em> next
+          </h2>
+          <p>Start from a project and change what you like.</p>
+          <form
+            className="three-make-card"
+            onSubmit={(event) => {
+              event.preventDefault();
+              remix(startDraft ?? remixPrompt(start));
+            }}
+          >
+            <textarea
+              aria-label="Starting prompt"
+              value={startDraft ?? remixPrompt(start)}
+              onChange={(event) => setStartDraft(event.target.value)}
+            />
+            <button type="submit" className="three-make-send" aria-label="Try in chat">
+              <ArrowUp />
+            </button>
+          </form>
+          <div className="three-make-from">
+            <button
+              className="three-make-source"
+              aria-label={"Preview " + start.title}
+              onClick={(event) => openPreview(start, event.currentTarget)}
+            >
+              <ProjectMedia project={start} />
+              <span>
+                <strong>{start.title}</strong>
+                <small>{collection === "showcase" ? name : start.credit}</small>
+              </span>
+              <Maximize2 />
+            </button>
+            <div className="three-make-picks" role="group" aria-label="Other starting points">
+              {picks.map((project, index) =>
+                index === starter % picks.length ? null : (
+                  <button
+                    key={project.id}
+                    aria-label={"Start from " + project.title}
+                    onClick={() => {
+                      setStarter(index);
+                      setStartDraft(null);
+                    }}
+                  >
+                    <ProjectMedia project={project} />
+                  </button>
+                ),
+              )}
+            </div>
           </div>
         </section>
       )}
       <section className="explore-collection three-catalog" aria-label={name}>
         <header className="three-catalog-header">
           <div>
+            <p className="three-overline">Collection</p>
             <h2>{name}</h2>
             <p>
               {results.length.toLocaleString()} {results.length === 1 ? "entry" : "entries"}

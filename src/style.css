@@ -11548,3 +11548,455 @@ input.duo-identity-name {
 .claude-code .composer-bar:has(> .send:disabled) > .voice-toggle {
   grid-column: 5;
 }
+
+/* Claude Duet's sidebar details: headers with their own icons, a title that
+   opens the profile, and the footer's phone and feedback icons. */
+button.duo-rail-title {
+  display: block;
+  text-align: left;
+  width: 100%;
+  border-radius: 8px;
+}
+button.duo-rail-title:hover {
+  background: var(--hover);
+}
+.duo-rail-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.duo-rail-head > span {
+  flex: 1;
+}
+.duo-rail-head .iconbutton {
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  color: var(--quiet);
+}
+.duo-rail-more {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.duo-rail-more:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.duo-rail-find,
+.duo-panel-find {
+  margin: 2px 4px 6px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0 8px;
+  font-size: 13px;
+}
+.duo-foot .profile > svg:last-child {
+  display: none;
+}
+.duo-foot > .iconbutton {
+  flex: none;
+  color: var(--muted);
+}
+/* The Tasks panel, like Duet's. */
+.duo-tasks-panel .duo-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 10px;
+}
+.duo-tasks-panel .duo-tabs {
+  flex: 1;
+}
+.duo-panel-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 6px 0 10px;
+  margin-bottom: 12px;
+}
+.duo-panel-add > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--quiet);
+  flex: none;
+}
+.duo-panel-add input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 13.5px;
+  outline: none;
+}
+.duo-panel-add button {
+  color: var(--quiet);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+}
+.duo-panel-add button svg {
+  width: 15px;
+  height: 15px;
+}
+.duo-panel-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 26px 12px;
+}
+.duo-panel-empty > svg {
+  width: 44px;
+  height: 44px;
+  stroke-width: 1.2;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.duo-panel-empty p {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.duo-panel-empty button {
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+button.duo-activity {
+  width: 100%;
+  text-align: left;
+  border-radius: 8px;
+}
+button.duo-activity:hover {
+  background: var(--hover);
+}
+
+/* Claude's settings nav ends with an API keys link at the bottom. */
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+}
+.settings-nav > * {
+  flex: none;
+}
+.settings-nav > button.settings-api-keys {
+  margin-top: auto;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.settings-nav > button.settings-api-keys svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Explore, laid out like Claude's: a sticky header over the page, a featured
+   project with arrows and a white Open, a "Make yours next" prompt, and
+   collections in big rounded panels with centred serif titles. */
+.explore-content {
+  padding-top: 0;
+}
+.explore-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  width: 100%;
+  margin: 0 0 clamp(22px, 3cqw, 40px);
+  padding: 18px max(var(--explore-gutter), calc((100% - var(--feature-width)) / 2)) 14px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.explore-heading h1 {
+  font-size: clamp(28px, 3cqw, 34px);
+  letter-spacing: -0.03em;
+}
+.explore-heading span {
+  font-size: 14px;
+}
+.explore-views {
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--hover);
+}
+.explore-views button {
+  padding: 5px 11px;
+  border-radius: 8px;
+}
+.explore-views button[aria-pressed="true"] {
+  background: var(--float);
+}
+.explore-library-toggle.explore-pill {
+  border: 0;
+  border-radius: 9px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+}
+.explore-library-toggle.explore-pill:hover {
+  background: color-mix(in srgb, var(--text) 88%, var(--bg));
+  color: var(--bg);
+}
+.three-feature-footer {
+  flex-wrap: nowrap;
+  margin-top: 18px;
+}
+.three-feature-footer > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.three-feature-footer > .three-open {
+  margin-inline-start: 0;
+}
+.three-steps {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.three-step {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+.three-step:hover {
+  background: var(--float);
+}
+.three-step svg {
+  width: 18px;
+  height: 18px;
+}
+.three-open {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.three-hero-image {
+  border: 0;
+}
+/* Make yours next */
+.three-make {
+  width: var(--feature-width);
+  margin: clamp(40px, 6cqw, 80px) auto 0;
+  padding: clamp(36px, 6cqw, 90px) clamp(16px, 4cqw, 60px) clamp(28px, 4cqw, 50px);
+  border-radius: clamp(20px, 3cqw, 40px);
+  text-align: center;
+  background: radial-gradient(ellipse 70% 60% at 50% 70%, #d977571c, transparent 70%), var(--bg);
+}
+.three-make h2 {
+  margin: 0;
+  font: 500 clamp(28px, 3.6cqw, 42px) / 1.1 var(--font-serif);
+  letter-spacing: -0.02em;
+}
+.three-make h2 em {
+  font-style: normal;
+  color: var(--accent);
+}
+.three-make > p {
+  margin: 10px 0 26px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.three-make-card {
+  position: relative;
+  max-width: 720px;
+  margin: 0 auto;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px #0000002e;
+  text-align: start;
+}
+.three-make-card textarea {
+  display: block;
+  width: 100%;
+  min-height: 132px;
+  padding: 20px 22px 62px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 16px/1.5 var(--font-sans);
+  resize: none;
+  outline: none;
+}
+.three-make-send {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+}
+.three-make-send svg {
+  width: 18px;
+  height: 18px;
+}
+.three-make-from {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 720px;
+  margin: 10px auto 0;
+}
+.three-make-source {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 6px 14px 6px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  text-align: start;
+}
+.three-make-source:hover {
+  background: var(--hover);
+}
+.three-make-source .three-media,
+.three-make-picks .three-media {
+  width: 44px;
+  height: 44px;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  flex: none;
+}
+.three-make-source span {
+  display: grid;
+  min-width: 0;
+}
+.three-make-source strong {
+  font-weight: 500;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.three-make-source small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.three-make-source > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  flex: none;
+}
+.three-make-picks {
+  display: flex;
+  gap: 8px;
+}
+.three-make-picks button {
+  padding: 0;
+  border-radius: 8px;
+  opacity: 0.85;
+}
+.three-make-picks button:hover {
+  opacity: 1;
+  outline: 2px solid var(--line);
+}
+@container (max-width: 640px) {
+  .three-make-picks {
+    display: none;
+  }
+}
+/* Collections sit in a rounded panel with a centred serif title. */
+.three-catalog {
+  margin: clamp(40px, 6cqw, 80px) clamp(12px, 2cqw, 28px) 0;
+  padding: clamp(30px, 5cqw, 70px) max(16px, calc((100% - var(--feature-width)) / 2));
+  border-radius: clamp(20px, 3cqw, 40px);
+  background: var(--side);
+}
+.library-expanded .three-catalog {
+  margin-top: 0;
+}
+.three-catalog-header {
+  flex-direction: column;
+  text-align: center;
+  margin-top: 0;
+}
+.three-catalog-header > div {
+  display: grid;
+  gap: 6px;
+}
+.three-catalog-header h2,
+.explore-collection.three-catalog h2 {
+  font: 500 clamp(28px, 3.6cqw, 40px) / 1.1 var(--font-serif);
+  letter-spacing: -0.02em;
+}
+.three-catalog-header p {
+  font-size: 15px;
+}
+.three-catalog .three-overline {
+  font-size: 14px;
+}
+.three-filters {
+  justify-content: center;
+}
+.three-card {
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+}
+.three-card:hover {
+  background: var(--float);
+}
+.three-card-text strong {
+  font-weight: 500;
+}
+.three-catalog-header {
+  height: auto;
+  padding: 0;
+  align-items: center;
+}
+.three-catalog-header > .three-detail-button {
+  border-radius: 9px;
+}
+.explore-header,
+.explore-header:has(.explore-views) {
+  flex-wrap: nowrap;
+}
+.explore-heading {
+  flex-wrap: nowrap;
+  min-width: 0;
+  white-space: nowrap;
+}
+@container (max-width: 900px) {
+  .explore-heading span {
+    display: none;
+  }
+}
+/* In Chat, Claude keeps the chevron right after "Name · Plan" and the apps button at the far right. */
+.app:not(.code) .sidebar-foot:not(.duo-foot) .profile {
+  flex: 0 1 auto;
+  margin-right: auto;
+}
+.sidebar-foot > .iconbutton {
+  margin-top: 9px;
+}
+.three-detail-button {
+  font-weight: 500;
+}
+.app:not(.code) .sidebar-foot:not(.duo-foot) .profile > span {
+  flex: 0 1 auto;
+}

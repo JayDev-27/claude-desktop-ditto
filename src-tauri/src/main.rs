@@ -1092,6 +1092,7 @@ fn main() {
             workspace::storage_clear,
             workspace::pick_project,
             workspace::new_project,
+            workspace::folder_kinds,
             workspace::project_files,
             workspace::read_file,
             workspace::read_document,

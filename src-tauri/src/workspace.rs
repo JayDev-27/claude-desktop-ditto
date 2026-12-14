@@ -145,6 +145,21 @@ pub fn new_project(name: String, app: AppHandle, ws: State<'_, Workspaces>) -> R
     )?;
     Ok(p.to_string_lossy().into())
 }
+/// What each saved folder is now, for the folder menu: "missing" (moved or
+/// deleted, shown as "Not found"), "git" (a repository) or "folder".
+#[tauri::command]
+pub fn folder_kinds(paths: Vec<String>) -> Vec<&'static str> {
+    paths.iter().map(|p| folder_kind(Path::new(p))).collect()
+}
+fn folder_kind(p: &Path) -> &'static str {
+    if !p.is_dir() {
+        "missing"
+    } else if p.join(".git").exists() {
+        "git"
+    } else {
+        "folder"
+    }
+}
 fn relative(path: &str) -> Result<&Path> {
     let p = Path::new(path);
     if path.is_empty()
@@ -1432,6 +1447,21 @@ pub async fn import_skills(app: AppHandle) -> Result<Vec<Skill>> {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn folder_kinds_tell_missing_git_and_plain_folders_apart() {
+        let base = std::env::temp_dir().join(format!("ditto-kinds-{}", std::process::id()));
+        let repo = base.join("repo");
+        let plain = base.join("plain");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        fs::create_dir_all(&plain).unwrap();
+        let kinds = super::folder_kinds(vec![
+            repo.to_string_lossy().into(),
+            plain.to_string_lossy().into(),
+            base.join("gone").to_string_lossy().into(),
+        ]);
+        assert_eq!(kinds, vec!["git", "folder", "missing"]);
+        fs::remove_dir_all(&base).unwrap();
+    }
     #[test]
     fn adds_files_to_a_project_without_overwriting() {
         let root = tempfile::tempdir().unwrap();

@@ -301,6 +301,22 @@ export const connectorDirectory: DirectoryEntry[] = [
     description: "Ask questions about any public GitHub repository.",
   },
   {
+    name: "Microsoft Learn",
+    url: "https://learn.microsoft.com/api/mcp",
+    auth: "none",
+    site: "https://learn.microsoft.com",
+    category: "Developer",
+    description: "Search and read official Microsoft and Azure documentation and code samples.",
+  },
+  {
+    name: "Astro Docs",
+    url: "https://mcp.docs.astro.build/mcp",
+    auth: "none",
+    site: "https://astro.build",
+    category: "Developer",
+    description: "Look up the current Astro documentation while you build.",
+  },
+  {
     name: "Exa",
     url: "https://mcp.exa.ai/mcp",
     auth: "none",

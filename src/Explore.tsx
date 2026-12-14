@@ -45,7 +45,7 @@ export function Explore({
             ))}
           </nav>
           <button
-            className="explore-library-toggle"
+            className="explore-library-toggle explore-pill"
             onClick={() => {
               setExpanded((value) => !value);
               scroller.current?.scrollTo({ top: 0 });

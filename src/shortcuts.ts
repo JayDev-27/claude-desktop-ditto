@@ -1,3 +1,31 @@
+const windows = typeof navigator !== "undefined" && /\bWin/i.test(navigator.platform);
+const winKeys: [RegExp, string][] = [
+  [/⌘ ?⌃/g, "Ctrl"],
+  [/⌃ ?⌘/g, "Ctrl"],
+  [/⌘/g, "Ctrl"],
+  [/⌃/g, "Ctrl"],
+  [/⌥/g, "Alt"],
+  [/⇧/g, "Shift"],
+  [/⌫/g, "Backspace"],
+  [/⏎/g, "Enter"],
+];
+/**
+ * A shortcut as this computer types it: Mac symbols on a Mac (and in tests),
+ * Ctrl, Alt and Shift on Windows, so "⌘ ⇧ ]" reads "Ctrl Shift ]".
+ */
+export function keyLabel(keys: string, onWindows = windows): string {
+  if (!onWindows) return keys;
+  let out = keys;
+  for (const [mac, win] of winKeys) out = out.replace(mac, win);
+  // Mac writes modifiers run together ("⇧⌘D"); space them out on Windows.
+  out = out.replace(/(Ctrl|Alt|Shift)(?=\S)/g, "$1 ").replace(/ {2,}/g, " ");
+  // Windows names modifiers in the order Ctrl, Alt, Shift.
+  const order = ["Ctrl", "Alt", "Shift"];
+  return out.replace(/\b(?:Ctrl|Alt|Shift)(?: (?:Ctrl|Alt|Shift)\b)+/g, (run) =>
+    [...new Set(run.split(" "))].sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(" "),
+  );
+}
+
 /** Shortcuts Ditto implements, grouped the way Claude Desktop lists them. */
 /** A shortcut: its name, its keys and, when Ditto handles it itself, an id
  * that Settings → Keyboard shortcuts can turn off. */

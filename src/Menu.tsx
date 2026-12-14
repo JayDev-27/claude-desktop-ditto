@@ -1,3 +1,4 @@
+import { keyLabel } from "./shortcuts";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, ChevronRight, Check, Search } from "lucide-react";
@@ -228,7 +229,7 @@ export function Menu({
                 {v.description && <small>{v.description}</small>}
               </span>
               {v.hint && <small className="menu-hint">{v.hint}</small>}
-              {v.shortcut && <kbd>{v.shortcut}</kbd>}
+              {v.shortcut && <kbd>{keyLabel(v.shortcut)}</kbd>}
               {v.items && <ChevronRight className="menu-more" />}
               {v.external && <ArrowUpRight className="menu-more" />}
               {v.toggle && (

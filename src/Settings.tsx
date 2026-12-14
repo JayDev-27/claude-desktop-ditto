@@ -1,6 +1,8 @@
-import { shortcutGroups } from "./shortcuts";
+import { keyLabel, shortcutGroups } from "./shortcuts";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
+  ArrowUpRight,
+  Monitor,
   BriefcaseBusiness,
   Cloud as CloudIcon,
   Bell,
@@ -16,7 +18,6 @@ import {
   Plug,
   RefreshCw,
   Search,
-  SlidersHorizontal,
   NotebookPen,
   UserRound,
   Camera,
@@ -60,9 +61,9 @@ export type SettingTab =
   | "Keyboard shortcuts"
   | "Archived chats"
   | "Device storage";
+// In Claude's order: you, then how it looks and behaves, then plugins and Code, then the desktop app.
 const groups = [
   ["Account", UserRound],
-  ["General", SlidersHorizontal],
   ["Appearance", Palette],
   ["Personalization", NotebookPen],
   ["Capabilities", BriefcaseBusiness],
@@ -72,12 +73,15 @@ const groups = [
   ["Providers", Plug],
   ["Code", Code2],
   ["Cloud", CloudIcon],
+  ["General", Monitor],
   ["Keyboard shortcuts", Keyboard],
   ["Archived chats", Archive],
   ["Device storage", Database],
 ] as const;
 /** Sections that start a new group in the nav. */
-const breaks = new Set<SettingTab>(["Appearance", "Providers", "Keyboard shortcuts"]);
+const breaks = new Set<SettingTab>(["Appearance", "Providers", "General"]);
+/** What the nav calls a section, as Claude names its own. */
+const tabLabel = (t: SettingTab) => (t === "General" ? "Desktop app" : t === "Personalization" ? "Your Ditto" : t);
 type Props = {
   s: Store;
   patch: (p: Partial<Prefs>) => void;
@@ -195,20 +199,24 @@ export function Settings({
             />
           </label>
           {groups
-            .filter(([t]) => t.toLowerCase().includes(query.toLowerCase()))
+            .filter(([t]) => tabLabel(t).toLowerCase().includes(query.toLowerCase()))
             .map(([t, I]) => (
               <Fragment key={t}>
                 {/* Claude splits its sections with thin rules, not headings. */}
                 {!query && breaks.has(t) && <hr />}
                 <button className={tab === t ? "selected" : ""} onClick={() => setTab(t)}>
                   <I />
-                  {t}
+                  {tabLabel(t)}
                 </button>
               </Fragment>
             ))}
+          <button className="settings-api-keys" onClick={() => setTab("Providers")}>
+            API keys
+            <ArrowUpRight />
+          </button>
         </aside>
         <section className="settings-body">
-          <h2>{tab}</h2>
+          <h2>{tabLabel(tab)}</h2>
           {tab === "Code" && (
             <>
               {/* Claude's Code page opens with "Your setup": what every session starts from. */}
@@ -1181,7 +1189,10 @@ export function Settings({
           )}
           {tab === "Keyboard shortcuts" && (
             <>
-              <Row name="Enter sends the message" help="Turn off to make Enter start a new line; ⌘ Enter then sends.">
+              <Row
+                name="Enter sends the message"
+                help={"Turn off to make Enter start a new line; " + keyLabel("⌘ Enter") + " then sends."}
+              >
                 <Toggle
                   label="Enter sends the message"
                   value={prefs.sendEnter}
@@ -1196,7 +1207,7 @@ export function Settings({
                     return (
                       <Row key={k} name={k}>
                         <span className="row-actions">
-                          <kbd className={off ? "off" : ""}>{v}</kbd>
+                          <kbd className={off ? "off" : ""}>{keyLabel(v)}</kbd>
                           {id && (
                             <Toggle
                               label={`${k} shortcut`}

@@ -1,3 +1,4 @@
+import { keyLabel } from "./shortcuts";
 import { Fragment, lazy, Suspense, useEffect, useState } from "react";
 import { diffLines } from "diff";
 const BrowserPanel = lazy(() => import("./BrowserPanel").then((v) => ({ default: v.BrowserPanel })));
@@ -467,28 +468,28 @@ export function Inspector({
                 <span className="diff-del">-{stats.del.toLocaleString()}</span>
               </span>
             ) : null}
-            <kbd aria-hidden="true">⇧⌘D</kbd>
+            <kbd aria-hidden="true">{keyLabel("⇧⌘D")}</kbd>
           </button>
           <button onClick={() => setTab("browser")}>
             <Globe />
             Browser
-            <kbd aria-hidden="true">⇧⌘B</kbd>
+            <kbd aria-hidden="true">{keyLabel("⇧⌘B")}</kbd>
           </button>
           <button onClick={() => setTab("files")}>
             <Files />
             Files
-            <kbd aria-hidden="true">⇧⌘F</kbd>
+            <kbd aria-hidden="true">{keyLabel("⇧⌘F")}</kbd>
           </button>
           <button onClick={openTerminal}>
             <Terminal />
             Terminal
-            <kbd aria-hidden="true">⌘J</kbd>
+            <kbd aria-hidden="true">{keyLabel("⌘J")}</kbd>
           </button>
           {sideChat && (
             <button onClick={sideChat}>
               <MessagesSquare />
               Side chat
-              <kbd aria-hidden="true">⌘;</kbd>
+              <kbd aria-hidden="true">{keyLabel("⌘;")}</kbd>
             </button>
           )}
           {background && (

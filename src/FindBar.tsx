@@ -1,3 +1,4 @@
+import { keyLabel } from "./shortcuts";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 
@@ -114,7 +115,7 @@ export function FindBar({ root, close }: { root: () => HTMLElement | null; close
       <button
         type="button"
         aria-label="Previous match"
-        title="Previous (⇧Enter or ⌘⇧G)"
+        title={"Previous (" + keyLabel("⇧Enter or ⌘⇧G") + ")"}
         disabled={!matches.length}
         onClick={() => step(-1)}
       >
@@ -123,7 +124,7 @@ export function FindBar({ root, close }: { root: () => HTMLElement | null; close
       <button
         type="button"
         aria-label="Next match"
-        title="Next (Enter or ⌘G)"
+        title={"Next (Enter or " + keyLabel("⌘G") + ")"}
         disabled={!matches.length}
         onClick={() => step(1)}
       >
