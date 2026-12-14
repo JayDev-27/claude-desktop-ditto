@@ -42,6 +42,13 @@ qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
 
+[target.'cfg(target_os = "windows")'.dependencies]
+# The browser panel's WebView2 pages (src/embedded_browser.rs). Keep these on
+# the versions Tauri uses, so Tauri's WebView2 environment can be handed to wry.
+wry = { version = "0.58", default-features = false }
+webview2-com = "0.39"
+windows-core = "0.62"
+
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.32", default-features = false, features = ["net"] }
 

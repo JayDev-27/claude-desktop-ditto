@@ -3,6 +3,7 @@ mod chrome;
 mod claude;
 mod cloud;
 mod ditto_code;
+mod embedded_browser;
 mod extension;
 mod gateway;
 mod git;
@@ -807,10 +808,33 @@ async fn browser_control(
         rx.recv_timeout(Duration::from_secs(5))
             .map_err(|e| format!("The browser panel timed out: {e}"))?
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        use std::{sync::mpsc, time::Duration};
+        let parent = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+        let address = address.unwrap_or_default();
+        let bounds = [x, y, width, height].map(|v| v.unwrap_or(0.0));
+        let (tx, rx) = mpsc::sync_channel(1);
+        window
+            .with_webview(move |webview| {
+                let _ = tx.send(embedded_browser::control(
+                    parent,
+                    webview.environment(),
+                    &tab_id,
+                    &operation,
+                    &address,
+                    bounds,
+                ));
+            })
+            .map_err(|e| e.to_string())?;
+        // The first page in a session starts WebView2's InPrivate profile.
+        rx.recv_timeout(Duration::from_secs(15))
+            .map_err(|e| format!("The browser panel timed out: {e}"))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = (window, tab_id, operation, address, x, y, width, height);
-        Err("The embedded browser is available on macOS.".into())
+        Err("The embedded browser is available on macOS and Windows.".into())
     }
 }
 
