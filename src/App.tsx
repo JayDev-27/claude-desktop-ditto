@@ -59,7 +59,7 @@ import {
   Ellipsis,
   FileCode2,
   FileText,
-  Files,
+  LibraryBig,
   Folder,
   Ghost,
   FolderOpen,
@@ -286,7 +286,7 @@ const shortDate = (at: number) =>
 const chatNavItems = [
   ["search", "Search", Search],
   ["projects", "Projects", Archive],
-  ["artifacts", "Artifacts", Files],
+  ["artifacts", "Your library", LibraryBig],
   ["scheduled", "Scheduled", Clock3],
   ["duo", "Companion", PawPrint],
   ["explore", "Explore", PackageOpen],
@@ -974,7 +974,8 @@ export function App({
   // opening one from Code never drops you into a Chat (chats can have folders too).
   const sections = s.sections ?? [];
   const inSection = (t: Thread) => !!t.section && sections.some((v) => v.id === t.section);
-  const modeRecent = recent.filter((t) => t.mode === s.mode),
+  // Chat's sidebar lists Cowork tasks too, since Cowork is a chat with a folder.
+  const modeRecent = recent.filter((t) => (s.mode === "code" ? t.mode === "code" : t.mode !== "code")),
     sidebarRecent = modeRecent.filter((t) => !t.done && !inSection(t)),
     doneRecent = modeRecent.filter((t) => t.done);
   const pending = (t?: Thread) =>
@@ -1486,17 +1487,23 @@ export function App({
     setPage("home");
     setReview(null);
     setIncognito(false);
-    update((a) => ({
-      ...a,
-      threads: a.threads.filter((t) => !t.incognito),
-      mode: m ?? a.mode,
-      active: null,
-      // A new chat starts with no project, like Claude; Code and Cowork keep
-      // the last folder.
-      root: folder ?? ((m ?? a.mode) === "chat" ? "" : a.root || a.projects[a.projects.length - 1] || ""),
-      projects:
-        folder && a.projects.includes(folder) ? [...a.projects.filter((path) => path !== folder), folder] : a.projects,
-    }));
+    update((a) => {
+      // Cowork lives inside Chat, so New from a Cowork task opens a plain chat.
+      const next = m ?? (a.mode === "cowork" ? "chat" : a.mode);
+      return {
+        ...a,
+        threads: a.threads.filter((t) => !t.incognito),
+        mode: next,
+        active: null,
+        // A new chat starts with no project, like Claude; Code and Cowork keep
+        // the last folder.
+        root: folder ?? (next === "chat" ? "" : a.root || a.projects[a.projects.length - 1] || ""),
+        projects:
+          folder && a.projects.includes(folder)
+            ? [...a.projects.filter((path) => path !== folder), folder]
+            : a.projects,
+      };
+    });
     focusDraft(50);
   };
   const go = (t: Thread) => {
@@ -1514,7 +1521,7 @@ export function App({
         .map((v) => (v.id === t.id && v.unread ? { ...v, unread: false } : v)),
     }));
   };
-  const addProject = async () => {
+  const addProject = async (into?: Mode) => {
     try {
       const folder = await native<string | null>("pick_project");
       if (folder) {
@@ -1522,7 +1529,7 @@ export function App({
           ...a,
           projects: a.projects.includes(folder) ? a.projects : [...a.projects, folder],
         }));
-        newChat(ref.current.mode, folder);
+        newChat(into ?? ref.current.mode, folder);
         return folder;
       }
     } catch (e) {
@@ -4838,11 +4845,9 @@ export function App({
             <ChevronRight />
           </IconButton>
           <div className="title-modes" role="group" aria-label="Mode">
-            <IconButton label="Chat" active={mode === "chat"} onClick={() => setMode("chat")}>
+            {/* Claude has two places, Chat and Code; Cowork is a chat with a folder added. */}
+            <IconButton label="Chat" active={mode !== "code"} onClick={() => setMode("chat")}>
               <MessageCircle />
-            </IconButton>
-            <IconButton label="Cowork" active={mode === "cowork"} onClick={() => setMode("cowork")}>
-              <BriefcaseBusiness />
             </IconButton>
             <IconButton label="Code" active={code} onClick={() => setMode("code")}>
               <Code2 />
@@ -5495,6 +5500,8 @@ export function App({
               <X />
             </button>
           )}
+          {/* Claude keeps only + on the left; dictation, voice and send sit on the right. */}
+          {mode !== "code" && <span className="spacer" />}
           {(claudeCode || mode !== "code") && (
             <button
               type="button"
@@ -5563,21 +5570,7 @@ export function App({
           </button>
           {!claudeCode && footerControls}
           {/* Send sits at the right edge in every mode, as in Claude. */}
-          {mode !== "chat" && !claudeCode && <span className="spacer" />}
-          {mode === "chat" && (
-            <>
-              <span className="spacer" />
-              <button
-                className="inline-model"
-                aria-haspopup="menu"
-                title={model}
-                onClick={(e) => chatModelMenu(anchorAbove(e.currentTarget))}
-              >
-                <span>{model ? modelLabel(model) : "Select model"}</span>
-                <ChevronDown />
-              </button>
-            </>
-          )}
+          {code && !claudeCode && <span className="spacer" />}
           <button
             className={"send " + (busy && !draft.trim() && !files.length ? "stop" : "")}
             aria-label={busy ? (draft.trim() || files.length ? "Queue message" : "Stop generating") : "Send message"}
@@ -5589,7 +5582,7 @@ export function App({
           </button>
         </div>
       </div>
-      {mode === "chat" && (
+      {mode !== "code" && (
         <div className="composer-meta">
           <button
             className={"project-button" + (root ? " has-project" : "")}
@@ -5610,6 +5603,28 @@ export function App({
             )}
             <ChevronDown />
           </button>
+          <span className="spacer" />
+          {/* Under the composer on the right, as in Claude: the model, then how much it may do on its own. */}
+          {mode === "chat" && (
+            <button
+              className="inline-model"
+              aria-haspopup="menu"
+              title={model}
+              onClick={(e) => chatModelMenu(anchorAbove(e.currentTarget))}
+            >
+              <span>{model ? modelLabel(model) : "Select model"}</span>
+            </button>
+          )}
+          {mode === "cowork" && (
+            <button
+              className="inline-model"
+              aria-haspopup="menu"
+              aria-label={"Permission mode: " + modeName(s.settings.permissionMode)}
+              onClick={(e) => permissionMenu(anchorAbove(e.currentTarget))}
+            >
+              <span>{modeName(s.settings.permissionMode)}</span>
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -5666,10 +5681,6 @@ export function App({
                   <MessageCircle />
                   Chat
                 </button>
-                <button onClick={() => setMode("cowork")}>
-                  <BriefcaseBusiness />
-                  Cowork
-                </button>
                 <button className="current" onClick={() => setMode("code")}>
                   <Code2 />
                   Code
@@ -5710,7 +5721,8 @@ export function App({
                   </button>
                 </div>
               ))}
-              {!claudeCode && (
+              {/* Claude shows More only once something has been moved under it. */}
+              {!claudeCode && hiddenNav.length > 0 && (
                 <div className="navitem">
                   <button
                     aria-haspopup="menu"
@@ -5799,7 +5811,7 @@ export function App({
                       <ListFilter />
                     </IconButton>
                   )}
-                  <button aria-label="Add project" onClick={addProject}>
+                  <button aria-label="Add project" onClick={() => void addProject()}>
                     <FolderPlus />
                   </button>
                 </div>
@@ -5930,14 +5942,22 @@ export function App({
                   Recents {recentsClosed ? <ChevronRight /> : <ChevronDown />}
                 </button>
                 {!recentsClosed &&
-                  byDay(sidebarRecent.filter((t) => !t.pinned && (!code || !t.root)).slice(0, 60)).map(
-                    ([day, list]) => (
+                  (code ? (
+                    byDay(sidebarRecent.filter((t) => !t.pinned && !t.root).slice(0, 60)).map(([day, list]) => (
                       <div key={day} className="day-group" role="group" aria-label={day}>
                         <div className="day-label">{day}</div>
                         {list.map(threadRow)}
                       </div>
-                    ),
-                  )}
+                    ))
+                  ) : (
+                    // Claude's chat sidebar is one list, newest first, with no date headings.
+                    <div className="recent-list" role="group" aria-label="Recent chats">
+                      {sidebarRecent
+                        .filter((t) => !t.pinned)
+                        .slice(0, 60)
+                        .map(threadRow)}
+                    </div>
+                  ))}
                 {(mode === "chat" || recent.length > 0 || s.threads.some((t) => t.archived)) && (
                   <button
                     className="view-all"
@@ -5975,6 +5995,7 @@ export function App({
               onClick={(e) => (menu?.label === "Account" ? setMenu(null) : openAccountMenu(e.currentTarget))}
             >
               <Avatar name={profileName} src={s.settings.avatar} size={28} />
+              {/* One line, like Claude's "Jatin · Pro". */}
               <span>
                 {profileName || "Set up your profile"}
                 <small>{s.settings.work || "Ditto"}</small>
@@ -6195,7 +6216,8 @@ export function App({
                     </div>
                   )}
                   {composer}
-                  {mode === "chat" && (
+                  {/* Claude's home shows your recent work instead of prompt starters once there is some. */}
+                  {mode === "chat" && !library.length && (
                     <div className="chat-starters">
                       <div className="starter-chips" role="group" aria-label="Prompt starters">
                         {Object.entries(starters).map(([name, [Icon]]) => (
@@ -6872,7 +6894,7 @@ export function App({
                 <div className="page-title">
                   <h1>Projects</h1>
                   <div className="page-title-actions">
-                    <button onClick={addProject}>
+                    <button onClick={() => void addProject()}>
                       <FolderPlus />
                       Open folder
                     </button>
@@ -7506,7 +7528,7 @@ export function App({
                   },
                   stop: () => stopThread(t.id),
                 }))}
-              chooseProject={addProject}
+              chooseProject={() => void addProject()}
               openTerminal={async () => {
                 if (!root && !(await addProject())) return;
                 setTerminalOpen(true);
@@ -8168,7 +8190,7 @@ export function App({
                 </span>
               </Choice>
             ))}
-            <button onClick={addProject}>
+            <button onClick={() => void addProject()}>
               <FolderPlus />
               Open a folder…
             </button>
@@ -8519,7 +8541,9 @@ export function App({
           setOrder={(v) => patch({ projectOrder: v })}
           choose={(p) => {
             setProjectPicker(null);
-            if (thread && thread.root !== p) newChat(mode, p);
+            // Cowork is a chat with a folder: without one it's a plain chat again.
+            const want = mode === "cowork" && !p ? "chat" : mode;
+            if (want !== mode || (thread && thread.root !== p)) newChat(want, p);
             else update((a) => ({ ...a, root: p }));
           }}
           create={async (name) => {
@@ -8533,7 +8557,8 @@ export function App({
           }}
           addFolder={() => {
             setProjectPicker(null);
-            void addProject();
+            // Like Claude, adding a folder to a chat starts Cowork, which works in it.
+            void addProject(code ? undefined : "cowork");
           }}
           close={() => setProjectPicker(null)}
         />

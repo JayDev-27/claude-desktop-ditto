@@ -15,8 +15,7 @@ test("Explore leads with the published Three.js showcase and browses its full ca
   await page.setViewportSize({ width: 740, height: 520 });
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: /Explore/ }).click();
+  await page.getByRole("button", { name: /^Explore/ }).click();
   await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
   const featured = page.getByRole("region", { name: "Featured projects" });
   const open = featured.getByRole("button", { name: "Open", exact: true });
@@ -68,8 +67,7 @@ test("Three.js examples open a sandboxed live scene and Awwwards opens the credi
   await workspace(page);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Chat").click();
-  await button("More").click();
-  await page.getByRole("menuitem", { name: /Explore/ }).click();
+  await page.getByRole("button", { name: /^Explore/ }).click();
   await button("Examples").click();
   const examples = page.getByRole("region", { name: "Three.js examples" });
   const total = Object.values(catalog.examples).flat().length;
@@ -126,8 +124,7 @@ test("Explore rotates without visible playback buttons and pauses during interac
   await workspace(page);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Chat").click();
-  await button("More").click();
-  await page.getByRole("menuitem", { name: /Explore/ }).click();
+  await page.getByRole("button", { name: /^Explore/ }).click();
   const featured = page.getByRole("region", { name: "Featured projects" });
   await expect(page.locator(".explore-window-bar")).toHaveAttribute("data-tauri-drag-region", "true");
   for (const [collection, first, second] of [
@@ -185,7 +182,7 @@ test("existing versions and old drafts stay editable and export from Artifacts",
   });
   await workspace(page);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  await button("Artifacts").click();
+  await button("Your library").click();
   const library = page.getByRole("region", { name: "My Explore versions" });
   await library.getByRole("button", { name: "Open River walk", exact: true }).click();
   const reader = page.getByRole("article", { name: "River walk" });
@@ -208,7 +205,7 @@ test("existing versions and old drafts stay editable and export from Artifacts",
   await expect(library.getByRole("button", { name: "Open Friday Reset", exact: true })).toBeVisible();
 
   await page.reload();
-  await button("Artifacts").click();
+  await button("Your library").click();
   await expect(library.getByRole("button", { name: "Open Weekly Reset", exact: true })).toHaveCount(1);
   await library.getByRole("button", { name: "Open Friday Reset", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "Check my notes." })).toBeChecked();

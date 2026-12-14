@@ -6,21 +6,23 @@
   --chart-4: #d6b45c;
   --chart-5: #b48ad6;
   --chart-6: #5cc0b8;
-  --bg: #1b1a19;
-  --side: #242221;
-  --rail: #201e1d;
-  --surface: #302e2c;
-  --float: #282624;
-  --hover: #363331;
-  --selected: #403d3a;
-  --text: #f2efea;
-  --muted: #b3afa8;
-  --quiet: #938e87;
-  --line: #ffffff13;
-  --border: #ffffff23;
-  --accent: #e9a481;
-  --send: #edab8a;
-  --field: #211f1e;
+  /* Claude's dark theme is neutral grey: a #181818 page, a slightly cool
+     sidebar, and #303030 for the composer, menus and message bubbles. */
+  --bg: #181818;
+  --side: #252728;
+  --rail: #1f2021;
+  --surface: #303030;
+  --float: #303030;
+  --hover: #343638;
+  --selected: #444648;
+  --text: #eeeeee;
+  --muted: #b7b7b7;
+  --quiet: #8e8e8e;
+  --line: #ffffff12;
+  --border: #ffffff1f;
+  --accent: #d97757;
+  --send: #d97757;
+  --field: #1e1e1e;
   --shadow: 0 16px 65px #0005;
   --message-size: 15px;
   /* Claude uses Anthropic Sans and Anthropic Serif, which are not licensed
@@ -542,14 +544,14 @@ header .spacer {
   padding: 8px 10px;
 }
 .send {
-  color: #231e19;
+  color: #fff;
   background: var(--send);
-  border-radius: 50%;
+  border-radius: 8px;
   width: 30px;
   height: 30px;
 }
 .send:hover {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--send) 88%, #000);
 }
 .send:disabled {
   opacity: 0.65;
@@ -655,35 +657,40 @@ header .spacer {
 }
 .recent-art {
   width: 100%;
-  max-width: 645px;
-  margin-top: 38px;
+  max-width: 680px;
+  margin-top: 48px;
 }
 .recent-art > div:first-child {
   display: flex;
   align-items: center;
   justify-content: space-between;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .recent-art button {
-  font-size: 12px;
+  font-size: 13px;
 }
+/* Claude's recent cards: a wide picture on top, then the title and date. */
 .art-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 9px;
+  gap: 12px;
+  margin-top: 12px;
 }
 .art-grid button {
-  min-height: 66px;
-  background: var(--surface);
-  padding: 6px 6px 8px;
+  padding: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 7px;
+  gap: 0;
   text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 35%, var(--bg));
+}
+.art-grid button:hover {
+  border-color: color-mix(in srgb, var(--text) 30%, transparent);
 }
 .art-grid button > span {
   padding: 0 4px;
@@ -696,6 +703,8 @@ header .spacer {
   display: flex;
   align-items: baseline;
   gap: 8px;
+  padding: 10px 12px 11px;
+  font-size: 14px;
 }
 .art-card-foot > span {
   flex: 1;
@@ -706,26 +715,29 @@ header .spacer {
 .art-card-foot time {
   flex: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
-/* The home screen's recent artifacts use the same pictures, smaller. */
+/* The home screen's recent artifacts use the same pictures, cropped wide. */
 .art-grid .art-thumb {
-  height: 76px;
+  height: auto;
+  aspect-ratio: 2 / 1;
   margin: 0;
-  border-radius: 8px;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
 }
 .art-grid .art-thumb.page iframe {
-  width: 500%;
-  height: 500%;
-  transform: scale(0.2);
+  width: 400%;
+  height: 400%;
+  transform: scale(0.25);
 }
 .art-grid .art-thumb.picture img {
-  max-height: 60px;
+  max-height: 80%;
 }
 .art-grid .art-thumb.code pre,
 .art-grid .art-thumb.text {
-  padding: 7px 9px;
-  font-size: 8.5px;
+  padding: 12px 14px;
+  font-size: 9px;
 }
 .messages {
   flex: 1;
@@ -11031,4 +11043,42 @@ input.duo-identity-name {
 .edit-sidebar li > small {
   color: var(--quiet);
   font-size: 12px;
+}
+
+/* Claude's chat composer: the model and permission sit under it on the
+   right, and send only appears once there is something to send. */
+.composer-meta {
+  width: 100%;
+}
+.composer-meta .spacer {
+  flex: 1;
+}
+.composer-meta .inline-model {
+  font-size: 13.5px;
+  color: var(--text);
+  padding: 5px 9px;
+}
+.app:not(.code) .composer .send:disabled {
+  display: none;
+}
+/* Claude's footer reads "Jatin · Pro" on one line. */
+.profile {
+  font-size: 13.5px;
+  border-top: 0;
+}
+.profile > span {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.profile small {
+  display: inline;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.profile small::before {
+  content: "·";
+  margin-right: 6px;
 }

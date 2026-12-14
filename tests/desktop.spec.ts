@@ -896,9 +896,10 @@ test("Claude Code works without signing in by using the selected provider", asyn
 
 test("Cowork runs tasks on Claude Code and tracks progress and files", async ({ page }) => {
   await workspace(page);
-  await openWorkspacePage(page, "Projects");
-  await page.getByRole("button", { name: "Open folder" }).click();
-  await page.getByRole("button", { name: "Cowork", exact: true }).click();
+  // Claude folds Cowork into Chat: adding a folder to a chat starts it.
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Project or folder" }).click();
+  await page.getByRole("dialog", { name: "Project or folder" }).getByRole("button", { name: "Add folder" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Summarize documents" }).click();
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(/summary/);
@@ -1351,17 +1352,21 @@ test("side panel shows Changes and Environment cards and Cmd+Shift+D opens the d
   await expect(page.getByText("+Hello, Ditto!")).toBeVisible();
 });
 
-test("chat home offers Claude-style starter chips and an in-composer model picker", async ({ page }) => {
+test("chat home offers Claude-style starter chips and puts the model under the composer", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   const chips = page.getByRole("group", { name: "Prompt starters" });
   await expect(chips.getByRole("button")).toHaveText(["Write", "Learn", "Code", "Life stuff", "Ditto's choice"]);
+  // Like Claude, send only shows once there is something to send.
+  await expect(page.getByRole("button", { name: "Send message", exact: true })).toBeHidden();
   await chips.getByRole("button", { name: "Learn prompts" }).click();
   await page.getByRole("listitem").filter({ hasText: "budgeting" }).click();
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
     "Teach me the basics of personal budgeting",
   );
-  await expect(page.locator(".composer .inline-model")).toHaveText("Fixture Model");
+  await expect(page.getByRole("button", { name: "Send message", exact: true })).toBeVisible();
+  await expect(page.locator(".composer .inline-model")).toHaveCount(0);
+  await expect(page.locator(".composer-meta .inline-model")).toHaveText("Fixture Model");
 });
 
 test("Open in split view shows a second session with its own composer", async ({ page }) => {
@@ -1589,6 +1594,10 @@ test("a new chat starts with no project, and the picker searches, picks and adds
   await picker.getByRole("button", { name: "Add folder" }).click();
   await expect(picker).toHaveCount(0);
   await expect(page.locator(".composer-meta .project-button")).toContainText("workspace");
+  // As in Claude, a chat with a folder added is Cowork, and asks how much it may do alone.
+  await expect(page.locator(".app")).toHaveClass(/\bcowork\b/);
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveClass(/selected/);
+  await expect(page.getByRole("button", { name: /^Permission mode:/ })).toBeVisible();
   // A new chat goes back to no project.
   await page.getByRole("button", { name: "New", exact: true }).click();
   await expect(page.getByRole("button", { name: "Project or folder" })).toBeVisible();
@@ -1746,8 +1755,9 @@ test("Claude Code runs on a custom model and reports its context window", async 
 test("a chat with a project folder sends the project's files to the model", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Project or folder" }).click();
-  await page.getByRole("dialog", { name: "Project or folder" }).getByRole("button", { name: "Add folder" }).click();
+  // A project from the list keeps a plain chat that reads the folder; Add folder would start Cowork.
+  await openWorkspacePage(page, "Projects");
+  await page.getByRole("button", { name: "Open folder" }).click();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Improve the welcome text");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).chats?.length ?? 0)).toBeGreaterThan(0);
@@ -1760,8 +1770,9 @@ test("a chat with a project folder sends the project's files to the model", asyn
 test("a chat with a project stays out of Code's sidebar, so Code never opens Chat", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Project or folder" }).click();
-  await page.getByRole("dialog", { name: "Project or folder" }).getByRole("button", { name: "Add folder" }).click();
+  // A project from the list keeps a plain chat that reads the folder; Add folder would start Cowork.
+  await openWorkspacePage(page, "Projects");
+  await page.getByRole("button", { name: "Open folder" }).click();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Polish the welcome page");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   const sidebar = page.getByRole("complementary");
@@ -2590,7 +2601,7 @@ test("sessions can be moved into your own sidebar sections", async ({ page }) =>
   await expect(section).toHaveCount(0);
 });
 
-test("Recents are grouped by day and the heading folds them", async ({ page }) => {
+test("Chat's Recents are one newest-first list, like Claude's, and the heading folds them", async ({ page }) => {
   await page.addInitScript(() => {
     if (localStorage.getItem("workspace")) return;
     const now = new Date();
@@ -2612,16 +2623,15 @@ test("Recents are grouped by day and the heading folds them", async ({ page }) =
     localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", threads, settings: {} }));
   });
   await workspace(page);
-  const groups = page.locator(".day-group");
-  await expect(groups.locator(".day-label")).toHaveText(["Today", "Yesterday", "Previous 7 days", "Older"]);
-  await expect(page.getByRole("group", { name: "Yesterday" }).locator(".thread-row")).toHaveText(["Last night"]);
-  await expect(page.getByRole("group", { name: "Older" }).locator(".thread-row")).toHaveText(["Long ago"]);
+  const list = page.getByRole("group", { name: "Recent chats" });
+  await expect(list.locator(".thread-row")).toHaveText(["Fresh", "Last night", "Midweek", "Long ago"]);
+  await expect(page.locator(".day-label")).toHaveCount(0);
   const heading = page.getByRole("button", { name: "Recents" });
   await heading.click();
   await expect(heading).toHaveAttribute("aria-expanded", "false");
-  await expect(groups).toHaveCount(0);
+  await expect(list).toHaveCount(0);
   await heading.click();
-  await expect(groups).toHaveCount(4);
+  await expect(list.locator(".thread-row")).toHaveCount(4);
 });
 
 test("sessions can be dragged onto a section, and back onto Recents", async ({ page }) => {
@@ -2659,7 +2669,7 @@ test("sessions can be dragged onto a section, and back onto Recents", async ({ p
 
   await section.locator(".thread-row", { hasText: "Plan" }).dragTo(page.getByRole("button", { name: "Recents" }));
   await expect(section.locator(".thread-row")).toHaveCount(2);
-  await expect(page.locator(".day-group .thread-row")).toHaveText(["Plan"]);
+  await expect(page.locator(".recent-list .thread-row")).toHaveText(["Plan"]);
 });
 
 test("sidebar sessions work from the keyboard: arrows, F2 and Delete", async ({ page }) => {

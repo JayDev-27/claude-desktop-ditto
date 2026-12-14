@@ -373,7 +373,8 @@ export const defaults: Store = {
     persistentPopups: false,
     projectOrder: "recent",
     sidebarWidth: 272,
-    sidebarHidden: ["scheduled", "explore"],
+    // Claude's chat sidebar shows every destination until you move some under More.
+    sidebarHidden: [],
     duoSidebarWidth: 218,
     panelWidth: 320,
     dismissedInstructions: [],

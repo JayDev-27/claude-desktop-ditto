@@ -10,12 +10,15 @@ export async function openWorkspacePage(page: Page, name: "Search" | "Projects" 
       await page.getByRole("button", { name: "Workspace", exact: true }).click();
       await page
         .getByRole("menu", { name: "Workspace", exact: true })
-        .getByRole("menuitem", { name, exact: true })
+        .getByRole("menuitem", { name: name === "Artifacts" ? "Your library" : name, exact: true })
         .click();
     }
     return;
   }
-  await page.getByRole("button", { name, exact: true }).first().click();
+  await page
+    .getByRole("button", { name: name === "Artifacts" ? "Your library" : name, exact: true })
+    .first()
+    .click();
 }
 
 /** The harness lives in settings now; tests switch it by editing saved state. */

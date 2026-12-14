@@ -1,17 +1,26 @@
 import { expect, test } from "@playwright/test";
 import { workspace } from "./mock";
 
-test("Chat and Cowork show the shared destinations and Companion", async ({ page }) => {
+test("Chat shows Claude's destinations, with Cowork inside it, and Companion", async ({ page }) => {
   await workspace(page);
   const primary = page.locator(".sidebar nav button");
-  for (const mode of ["Chat", "Cowork"]) {
-    await page.getByRole("button", { name: mode, exact: true }).click();
-    // Claude's order; Scheduled and Explore start under More.
-    await expect(primary).toHaveText(["New", "Search", "Projects", "Artifacts", "Companion", "Plugins", "More"]);
-    await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
-    await expect(page.locator(".app > :is(.sidebar, .rail)")).toHaveCount(0);
-    await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
-  }
+  // Claude's top bar has two places, Chat and Code; Cowork is a chat with a folder.
+  await expect(page.locator(".title-modes button")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Cowork", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(primary).toHaveText([
+    "New",
+    "Search",
+    "Projects",
+    "Your library",
+    "Scheduled",
+    "Companion",
+    "ExploreBeta",
+    "Plugins",
+  ]);
+  await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
+  await expect(page.locator(".app > :is(.sidebar, .rail)")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
   await primary.filter({ hasText: /^Companion$/ }).click();
   await expect(page.getByRole("heading", { name: "Meet your companion" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open settings", exact: true })).toHaveCount(0);
@@ -99,11 +108,17 @@ test("hiding the app sidebar lets Companion reach the window edge", async ({ pag
   await expect(handle).toHaveAttribute("aria-valuenow", "218");
 });
 
-test("More holds the hidden destinations, and Edit sidebar moves them back", async ({ page }) => {
+test("More appears once something is hidden, and Edit sidebar moves them back", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   const primary = page.locator(".sidebar nav button");
   const more = page.getByRole("button", { name: "More", exact: true });
+  // Like Claude's chat sidebar, everything shows and there is no More yet.
+  await expect(more).toHaveCount(0);
+  for (const name of [/^Scheduled$/, /^ExploreBeta$/]) {
+    await primary.filter({ hasText: name }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Move to More" }).click();
+  }
   await more.click();
   const menu = page.getByRole("menu", { name: "More" });
   await expect(menu.getByRole("menuitem")).toHaveText(["Scheduled", "ExploreBeta", "Edit sidebar…"]);
@@ -118,7 +133,7 @@ test("More holds the hidden destinations, and Edit sidebar moves them back", asy
   await primary.filter({ hasText: /^Projects$/ }).click();
   await expect(primary.filter({ hasText: /^ExploreBeta$/ })).toHaveCount(0);
 
-  // Edit sidebar: show Scheduled, hide Plugins. Search, Projects and Artifacts can't be hidden.
+  // Edit sidebar: show Scheduled, hide Plugins. Search, Projects and Your library can't be hidden.
   await more.click();
   await menu.getByRole("menuitem", { name: "Edit sidebar…" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit sidebar" });
@@ -126,7 +141,7 @@ test("More holds the hidden destinations, and Edit sidebar moves them back", asy
   await expect(dialog.locator("li", { hasText: "Projects" })).toContainText("Always shown");
   await dialog.getByRole("switch", { name: "Show Scheduled in the sidebar" }).click();
   await dialog.getByRole("switch", { name: "Show Plugins in the sidebar" }).click();
-  await expect(primary).toHaveText(["New", "Search", "Projects", "Artifacts", "Scheduled", "Companion", "More"]);
+  await expect(primary).toHaveText(["New", "Search", "Projects", "Your library", "Scheduled", "Companion", "More"]);
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toHaveCount(0);
   await more.click();
@@ -136,19 +151,28 @@ test("More holds the hidden destinations, and Edit sidebar moves them back", asy
   // Right-click moves one to More; the choice is saved.
   await primary.filter({ hasText: /^Companion$/ }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to More" }).click();
-  await expect(primary).toHaveText(["New", "Search", "Projects", "Artifacts", "Scheduled", "More"]);
+  await expect(primary).toHaveText(["New", "Search", "Projects", "Your library", "Scheduled", "More"]);
   await expect
     .poll(async () =>
       page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings?.sidebarHidden),
     )
     .toEqual(["explore", "plugins", "duo"]);
   await page.reload();
-  await expect(primary).toHaveText(["New", "Search", "Projects", "Artifacts", "Scheduled", "More"]);
+  await expect(primary).toHaveText(["New", "Search", "Projects", "Your library", "Scheduled", "More"]);
 
-  // Reset puts Claude's default back.
+  // Reset puts Claude's default back: everything shows, so More goes away.
   await primary.filter({ hasText: /^Search$/ }).click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Move to More" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Edit sidebar…" }).click();
   await dialog.getByRole("button", { name: "Reset to default" }).click();
-  await expect(primary).toHaveText(["New", "Search", "Projects", "Artifacts", "Companion", "Plugins", "More"]);
+  await expect(primary).toHaveText([
+    "New",
+    "Search",
+    "Projects",
+    "Your library",
+    "Scheduled",
+    "Companion",
+    "ExploreBeta",
+    "Plugins",
+  ]);
 });
