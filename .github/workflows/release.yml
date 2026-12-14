@@ -33,7 +33,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
-      - run: npm ci
+      # Install scripts stay off, as in npm 11: the app needs none, and onnxruntime-node's
+      # (a Node-only library behind @huggingface/transformers) fails with the patched tar.
+      - run: npm ci --ignore-scripts
       - name: Voice engine for both Mac CPUs
         run: VOICE_ARCH=universal npm run prepare:voice
       - name: Check the voice engine runs on both CPUs
@@ -66,7 +68,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
-      - run: npm ci
+      # Install scripts stay off, as in npm 11: the app needs none, and onnxruntime-node's
+      # (a Node-only library behind @huggingface/transformers) fails with the patched tar.
+      - run: npm ci --ignore-scripts
       - name: Voice engine
         shell: pwsh
         run: ./scripts/prepare-voice.ps1

@@ -33,7 +33,9 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - run: npm ci
+      # Install scripts stay off, as in npm 11: the app needs none, and onnxruntime-node's
+      # (a Node-only library behind @huggingface/transformers) fails with the patched tar.
+      - run: npm ci --ignore-scripts
       - name: Read GitHub Pages and star count metadata
         id: pages
         env:
