@@ -74,9 +74,11 @@ test("Companion asks for the exact connector call even with a chat grant and Sto
 
 test("setup gives the companion a face, a name and a home in the sidebar, apart from Recents", async ({ page }) => {
   await meet(page, { name: "Pip", pet: "ember" });
-  // The sidebar entry takes its name; the conversation never shows in Recents or search.
-  await expect(page.locator(".sidebar nav").getByRole("button", { name: "Pip", exact: true })).toBeVisible();
+  // Like Claude Duet's window, its own sidebar replaces Ditto's, with the window controls on top.
+  await expect(page.locator(".app > .sidebar")).toHaveCount(0);
   await expect(page.locator(".duo-rail-title")).toHaveText("Pip");
+  await expect(page.locator(".duo-sidebar").getByRole("button", { name: "Go back" })).toBeVisible();
+  await expect(page.locator(".duo-sidebar").getByRole("button", { name: "Account menu" })).toBeVisible();
   await expect(page.locator(".duo-intro")).toContainText("I'm Pip.");
   await expect(page.getByRole("textbox", { name: "Message Pip" })).toBeVisible();
   await expect(page.getByText("Pip is AI and can make mistakes.")).toBeVisible();
@@ -85,6 +87,9 @@ test("setup gives the companion a face, a name and a home in the sidebar, apart 
   const s = await saved(page);
   expect(s.duo).toMatchObject({ name: "Pip", pet: "ember", checkEvery: 0 });
   expect(s.threads.find((t: any) => t.duo === "main").id).toBe(s.duo.thread);
+  // Back in Chat, Ditto's sidebar entry takes its name; the conversation never shows in Recents.
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(page.locator(".sidebar nav").getByRole("button", { name: "Pip", exact: true })).toBeVisible();
   await expect(page.locator(".thread-row")).toHaveCount(0);
   // Its system prompt carries its name, the rules and how to ask.
   const [turn] = await asks(page);
@@ -94,6 +99,7 @@ test("setup gives the companion a face, a name and a home in the sidebar, apart 
   // A reload keeps everything.
   await page.reload();
   await page.locator(".sidebar nav").getByRole("button", { name: "Pip", exact: true }).click();
+  await expect(page.locator(".app > .sidebar")).toHaveCount(0);
   await expect(page.locator(".duo-card", { hasText: "Got it: Hello there" })).toBeVisible();
 });
 
@@ -116,8 +122,8 @@ test("replies turn into suggested tasks and approval cards, and an edited approv
   await expect(approval).toContainText("Gmail");
   await expect(approval).toContainText("ada@example.com");
   await expect(approval).toContainText("Hi Ada, Friday works.");
-  // Something waits on you: the sidebar says so.
-  await expect(page.locator(".nav-badge")).toBeVisible();
+  // Something waits on you: its sidebar says so, on Everything.
+  await expect(page.locator(".duo-rail .nav-badge")).toBeVisible();
   await approval.getByRole("button", { name: "Edit" }).click();
   await approval.getByRole("textbox", { name: "Edit before approving" }).fill("Hi Ada, Friday at 3 works.");
   await approval.getByRole("button", { name: "Approve edited" }).click();
@@ -416,7 +422,7 @@ test("profile: rename, change face, notes and check-in frequency", async ({ page
   await profile.getByRole("button", { name: "Rename Pip" }).click();
   await profile.getByRole("textbox", { name: "Name" }).fill("Biscuit");
   await profile.getByRole("textbox", { name: "Name" }).press("Enter");
-  await expect(page.locator(".sidebar nav").getByRole("button", { name: "Biscuit", exact: true })).toBeVisible();
+  await expect(page.locator(".duo-rail-title")).toHaveText("Biscuit");
   await expect(page.getByRole("textbox", { name: "Message Biscuit" })).toBeVisible();
   await profile.getByRole("button", { name: "Change face" }).click();
   await profile.getByRole("radio", { name: "moon" }).click();

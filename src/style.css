@@ -11351,3 +11351,33 @@ input.duo-identity-name {
     animation: none;
   }
 }
+
+/* Like Claude Duet's own window: one sidebar with the window's controls on
+   top, the companion's places in the middle and your account at the bottom. */
+.duo.no-rail {
+  grid-template-columns: minmax(0, 1fr);
+}
+.duo.no-rail.with-panel {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.duo-sidebar {
+  display: flex;
+  flex-direction: column;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+}
+.duo-sidebar > .duo-rail {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  border-right: 0;
+  padding-top: 8px;
+}
+.duo-sidebar > .traffic-space {
+  flex: none;
+}
+.duo-sidebar > .sidebar-foot {
+  flex: none;
+  margin: 0 10px;
+  padding: 4px 0 8px;
+}

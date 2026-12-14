@@ -62,7 +62,7 @@ test("the Codex layout hides both sidebars and can reopen them", async ({ page }
   await expect(page.getByRole("complementary", { name: "Code shortcuts" })).toBeVisible();
 });
 
-test("hiding the app sidebar lets Companion reach the window edge", async ({ page }) => {
+test("Companion sidebar replaces the app sidebar, reaches the window edge and resizes", async ({ page }) => {
   await page.addInitScript(() => {
     if (localStorage.getItem("workspace")) return;
     localStorage.setItem(
@@ -78,12 +78,15 @@ test("hiding the app sidebar lets Companion reach the window edge", async ({ pag
   await workspace(page);
   await page.locator(".sidebar nav").getByRole("button", { name: "Miso", exact: true }).click();
   const companion = page.getByRole("complementary", { name: "Miso", exact: true });
+  // Like Claude Duet's window, its sidebar replaces Ditto's and starts at the window edge.
   await expect(companion).toBeVisible();
-  await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
   await expect(page.locator(".app > :is(.sidebar, .rail)")).toHaveCount(0);
+  expect((await page.locator(".duo-sidebar").boundingBox())!.x).toBe(0);
+  // Hiding the sidebar hides Companion's; the window controls stay reachable.
+  await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
+  await expect(companion).toHaveCount(0);
+  await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
   await expect(companion).toBeVisible();
-  expect((await companion.boundingBox())!.x).toBe(0);
-  await expect(page.getByRole("button", { name: "Show sidebar", exact: true })).toBeVisible();
 
   const handle = page.getByRole("separator", { name: "Resize Companion sidebar" });
   await expect(handle).toHaveAttribute("aria-valuenow", "218");
@@ -101,7 +104,7 @@ test("hiding the app sidebar lets Companion reach the window edge", async ({ pag
   await page.reload();
   await page.locator(".sidebar nav").getByRole("button", { name: "Miso", exact: true }).click();
   await expect(handle).toHaveAttribute("aria-valuenow", "270");
-  expect((await companion.boundingBox())!.width).toBe(270);
+  expect((await page.locator(".duo-sidebar").boundingBox())!.width).toBe(270);
 
   const reset = (await handle.boundingBox())!;
   await page.mouse.dblclick(reset.x - 1, reset.y + 90);

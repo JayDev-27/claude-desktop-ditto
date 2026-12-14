@@ -128,6 +128,10 @@ export type DuoProps = {
   /** Connected apps, and how to connect one from the Plugins sheet. */
   servers: Server[];
   connectPlugin: (e: DirectoryEntry) => Promise<boolean>;
+  /** Whether its sidebar shows, with the window's controls on top and your account below, as in Claude Duet. */
+  rail?: boolean;
+  windowBar?: ReactNode;
+  accountFoot?: ReactNode;
   checkNow: () => void;
 };
 
@@ -289,107 +293,116 @@ function Companion(p: DuoProps & { duo: Duo }) {
   return (
     <div
       ref={layout}
-      className={"duo" + (panel ? " with-panel" : "") + (calling ? " with-call" : "")}
+      className={
+        "duo" + (panel ? " with-panel" : "") + (calling ? " with-call" : "") + (p.rail === false ? " no-rail" : "")
+      }
       style={{ "--duo-sidebar-width": sidebarWidth + "px" } as React.CSSProperties}
     >
-      <div className="duo-sidebar">
-        <Divider
-          label="Resize Companion sidebar"
-          value={sidebarWidth}
-          min={minWidth}
-          max={maxWidth}
-          edge="right"
-          reset={defaults.settings.duoSidebarWidth}
-          onLive={setLiveWidth}
-          onCommit={(width) => {
-            setLiveWidth(null);
-            p.setSidebarWidth(width);
-          }}
-        />
-        <aside className="duo-rail" aria-label={duo.name}>
-          <div className="duo-rail-title">{duo.name}</div>
-          <nav>
-            <button
-              className={view.kind === "everything" ? "selected" : ""}
-              onClick={() => setView({ kind: "everything" })}
-            >
-              <Layers />
-              Everything
-            </button>
-            <button className={view.kind === "tasks" ? "selected" : ""} onClick={() => setView({ kind: "tasks" })}>
-              <ListTodo />
-              Tasks
-              {open.length > 0 && <span className="duo-count">{open.length}</span>}
-            </button>
-            <button className={view.kind === "make" ? "selected" : ""} onClick={() => setView({ kind: "make" })}>
-              <LayoutGrid />
-              Make
-            </button>
-          </nav>
-          <div className="duo-rail-head">
-            <span>Channels</span>
-            <IconButton label="New channel" onClick={() => setNewChannel("")}>
-              <Plus />
-            </IconButton>
-          </div>
-          {duo.channels.map((c) => (
-            <button
-              key={c.id}
-              className={"duo-rail-row" + (channel?.id === c.id ? " selected" : "")}
-              onClick={() => setView({ kind: "channel", id: c.id })}
-            >
-              <Hash />
-              {c.name}
-            </button>
-          ))}
-          {newChannel !== null ? (
-            <form
-              className="duo-new-channel"
-              onSubmit={(e) => {
-                e.preventDefault();
-                createChannel(newChannel);
-              }}
-            >
-              <Hash />
-              <input
-                autoFocus
-                aria-label="Channel name"
-                placeholder="channel-name"
-                value={newChannel}
-                onChange={(e) => setNewChannel(e.target.value)}
-                onBlur={() => !newChannel.trim() && setNewChannel(null)}
-                onKeyDown={(e) => e.key === "Escape" && setNewChannel(null)}
-              />
-            </form>
-          ) : (
-            !duo.channels.length && (
-              <button className="duo-rail-row muted" onClick={() => setNewChannel("")}>
+      {p.rail !== false && (
+        <div className="duo-sidebar">
+          {p.windowBar}
+          <Divider
+            label="Resize Companion sidebar"
+            value={sidebarWidth}
+            min={minWidth}
+            max={maxWidth}
+            edge="right"
+            reset={defaults.settings.duoSidebarWidth}
+            onLive={setLiveWidth}
+            onCommit={(width) => {
+              setLiveWidth(null);
+              p.setSidebarWidth(width);
+            }}
+          />
+          <aside className="duo-rail" aria-label={duo.name}>
+            <div className="duo-rail-title">{duo.name}</div>
+            <nav>
+              <button
+                className={view.kind === "everything" ? "selected" : ""}
+                onClick={() => setView({ kind: "everything" })}
+              >
+                <Layers />
+                Everything
+                {duo.approvals.some((v) => v.status === "pending") && (
+                  <i className="nav-badge" aria-label="Needs your OK" />
+                )}
+              </button>
+              <button className={view.kind === "tasks" ? "selected" : ""} onClick={() => setView({ kind: "tasks" })}>
+                <ListTodo />
+                Tasks
+                {open.length > 0 && <span className="duo-count">{open.length}</span>}
+              </button>
+              <button className={view.kind === "make" ? "selected" : ""} onClick={() => setView({ kind: "make" })}>
+                <LayoutGrid />
+                Make
+              </button>
+            </nav>
+            <div className="duo-rail-head">
+              <span>Channels</span>
+              <IconButton label="New channel" onClick={() => setNewChannel("")}>
                 <Plus />
-                New channel
+              </IconButton>
+            </div>
+            {duo.channels.map((c) => (
+              <button
+                key={c.id}
+                className={"duo-rail-row" + (channel?.id === c.id ? " selected" : "")}
+                onClick={() => setView({ kind: "channel", id: c.id })}
+              >
+                <Hash />
+                {c.name}
               </button>
-            )
-          )}
-          <div className="duo-rail-head">
-            <span>Sessions</span>
-          </div>
-          {!sessions.length && <small className="duo-rail-empty">Coding sessions it starts show up here.</small>}
-          {sessions.slice(0, 8).map((t) => {
-            const state = p.running[t.id] ? "Working" : t.messages.at(-1)?.error ? "Needs input" : "Done";
-            return (
-              <button key={t.id} className="duo-rail-row duo-session" onClick={() => p.openThread(t.id)}>
-                <Code2 />
-                <span>
-                  {t.title}
-                  <small className={"duo-state " + state.toLowerCase().replace(" ", "-")}>
-                    {state} · {t.root.split("/").filter(Boolean).at(-1) ?? "Local"}
-                  </small>
-                </span>
-                {t.unread && <i className="duo-dot" aria-label="Unread" />}
-              </button>
-            );
-          })}
-        </aside>
-      </div>
+            ))}
+            {newChannel !== null ? (
+              <form
+                className="duo-new-channel"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  createChannel(newChannel);
+                }}
+              >
+                <Hash />
+                <input
+                  autoFocus
+                  aria-label="Channel name"
+                  placeholder="channel-name"
+                  value={newChannel}
+                  onChange={(e) => setNewChannel(e.target.value)}
+                  onBlur={() => !newChannel.trim() && setNewChannel(null)}
+                  onKeyDown={(e) => e.key === "Escape" && setNewChannel(null)}
+                />
+              </form>
+            ) : (
+              !duo.channels.length && (
+                <button className="duo-rail-row muted" onClick={() => setNewChannel("")}>
+                  <Plus />
+                  New channel
+                </button>
+              )
+            )}
+            <div className="duo-rail-head">
+              <span>Sessions</span>
+            </div>
+            {!sessions.length && <small className="duo-rail-empty">Coding sessions it starts show up here.</small>}
+            {sessions.slice(0, 8).map((t) => {
+              const state = p.running[t.id] ? "Working" : t.messages.at(-1)?.error ? "Needs input" : "Done";
+              return (
+                <button key={t.id} className="duo-rail-row duo-session" onClick={() => p.openThread(t.id)}>
+                  <Code2 />
+                  <span>
+                    {t.title}
+                    <small className={"duo-state " + state.toLowerCase().replace(" ", "-")}>
+                      {state} · {t.root.split("/").filter(Boolean).at(-1) ?? "Local"}
+                    </small>
+                  </span>
+                  {t.unread && <i className="duo-dot" aria-label="Unread" />}
+                </button>
+              );
+            })}
+          </aside>
+          {p.accountFoot}
+        </div>
+      )}
       <section className="duo-main">
         <div className="duo-controls" data-tauri-drag-region>
           {/* When the rail is hidden, switch views from the content pane. */}

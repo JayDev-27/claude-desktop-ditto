@@ -4858,6 +4858,31 @@ export function App({
     </>
   );
   const usesContentHeader = page === "duo" || page === "explore";
+  // Like Claude Duet's own window, Companion's sidebar replaces Ditto's once it is set up.
+  const duoWindow = page === "duo" && !!s.duo;
+  // Your account and usage, at the bottom of the sidebar (Companion's too, as in Claude Duet).
+  const accountFoot = (
+    <div className="sidebar-foot">
+      <button
+        className="profile"
+        aria-label="Account menu"
+        aria-haspopup="menu"
+        aria-expanded={menu?.label === "Account"}
+        // A second click closes the menu, as in Claude.
+        onClick={(e) => (menu?.label === "Account" ? setMenu(null) : openAccountMenu(e.currentTarget))}
+      >
+        <Avatar name={profileName} src={s.settings.avatar} size={28} />
+        {/* One line, like Claude's "Jatin · Pro". */}
+        <span>
+          {profileName || "Set up your profile"}
+          <small>{s.settings.work || "Ditto"}</small>
+        </span>
+        <ChevronDown />
+      </button>
+      <UsageRing title={"Usage limits · " + p.name} limits={usageLimits} seeAll={() => setDialog("usage")} />
+    </div>
+  );
+
   const collapsedTitle = !sidebar && (
     <div
       className={"traffic-space title-row collapsed-title" + (usesContentHeader ? " standalone-window-controls" : "")}
@@ -5657,7 +5682,7 @@ export function App({
           </IconButton>
         </aside>
       )}
-      {sidebar && (
+      {sidebar && !duoWindow && (
         <aside className="sidebar" style={{ width: sideWidth }}>
           <Divider
             label="Resize sidebar"
@@ -5985,25 +6010,7 @@ export function App({
               </>
             )}
           </div>
-          <div className="sidebar-foot">
-            <button
-              className="profile"
-              aria-label="Account menu"
-              aria-haspopup="menu"
-              aria-expanded={menu?.label === "Account"}
-              // A second click closes the menu, as in Claude.
-              onClick={(e) => (menu?.label === "Account" ? setMenu(null) : openAccountMenu(e.currentTarget))}
-            >
-              <Avatar name={profileName} src={s.settings.avatar} size={28} />
-              {/* One line, like Claude's "Jatin · Pro". */}
-              <span>
-                {profileName || "Set up your profile"}
-                <small>{s.settings.work || "Ditto"}</small>
-              </span>
-              <ChevronDown />
-            </button>
-            <UsageRing title={"Usage limits · " + p.name} limits={usageLimits} seeAll={() => setDialog("usage")} />
-          </div>
+          {accountFoot}
         </aside>
       )}
       <main>
@@ -6861,6 +6868,13 @@ export function App({
                 openConnectors={() => openPlugins("servers")}
                 servers={s.servers}
                 connectPlugin={(e) => connectDirectoryEntry(e, update, notify)}
+                rail={sidebar}
+                windowBar={
+                  <div className="traffic-space title-row" data-tauri-drag-region>
+                    {titleControls}
+                  </div>
+                }
+                accountFoot={accountFoot}
                 checkNow={() => {
                   patchDuo((d) => ({ ...d, lastSeen: Date.now(), pauseNoted: false }));
                   void duoTickRef.current("check-in");
