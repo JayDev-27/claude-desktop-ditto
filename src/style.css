@@ -2551,13 +2551,20 @@ body.resizing * {
   }
 }
 .claude-code .composer {
-  grid-template-columns: 36px minmax(0, 1fr) 36px 37px 36px;
+  grid-template-columns: 36px minmax(0, 1fr) 36px 36px 37px;
+}
+/* Claude Code: waveform, then the mic, then the orange send key at the end. */
+.claude-code .composer-bar > .voice-mode {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: center;
+}
+.claude-code .composer-bar > .voice-toggle {
+  grid-column: 4;
+  grid-row: 2;
+  justify-self: center;
 }
 .claude-code .composer-bar > .send {
-  grid-column: 4;
-}
-/* Voice mode sits at the right end, after send, as in Claude. */
-.claude-code .composer-bar > .voice-mode {
   grid-column: 5;
   grid-row: 2;
   justify-self: center;
@@ -11402,4 +11409,142 @@ input.duo-identity-name {
 }
 .claude-code .nested {
   padding-left: 0;
+}
+
+/* Claude Code's iOS Simulator panel: a device picker, the live screen in a
+   rounded frame, and a few controls below it. */
+.sim-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 14px;
+  min-height: 0;
+  overflow: auto;
+}
+.sim-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sim-bar select {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0 8px;
+  font-size: 13px;
+}
+.sim-screen {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+}
+.sim-screen img {
+  max-width: 100%;
+  max-height: 62vh;
+  border-radius: 28px;
+  border: 6px solid #0b0b0b;
+  box-shadow: 0 0 0 1px var(--border);
+  cursor: pointer;
+  user-select: none;
+}
+.sim-tools {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.sim-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 8px;
+  background: var(--surface);
+}
+.sim-field svg {
+  width: 14px;
+  height: 14px;
+  color: var(--quiet);
+}
+.sim-field input {
+  flex: 1;
+  border: 0;
+  background: none;
+  height: 30px;
+  font-size: 13px;
+  color: var(--text);
+  outline: none;
+}
+.sim-empty,
+.sim-off {
+  align-items: center;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 36px 18px;
+}
+.sim-empty > svg,
+.sim-off > svg {
+  width: 30px;
+  height: 30px;
+  color: var(--quiet);
+}
+.sim-empty p,
+.sim-off p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.sim-empty button,
+.sim-off button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sim-busy {
+  text-align: center;
+}
+.sim-panel > * {
+  flex: none;
+}
+.sim-screen img {
+  max-height: max(240px, calc(100vh - 330px));
+}
+
+/* Claude Code's composer: the send key is an orange return button that shows
+   once there's something to send, and the line below reads folder · Local · branch. */
+.claude-code .composer .send:not(.stop) {
+  background: var(--accent);
+  color: #fff;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.claude-code .composer .send:not(.stop):hover {
+  background: color-mix(in srgb, var(--accent) 86%, #000);
+}
+.claude-code .composer .send:disabled {
+  display: none;
+}
+.claude-code .environment .environment-fixed,
+.claude-code .environment > button {
+  white-space: nowrap;
+  min-width: 0;
+}
+.claude-code .environment > button:first-child {
+  max-width: 34%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.claude-code .composer-bar:has(> .send:disabled) > .voice-mode {
+  grid-column: 4;
+}
+.claude-code .composer-bar:has(> .send:disabled) > .voice-toggle {
+  grid-column: 5;
 }

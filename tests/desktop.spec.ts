@@ -742,9 +742,14 @@ test("hold to record inserts local transcription into the draft before sending",
   const recorder = page.getByRole("button", {
     name: "Press and hold to record",
   });
+  // Like Claude Code, send shows once there's something to send, right of the mic.
+  await expect(page.getByRole("button", { name: "Send message", exact: true })).toBeHidden();
+  const draft = page.getByRole("textbox", { name: "Message", exact: true });
+  await draft.fill("x");
   const microphoneBox = await recorder.boundingBox();
   const sendBox = await page.getByRole("button", { name: "Send message", exact: true }).boundingBox();
   expect(microphoneBox!.x + microphoneBox!.width).toBeLessThanOrEqual(sendBox!.x);
+  await draft.fill("");
   await recorder.dispatchEvent("pointerdown", {
     pointerId: 1,
     isPrimary: true,
@@ -4865,7 +4870,7 @@ test("Cloud sessions on your SSH server: set it up, start a session there, read 
   await page.getByRole("button", { name: "Close dialog" }).click();
 
   // The environment picker, like Claude's.
-  await page.getByRole("button", { name: "Environment: This computer" }).click();
+  await page.getByRole("button", { name: "Environment: Local" }).click();
   const menu = page.getByRole("menu", { name: "Environment" });
   await expect(menu.getByRole("menuitem", { name: /gpu/ })).toBeVisible();
   await menu.getByRole("menuitem", { name: /devbox/ }).click();
@@ -4902,7 +4907,7 @@ test("Cloud sessions on your SSH server: set it up, start a session there, read 
     [{ type: "result", subtype: "success", result: "All tests pass now.", session_id: "sess-1" }],
     0,
   );
-  await expect(page.getByRole("button", { name: "Send message", exact: true })).toBeVisible({ timeout: 8000 });
+  await expect(page.getByRole("button", { name: "Stop generating" })).toHaveCount(0, { timeout: 8000 });
   await expect(page.locator(".environment-fixed")).toHaveText("devbox");
   // The step it took, too.
   await expect(page.locator(".message.assistant").last()).toContainText(/npm test|1 step/);
@@ -4931,7 +4936,7 @@ test("Cloud sessions in a Codespace run Codex in its repository", async ({ page 
   await expect(page.getByRole("group", { name: "Codespace fluffy" })).toBeVisible();
   await page.getByRole("button", { name: "Close dialog" }).click();
 
-  await page.getByRole("button", { name: "Environment: This computer" }).click();
+  await page.getByRole("button", { name: "Environment: Local" }).click();
   await page
     .getByRole("menu", { name: "Environment" })
     .getByRole("menuitem", { name: /fluffy/ })
@@ -5028,7 +5033,7 @@ test("The Code side panel matches Claude's: environment rows, side chat, backgro
   await b("Back to side panel").click();
   // Environment: where it runs, the folder, the branch, instructions, memory and Remote Control.
   const env = page.locator(".env-card");
-  await expect(env.getByText("This computer", { exact: true })).toBeVisible();
+  await expect(env.getByText("Local", { exact: true })).toBeVisible();
   await expect(env.getByLabel("Branch main")).toBeVisible();
   await expect(env.getByRole("button", { name: /Memory/ })).toContainText("None yet");
   // Launcher rows show their shortcuts, and ⇧⌘F opens Files.
@@ -5409,4 +5414,50 @@ test("Home shows the three newest artifacts with their dates, like Claude's rece
     await short(3 * 86_400_000),
     await short(6 * 86_400_000),
   ]);
+});
+
+test("the iOS Simulator panel boots a simulator, shows its screen and sends taps, like Claude Code's", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Open side panel" }).click();
+  await page.getByRole("button", { name: "iOS Simulator", exact: true }).click();
+  const panel = page.getByRole("region", { name: "iOS Simulator" });
+  await expect(panel.getByRole("combobox", { name: "Simulator" })).toHaveValue("AAAA-1111");
+  await panel.getByRole("button", { name: "Boot iPhone 16 Pro" }).click();
+  const screen = panel.getByRole("img", { name: "iPhone 16 Pro screen" });
+  await expect(screen).toBeVisible();
+  // A click on the screen taps at the same spot, as a fraction of the screen.
+  const box = (await screen.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 4);
+  await panel.getByRole("button", { name: "Home" }).click();
+  await panel.getByRole("button", { name: "Dark appearance" }).click();
+  await expect(panel.getByRole("button", { name: "Light appearance" })).toBeVisible();
+  await panel.getByRole("textbox", { name: "Open a URL in the simulator" }).fill("myapp://home");
+  await panel.getByRole("textbox", { name: "Open a URL in the simulator" }).press("Enter");
+  const calls = await page.evaluate(() => (window as any).simCalls);
+  const tap = calls.find((c: any) => c.cmd === "sim_tap");
+  expect(tap.x).toBeCloseTo(0.5, 1);
+  expect(tap.y).toBeCloseTo(0.25, 1);
+  expect(calls).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ cmd: "sim_input", button: "home" }),
+      expect.objectContaining({ cmd: "sim_appearance", dark: true }),
+      expect.objectContaining({ cmd: "sim_open_url", url: "myapp://home" }),
+    ]),
+  );
+  // Shutting it down returns to the Boot prompt.
+  await panel.getByRole("button", { name: "Shut down" }).click();
+  await expect(panel.getByRole("button", { name: "Boot iPhone 16 Pro" })).toBeVisible();
+
+  // Without Xcode it says how to set it up, and checks again.
+  await page.addInitScript(() => ((window as any).simError = "The iOS Simulator needs Xcode. Install Xcode."));
+  await page.reload();
+  await page.getByRole("button", { name: "Open side panel" }).click();
+  await page.getByRole("button", { name: "iOS Simulator", exact: true }).click();
+  await expect(panel.getByText("Set up the iOS Simulator")).toBeVisible();
+  await expect(panel).toContainText("needs Xcode");
+  await page.evaluate(() => delete (window as any).simError);
+  await panel.getByRole("button", { name: "Check again" }).click();
+  await expect(panel.getByRole("combobox", { name: "Simulator" })).toBeVisible();
 });

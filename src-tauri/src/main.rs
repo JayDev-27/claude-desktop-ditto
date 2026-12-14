@@ -16,6 +16,7 @@ mod pets;
 mod preview;
 mod provider;
 mod remote;
+mod simulator;
 mod terminal;
 mod tts;
 mod voice;
@@ -986,6 +987,16 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            simulator::sim_devices,
+            simulator::sim_boot,
+            simulator::sim_shutdown,
+            simulator::sim_screenshot,
+            simulator::sim_appearance,
+            simulator::sim_open_url,
+            simulator::sim_show,
+            simulator::sim_install,
+            simulator::sim_tap,
+            simulator::sim_input,
             harness::agent_turn,
             harness::stop_agent,
             harness::agent_decision,

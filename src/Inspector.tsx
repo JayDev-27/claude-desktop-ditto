@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { TodoList, type Todo } from "./ClaudeCode";
 import { GitBar } from "./GitBar";
+import { SimulatorPanel } from "./SimulatorPanel";
 import { native } from "./bridge";
 import { IconButton, Modal } from "./UI";
 import type { Attachment, ToolCall } from "./model";
@@ -55,7 +56,10 @@ export function Inspector({
   sideChat,
   background,
   goal,
+  simulator,
 }: {
+  /** Whether the iOS Simulator panel is offered (on a Mac). */
+  simulator?: boolean;
   /** Where the session runs: "This computer" or a cloud machine. */
   place?: string;
   /** Saved memory items, and a way to see them. */
@@ -97,11 +101,11 @@ export function Inspector({
   claudeLayout: boolean;
   openTerminal: () => void;
   chooseProject: () => void;
-  initialTab: "home" | "files" | "browser" | "diff" | "tasks";
+  initialTab: "home" | "files" | "browser" | "diff" | "tasks" | "simulator";
   close: () => void;
   attach: (v: Attachment) => void;
 }) {
-  const [tab, setTab] = useState<"home" | "files" | "diff" | "browser" | "tasks">(initialTab),
+  const [tab, setTab] = useState<"home" | "files" | "diff" | "browser" | "tasks" | "simulator">(initialTab),
     [branch, setBranch] = useState(""),
     [now, setNow] = useState(Date.now()),
     [list, setList] = useState<string[]>([]),
@@ -228,10 +232,12 @@ export function Inspector({
                   ? "Browser"
                   : tab === "tasks"
                     ? "Background tasks"
-                    : "Changes"
+                    : tab === "simulator"
+                      ? "iOS Simulator"
+                      : "Changes"
             : "Project"}
         </b>
-        {tab !== "home" && tab !== "browser" && tab !== "tasks" && root && (
+        {tab !== "home" && tab !== "browser" && tab !== "tasks" && tab !== "simulator" && root && (
           <IconButton onClick={() => setRefresh((n) => n + 1)} label="Refresh project">
             <RefreshCw />
           </IconButton>
@@ -496,6 +502,12 @@ export function Inspector({
               )}
             </button>
           )}
+          {simulator && (
+            <button onClick={() => setTab("simulator")}>
+              <AppleMark />
+              iOS Simulator
+            </button>
+          )}
         </div>
       )}
       {tab === "tasks" && (
@@ -518,6 +530,7 @@ export function Inspector({
           )}
         </div>
       )}
+      {simulator && <SimulatorPanel visible={tab === "simulator"} notify={notify} />}
       {claudeLayout && (
         <Suspense fallback={<small>Opening browser…</small>}>
           <BrowserPanel visible={tab === "browser"} />
@@ -858,4 +871,24 @@ export function elapsed(ms: number) {
   const h = Math.floor(s / 3600),
     m = Math.floor((s % 3600) / 60);
   return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`;
+}
+
+/** An apple outline, the mark Claude's side panel uses for the iOS Simulator. */
+function AppleMark() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 7.5c-1.2-1-2.4-1.3-3.6-1.1C6 6.8 4.5 9 4.5 12c0 3.6 2.4 8 4.6 8 1 0 1.6-.6 2.9-.6s1.9.6 2.9.6c2.2 0 4.6-4.4 4.6-8 0-3-1.5-5.2-3.9-5.6-1.2-.2-2.4.1-3.6 1.1Z" />
+      <path d="M12 7.5c0-2 1.2-3.6 3-4" />
+    </svg>
+  );
 }

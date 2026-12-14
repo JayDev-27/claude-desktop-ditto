@@ -66,6 +66,28 @@ export async function workspace(page: Page) {
           w.stopTurn = undefined;
           return;
         }
+        // The iOS Simulator panel: two simulators; set window.simError to act as if Xcode is missing.
+        if (cmd.startsWith("sim_")) {
+          if (w.simError) throw w.simError;
+          w.sim ||= [
+            { udid: "AAAA-1111", name: "iPhone 16 Pro", state: "Shutdown", runtime: "iOS 18.2" },
+            { udid: "BBBB-2222", name: "iPad Air", state: "Shutdown", runtime: "iOS 18.2" },
+          ];
+          (w.simCalls ||= []).push({ cmd, ...a });
+          const d = w.sim.find((x: any) => x.udid === a.udid);
+          if (cmd === "sim_devices") return w.sim.map((x: any) => ({ ...x }));
+          if (cmd === "sim_boot") d.state = "Booted";
+          if (cmd === "sim_shutdown") d.state = "Shutdown";
+          if (cmd === "sim_screenshot")
+            return (
+              "data:image/svg+xml," +
+              encodeURIComponent(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844"><rect width="390" height="844" fill="#fff"/></svg>',
+              )
+            );
+          if (cmd === "sim_install") return "com.example.app";
+          return null;
+        }
         // Cloud sessions: each session's event log, which tests append to.
         if (cmd === "cloud_hosts") return ["devbox", "gpu"];
         if (cmd === "cloud_check")

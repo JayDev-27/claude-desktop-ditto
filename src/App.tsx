@@ -64,12 +64,13 @@ import {
   FolderOpen,
   FolderPlus,
   GitBranch,
+  CornerDownLeft,
+  Laptop,
   House,
   LayoutGrid,
   MessageCircle,
   Mic,
   AudioLines,
-  Monitor,
   Cloud,
   Gauge,
   CircleHelp,
@@ -2606,6 +2607,18 @@ export function App({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, s.threads]);
+  // The project's current branch, for the composer's folder · Local · branch line.
+  const [branchOf, setBranchOf] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!code || !root || !desktop) return;
+    let live = true;
+    native<GitInfo>("git_info", { root })
+      .then((i) => live && i?.branch && setBranchOf((b) => ({ ...b, [root]: i.branch })))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [code, root, thread?.id]);
   // Auto-compact: a Claude Code session compacts itself once context passes the chosen level.
   const autoCompacted = useRef<Record<string, string>>({});
   // Auto-fix: watch the pull request of each session that has it on and, when
@@ -4467,7 +4480,7 @@ export function App({
       anchor,
       label: "Environment",
       items: [
-        { label: "This computer", icon: <Monitor />, checked: !envTarget, onSelect: () => setEnvTarget(null) },
+        { label: "Local", icon: <Laptop />, checked: !envTarget, onSelect: () => setEnvTarget(null) },
         ...(hosts.length || spaces.length ? (["separator"] as const) : []),
         ...hosts.map((h) => ({
           label: h.name,
@@ -4951,6 +4964,22 @@ export function App({
     if (pos < m.content.length) out.push(m.content.slice(pos));
     return out.filter((v) => (typeof v === "string" ? v.trim() : v.length));
   };
+  // Voice mode: talk back and forth, like Claude's waveform button.
+  const voiceModeButton = (
+    <button
+      className={"iconbutton voice-mode" + (s.settings.voiceMode ? " on" : "")}
+      aria-label="Voice mode"
+      aria-pressed={!!s.settings.voiceMode}
+      title={s.settings.voiceMode ? "Voice mode is on: replies are read aloud" : "Voice mode"}
+      onClick={() => {
+        const on = !s.settings.voiceMode;
+        patch({ voiceMode: on });
+        notify(on ? "Voice mode on: hold the mic to talk, and replies are read aloud" : "Voice mode off");
+      }}
+    >
+      <AudioLines />
+    </button>
+  );
   const composer = (
     <div className={"composer-wrap " + (code ? "code-composer" : "")}>
       {btw && (
@@ -5010,6 +5039,11 @@ export function App({
       )}
       {code && (
         <div className="environment">
+          <button onClick={() => setDialog("project")}>
+            <Folder />
+            {root ? leaf(root) : "Select project"}
+            <ChevronDown />
+          </button>
           {thread?.cloud ? (
             <span className="environment-fixed" title="This session runs in the cloud">
               <Cloud />
@@ -5017,25 +5051,26 @@ export function App({
             </span>
           ) : thread ? (
             <span className="environment-fixed">
-              <Monitor />
-              This computer
+              <Laptop />
+              Local
             </span>
           ) : (
             <button
               aria-haspopup="menu"
-              aria-label={"Environment: " + (envTarget ? targetLabel(envTarget) : "This computer")}
+              aria-label={"Environment: " + (envTarget ? targetLabel(envTarget) : "Local")}
               onClick={(e) => environmentMenu(anchorAbove(e.currentTarget))}
             >
-              {envTarget ? <Cloud /> : <Monitor />}
-              {envTarget ? targetLabel(envTarget) : "This computer"}
+              {envTarget ? <Cloud /> : <Laptop />}
+              {envTarget ? targetLabel(envTarget) : "Local"}
               <ChevronDown />
             </button>
           )}
-          <button onClick={() => setDialog("project")}>
-            <Folder />
-            {root ? leaf(root) : "Select project"}
-            <ChevronDown />
-          </button>
+          {root && !thread?.cloud && branchOf[root] && (
+            <span className="environment-fixed" aria-label={"Branch " + branchOf[root]}>
+              <GitBranch />
+              {branchOf[root]}
+            </span>
+          )}
           {!thread && root && (
             <label className="worktree-choice">
               <input type="checkbox" checked={worktree} onChange={(e) => setWorktree(e.target.checked)} />
@@ -5276,7 +5311,7 @@ export function App({
               ? (s.settings.sendEnter ? "⏎" : "⌘⏎") + " to queue"
               : code
                 ? claudeCode
-                  ? "Describe a task or ask a question"
+                  ? "Type / for commands"
                   : "Do anything"
                 : mode === "cowork"
                   ? "Describe a task or choose a project…"
@@ -5535,6 +5570,8 @@ export function App({
           )}
           {/* Claude keeps only + on the left; dictation, voice and send sit on the right. */}
           {mode !== "code" && <span className="spacer" />}
+          {/* Claude Code puts the waveform before the mic. */}
+          {claudeCode && voiceModeButton}
           {(claudeCode || mode !== "code") && (
             <button
               type="button"
@@ -5587,20 +5624,7 @@ export function App({
               )}
             </button>
           )}
-          {/* Voice mode: talk back and forth, like Claude's waveform button. */}
-          <button
-            className={"iconbutton voice-mode" + (s.settings.voiceMode ? " on" : "")}
-            aria-label="Voice mode"
-            aria-pressed={!!s.settings.voiceMode}
-            title={s.settings.voiceMode ? "Voice mode is on: replies are read aloud" : "Voice mode"}
-            onClick={() => {
-              const on = !s.settings.voiceMode;
-              patch({ voiceMode: on });
-              notify(on ? "Voice mode on: hold the mic to talk, and replies are read aloud" : "Voice mode off");
-            }}
-          >
-            <AudioLines />
-          </button>
+          {!claudeCode && voiceModeButton}
           {!claudeCode && footerControls}
           {/* Send sits at the right edge in every mode, as in Claude. */}
           {code && !claudeCode && <span className="spacer" />}
@@ -5611,7 +5635,13 @@ export function App({
             onClick={busy && !draft.trim() && !files.length ? stop : send}
             disabled={!busy && ((!draft.trim() && !files.length) || requests.length > 0)}
           >
-            {busy && !draft.trim() && !files.length ? <Square size={13} fill="currentColor" /> : <ArrowUp size={19} />}
+            {busy && !draft.trim() && !files.length ? (
+              <Square size={13} fill="currentColor" />
+            ) : claudeCode ? (
+              <CornerDownLeft size={17} />
+            ) : (
+              <ArrowUp size={19} />
+            )}
           </button>
         </div>
       </div>
@@ -7500,7 +7530,7 @@ export function App({
               notify={notify}
               instructions={root ? { file: instructionsFile, edit: editInstructions } : undefined}
               claudeLayout={claudeCode}
-              place={thread?.cloud ? targetLabel(thread.cloud) : "This computer"}
+              place={thread?.cloud ? targetLabel(thread.cloud) : "Local"}
               memory={{ count: (s.settings.memory ?? []).length, open: () => settings("Personalization") }}
               remote={
                 thread && !thread.incognito
@@ -7515,6 +7545,7 @@ export function App({
                   : undefined
               }
               sideChat={thread?.messages.length ? sideChat : undefined}
+              simulator={claudeCode && isMac}
               background={Object.keys(running)
                 .map((id) => s.threads.find((t) => t.id === id))
                 .filter((t): t is Thread => !!t)

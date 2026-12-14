@@ -8,7 +8,7 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:1441",
   },
   webServer: {
-    command: "npm run dev -- --port 1441 --strictPort",
+    command: "npm run dev -- --port 1441 --strictPort --bypass-lock",
     url: "http://127.0.0.1:1441",
     reuseExistingServer: false,
   },
