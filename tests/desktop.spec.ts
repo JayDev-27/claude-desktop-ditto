@@ -186,8 +186,11 @@ test("Code homepage supports narrow windows, project navigation and persistent p
   await divider.focus();
   await divider.press("ArrowLeft");
   await expect(divider).toHaveAttribute("aria-valuenow", "264");
+  // Claude Code's home box is two rows: the prompt, then + and the voice buttons.
+  await expect(page.getByRole("heading", { name: /What’s up next/ })).toBeVisible();
   const box = await page.locator(".composer").boundingBox();
-  expect(box!.height).toBeLessThanOrEqual(55);
+  expect(box!.height).toBeGreaterThan(70);
+  expect(box!.height).toBeLessThanOrEqual(110);
   const controls = await page.locator(".environment").boundingBox();
   expect(controls!.y).toBeGreaterThanOrEqual(box!.y + box!.height - 1);
   expect(controls!.x + controls!.width).toBeLessThanOrEqual(740);

@@ -12000,3 +12000,72 @@ button.duo-activity:hover {
 .app:not(.code) .sidebar-foot:not(.duo-foot) .profile > span {
   flex: 0 1 auto;
 }
+
+/* Claude Code's home: "What's up next, Jatin?" centred over the composer, with
+   the mascot standing on the box's top edge and folder · Local · model below. */
+.claude-code .welcome-code {
+  justify-content: center;
+  padding-bottom: 10vh;
+}
+.claude-code .new-session {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto 26px;
+}
+.claude-code .new-session h1 {
+  margin: 0;
+  text-align: center;
+  font: 400 clamp(28px, 3vw, 36px) / 1.2 var(--font-serif);
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.claude-code .new-session .session-mascot {
+  bottom: -29px;
+  right: 28px;
+}
+.claude-code .welcome-code .code-composer {
+  width: 100%;
+}
+.claude-code .welcome-code .instruction-card {
+  width: 100%;
+  max-width: 760px;
+  margin-top: 14px;
+}
+/* Claude Code now puts the mic before the voice-mode waveform. */
+.claude-code .composer-bar > .voice-toggle {
+  grid-column: 3;
+}
+.claude-code .composer-bar > .voice-mode {
+  grid-column: 4;
+}
+.claude-code .composer-bar:has(> .send:disabled) > .voice-toggle {
+  grid-column: 4;
+}
+.claude-code .composer-bar:has(> .send:disabled) > .voice-mode {
+  grid-column: 5;
+}
+/* On the home the box is two rows, like Claude Code's: the prompt on top, + and voice below. */
+.claude-code .welcome-code .composer {
+  padding: 8px 8px 6px;
+}
+.claude-code .welcome-code .composer textarea {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-height: 46px;
+  padding: 4px 10px;
+}
+.claude-code .welcome-code .composer-bar > .iconbutton,
+.claude-code .welcome-code .composer-bar > .voice-mode,
+.claude-code .welcome-code .composer-bar > .voice-toggle,
+.claude-code .welcome-code .composer-bar > .send {
+  grid-row: 3;
+}
+.menu-item .menu-check {
+  width: 16px;
+  height: 16px;
+  margin-left: 8px;
+  color: #4a8ff7;
+  flex: none;
+}

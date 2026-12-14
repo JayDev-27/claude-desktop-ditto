@@ -220,8 +220,9 @@ export function Menu({
               }}
               onClick={() => pick(i)}
             >
+              {/* Rows with their own icon keep it, and show the check on the right, as Claude does. */}
               <span className="menu-icon">
-                {v.checked !== undefined && !v.toggle ? v.checked ? <Check /> : null : v.icon}
+                {v.checked !== undefined && !v.toggle && !v.icon ? v.checked ? <Check /> : null : v.icon}
               </span>
               <span className="menu-label">
                 {v.label}
@@ -230,6 +231,7 @@ export function Menu({
               </span>
               {v.hint && <small className="menu-hint">{v.hint}</small>}
               {v.shortcut && <kbd>{keyLabel(v.shortcut)}</kbd>}
+              {v.icon && v.checked && !v.toggle && !v.items && <Check className="menu-check" aria-hidden />}
               {v.items && <ChevronRight className="menu-more" />}
               {v.external && <ArrowUpRight className="menu-more" />}
               {v.toggle && (

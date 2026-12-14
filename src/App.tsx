@@ -5467,7 +5467,9 @@ export function App({
               ? keyLabel(s.settings.sendEnter ? "⏎" : "⌘⏎") + " to queue"
               : code
                 ? claudeCode
-                  ? "Type / for commands"
+                  ? thread
+                    ? "Type / for commands"
+                    : "Describe a task or ask a question"
                   : "Do anything"
                 : mode === "cowork"
                   ? "Describe a task or choose a project…"
@@ -6320,43 +6322,16 @@ export function App({
                 <div className={"welcome " + (code ? "welcome-code" : "welcome-chat")}>
                   {claudeCode ? (
                     <div className="new-session">
-                      <div className="session-folder-stack">
-                        <div className="session-mascot">
-                          <Pet kind={s.settings.pet === "none" ? "ember" : s.settings.pet} size={40} />
-                        </div>
-                        <div className="folder-menu">
-                          {s.projects
-                            .slice(-3)
-                            .reverse()
-                            .map((f) => (
-                              <button key={f} onClick={() => projectChoose(f)}>
-                                <Folder />
-                                {leaf(f)}
-                              </button>
-                            ))}
-                          <button onClick={() => setDialog("project")}>
-                            Choose a folder <ChevronDown />
-                          </button>
-                        </div>
+                      {/* Claude Code's home: a serif greeting over the composer, with its mascot on the box. */}
+                      <h1>
+                        What’s up next
+                        {(s.settings.displayName || systemName) &&
+                          ", " + (s.settings.displayName || systemName).split(" ")[0]}
+                        ?
+                      </h1>
+                      <div className="session-mascot">
+                        <Pet kind={s.settings.pet === "none" ? "ember" : s.settings.pet} size={40} />
                       </div>
-                      {root && !s.settings.dismissedInstructions.includes(root) && (
-                        <div className="instruction-card">
-                          <button className="instructions-btn" onClick={editInstructions}>
-                            <BookOpen />
-                            Add instructions <small>{instructionsFile}</small>
-                          </button>
-                          <IconButton
-                            label="Dismiss adding instructions"
-                            onClick={() =>
-                              patch({
-                                dismissedInstructions: [...s.settings.dismissedInstructions, root],
-                              })
-                            }
-                          >
-                            <X />
-                          </IconButton>
-                        </div>
-                      )}
                     </div>
                   ) : (
                     <div className="welcome-intro">
@@ -6395,6 +6370,28 @@ export function App({
                     </div>
                   )}
                   {composer}
+                  {claudeCode && (
+                    <>
+                      {root && !s.settings.dismissedInstructions.includes(root) && (
+                        <div className="instruction-card">
+                          <button className="instructions-btn" onClick={editInstructions}>
+                            <BookOpen />
+                            Add instructions <small>{instructionsFile}</small>
+                          </button>
+                          <IconButton
+                            label="Dismiss adding instructions"
+                            onClick={() =>
+                              patch({
+                                dismissedInstructions: [...s.settings.dismissedInstructions, root],
+                              })
+                            }
+                          >
+                            <X />
+                          </IconButton>
+                        </div>
+                      )}
+                    </>
+                  )}
                   {/* Claude's home shows your recent work instead of prompt starters once there is some. */}
                   {mode === "chat" && !library.length && (
                     <div className="chat-starters">
