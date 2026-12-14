@@ -782,7 +782,9 @@ const makeTemplates: { kind: MakeKind; title: string; detail: string; prompt: st
 function makeTitle(artifact: Artifact, threads: Thread[]): string {
   const text = (html: string) =>
     html
-      .replace(/<[^>]+>/g, "")
+      .replace(/<[^>]*>/g, " ")
+      // Plain text only: drop any angle bracket a nested or broken tag left behind.
+      .replace(/[<>]/g, "")
       .replace(/\s+/g, " ")
       .trim();
   const own = /^(?:md|markdown)$/i.test(artifact.language)
