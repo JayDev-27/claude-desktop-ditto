@@ -1,6 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
-import { readFileSync } from "node:fs";
 import {
   Box,
   CircuitBoard,

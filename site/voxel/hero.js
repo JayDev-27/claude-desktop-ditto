@@ -10,7 +10,6 @@ import {
   Group,
   HemisphereLight,
   InstancedMesh,
-  MathUtils,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
