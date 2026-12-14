@@ -16,6 +16,7 @@ import { ExploreVersionCard, SavedExplore } from "./SavedExplore";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import artifactTemplates from "./artifactTemplates.json";
+import { UsageRing, midnight, spentToday, tokens, type UsageLimit } from "./UsagePopover";
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { DuoPage } from "./Duo";
@@ -4361,6 +4362,36 @@ export function App({
       model: c.model || lastTurn.model,
     };
   })();
+  /** What the usage ring shows: the limits Ditto really has, since your keys have no plan limits of their own. */
+  const usageLimits: UsageLimit[] = (() => {
+    const today = spentToday(s.threads);
+    const minutes = usageToday().minutes;
+    const limit = s.settings.dailyLimit ?? 0;
+    return [
+      contextUse?.window
+        ? {
+            label: "This chat · context",
+            detail: tokens(contextUse.used) + " of " + tokens(contextUse.window),
+            pct: (contextUse.used / contextUse.window) * 100,
+          }
+        : { label: "This chat · context", detail: thread ? "Shows after a reply" : "No chat open" },
+      limit
+        ? {
+            label: "Today · active time",
+            detail: "Resets " + midnight(),
+            pct: (minutes / limit) * 100,
+          }
+        : {
+            label: "Today · daily limit",
+            detail: "Off",
+            action: { label: "Set one", run: () => settings("Wellbeing") },
+          },
+      {
+        label: "Today · tokens",
+        detail: tokens(today.tokens) + (today.usd ? " · $" + today.usd.toFixed(2) : ""),
+      },
+    ];
+  })();
   // Sidebar project order: recent first, A to Z, or the order they were dragged into.
   const sidebarProjects = !claudeCode
     ? s.projects
@@ -5855,21 +5886,24 @@ export function App({
               </>
             )}
           </div>
-          <button
-            className="profile"
-            aria-label="Account menu"
-            aria-haspopup="menu"
-            aria-expanded={menu?.label === "Account"}
-            // A second click closes the menu, as in Claude.
-            onClick={(e) => (menu?.label === "Account" ? setMenu(null) : openAccountMenu(e.currentTarget))}
-          >
-            <Avatar name={profileName} src={s.settings.avatar} size={28} />
-            <span>
-              {profileName || "Set up your profile"}
-              <small>{s.settings.work || "Ditto"}</small>
-            </span>
-            <ChevronDown />
-          </button>
+          <div className="sidebar-foot">
+            <button
+              className="profile"
+              aria-label="Account menu"
+              aria-haspopup="menu"
+              aria-expanded={menu?.label === "Account"}
+              // A second click closes the menu, as in Claude.
+              onClick={(e) => (menu?.label === "Account" ? setMenu(null) : openAccountMenu(e.currentTarget))}
+            >
+              <Avatar name={profileName} src={s.settings.avatar} size={28} />
+              <span>
+                {profileName || "Set up your profile"}
+                <small>{s.settings.work || "Ditto"}</small>
+              </span>
+              <ChevronDown />
+            </button>
+            <UsageRing title={"Usage limits · " + p.name} limits={usageLimits} seeAll={() => setDialog("usage")} />
+          </div>
         </aside>
       )}
       <main>

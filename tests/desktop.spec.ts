@@ -5266,3 +5266,84 @@ test("provider save feedback stays with the controls after changing the model", 
   await save.click();
   await expect(settings.getByRole("alert")).toHaveText("Use an HTTPS endpoint or HTTP on localhost.");
 });
+
+test("The usage ring shows this chat's context, today's time against the daily limit, and today's spend", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const now = Date.now();
+    localStorage.setItem("ditto-usage", JSON.stringify({ day: new Date().toLocaleDateString("en-CA"), minutes: 108 }));
+    const reply = (id: string, at: number, total: number, usd: number) => ({
+      id,
+      role: "assistant",
+      content: "Done.",
+      at,
+      usage: {
+        last: { inputTokens: total - 100, outputTokens: 100, totalTokens: total },
+        total: { inputTokens: total - 100, outputTokens: 100, totalTokens: total },
+        modelContextWindow: 200000,
+      },
+      cost: { usd },
+    });
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({
+        version: 1,
+        mode: "chat",
+        active: "t1",
+        settings: { dailyLimit: 120 },
+        threads: [
+          {
+            id: "t1",
+            title: "Release plan",
+            mode: "chat",
+            root: "",
+            at: now,
+            messages: [reply("a1", now, 50000, 0.4)],
+          },
+          // Yesterday's reply doesn't count toward today.
+          {
+            id: "t2",
+            title: "Old",
+            mode: "chat",
+            root: "",
+            at: now - 2 * 86_400_000,
+            messages: [reply("a2", now - 2 * 86_400_000, 9000, 5)],
+          },
+        ],
+      }),
+    );
+  });
+  await workspace(page);
+  // The ring fills as far as the fullest limit: 108 of 120 minutes is 90%.
+  const ring = page.getByRole("button", { name: "Usage limits, 90% used" });
+  await expect(ring).toHaveClass(/full/);
+  await ring.click();
+  const pop = page.getByRole("dialog", { name: "Usage limits" });
+  await expect(pop).toContainText("Usage limits · ");
+  await expect(pop.getByRole("progressbar", { name: "This chat · context" })).toHaveAttribute("aria-valuenow", "25");
+  await expect(pop).toContainText("50K of 200K");
+  await expect(pop.getByRole("progressbar", { name: "Today · active time" })).toHaveAttribute("aria-valuenow", "90");
+  await expect(pop).toContainText("Resets ");
+  await expect(pop.locator(".usage-limit", { hasText: "Today · tokens" })).toContainText("50K · $0.40");
+  // Escape closes it and gives focus back to the ring.
+  await page.keyboard.press("Escape");
+  await expect(pop).toHaveCount(0);
+  await expect(ring).toBeFocused();
+  // See all opens the session usage details.
+  await ring.click();
+  await pop.getByRole("button", { name: "See all" }).click();
+  await expect(page.getByRole("dialog", { name: "Session usage" })).toBeVisible();
+});
+
+test("Without a daily limit, the usage popover offers to set one", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: /^Usage limits/ }).click();
+  const pop = page.getByRole("dialog", { name: "Usage limits" });
+  await expect(pop).toContainText("No chat open");
+  await expect(pop.getByRole("progressbar")).toHaveCount(0);
+  await pop.getByRole("button", { name: "Set one" }).click();
+  await expect(pop).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Wellbeing" })).toHaveClass(/selected/);
+});

@@ -10812,3 +10812,151 @@ input.duo-identity-name {
   justify-content: space-between;
   color: var(--muted);
 }
+
+/* The account row with Claude's usage ring beside it. */
+.sidebar-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+}
+.sidebar-foot .profile {
+  flex: 1;
+  min-width: 0;
+  border-top: 0;
+}
+.usage-ring {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-top: 9px;
+  padding: 0;
+  border-radius: 9px;
+  color: var(--muted);
+}
+.usage-ring:hover,
+.usage-ring[aria-expanded="true"] {
+  background: var(--hover);
+}
+.usage-ring svg {
+  width: 18px;
+  height: 18px;
+  transform: rotate(-90deg);
+}
+.usage-ring circle {
+  fill: none;
+  stroke-width: 2.2;
+}
+.usage-ring .track {
+  stroke: color-mix(in srgb, var(--text) 18%, transparent);
+}
+.usage-ring .fill {
+  stroke: #4a8ff7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.4s ease;
+}
+.usage-ring.high .fill,
+.usage-bar.high i {
+  stroke: #e0a13a;
+  background: #e0a13a;
+}
+.usage-ring.full .fill,
+.usage-bar.full i {
+  stroke: #e5594f;
+  background: #e5594f;
+}
+.usage-pop {
+  position: fixed;
+  z-index: 60;
+  width: min(380px, calc(100vw - 16px));
+  display: grid;
+  gap: 16px;
+  padding: 16px 18px 18px;
+  border-radius: 14px;
+  background: var(--float);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  outline: none;
+  animation: usage-in 0.14s ease-out;
+}
+@keyframes usage-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.usage-pop header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: auto;
+  padding: 0;
+  color: var(--muted);
+}
+.usage-pop .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  color: var(--text);
+  text-decoration: none;
+}
+.usage-pop .link:hover {
+  text-decoration: underline;
+}
+.usage-pop header .link svg {
+  width: 14px;
+  height: 14px;
+}
+.usage-limit {
+  display: grid;
+  gap: 9px;
+}
+.usage-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.usage-line strong {
+  font-weight: 400;
+  white-space: nowrap;
+}
+.usage-line span {
+  display: inline-flex;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.usage-line b {
+  font-weight: 400;
+  color: var(--muted);
+  min-width: 30px;
+  text-align: right;
+}
+.usage-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  overflow: hidden;
+}
+.usage-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #4a8ff7;
+  transition: width 0.4s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .usage-pop {
+    animation: none;
+  }
+  .usage-ring .fill,
+  .usage-bar i {
+    transition: none;
+  }
+}
