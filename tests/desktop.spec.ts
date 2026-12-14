@@ -3123,6 +3123,41 @@ test("Add context brings in the current browser tab", async ({ page }) => {
   await expect(page.getByText("Docs.md")).toBeVisible();
 });
 
+test("On Windows the browser tab and test email say what Ditto could do", async ({ page }) => {
+  await workspace(page);
+  // Only the window title was readable: the note from the app replaces the Apple Events hint.
+  await page.evaluate(() => {
+    (window as any).browserTab = {
+      browser: "Microsoft Edge",
+      title: "Quarterly plan",
+      url: "",
+      text: "",
+      source: "title",
+      note: "Added \"Quarterly plan\" by its title only: Ditto couldn't read Microsoft Edge's address bar. Paste the address to add the page.",
+    };
+  });
+  await page.getByRole("button", { name: "Add context" }).click();
+  await page.getByRole("menuitem", { name: "Current browser tab" }).click();
+  await expect(page.getByText("couldn't read Microsoft Edge's address bar", { exact: false })).toBeVisible();
+  await expect(page.getByText("Apple Events", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("Quarterly plan.md")).toBeVisible();
+
+  // The test email opens a draft in the mail app rather than sending.
+  await page.evaluate(() => {
+    (window as any).emailReply = "Opened an email to ada@example.com in your mail app. Send it from there.";
+  });
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await page.getByRole("button", { name: "Notifications", exact: true }).click();
+  await page.getByRole("switch", { name: "Email notifications" }).click();
+  await page.getByRole("textbox", { name: "Email address" }).fill("ada@example.com");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Send test" }).click();
+  await expect(
+    page.getByText("Opened an email to ada@example.com in your mail app. Send it from there."),
+  ).toBeVisible();
+  await expect(page.getByText("Test email sent to", { exact: false })).toHaveCount(0);
+});
+
 test("Keep awake holds off sleep only while a session runs, and only when turned on", async ({ page }) => {
   await onEngine(page, "claude");
   await workspace(page);

@@ -1551,12 +1551,13 @@ function EmailNotices({
               type="button"
               disabled={!prefs.emailTo}
               onClick={() =>
-                native("send_email_notice", {
+                native<string | null>("send_email_notice", {
                   to: prefs.emailTo,
                   subject: "Ditto: test email",
                   body: "Email notifications from Ditto are working.",
                 })
-                  .then(() => notify("Test email sent to " + prefs.emailTo))
+                  // On Windows the mail app opens a draft, and Ditto says so.
+                  .then((said) => notify(said ?? "Test email sent to " + prefs.emailTo))
                   .catch((e) => notify(String(e)))
               }
             >

@@ -783,6 +783,7 @@ dependencies = [
  "libc",
  "nix",
  "ort",
+ "png",
  "qrcode",
  "reqwest",
  "security-framework",
@@ -799,6 +800,7 @@ dependencies = [
  "tokio-util",
  "url",
  "uuid",
+ "windows",
  "zip",
 ]
 

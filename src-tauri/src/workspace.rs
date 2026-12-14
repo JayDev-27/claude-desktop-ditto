@@ -1182,7 +1182,8 @@ pub struct Attachment {
     name: String,
     content: String,
 }
-/// Claude's "Take a screenshot": macOS's own area picker; Esc cancels.
+/// Claude's "Take a screenshot": macOS's own area picker, or the Snipping Tool's
+/// on Windows (the whole screen if it isn't installed); Esc cancels.
 #[tauri::command]
 pub async fn take_screenshot(app: AppHandle) -> Result<Option<Attachment>> {
     use base64::Engine;
@@ -1199,9 +1200,30 @@ pub async fn take_screenshot(app: AppHandle) -> Result<Option<Attachment>> {
         .status()
         .await;
     #[cfg(target_os = "windows")]
-    let status = {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let script = r#"
+    let snipped = {
+        // Showing Ditto again (from the tray) stops the wait.
+        let shown = main.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::snip::region(|| {
+                shown
+                    .as_ref()
+                    .is_some_and(|w| w.is_visible().unwrap_or(false))
+            })
+        })
+        .await
+        .unwrap_or_else(|e| Err(e.to_string()))
+    };
+    #[cfg(target_os = "windows")]
+    let status = match snipped {
+        Ok(crate::snip::Outcome::Png(png)) => {
+            std::fs::write(&file, png).map(|_| std::process::ExitStatus::default())
+        }
+        Ok(crate::snip::Outcome::Cancelled) => Ok(std::process::ExitStatus::default()),
+        Err(e) => Err(std::io::Error::other(e)),
+        // No Snipping Tool: capture the whole screen as before.
+        Ok(crate::snip::Outcome::Unavailable) => {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let script = r#"
 Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class Dpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
 [void][Dpi]::SetProcessDPIAware()
 Add-Type -AssemblyName System.Windows.Forms
@@ -1227,12 +1249,13 @@ if ((Get-Item $path).Length -gt 3145728 -and ($bmp.Width -gt 2000 -or $bmp.Heigh
 }
 $bmp.Dispose()
 "#;
-        tokio::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", script])
-            .env("DITTO_SCREENSHOT_PATH", &file)
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()
-            .await
+            tokio::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                .env("DITTO_SCREENSHOT_PATH", &file)
+                .creation_flags(CREATE_NO_WINDOW)
+                .status()
+                .await
+        }
     };
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let status: std::io::Result<std::process::ExitStatus> = Err(std::io::Error::new(
