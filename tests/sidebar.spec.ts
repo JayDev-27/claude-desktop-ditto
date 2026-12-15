@@ -245,3 +245,14 @@ test("Chat and Code fit inside the sidebar even at its narrowest, in both places
     expect(code.x + code.width).toBeLessThanOrEqual(side.x + side.width - 6);
   }
 });
+
+test("The Chat mark is one plain bubble while in Chat and two bubbles from Code, like Claude's", async ({ page }) => {
+  await workspace(page);
+  const chat = page.getByRole("group", { name: "Mode" }).getByRole("button", { name: "Chat", exact: true });
+  await chat.click();
+  await expect(chat.locator("svg[data-plain]")).toHaveCount(1);
+  await expect(chat.locator("svg path")).toHaveCount(1);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await expect(chat.locator("svg[data-plain]")).toHaveCount(0);
+  await expect(chat.locator("svg path")).toHaveCount(2);
+});

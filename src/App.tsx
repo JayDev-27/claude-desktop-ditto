@@ -546,7 +546,8 @@ function timeAgo(at: number, now = Date.now()) {
   return unit(Math.floor(s / (365 * 86400)), "year");
 }
 /** Claude's Chat mark, two speech bubbles: the Chat switch and "ask about this". */
-function ChatBubbleIcon() {
+/** Claude's Chat mark: one plain bubble while you're in Chat, two bubbles from elsewhere. */
+function ChatBubbleIcon({ plain = false }: { plain?: boolean }) {
   return (
     <svg
       width="24"
@@ -558,9 +559,16 @@ function ChatBubbleIcon() {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
+      data-plain={plain || undefined}
     >
-      <path d="M11 19.5H4l1.6-2.2A8 8 0 1 1 19 9.6" />
-      <path d="M21.5 20.5H17a4 4 0 1 1 4-4Z" />
+      {plain ? (
+        <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+      ) : (
+        <>
+          <path d="M11 19.5H4l1.6-2.2A8 8 0 1 1 19 9.6" />
+          <path d="M21.5 20.5H17a4 4 0 1 1 4-4Z" />
+        </>
+      )}
     </svg>
   );
 }
@@ -5173,7 +5181,7 @@ export function App({
             >
               {/* Claude's two places: Chat and Code. */}
               <IconButton label="Chat" active={!code} onClick={() => setMode("chat")}>
-                <ChatBubbleIcon />
+                <ChatBubbleIcon plain={!code} />
               </IconButton>
               <IconButton label="Code" active={code} onClick={() => setMode("code")}>
                 <Code2 />
