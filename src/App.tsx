@@ -18,7 +18,7 @@ import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "
 import { ContextPopover, type ContextReport } from "./ContextPopover";
 import { TurnChanges } from "./TurnChanges";
 import artifactTemplates from "./artifactTemplates.json";
-import { UsageRing, midnight, spentToday, tokens, type UsageLimit } from "./UsagePopover";
+import { UsageRing, midnight, spentToday, tokens, type UsageLimit, planLimitRows } from "./UsagePopover";
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { DuoPage } from "./Duo";
@@ -1122,9 +1122,22 @@ export function App({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mode, s.active, s.settings.displayName, systemName, fresh],
   );
+  // The Claude plan's own limits as Claude Code last reported them, kept between launches.
+  const [planLimits, setPlanLimitsState] = useState<Prefs["planLimits"]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("planLimits") ?? "null") ?? undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const setPlanLimits = useCallback((v: NonNullable<Prefs["planLimits"]>) => {
+    setPlanLimitsState(v);
+    localStorage.setItem("planLimits", JSON.stringify(v));
+  }, []);
   const [auth, setAuth] = useState<{
     loggedIn?: boolean;
     authMethod?: string;
+    subscriptionType?: string;
   } | null>(null);
   // Claude Code uses its own login when it has one; otherwise Ditto's selected
   // provider supplies inference, so no sign-in is ever required.
@@ -1152,7 +1165,7 @@ export function App({
   authRef.current = auth;
   const checkAuth = useCallback(() => {
     if (!desktop) return;
-    native<{ loggedIn?: boolean; authMethod?: string }>("claude_auth")
+    native<{ loggedIn?: boolean; authMethod?: string; subscriptionType?: string }>("claude_auth")
       .then(setAuth)
       .catch((e) => setAuth({ loggedIn: false, authMethod: String(e) }));
   }, []);
@@ -1962,6 +1975,8 @@ export function App({
             }
             if (ev.todos) change({ todos: ev.todos });
             if (ev.cost) change({ cost: ev.cost });
+            const windows = ev.planLimits?.unifiedWindows;
+            if (windows && Object.keys(windows).length) setPlanLimits({ at: Date.now(), windows });
             if (ev.init?.slashCommands) setInitCommands(ev.init.slashCommands);
             if (ev.init?.model) change({ model: ev.init.model });
             if (ev.activity) {
@@ -4528,7 +4543,11 @@ export function App({
     };
   })();
   /** What the usage ring shows: the limits Ditto really has, since your keys have no plan limits of their own. */
+  // On Claude Code's own login, Claude's plan limits as Claude Code reports them.
+  const plan = auth?.subscriptionType ? auth.subscriptionType[0].toUpperCase() + auth.subscriptionType.slice(1) : "";
+  const planRows = accountInference && planLimits ? planLimitRows(planLimits.windows) : [];
   const usageLimits: UsageLimit[] = (() => {
+    if (planRows.length) return planRows;
     const today = spentToday(s.threads);
     const minutes = usageToday().minutes;
     const limit = s.settings.dailyLimit ?? 0;
@@ -5141,14 +5160,18 @@ export function App({
         {/* One line, like Claude's "Jatin · Pro". */}
         <span>
           {profileName || "Set up your profile"}
-          <small>{s.settings.work || "Ditto"}</small>
+          <small>{s.settings.work || (accountInference && plan) || "Ditto"}</small>
         </span>
         <ChevronDown />
       </button>
       {/* Claude's Chat puts its apps-and-extensions button here; Code shows the usage ring,
           and so does Chat once you set a daily limit, so the warning stays in sight. */}
       {code || s.settings.dailyLimit ? (
-        <UsageRing title={"Usage limits · " + p.name} limits={usageLimits} seeAll={() => setDialog("usage")} />
+        <UsageRing
+          title={planRows.length ? "Plan usage limits" + (plan ? " · " + plan : "") : "Usage limits · " + p.name}
+          limits={usageLimits}
+          seeAll={() => setDialog("usage")}
+        />
       ) : (
         <IconButton label="Get apps and extensions" onClick={() => openWeb(DITTO_REPO + "/releases/latest")}>
           <MonitorSmartphone />

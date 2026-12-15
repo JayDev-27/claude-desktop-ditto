@@ -1795,11 +1795,14 @@ test("Claude Code runs on a custom model and reports its context window", async 
   await expect(dialog.getByText("Cost")).toHaveCount(0);
 });
 
-test("On its own login, the Context popover shows Claude Code's own /context breakdown", async ({ page }) => {
+test("On its own login, Claude Code's /context breakdown and plan limits fill the Context popover and usage ring", async ({
+  page,
+}) => {
   await workspace(page);
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await page.waitForTimeout(300);
   await page.addInitScript(() => {
+    (window as any).claudeAuth = { loggedIn: true, authMethod: "claude.ai", subscriptionType: "pro" };
     const raw = localStorage.getItem("workspace");
     if (!raw || sessionStorage.getItem("account-set")) return;
     const s = JSON.parse(raw);
@@ -1856,6 +1859,16 @@ test("On its own login, the Context popover shows Claude Code's own /context bre
   await context.getByRole("button", { name: /Skills/ }).click();
   await expect(context.getByRole("list", { name: "Skills" })).toContainText("review");
   await expect(context.getByRole("button", { name: /Skills/ })).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  // Like Claude's, the ring by your name shows the plan's own 5-hour and weekly limits.
+  await page.getByRole("button", { name: "Usage limits, 60% used" }).click();
+  const limits = page.getByRole("dialog", { name: "Usage limits" });
+  await expect(limits).toContainText("Plan usage limits · Pro");
+  await expect(page.getByRole("button", { name: "Account menu" }).first()).toContainText("Pro");
+  await expect(limits.getByRole("progressbar", { name: "5-hour limit" })).toHaveAttribute("aria-valuenow", "60");
+  await expect(limits.getByRole("progressbar", { name: "Weekly · all models" })).toHaveAttribute("aria-valuenow", "22");
+  await expect(limits).toContainText(/Resets at \d/);
+  await expect(limits).toContainText(/Resets (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d/);
 });
 
 test("a chat with a project folder sends the project's files to the model", async ({ page }) => {

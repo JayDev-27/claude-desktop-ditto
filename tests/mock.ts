@@ -769,6 +769,17 @@ export async function workspace(page: Page) {
           let index = 0;
           const push = (message: unknown) => cb({ index: index++, message });
           push({ session: "custom-session", init: { model: a.turn.model } });
+          if (a.turn.inference === "account") {
+            const now = Math.floor(Date.now() / 1000);
+            push({
+              planLimits: {
+                unifiedWindows: {
+                  five_hour: { utilization: 0.6, resetsAt: now + 3600 },
+                  seven_day: { utilization: 0.22, resetsAt: now + 4 * 86400 },
+                },
+              },
+            });
+          }
           push({ text: "Done on the custom model." });
           push({
             cost: {

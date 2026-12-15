@@ -262,6 +262,8 @@ export type Settings = {
   fastMode?: boolean;
   /** Wellbeing: minutes of active use a day before Ditto says so; 0 or unset is off. */
   dailyLimit?: number;
+  /** The Claude plan's own limits as Claude Code last reported them (0–1 used, reset in Unix seconds). */
+  planLimits?: { at: number; windows: Record<string, { utilization?: number; resetsAt?: number }> };
   /** Wellbeing: quiet hours ("HH:MM" local times) pause notifications and the Dock bounce. */
   quietHours?: boolean;
   quietFrom?: string;

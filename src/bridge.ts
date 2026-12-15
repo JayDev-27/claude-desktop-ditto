@@ -149,6 +149,12 @@ export type AgentEvent = {
   complete?: boolean;
   todos?: import("./ClaudeCode").Todo[];
   cost?: Cost;
+  /** Claude Code's rate_limit_event: the plan's 5-hour and weekly windows. */
+  planLimits?: {
+    unifiedWindows?: Record<string, { utilization?: number; resetsAt?: number; status?: string }>;
+    rateLimitType?: string;
+    resetsAt?: number;
+  };
   init?: {
     model?: string;
     permissionMode?: string;

@@ -33,6 +33,34 @@ export function spentToday(threads: Thread[], now = Date.now()) {
 }
 
 /** "Resets 12:00 AM": when today's counters start again. */
+/** Claude's plan rows: "5-hour limit · Resets at 7:10 AM" and "Weekly · all models · Resets Fri 4:30 AM". */
+export function planLimitRows(
+  windows: Record<string, { utilization?: number; resetsAt?: number }>,
+  now = Date.now(),
+): UsageLimit[] {
+  const names: Record<string, string> = {
+    five_hour: "5-hour limit",
+    seven_day: "Weekly · all models",
+    seven_day_opus: "Weekly · Opus",
+    seven_day_sonnet: "Weekly · Sonnet",
+  };
+  const resets = (sec?: number) => {
+    if (!sec) return undefined;
+    const d = new Date(sec * 1000);
+    if (d.getTime() <= now) return undefined;
+    const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    const sameDay = new Date(now).toDateString() === d.toDateString();
+    return "Resets " + (sameDay ? "at " + time : d.toLocaleDateString("en-US", { weekday: "short" }) + " " + time);
+  };
+  return Object.entries(windows)
+    .filter(([k]) => names[k])
+    .sort(([a], [b]) => Object.keys(names).indexOf(a) - Object.keys(names).indexOf(b))
+    .map(([k, w]) => {
+      // Once a window has reset, it starts again from nothing.
+      const over = !!w.resetsAt && w.resetsAt * 1000 <= now;
+      return { label: names[k], detail: resets(w.resetsAt), pct: over ? 0 : (w.utilization ?? 0) * 100 };
+    });
+}
 export const midnight = (now = Date.now()) =>
   new Date(startOfDay(now) + 86_400_000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 

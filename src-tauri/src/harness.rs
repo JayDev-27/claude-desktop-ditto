@@ -770,6 +770,8 @@ async fn run(
                                     let connected=v["mcp_servers"].as_array().and_then(|a|a.iter().find(|x|x["name"]=="codex")).and_then(|v|v["status"].as_str()).unwrap_or("unreported");event(&ch,json!({"session":v["session_id"],"activity":format!("Claude Code · Codex MCP {connected}")}))?
                                 }
                             },
+                            // The plan's own limits (5-hour and weekly), for the usage ring.
+                            "rate_limit_event"=>{if t.engine=="claude"{event(&ch,json!({"planLimits":v["rate_limit_info"]}))?}},
                             "system" if v["subtype"]=="compact_boundary"=>{event(&ch,json!({"activity":"Conversation compacted"}))?},
                             "stream_event"=>{if let Some(delta)=v.pointer("/event/delta/text").and_then(Value::as_str){current.push_str(delta);event(&ch,json!({"text":format!("{text}{current}")}))?}else if let Some(delta)=v.pointer("/event/delta/thinking").and_then(Value::as_str){thinking.push_str(delta);event(&ch,json!({"reasoning":thinking}))?}},
                             "assistant"=>{
