@@ -533,8 +533,8 @@ function timeAgo(at: number, now = Date.now()) {
   if (s < 365 * 86400) return unit(Math.floor(s / (30 * 86400)), "month");
   return unit(Math.floor(s / (365 * 86400)), "year");
 }
-/** Claude Code's "ask about this" mark: a speech bubble with a magnifier. */
-function AskAboutIcon() {
+/** Claude's Chat mark, a speech bubble with a magnifier: the Chat switch and "ask about this". */
+function ChatBubbleIcon() {
   return (
     <svg
       width="24"
@@ -3585,6 +3585,11 @@ export function App({
     if (v === "settings") settings();
     else if (v === "new") newChat();
     else if (v === "search") nav("search");
+    // Claude's menu bar: File → New Cowork Task, and Go → Chat, Code and Projects.
+    else if (v === "new-cowork") void addProject("cowork");
+    else if (v === "go-chat") setMode("chat");
+    else if (v === "go-code") setMode("code");
+    else if (v === "go-projects") nav("projects");
     else if (v === "sidebar") setSidebar((b) => !b);
     else if (v === "project") void addProject();
     else if (v === "close-session") {
@@ -5037,7 +5042,7 @@ export function App({
             <div className="title-modes" role="group" aria-label="Mode">
               {/* Claude has two places, Chat and Code; Cowork is a chat with a folder added. */}
               <IconButton label="Chat" active={mode !== "code"} onClick={() => setMode("chat")}>
-                <MessageCircle />
+                <ChatBubbleIcon />
               </IconButton>
               <IconButton label="Code" active={code} onClick={() => setMode("code")}>
                 <Code2 />
@@ -6950,7 +6955,7 @@ export function App({
                                             focusDraft();
                                           }}
                                         >
-                                          <AskAboutIcon />
+                                          <ChatBubbleIcon />
                                         </IconButton>
                                       </>
                                     )}

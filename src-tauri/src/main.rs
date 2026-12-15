@@ -937,6 +937,133 @@ const MENU_KEYS: [(&str, &str, &str); 7] = [
     ("settings", "Settings…", "CmdOrCtrl+,"),
 ];
 
+/// Where each item sits in Claude's menu bar: File, View, Go, Help, or the app menu.
+/// Items without a key (Cowork, Chat, Code …) are listed here too.
+const MENU_PLACES: [(&str, &str); 14] = [
+    ("new", "File"),
+    ("new-cowork", "File"),
+    ("project", "File"),
+    ("close-session", "File"),
+    ("sidebar", "View"),
+    ("changes", "View"),
+    ("terminal", "View"),
+    ("search", "Go"),
+    ("go-chat", "Go"),
+    ("go-code", "Go"),
+    ("go-projects", "Go"),
+    ("previous-session", "Go"),
+    ("next-session", "Go"),
+    ("shortcuts", "Help"),
+];
+
+fn menu_label(id: &str) -> &'static str {
+    match id {
+        "new-cowork" => "New Cowork Task…",
+        "changes" => "Toggle Changes",
+        "terminal" => "Toggle Terminal",
+        "go-chat" => "Chat",
+        "go-code" => "Code",
+        "go-projects" => "Projects",
+        "previous-session" => "Previous Session",
+        "next-session" => "Next Session",
+        _ => MENU_KEYS
+            .iter()
+            .find(|(i, _, _)| *i == id)
+            .map(|(_, l, _)| *l)
+            .unwrap_or(""),
+    }
+}
+
+/// Builds Claude's menu bar from the platform default: Ditto's items go into
+/// File, View, Go (added before Window) and Help, and Settings into the app menu.
+fn claude_menu(app: &tauri::App) -> tauri::Result<Menu<tauri::Wry>> {
+    use tauri::menu::{MenuItemKind, PredefinedMenuItem};
+    let menu = Menu::default(app.handle())?;
+    let subs: Vec<_> = menu
+        .items()?
+        .into_iter()
+        .filter_map(|i| match i {
+            MenuItemKind::Submenu(s) => Some(s),
+            _ => None,
+        })
+        .collect();
+    // Like Claude, Cmd+W closes the current session instead of the window.
+    for sub in &subs {
+        for it in sub.items()? {
+            if let MenuItemKind::Predefined(p) = &it {
+                if p.text().is_ok_and(|t| t.starts_with("Close")) {
+                    sub.remove(&it)?;
+                }
+            }
+        }
+    }
+    let find = |name: &str| {
+        subs.iter()
+            .find(|s| s.text().is_ok_and(|t| t == name))
+            .cloned()
+    };
+    let item = |id: &str| {
+        let mut b = MenuItemBuilder::with_id(id, menu_label(id));
+        if let Some((_, _, key)) = MENU_KEYS.iter().find(|(i, _, _)| *i == id) {
+            b = b.accelerator(*key);
+        }
+        b.build(app)
+    };
+    // Go is Claude's own menu; it sits before Window (or at the end).
+    let go = SubmenuBuilder::new(app, "Go").build()?;
+    let window_at = menu.items()?.iter().position(|i| match i {
+        MenuItemKind::Submenu(s) => s.text().is_ok_and(|t| t == "Window"),
+        _ => false,
+    });
+    match window_at {
+        Some(i) => menu.insert(&go, i)?,
+        None => menu.append(&go)?,
+    }
+    let mut made: Vec<(&str, tauri::menu::Submenu<tauri::Wry>)> = vec![("Go", go)];
+    for name in ["File", "View", "Help"] {
+        let sub = match find(name) {
+            Some(s) => s,
+            None => {
+                let s = SubmenuBuilder::new(app, name).build()?;
+                menu.append(&s)?;
+                s
+            }
+        };
+        made.push((name, sub));
+    }
+    for (place, sub) in &made {
+        let ids: Vec<&str> = MENU_PLACES
+            .iter()
+            .filter(|(_, p)| p == place)
+            .map(|(i, _)| *i)
+            .collect();
+        for (n, id) in ids.iter().enumerate() {
+            // File and View items go first, above the platform's own; Go and Help in order.
+            if matches!(*place, "File" | "View") {
+                sub.insert(&item(id)?, n)?;
+            } else {
+                sub.append(&item(id)?)?;
+            }
+            if *place == "Go" && *id == "go-projects" {
+                sub.append(&PredefinedMenuItem::separator(app)?)?;
+            }
+        }
+        if matches!(*place, "File" | "View") && sub.items()?.len() > ids.len() {
+            sub.insert(&PredefinedMenuItem::separator(app)?, ids.len())?;
+        }
+    }
+    // Settings lives in the app menu on a Mac, and in File elsewhere.
+    let settings = item("settings")?;
+    match subs.first().filter(|_| cfg!(target_os = "macos")) {
+        Some(app_menu) => {
+            app_menu.insert(&PredefinedMenuItem::separator(app)?, 1)?;
+            app_menu.insert(&settings, 2)?;
+        }
+        None => made[1].1.append(&settings)?,
+    }
+    Ok(menu)
+}
+
 /// Applies the shortcuts turned off in Settings: menu items lose their key,
 /// and "quick-entry" releases ⌥Space for other apps.
 #[tauri::command]
@@ -1038,27 +1165,7 @@ fn main() {
         .setup(|app| {
             app.manage(workspace::restore(app.handle()));
             app.manage(chrome::ChromeState(chrome::start(app.handle())));
-            let menu = Menu::default(app.handle())?;
-            // Like Claude, Cmd+W closes the current session instead of the window.
-            for item in menu.items()? {
-                if let tauri::menu::MenuItemKind::Submenu(sub) = item {
-                    for it in sub.items()? {
-                        if let tauri::menu::MenuItemKind::Predefined(p) = &it {
-                            if p.text().is_ok_and(|t| t.starts_with("Close")) {
-                                sub.remove(&it)?;
-                            }
-                        }
-                    }
-                }
-            }
-            let mut group = SubmenuBuilder::new(app, "Workspace");
-            for (id, label, key) in MENU_KEYS {
-                let item = MenuItemBuilder::with_id(id, label)
-                    .accelerator(key)
-                    .build(app)?;
-                group = group.item(&item);
-            }
-            menu.append(&group.build()?)?;
+            let menu = claude_menu(app)?;
             app.set_menu(menu)?;
             {
                 use tauri_plugin_global_shortcut::GlobalShortcutExt;

@@ -4553,7 +4553,7 @@ test("A narrow window tucks the sidebar away and widening brings it back, like C
   await page.setViewportSize({ width: 1200, height: 780 });
   await expect(page.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
 });
-test("The Workspace menu's shortcuts (⌘N, ⌘K, ⌘B, ⌘, and ⌘/) do what they say", async ({ page }) => {
+test("Claude's menu bar items (⌘N, ⌘K, ⌘B, ⌘, ⌘/, Go and New Cowork Task) do what they say", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   const menu = (id: string) => page.evaluate((v) => (window as any).fire("menu-action", { id: v, to: "main" }), id);
@@ -4576,6 +4576,15 @@ test("The Workspace menu's shortcuts (⌘N, ⌘K, ⌘B, ⌘, and ⌘/) do what t
   await menu("new");
   await expect(page.getByText("Here is the greeting.")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
+  // Claude's Go menu switches places, and File → New Cowork Task starts Cowork in a folder.
+  await menu("go-code");
+  await expect(page.getByRole("button", { name: "Code", exact: true })).toHaveClass(/selected/);
+  await menu("go-chat");
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveClass(/selected/);
+  await menu("go-projects");
+  await expect(page.getByRole("heading", { name: "Projects" }).first()).toBeVisible();
+  await menu("new-cowork");
+  await expect(page.locator(".cowork-environment")).toBeVisible();
 });
 test("An artifact opened from its chat sits beside the chat, like Claude's", async ({ page }) => {
   await page.addInitScript(() => {
