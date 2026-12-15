@@ -12500,3 +12500,9 @@ button.duo-activity:hover {
   margin-left: auto;
   font-weight: 400;
 }
+.inspector.claude [data-card="outputs"] {
+  order: 6;
+}
+.inspector.claude [data-card="changes"] {
+  order: 7;
+}

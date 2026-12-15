@@ -2362,6 +2362,9 @@ test("the session rail shows context, tasks and connectors, and cards can be hid
   const tasks = rail.getByLabel("Tasks");
   await expect(tasks).toContainText("1 / 2");
   await expect(tasks).toContainText("Writing summary.md");
+  // Like Claude Code's Outputs, files the session wrote are listed and open in Files.
+  const outputs = rail.getByLabel("Outputs");
+  await expect(outputs.getByRole("button", { name: "summary.md" })).toBeVisible();
   // Like Claude Code's, Connectors is one heading row with a count; it opens connectors.
   await expect(rail.getByLabel("Connectors").getByRole("button", { name: /^Connectors/ })).toContainText("added");
   // Right-click a card header to choose cards; the choice is remembered.
@@ -2375,6 +2378,8 @@ test("the session rail shows context, tasks and connectors, and cards can be hid
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings?.hiddenCards))
     .toEqual(["tasks"]);
+  await outputs.getByRole("button", { name: "summary.md" }).click();
+  await expect(page.locator(".inspector .panel-title b")).toHaveText("Files");
 });
 
 test("sidebar projects sort A to Z and reorder by dragging", async ({ page }) => {

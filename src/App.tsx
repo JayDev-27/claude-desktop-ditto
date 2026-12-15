@@ -7689,6 +7689,7 @@ export function App({
                   : undefined
               }
               todos={thread?.messages.filter((m) => m.todos?.length).at(-1)?.todos}
+              outputs={sessionOutputs(thread, root)}
               connectors={{ names: s.servers.map((v) => v.name), manage: () => openPlugins("servers") }}
               hiddenCards={s.settings.hiddenCards}
               setHiddenCards={(hiddenCards) => patch({ hiddenCards })}
@@ -8899,4 +8900,19 @@ function NextStep({
       )}
     </section>
   );
+}
+
+/** Files a Code session wrote (its Write steps), newest last, relative to the project like Claude Code's Outputs. */
+function sessionOutputs(thread: Thread | undefined, root: string) {
+  const seen = new Set<string>();
+  for (const m of thread?.messages ?? [])
+    for (const st of m.steps ?? []) {
+      const hit = /^(?:Write|NotebookEdit) · (.+)$/.exec(st.text);
+      if (!hit) continue;
+      let f = hit[1].trim();
+      if (root && f.startsWith(root + "/")) f = f.slice(root.length + 1);
+      seen.delete(f);
+      seen.add(f);
+    }
+  return [...seen].slice(-8);
 }

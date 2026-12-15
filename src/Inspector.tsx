@@ -1,5 +1,5 @@
 import { keyLabel } from "./shortcuts";
-import { Fragment, lazy, Suspense, useEffect, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { diffLines } from "diff";
 const BrowserPanel = lazy(() => import("./BrowserPanel").then((v) => ({ default: v.BrowserPanel })));
 import {
@@ -39,6 +39,7 @@ export function Inspector({
   close,
   attach,
   claudeLayout,
+  outputs,
   openTerminal,
   chooseProject,
   initialTab,
@@ -96,6 +97,8 @@ export function Inspector({
   todos?: Todo[];
   /** Connector names and a way to manage them, for the Connectors card. */
   connectors?: { names: string[]; manage: () => void };
+  /** Files the session wrote, for Claude Code's Outputs section. */
+  outputs?: string[];
   /** Rail cards turned off by right-clicking a card header. */
   hiddenCards?: string[];
   setHiddenCards?: (v: string[]) => void;
@@ -129,6 +132,7 @@ export function Inspector({
     ["context", "Context"],
     ["tasks", "Tasks"],
     ["connectors", "Connectors"],
+    ["outputs", "Outputs"],
     ["environment", "Environment"],
   ];
   const shows = (id: string) => !hiddenCards.includes(id);
@@ -178,9 +182,12 @@ export function Inspector({
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [tab]);
+  // A file picked from Outputs opens once the Files tab has loaded.
+  const openNext = useRef("");
   useEffect(() => {
     let live = true;
-    setPath("");
+    setPath(openNext.current);
+    openNext.current = "";
     setContent("");
     setError("");
     setList([]);
@@ -393,6 +400,25 @@ export function Inspector({
               )}
             </div>
           )}
+          {claudeLayout && root && outputs?.length && shows("outputs") ? (
+            <div className="session-card" data-card="outputs" aria-label="Outputs">
+              <span className="card-title">Outputs</span>
+              {outputs.map((f) => (
+                <button
+                  key={f}
+                  className="env-row env-link"
+                  title={f}
+                  onClick={() => {
+                    openNext.current = f;
+                    setTab("files");
+                  }}
+                >
+                  <File />
+                  {f.split("/").at(-1)}
+                </button>
+              ))}
+            </div>
+          ) : null}
           {shows("environment") && (root || remote) && (
             <div className="session-card env-card" data-card="environment" aria-label="Environment">
               <span className="card-title">
