@@ -79,11 +79,9 @@ import {
   Share,
   KeyRound,
   MonitorSmartphone,
-  PanelLeft,
   Megaphone,
   PanelRight,
   Paperclip,
-  PackageOpen,
   PawPrint,
   Smartphone,
   Pin,
@@ -291,12 +289,12 @@ const shortDate = (at: number) =>
   });
 const chatNavItems = [
   ["search", "Search", Search],
-  ["projects", "Projects", Archive],
+  ["projects", "Projects", ProjectsIcon],
   ["artifacts", "Your library", LibraryBig],
   ["scheduled", "Scheduled", Clock3],
   ["duo", "Companion", PawPrint],
-  ["explore", "Explore", PackageOpen],
-  ["plugins", "Plugins", Plug],
+  ["explore", "Explore", ExploreIcon],
+  ["plugins", "Plugins", PluginsIcon],
 ] as const;
 const fixedNav = ["search", "projects", "artifacts"];
 const navBadge: Record<string, string> = { explore: "Beta" };
@@ -305,11 +303,11 @@ const codeNavBadge: Record<string, string> = { projects: "Beta", explore: "Beta"
 // Claude Code's sidebar: the same places as Chat, without the companion.
 const codeNavItems = [
   ["search", "Search", Search],
-  ["projects", "Projects", Archive],
+  ["projects", "Projects", ProjectsIcon],
   ["artifacts", "Your library", LibraryBig],
   ["scheduled", "Scheduled", Clock3],
-  ["explore", "Explore", PackageOpen],
-  ["plugins", "Plugins", Plug],
+  ["explore", "Explore", ExploreIcon],
+  ["plugins", "Plugins", PluginsIcon],
 ] as const;
 /** Claude's response styles; each adds an instruction to Chat's system prompt. */
 const DITTO_REPO = "https://github.com/JayDev-27/claude-desktop-ditto";
@@ -533,7 +531,7 @@ function timeAgo(at: number, now = Date.now()) {
   if (s < 365 * 86400) return unit(Math.floor(s / (30 * 86400)), "month");
   return unit(Math.floor(s / (365 * 86400)), "year");
 }
-/** Claude's Chat mark, a speech bubble with a magnifier: the Chat switch and "ask about this". */
+/** Claude's Chat mark, two speech bubbles: the Chat switch and "ask about this". */
 function ChatBubbleIcon() {
   return (
     <svg
@@ -547,10 +545,61 @@ function ChatBubbleIcon() {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M11 20.5a8.5 8.5 0 1 1 8.3-10.4" />
-      <path d="M2.5 21.5 4 17" />
-      <circle cx="17" cy="16" r="3.5" />
-      <path d="m19.6 18.6 2.4 2.4" />
+      <path d="M11 19.5H4l1.6-2.2A8 8 0 1 1 19 9.6" />
+      <path d="M21.5 20.5H17a4 4 0 1 1 4-4Z" />
+    </svg>
+  );
+}
+const svgProps = {
+  width: 24,
+  height: 24,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+} as const;
+/** Claude's sidebar button: a window with a short bar inside its left edge. */
+function SidebarIcon() {
+  return (
+    <svg {...svgProps}>
+      <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+      <path d="M7.5 9.5v5" />
+    </svg>
+  );
+}
+/** Claude's Projects mark: a tapered jar under two lid lines. */
+function ProjectsIcon() {
+  return (
+    <svg {...svgProps}>
+      <path d="M8 3h8" />
+      <path d="M5 6.5h14" />
+      <path d="M4.5 10h15l-1.3 9.2a2 2 0 0 1-2 1.8H7.8a2 2 0 0 1-2-1.8Z" />
+    </svg>
+  );
+}
+/** Claude's Plugins mark: a plug tilted with its prongs up and to the right. */
+function PluginsIcon() {
+  return (
+    <svg {...svgProps}>
+      <path d="m3 21 3.6-3.6" />
+      <path d="M6.2 17.8a4.2 4.2 0 0 1 0-5.9L9 9.1l5.9 5.9-2.8 2.8a4.2 4.2 0 0 1-5.9 0Z" />
+      <path d="m12.5 6.6 2.9-2.9" />
+      <path d="m17.4 11.5 2.9-2.9" />
+      <path d="m8 8.1 7.9 7.9" />
+    </svg>
+  );
+}
+/** Claude's Explore mark: an open box with sparkles rising from it. */
+function ExploreIcon() {
+  return (
+    <svg {...svgProps}>
+      <path d="M3.5 12.5h17l-1.4 6.7a2 2 0 0 1-2 1.6H6.9a2 2 0 0 1-2-1.6Z" />
+      <path d="m5.5 4.5 1.5-1.5 1.5 1.5L7 6Z" />
+      <circle cx="11.5" cy="4.5" r=".6" fill="currentColor" />
+      <path d="M16.0 4.4L17.1 6.7L19.6 7.0L17.7 8.8L18.2 11.3L16.0 10.0L13.8 11.3L14.3 8.8L12.4 7.0L14.9 6.7Z" />
     </svg>
   );
 }
@@ -5044,7 +5093,7 @@ export function App({
   const titleControls = (
     <>
       <IconButton label={sidebar ? "Hide sidebar" : "Show sidebar"} onClick={() => setSidebar((v) => !v)}>
-        <PanelLeft />
+        <SidebarIcon />
       </IconButton>
       {titleRow && (
         <>
@@ -7230,7 +7279,7 @@ export function App({
                   // Like Claude Duet: the sidebar toggle and a way back, nothing else.
                   <div className="traffic-space title-row" data-tauri-drag-region>
                     <IconButton label="Hide sidebar" onClick={() => setSidebar(false)}>
-                      <PanelLeft />
+                      <SidebarIcon />
                     </IconButton>
                     <IconButton label="Go back" onClick={() => (history.index > 0 ? navigateHistory(-1) : nav("home"))}>
                       <ArrowLeft />
