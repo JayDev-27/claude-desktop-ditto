@@ -383,6 +383,10 @@ export function ThreeExplore({
   const centre = mosaic[centreAt];
   const sides = ["a", "b", "d", "e"];
   const mosaicAreas = mosaic.map((_, index) => (index === centreAt ? "m" : sides.shift()!));
+  const previous = picks[(pick - 1 + picks.length) % picks.length];
+  const following = picks[(pick + 1) % picks.length];
+  // The spotlight shows the first project after the mosaic's.
+  const spotlight = items.find((item) => !picks.includes(item) && !mosaic.includes(item));
   const [mosaicTitle, mosaicLede] = {
     showcase: ["Places you can step into", "Wander in and look around."],
     examples: ["Scenes to take apart", "See how each one is made, then change it."],
@@ -400,6 +404,13 @@ export function ThreeExplore({
   };
   return (
     <>
+      {!expanded && current && picks.length > 1 && (
+        // Claude's carousel lets the slides before and after peek in at the sides.
+        <div className="three-peeks" aria-hidden="true">
+          <ProjectMedia key={"prev-" + previous.id} project={previous} />
+          <ProjectMedia key={"next-" + following.id} project={following} />
+        </div>
+      )}
       {!expanded && current && (
         <section
           className="three-feature"
@@ -411,31 +422,7 @@ export function ThreeExplore({
             if (!event.currentTarget.contains(event.relatedTarget)) setShowcaseFocused(false);
           }}
         >
-          {/* Claude's featured panel: the words and buttons on the left, the picture on the right. */}
-          <div className="three-feature-footer">
-            <p className="three-overline">{name}</p>
-            <h2>{current.title}</h2>
-            {collection !== "showcase" && <p className="three-credit">{current.credit}</p>}
-            <div className="three-feature-actions">
-              <button className="three-open" onClick={(event) => openPreview(current, event.currentTarget)}>
-                Open
-              </button>
-              <button className="three-own" onClick={() => remix(remixPrompt(current))}>
-                Make your own
-              </button>
-              {/* Like Claude's Explore: step through the picks. */}
-              {picks.length > 1 && (
-                <div className="three-steps">
-                  <button className="three-step" aria-label="Previous project" onClick={() => step(-1)}>
-                    <ChevronLeft />
-                  </button>
-                  <button className="three-step" aria-label="Next project" onClick={() => step(1)}>
-                    <ChevronRight />
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
+          {/* Like the top of Claude's Explore: a large picture, then its name, the arrows and Open. */}
           <button
             className="three-hero-image"
             aria-label={"Preview " + current.title}
@@ -443,6 +430,26 @@ export function ThreeExplore({
           >
             <ProjectMedia key={current.id} project={current} featured />
           </button>
+          <div className="three-feature-footer">
+            <div>
+              <p className="three-overline">{name}</p>
+              <h2>{current.title}</h2>
+              {collection !== "showcase" && <p className="three-credit">{current.credit}</p>}
+            </div>
+            {picks.length > 1 && (
+              <div className="three-steps">
+                <button className="three-step" aria-label="Previous project" onClick={() => step(-1)}>
+                  <ChevronLeft />
+                </button>
+                <button className="three-step" aria-label="Next project" onClick={() => step(1)}>
+                  <ChevronRight />
+                </button>
+              </div>
+            )}
+            <button className="three-open" onClick={(event) => openPreview(current, event.currentTarget)}>
+              Open
+            </button>
+          </div>
         </section>
       )}
       {!expanded && mosaic.length >= 3 && centre && (
@@ -475,6 +482,31 @@ export function ThreeExplore({
               Open
             </button>
           </div>
+        </section>
+      )}
+      {!expanded && spotlight && (
+        // Claude's featured artifact: the words and buttons on the left, the picture on the right.
+        <section className="three-spotlight" aria-label="Featured project">
+          <div className="three-spotlight-words">
+            <p className="three-overline">Featured project</p>
+            <h2>{spotlight.title}</h2>
+            <p className="three-credit">{spotlight.credit}</p>
+            <div className="three-feature-actions">
+              <button className="three-open" onClick={(event) => openPreview(spotlight, event.currentTarget)}>
+                Open
+              </button>
+              <button className="three-own" onClick={() => remix(remixPrompt(spotlight))}>
+                Make your own
+              </button>
+            </div>
+          </div>
+          <button
+            className="three-spotlight-image"
+            aria-label={"Preview " + spotlight.title}
+            onClick={(event) => openPreview(spotlight, event.currentTarget)}
+          >
+            <ProjectMedia project={spotlight} />
+          </button>
         </section>
       )}
       {!expanded && start && (

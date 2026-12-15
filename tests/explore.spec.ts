@@ -177,16 +177,19 @@ test("Explore rotates without visible playback buttons and pauses during interac
   await expect(page.getByRole("textbox", { name: "Message" })).toContainText("Make a tiny marble run");
 });
 
-test("Explore follows Claude's layout: a featured panel, then a collection mosaic", async ({ page }) => {
+test("Explore follows Claude's layout: a peeking carousel, a collection mosaic, then a featured panel", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: /^Explore/ }).click();
-  const featured = page.getByRole("region", { name: "Featured projects" });
-  // Like Claude's featured artifact: the words and buttons sit beside the picture.
-  const words = await featured.locator(".three-feature-footer").boundingBox();
-  const picture = await featured.locator(".three-hero-image").boundingBox();
-  expect(words!.x + words!.width).toBeLessThanOrEqual(picture!.x);
+  // Like the top of Claude's Explore, the slides before and after peek in at the sides.
+  const hero = await page.locator(".three-feature .three-hero-image").boundingBox();
+  const peeks = page.locator(".three-peeks > .three-media");
+  await expect(peeks).toHaveCount(2);
+  expect((await peeks.first().boundingBox())!.x + (await peeks.first().boundingBox())!.width).toBeLessThan(hero!.x);
+  expect((await peeks.last().boundingBox())!.x).toBeGreaterThan(hero!.x + hero!.width);
   const mosaic = page.getByRole("region", { name: "Places you can step into" });
   await expect(mosaic.getByText("Collection", { exact: true })).toBeVisible();
   await expect(mosaic.locator(".three-mosaic-tile")).toHaveCount(5);
@@ -198,8 +201,14 @@ test("Explore follows Claude's layout: a featured panel, then a collection mosai
   await mosaic.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("dialog", { name: title })).toBeVisible();
   await page.getByRole("button", { name: "Close dialog" }).click();
-  // "Make your own" starts a chat from the featured project.
-  await featured.getByRole("button", { name: "Make your own" }).click();
+  // Further down, Claude's featured panel: the words and buttons beside the picture.
+  const spotlight = page.getByRole("region", { name: "Featured project", exact: true });
+  await spotlight.scrollIntoViewIfNeeded();
+  const words = await spotlight.locator(".three-spotlight-words").boundingBox();
+  const picture = await spotlight.locator(".three-spotlight-image").boundingBox();
+  expect(words!.x + words!.width).toBeLessThanOrEqual(picture!.x);
+  // "Make your own" starts a chat from that project.
+  await spotlight.getByRole("button", { name: "Make your own" }).click();
   await expect(page.getByRole("textbox", { name: "Message" })).toContainText("is a Three.js reference");
 });
 

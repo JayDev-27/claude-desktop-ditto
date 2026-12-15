@@ -12795,13 +12795,43 @@ header .whats-new:hover {
 header .whats-new + .icon-button {
   margin-left: 2px;
 }
-/* Claude's Explore: a featured panel with the words on the left and the
-   picture on the right, then a centred collection mosaic. */
+/* Claude's Explore: the top carousel lets its neighbours peek in at the
+   sides; further down, a featured panel with the words on the left. */
+.explore {
+  overflow-x: hidden;
+}
+.three-peeks {
+  position: relative;
+  width: var(--feature-width);
+  height: 0;
+  margin: 0 auto;
+  pointer-events: none;
+}
+.three-peeks > .three-media {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: clamp(170px, 53dvh, 570px);
+  aspect-ratio: auto;
+  border-radius: clamp(13px, 2cqw, 24px);
+  opacity: 0.35;
+}
+.three-peeks > .three-media:first-child {
+  right: calc(100% + 24px);
+}
+.three-peeks > .three-media:last-child {
+  left: calc(100% + 24px);
+}
 .three-feature {
+  position: relative;
+}
+.three-spotlight {
   display: grid;
   grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr);
-  align-items: stretch;
+  align-items: center;
   gap: clamp(18px, 4cqw, 48px);
+  width: var(--feature-width);
+  margin: clamp(40px, 7cqw, 88px) auto 0;
   padding: clamp(18px, 3.4cqw, 56px) 0 clamp(18px, 3.4cqw, 56px) clamp(18px, 4.5cqw, 80px);
   border-radius: clamp(16px, 2.4cqw, 32px);
   background: linear-gradient(
@@ -12811,17 +12841,17 @@ header .whats-new + .icon-button {
   );
   overflow: hidden;
 }
-.three-feature .three-feature-footer {
+.three-spotlight-words {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
   gap: 6px;
-  margin: 0;
   min-width: 0;
 }
-.three-feature .three-feature-footer h2 {
-  font-size: clamp(22px, 2.6cqw, 34px);
+.three-spotlight-words h2 {
+  margin: 4px 0;
+  font: 500 clamp(22px, 2.6cqw, 34px) / 1.1 var(--font-serif);
+  letter-spacing: -0.02em;
 }
 .three-feature-actions {
   display: flex;
@@ -12829,9 +12859,6 @@ header .whats-new + .icon-button {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: clamp(12px, 3cqw, 40px);
-}
-.three-feature-actions .three-steps {
-  margin-left: 4px;
 }
 .three-own {
   min-height: 36px;
@@ -12846,25 +12873,29 @@ header .whats-new + .icon-button {
 .three-own:hover {
   background: color-mix(in srgb, var(--text) 18%, transparent);
 }
-.three-feature .three-hero-image {
+.three-spotlight-image {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
   border: 0;
   border-radius: 14px 0 0 14px;
-  box-shadow: none;
-  align-self: center;
+  background: var(--surface);
 }
-.three-feature .three-hero-image .three-media {
-  height: clamp(200px, 46dvh, 470px);
+.three-spotlight-image .three-media {
+  height: clamp(200px, 42dvh, 440px);
+  aspect-ratio: auto;
 }
 @container (max-width: 640px) {
-  .three-feature {
+  .three-spotlight {
     grid-template-columns: 1fr;
     padding: 16px;
   }
-  .three-feature .three-hero-image {
+  .three-spotlight-image {
     order: -1;
     border-radius: 12px;
   }
-  .three-feature .three-hero-image .three-media {
+  .three-spotlight-image .three-media {
     height: clamp(140px, 30dvh, 300px);
   }
   .three-feature-actions {
