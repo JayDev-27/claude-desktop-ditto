@@ -177,6 +177,32 @@ test("Explore rotates without visible playback buttons and pauses during interac
   await expect(page.getByRole("textbox", { name: "Message" })).toContainText("Make a tiny marble run");
 });
 
+test("Explore follows Claude's layout: a featured panel, then a collection mosaic", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: /^Explore/ }).click();
+  const featured = page.getByRole("region", { name: "Featured projects" });
+  // Like Claude's featured artifact: the words and buttons sit beside the picture.
+  const words = await featured.locator(".three-feature-footer").boundingBox();
+  const picture = await featured.locator(".three-hero-image").boundingBox();
+  expect(words!.x + words!.width).toBeLessThanOrEqual(picture!.x);
+  const mosaic = page.getByRole("region", { name: "Places you can step into" });
+  await expect(mosaic.getByText("Collection", { exact: true })).toBeVisible();
+  await expect(mosaic.locator(".three-mosaic-tile")).toHaveCount(5);
+  // A side tile moves to the middle; Open previews the middle one.
+  const side = mosaic.getByRole("button", { name: /^Show / }).first();
+  const title = (await side.getAttribute("aria-label"))!.replace(/^Show /, "");
+  await side.click();
+  await expect(mosaic.locator(".three-mosaic-caption strong")).toHaveText(title);
+  await mosaic.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  // "Make your own" starts a chat from the featured project.
+  await featured.getByRole("button", { name: "Make your own" }).click();
+  await expect(page.getByRole("textbox", { name: "Message" })).toContainText("is a Three.js reference");
+});
+
 test("existing versions and old drafts stay editable and export from Artifacts", async ({ page }) => {
   await page.addInitScript(() => {
     if (localStorage.getItem("workspace")) return;

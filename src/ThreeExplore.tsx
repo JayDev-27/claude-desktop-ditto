@@ -376,6 +376,18 @@ export function ThreeExplore({
   const [starter, setStarter] = useState(0);
   const start = picks[starter % Math.max(picks.length, 1)];
   const [startDraft, setStartDraft] = useState<string | null>(null);
+  // The mosaic shows the next projects after the featured picks; any side tile moves to the middle.
+  const mosaic = items.filter((item) => !picks.includes(item)).slice(0, 5);
+  const [mosaicPick, setMosaicPick] = useState(2);
+  const centreAt = Math.min(mosaicPick, mosaic.length - 1);
+  const centre = mosaic[centreAt];
+  const sides = ["a", "b", "d", "e"];
+  const mosaicAreas = mosaic.map((_, index) => (index === centreAt ? "m" : sides.shift()!));
+  const [mosaicTitle, mosaicLede] = {
+    showcase: ["Places you can step into", "Wander in and look around."],
+    examples: ["Scenes to take apart", "See how each one is made, then change it."],
+    awwwards: ["Sites that won the room", "Award-winning work built with Three.js."],
+  }[collection];
   const step = (by: number) => setPick((index) => (index + by + picks.length) % picks.length);
   const openPreview = (project: Project, opener: HTMLButtonElement) => {
     previewOpener.current = opener;
@@ -399,6 +411,31 @@ export function ThreeExplore({
             if (!event.currentTarget.contains(event.relatedTarget)) setShowcaseFocused(false);
           }}
         >
+          {/* Claude's featured panel: the words and buttons on the left, the picture on the right. */}
+          <div className="three-feature-footer">
+            <p className="three-overline">{name}</p>
+            <h2>{current.title}</h2>
+            {collection !== "showcase" && <p className="three-credit">{current.credit}</p>}
+            <div className="three-feature-actions">
+              <button className="three-open" onClick={(event) => openPreview(current, event.currentTarget)}>
+                Open
+              </button>
+              <button className="three-own" onClick={() => remix(remixPrompt(current))}>
+                Make your own
+              </button>
+              {/* Like Claude's Explore: step through the picks. */}
+              {picks.length > 1 && (
+                <div className="three-steps">
+                  <button className="three-step" aria-label="Previous project" onClick={() => step(-1)}>
+                    <ChevronLeft />
+                  </button>
+                  <button className="three-step" aria-label="Next project" onClick={() => step(1)}>
+                    <ChevronRight />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
           <button
             className="three-hero-image"
             aria-label={"Preview " + current.title}
@@ -406,24 +443,35 @@ export function ThreeExplore({
           >
             <ProjectMedia key={current.id} project={current} featured />
           </button>
-          <div className="three-feature-footer">
-            <div>
-              <p className="three-overline">{name}</p>
-              <h2>{current.title}</h2>
-              {collection !== "showcase" && <p className="three-credit">{current.credit}</p>}
-            </div>
-            {/* Like Claude's Explore: step through the picks, then open one. */}
-            {picks.length > 1 && (
-              <div className="three-steps">
-                <button className="three-step" aria-label="Previous project" onClick={() => step(-1)}>
-                  <ChevronLeft />
-                </button>
-                <button className="three-step" aria-label="Next project" onClick={() => step(1)}>
-                  <ChevronRight />
-                </button>
-              </div>
-            )}
-            <button className="three-open" onClick={(event) => openPreview(current, event.currentTarget)}>
+        </section>
+      )}
+      {!expanded && mosaic.length >= 3 && centre && (
+        // Claude's collection mosaic: a large tile between smaller ones, its name and Open below.
+        <section className="three-mosaic" aria-label={mosaicTitle}>
+          <p className="three-overline">Collection</p>
+          <h2>{mosaicTitle}</h2>
+          <p className="three-mosaic-lede">{mosaicLede}</p>
+          <div className="three-mosaic-grid">
+            {mosaic.map((project, index) => (
+              <button
+                key={project.id}
+                className={"three-mosaic-tile" + (index === centreAt ? " centre" : "")}
+                style={{ gridArea: mosaicAreas[index] }}
+                aria-label={(index === centreAt ? "Preview " : "Show ") + project.title}
+                onClick={(event) =>
+                  index === centreAt ? openPreview(project, event.currentTarget) : setMosaicPick(index)
+                }
+              >
+                <ProjectMedia project={project} />
+              </button>
+            ))}
+          </div>
+          <div className="three-mosaic-caption">
+            <span>
+              <strong>{centre.title}</strong>
+              {collection !== "showcase" && <small>{centre.credit}</small>}
+            </span>
+            <button className="three-open small" onClick={(event) => openPreview(centre, event.currentTarget)}>
               Open
             </button>
           </div>

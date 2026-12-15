@@ -12795,3 +12795,159 @@ header .whats-new:hover {
 header .whats-new + .icon-button {
   margin-left: 2px;
 }
+/* Claude's Explore: a featured panel with the words on the left and the
+   picture on the right, then a centred collection mosaic. */
+.three-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: clamp(18px, 4cqw, 48px);
+  padding: clamp(18px, 3.4cqw, 56px) 0 clamp(18px, 3.4cqw, 56px) clamp(18px, 4.5cqw, 80px);
+  border-radius: clamp(16px, 2.4cqw, 32px);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--text) 9%, var(--bg)),
+    color-mix(in srgb, var(--text) 4%, var(--bg))
+  );
+  overflow: hidden;
+}
+.three-feature .three-feature-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+}
+.three-feature .three-feature-footer h2 {
+  font-size: clamp(22px, 2.6cqw, 34px);
+}
+.three-feature-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: clamp(12px, 3cqw, 40px);
+}
+.three-feature-actions .three-steps {
+  margin-left: 4px;
+}
+.three-own {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 560;
+}
+.three-own:hover {
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+}
+.three-feature .three-hero-image {
+  border: 0;
+  border-radius: 14px 0 0 14px;
+  box-shadow: none;
+  align-self: center;
+}
+.three-feature .three-hero-image .three-media {
+  height: clamp(200px, 46dvh, 470px);
+}
+@container (max-width: 640px) {
+  .three-feature {
+    grid-template-columns: 1fr;
+    padding: 16px;
+  }
+  .three-feature .three-hero-image {
+    order: -1;
+    border-radius: 12px;
+  }
+  .three-feature .three-hero-image .three-media {
+    height: clamp(140px, 30dvh, 300px);
+  }
+  .three-feature-actions {
+    margin-top: 8px;
+  }
+}
+.three-mosaic {
+  width: var(--feature-width);
+  margin: clamp(40px, 7cqw, 88px) auto 0;
+  text-align: center;
+}
+.three-mosaic h2 {
+  margin: 6px 0;
+  font: 500 clamp(22px, 2.8cqw, 32px) / 1.15 var(--font-serif);
+  letter-spacing: -0.02em;
+}
+.three-mosaic-lede {
+  margin: 0 0 clamp(18px, 3cqw, 40px);
+  color: var(--muted);
+  font-size: 13px;
+}
+.three-mosaic-grid {
+  display: grid;
+  grid-template-columns: 1fr 3.8fr 1fr;
+  grid-template-areas: "a m d" "b m e";
+  gap: 8px;
+  height: clamp(220px, 44dvh, 440px);
+}
+.three-mosaic-tile {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.three-mosaic-tile .three-media {
+  height: 100%;
+  aspect-ratio: auto;
+}
+.three-mosaic-tile:not(.centre):hover {
+  filter: brightness(1.1);
+}
+.three-mosaic-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: calc(100% * 3.8 / 5.8);
+  margin: 12px auto 0;
+  text-align: start;
+  font-size: 13px;
+}
+.three-mosaic-caption small {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.three-open.small {
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+@container (max-width: 640px) {
+  .three-mosaic-grid {
+    grid-template-columns: 1fr;
+    grid-template-areas: "m";
+  }
+  .three-mosaic-tile:not(.centre) {
+    display: none;
+  }
+  .three-mosaic-caption {
+    width: 100%;
+  }
+}
+.three-feature-actions :is(.three-open, .three-own) {
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.three-mosaic-caption strong {
+  font-weight: 500;
+}
