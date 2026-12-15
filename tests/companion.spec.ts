@@ -962,6 +962,20 @@ test("the Plugins sheet, like Claude Duet's, browses apps by category, connects 
   await expect(sheet.getByRole("region", { name: "Connected" }).locator(".plugin-sheet-item strong")).toHaveText([
     "Linear",
   ]);
+  // Clicking "Connected" opens a small menu that disconnects the app; Escape closes the menu first.
+  const linear = sheet.getByRole("button", { name: "Linear is connected" });
+  await linear.click();
+  await expect(sheet.getByRole("menu", { name: "Linear" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet.getByRole("menu", { name: "Linear" })).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await linear.click();
+  await sheet.getByRole("menuitem", { name: "Disconnect" }).click();
+  await expect(sheet.getByText("Nothing is connected yet.", { exact: false })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /0 connected/ })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").servers ?? []))
+    .toEqual([]);
 
   // Search across every category; Escape clears it first, then closes the sheet.
   await sheet.getByRole("textbox", { name: "Search plugins" }).fill("merge requests");
@@ -974,4 +988,18 @@ test("the Plugins sheet, like Claude Duet's, browses apps by category, connects 
   await expect(page.getByRole("dialog", { name: "Plugins" })).toBeVisible();
   await page.getByRole("button", { name: "Close plugins" }).click();
   await expect(page.getByRole("dialog", { name: "Plugins" })).toHaveCount(0);
+});
+
+test("Opening Duet keeps the sidebar button where it was, beside the window buttons", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const at = async () => (await page.getByRole("button", { name: "Hide sidebar" }).boundingBox())!;
+  const before = await at();
+  await page.getByRole("button", { name: "Ditto Duet", exact: true }).click();
+  await page.getByRole("radio", { name: "Off" }).click();
+  await page.getByRole("button", { name: /^Start with/ }).click();
+  await expect(page.getByRole("button", { name: "Everything" })).toBeVisible();
+  const after = await at();
+  expect(after.x).toBe(before.x);
+  expect(after.y).toBe(before.y);
 });

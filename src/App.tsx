@@ -178,7 +178,7 @@ import {
 } from "./bridge";
 import { Avatar, Settings, duration, safeImage, usageToday, type SettingTab } from "./Settings";
 import { Extensions, type PluginTab } from "./Extensions";
-import { ConnectorLogo, GITHUB_MCP, connectDirectoryEntry } from "./Connectors";
+import { ConnectorLogo, GITHUB_MCP, connectDirectoryEntry, disconnectServer } from "./Connectors";
 type ConnectorTool = { name: string; description?: string; inputSchema?: unknown };
 import { Inspector, Review } from "./Inspector";
 import { RemoteDialog, useRemoteControl } from "./RemoteControl";
@@ -7296,6 +7296,7 @@ export function App({
                 openConnectors={() => openPlugins("servers")}
                 servers={s.servers}
                 connectPlugin={(e) => connectDirectoryEntry(e, update, notify)}
+                disconnectPlugin={(v) => disconnectServer(v, update, notify)}
                 rail={sidebar}
                 windowBar={
                   // Like Claude Duet: the sidebar toggle and a way back, nothing else.

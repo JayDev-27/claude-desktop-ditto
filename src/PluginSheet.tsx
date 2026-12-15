@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, Loader2, Pause, Play, Search, Shuffle, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Loader2, Pause, Play, Search, Shuffle, Unplug, X } from "lucide-react";
 import { connectorDirectory, type DirectoryEntry } from "./connectorDirectory";
 import { ConnectorLogo } from "./Connectors";
 import type { Server } from "./model";
@@ -22,10 +22,12 @@ const categoryNames: Record<DirectoryEntry["category"], string> = {
 export default function PluginSheet({
   servers,
   connect,
+  disconnect,
   close,
 }: {
   servers: Server[];
   connect: (e: DirectoryEntry) => Promise<boolean>;
+  disconnect: (v: Server) => void;
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -35,13 +37,44 @@ export default function PluginSheet({
   const [hidden, setHidden] = useState<string[]>([]);
   const [paused, setPaused] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
   const [seed, setSeed] = useState(0);
+  // Which connected app has its small menu open (Disconnect).
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   useEffect(() => {
     const el = ref.current;
     if (el && !el.open) el.showModal();
     return () => el?.close();
   }, []);
   const connected = servers.filter((v) => v.enabled !== false);
-  const isOn = (e: DirectoryEntry) => servers.some((v) => v.url === e.url);
+  const serverFor = (e: DirectoryEntry) => servers.find((v) => v.url === e.url);
+  // "✓ Connected" opens a small menu to disconnect the app.
+  const status = (v: Server) => (
+    <div className="plugin-sheet-status">
+      <button
+        className="plugin-sheet-on"
+        aria-label={v.name + " is connected"}
+        aria-haspopup="menu"
+        aria-expanded={menuFor === v.id}
+        onClick={() => setMenuFor((m) => (m === v.id ? null : v.id))}
+      >
+        <Check /> Connected
+        <ChevronDown className="plugin-sheet-caret" />
+      </button>
+      {menuFor === v.id && (
+        <div className="plugin-sheet-menu" role="menu" aria-label={v.name}>
+          <button
+            role="menuitem"
+            onClick={() => {
+              setMenuFor(null);
+              disconnect(v);
+            }}
+          >
+            <Unplug />
+            Disconnect
+          </button>
+        </div>
+      )}
+    </div>
+  );
   // Three drifting rows, reshuffled by the shuffle button.
   const rows = useMemo(() => {
     const all = [...connectorDirectory];
@@ -72,10 +105,8 @@ export default function PluginSheet({
         <strong>{e.name}</strong>
         <small>{e.description}</small>
       </div>
-      {isOn(e) ? (
-        <span className="plugin-sheet-on">
-          <Check /> Connected
-        </span>
+      {serverFor(e) ? (
+        status(serverFor(e)!)
       ) : (
         <button aria-label={"Connect " + e.name} disabled={busy.includes(e.url)} onClick={() => void add(e)}>
           {busy.includes(e.url) ? <Loader2 className="spin" /> : "Connect"}
@@ -112,10 +143,12 @@ export default function PluginSheet({
       aria-label="Plugins"
       onCancel={(e) => {
         e.preventDefault();
-        if (query) setQuery("");
+        if (menuFor) setMenuFor(null);
+        else if (query) setQuery("");
         else close();
       }}
       onClick={(e) => {
+        if (menuFor && !(e.target as Element).closest?.(".plugin-sheet-status")) setMenuFor(null);
         if (e.target === ref.current) close();
       }}
     >
@@ -220,9 +253,7 @@ export default function PluginSheet({
                         <strong>{v.name}</strong>
                         <small>{v.url ? new URL(v.url).hostname : [v.command, ...v.args].join(" ")}</small>
                       </div>
-                      <span className="plugin-sheet-on">
-                        <Check /> Connected
-                      </span>
+                      {status(v)}
                     </li>
                   ))}
                 </ul>

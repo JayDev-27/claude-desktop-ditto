@@ -11304,6 +11304,9 @@ input.duo-identity-name {
 }
 .duo-sidebar > .traffic-space {
   flex: none;
+  /* The same 8px inset as the main sidebar, so the sidebar button stays put
+     beside the window buttons when Duet opens. */
+  margin: 0 8px;
 }
 .duo-sidebar > .sidebar-foot {
   flex: none;
@@ -14409,4 +14412,69 @@ svg.duet-icon .features {
 }
 .three-upcoming span:last-child {
   opacity: 0.55;
+}
+/* Claude Duet: "✓ Connected" is a quiet button whose small menu disconnects. */
+.plugin-sheet-status {
+  position: relative;
+  flex: none;
+}
+button.plugin-sheet-on {
+  background: none;
+  border: 0;
+  padding: 5px 8px;
+  margin-right: -8px;
+  border-radius: 8px;
+  cursor: default;
+}
+button.plugin-sheet-on:hover,
+button.plugin-sheet-on[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.plugin-sheet-on .plugin-sheet-caret {
+  width: 12px;
+  height: 12px;
+  opacity: 0.7;
+}
+.plugin-sheet-menu {
+  position: absolute;
+  right: -8px;
+  top: calc(100% + 4px);
+  z-index: 5;
+  min-width: 168px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--float);
+  border: 0.5px solid var(--border);
+  box-shadow: 0 10px 30px #0006;
+  animation: plugin-menu-in 0.14s ease-out;
+}
+.plugin-sheet-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #f0776b;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: default;
+}
+.plugin-sheet-menu button:hover,
+.plugin-sheet-menu button:focus-visible {
+  background: color-mix(in srgb, #f0776b 14%, transparent);
+  outline: none;
+}
+.plugin-sheet-menu svg {
+  width: 15px;
+  height: 15px;
+}
+@keyframes plugin-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
 }

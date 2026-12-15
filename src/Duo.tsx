@@ -127,6 +127,7 @@ export type DuoProps = {
   /** Connected apps, and how to connect one from the Plugins sheet. */
   servers: Server[];
   connectPlugin: (e: DirectoryEntry) => Promise<boolean>;
+  disconnectPlugin: (v: Server) => void;
   /** Whether its sidebar shows, with the window's controls on top and your account below, as in Claude Duet. */
   rail?: boolean;
   windowBar?: ReactNode;
@@ -589,7 +590,14 @@ function Companion(p: DuoProps & { duo: Duo }) {
         />
       )}
       {editingPet && <PetPicker duo={duo} s={p.s} registerPet={p.registerPet} patch={p.patch} close={closePetPicker} />}
-      {pluginsOpen && <PluginSheet servers={p.servers} connect={p.connectPlugin} close={() => setPluginsOpen(false)} />}
+      {pluginsOpen && (
+        <PluginSheet
+          servers={p.servers}
+          connect={p.connectPlugin}
+          disconnect={p.disconnectPlugin}
+          close={() => setPluginsOpen(false)}
+        />
+      )}
     </div>
   );
 }

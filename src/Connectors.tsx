@@ -108,14 +108,7 @@ export function Connectors({
     if (await check(server)) notify("Connected " + server.name);
     else if (server.auth === "oauth" && needsSignIn(checked[server.id]?.error)) await signIn(server);
   };
-  const remove = (v: Server) => {
-    update((a) => ({ ...a, servers: a.servers.filter((x) => x.id !== v.id) }));
-    // Forget its token or browser sign-in too.
-    if (v.auth === "token" || v.auth === "oauth")
-      native("set_connector_token", { id: v.id, token: "" }).catch(() => {});
-    delete checked[v.id];
-    notify("Removed " + v.name);
-  };
+  const remove = (v: Server) => disconnectServer(v, update, notify);
   const hasGithub = s.servers.some((v) => v.url === GITHUB_MCP);
   // Desktop extensions (.mcpb/.dxt), like Claude Desktop's Install Extension.
   const [bundle, setBundle] = useState<Bundle | null>(null);
@@ -527,6 +520,14 @@ function InstallExtension({
       </form>
     </Modal>
   );
+}
+
+/** Remove a connector from anywhere, forgetting its token or browser sign-in too. */
+export function disconnectServer(v: Server, update: (fn: (s: Store) => Store) => void, notify: (v: string) => void) {
+  update((a) => ({ ...a, servers: a.servers.filter((x) => x.id !== v.id) }));
+  if (v.auth === "token" || v.auth === "oauth") native("set_connector_token", { id: v.id, token: "" }).catch(() => {});
+  delete checked[v.id];
+  notify("Disconnected " + v.name);
 }
 
 /**
