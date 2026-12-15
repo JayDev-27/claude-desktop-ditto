@@ -1360,7 +1360,12 @@ test("side panel shows Changes and Environment cards and Cmd+Shift+D opens the d
   await expect(changes).toContainText("1 file");
   await expect(changes).toContainText("+2");
   await expect(changes).toContainText("-1");
-  await expect(page.locator(".session-card", { hasText: "Environment" })).toContainText("workspace");
+  const environment = page.locator(".session-card", { hasText: "Environment" });
+  await expect(environment).toContainText("workspace");
+  // Claude Code's panel is flat, with Environment first and Changes after it.
+  await expect(environment).toHaveCSS("border-top-width", "0px");
+  const [envBox, changesBox] = [await environment.boundingBox(), await changes.boundingBox()];
+  expect(envBox!.y).toBeLessThan(changesBox!.y);
   await page.getByRole("button", { name: "Close project panel" }).click();
   await page.keyboard.press("Meta+Shift+D");
   await expect(page.getByText("+Hello, Ditto!")).toBeVisible();
@@ -2357,7 +2362,8 @@ test("the session rail shows context, tasks and connectors, and cards can be hid
   const tasks = rail.getByLabel("Tasks");
   await expect(tasks).toContainText("1 / 2");
   await expect(tasks).toContainText("Writing summary.md");
-  await expect(rail.getByLabel("Connectors")).toContainText("Manage connectors");
+  // Like Claude Code's, Connectors is one heading row with a count; it opens connectors.
+  await expect(rail.getByLabel("Connectors").getByRole("button", { name: /^Connectors/ })).toContainText("added");
   // Right-click a card header to choose cards; the choice is remembered.
   await tasks.locator(".card-title").click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Rail cards" });

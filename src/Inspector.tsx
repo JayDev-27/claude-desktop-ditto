@@ -25,6 +25,8 @@ import {
   Activity,
   Square,
   Target,
+  ChevronRight,
+  Laptop,
 } from "lucide-react";
 import { TodoList, type Todo } from "./ClaudeCode";
 import { GitBar } from "./GitBar";
@@ -216,7 +218,7 @@ export function Inspector({
     };
   }, [path, root]);
   return (
-    <aside className="inspector">
+    <aside className={"inspector" + (claudeLayout ? " claude" : "") + (tab === "home" ? " home" : "")}>
       <div className="panel-title">
         {claudeLayout && tab !== "home" && (
           <IconButton label="Back to side panel" onClick={() => setTab("home")}>
@@ -250,7 +252,7 @@ export function Inspector({
       {tab === "home" && (
         <div className="session-cards" onContextMenu={pickCards}>
           {root && shows("changes") && (
-            <button className="session-card" onClick={() => setTab("diff")}>
+            <button className="session-card" data-card="changes" onClick={() => setTab("diff")}>
               <span className="card-title">
                 <GitPullRequest />
                 Changes
@@ -267,7 +269,7 @@ export function Inspector({
             </button>
           )}
           {goal && shows("goal") && (
-            <div className="session-card" aria-label="Goal">
+            <div className="session-card" data-card="goal" aria-label="Goal">
               <span className="card-title">
                 <Target />
                 Goal
@@ -283,7 +285,7 @@ export function Inspector({
             </div>
           )}
           {context && context.total > 0 && shows("context") && (
-            <div className="session-card" aria-label="Context">
+            <div className="session-card" data-card="context" aria-label="Context">
               <span className="card-title">
                 <Gauge />
                 Context
@@ -355,7 +357,7 @@ export function Inspector({
             </div>
           )}
           {!!todos?.length && shows("tasks") && (
-            <div className="session-card" aria-label="Tasks">
+            <div className="session-card" data-card="tasks" aria-label="Tasks">
               <span className="card-title">
                 <ListTodo />
                 Tasks
@@ -367,26 +369,40 @@ export function Inspector({
             </div>
           )}
           {connectors && shows("connectors") && (
-            <div className="session-card" aria-label="Connectors">
-              <span className="card-title">
-                <Plug />
-                Connectors
-              </span>
-              <span className="card-body">
-                {connectors.names.length ? connectors.names.join(", ") : <span className="quiet">None added</span>}
-              </span>
-              <button className="card-link" onClick={connectors.manage}>
-                Manage connectors
-              </button>
+            <div className="session-card" data-card="connectors" aria-label="Connectors">
+              {claudeLayout ? (
+                // Claude Code's: one heading row that opens connectors, with a count on the right.
+                <button className="card-title connectors-head" onClick={connectors.manage} title="Manage connectors">
+                  Connectors
+                  <ChevronRight />
+                  <small>{connectors.names.length ? connectors.names.length + " added" : "None added"}</small>
+                </button>
+              ) : (
+                <>
+                  <span className="card-title">
+                    <Plug />
+                    Connectors
+                  </span>
+                  <span className="card-body">
+                    {connectors.names.length ? connectors.names.join(", ") : <span className="quiet">None added</span>}
+                  </span>
+                  <button className="card-link" onClick={connectors.manage}>
+                    Manage connectors
+                  </button>
+                </>
+              )}
             </div>
           )}
           {shows("environment") && (root || remote) && (
-            <div className="session-card env-card" aria-label="Environment">
+            <div className="session-card env-card" data-card="environment" aria-label="Environment">
               <span className="card-title">
                 <FolderOpen />
                 Environment
               </span>
-              <span className="env-row">{place}</span>
+              <span className="env-row">
+                <Laptop />
+                {place}
+              </span>
               {root && (
                 <span className="env-row" title={root}>
                   <FolderOpen />
@@ -458,7 +474,8 @@ export function Inspector({
         </div>
       )}
       {tab === "home" && (
-        <div className="panel-launcher">
+        <div className="panel-launcher" aria-label="Open in side panel">
+          {claudeLayout && <span className="card-title launcher-title">Open in side panel</span>}
           <button onClick={() => setTab("diff")}>
             <GitPullRequest />
             Changes

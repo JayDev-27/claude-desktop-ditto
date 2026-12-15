@@ -12409,3 +12409,94 @@ button.duo-activity:hover {
   padding-right: 0;
   cursor: pointer;
 }
+/* Claude Code's session panel: flat sections with small muted headings and
+   plain rows, Environment first; no cards or borders. */
+.inspector.claude.home .panel-title {
+  border-bottom: 0;
+  height: 38px;
+}
+.inspector.claude.home .panel-title b {
+  visibility: hidden;
+}
+.inspector.claude .session-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0 0 18px;
+}
+.inspector.claude .session-card {
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  gap: 6px;
+}
+.inspector.claude button.session-card:hover .card-body {
+  color: var(--text);
+}
+.inspector.claude .card-title {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.inspector.claude .card-title > svg {
+  display: none;
+}
+.inspector.claude [data-card="environment"] {
+  order: 1;
+}
+.inspector.claude [data-card="goal"] {
+  order: 2;
+}
+.inspector.claude [data-card="context"] {
+  order: 3;
+}
+.inspector.claude [data-card="tasks"] {
+  order: 4;
+}
+.inspector.claude [data-card="connectors"] {
+  order: 5;
+}
+.inspector.claude [data-card="changes"] {
+  order: 6;
+}
+.inspector.claude .env-row {
+  min-height: 30px;
+  font-size: 13px;
+}
+.inspector.claude .env-row svg {
+  color: var(--muted);
+}
+.inspector.claude .card-link {
+  padding-left: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.inspector.claude .panel-launcher {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.inspector.claude .launcher-title {
+  display: block;
+  padding: 0 2px 6px;
+}
+.inspector.claude .connectors-head {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 0;
+  border-radius: 0;
+}
+.inspector.claude .connectors-head:hover {
+  background: none;
+  color: var(--text);
+}
+.inspector.claude .card-title.connectors-head > svg {
+  display: inline;
+  width: 13px;
+  height: 13px;
+}
+.inspector.claude .connectors-head small {
+  margin-left: auto;
+  font-weight: 400;
+}
