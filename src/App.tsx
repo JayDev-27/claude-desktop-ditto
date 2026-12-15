@@ -570,42 +570,15 @@ function SidebarIcon() {
     </svg>
   );
 }
-/** Claude Chat's sidebar button: a window split by a full-height line. */
-function ChatSidebarIcon() {
-  return (
-    <svg {...svgProps}>
-      <rect x="3" y="4" width="18" height="16" rx="2.5" />
-      <path d="M9.5 4v16" />
-    </svg>
-  );
-}
-/** Like Claude Duet's pixel creature in the sidebar: Ditto's own pixel cat, in its accent colour. */
+/** Like Claude Duet's mark in the sidebar: a round orange face with looped eyes and a smile. */
 function DuetIcon() {
-  // Rows of a 12 by 10 pixel cat: ears, head with two eyes, a body.
-  const cat = [
-    ".##......##.",
-    ".###....###.",
-    ".##########.",
-    "############",
-    "##.######.##",
-    "############",
-    ".##########.",
-    ".##########.",
-    "..########..",
-    "..##....##..",
-  ];
   return (
-    <svg
-      className="duet-icon"
-      width="24"
-      height="24"
-      viewBox="-1 -2 14 14"
-      shapeRendering="crispEdges"
-      aria-hidden="true"
-    >
-      {cat.flatMap((row, y) =>
-        [...row].map((c, x) => (c === "#" ? <rect key={x + "-" + y} x={x} y={y} width="1" height="1" /> : null)),
-      )}
+    <svg className="duet-icon" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12.5" cy="12" r="9.5" className="face" />
+      <path
+        className="features"
+        d="M8 12.6c-1.3.1-1.6-2.4-.1-2.5s1.5 2.3.3 2.5M13 12.6c-1.3.1-1.6-2.4-.1-2.5s1.5 2.3.3 2.5M8.2 12.6h4.6M13.2 12.6h1.6M1.5 13.8c3 2.6 9 4.4 16.5 1"
+      />
     </svg>
   );
 }
@@ -5150,10 +5123,8 @@ export function App({
     });
   const titleControls = (
     <>
-      {/* Claude draws these per place: in Chat a split panel and a plain bubble,
-          in Code a window with a short bar and two bubbles. */}
       <IconButton label={sidebar ? "Hide sidebar" : "Show sidebar"} onClick={() => setSidebar((v) => !v)}>
-        {code ? <SidebarIcon /> : <ChatSidebarIcon />}
+        <SidebarIcon />
       </IconButton>
       {titleRow && (
         <>
@@ -5169,10 +5140,16 @@ export function App({
           </IconButton>
           {/* Collapsed, Claude keeps only the sidebar button and back and forward. */}
           {sidebar && (
-            <div className="title-modes" role="group" aria-label="Mode">
+            // The selected place sits on a glass pill that slides between them, like Apple's segmented controls.
+            <div
+              className="title-modes"
+              role="group"
+              aria-label="Mode"
+              style={{ "--at": code ? 1 : 0 } as React.CSSProperties}
+            >
               {/* Claude has two places, Chat and Code; Cowork is a chat with a folder added. */}
               <IconButton label="Chat" active={mode !== "code"} onClick={() => setMode("chat")}>
-                {code ? <ChatBubbleIcon /> : <MessageCircle />}
+                <ChatBubbleIcon />
               </IconButton>
               <IconButton label="Code" active={code} onClick={() => setMode("code")}>
                 <Code2 />
@@ -5197,7 +5174,7 @@ export function App({
         // A second click closes the menu, as in Claude.
         onClick={(e) => (menu?.label === "Account" ? setMenu(null) : openAccountMenu(e.currentTarget))}
       >
-        <Avatar name={profileName} src={s.settings.avatar} size={28} />
+        <Avatar name={profileName} src={s.settings.avatar} size={22} />
         {/* One line, like Claude's "Jatin · Pro". */}
         <span>
           {profileName || "Set up your profile"}
@@ -5230,7 +5207,7 @@ export function App({
         aria-expanded={menu?.label === "Account"}
         onClick={(e) => (menu?.label === "Account" ? setMenu(null) : openAccountMenu(e.currentTarget))}
       >
-        <Avatar name={profileName} src={s.settings.avatar} size={28} />
+        <Avatar name={profileName} src={s.settings.avatar} size={22} />
         <span>
           {profileName || "Set up your profile"}
           <small>{s.settings.work || "Ditto"}</small>

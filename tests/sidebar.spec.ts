@@ -196,3 +196,35 @@ test("More appears once something is hidden, and Edit sidebar moves them back", 
     "Plugins",
   ]);
 });
+
+test("The Chat and Code switch slides a glass pill between them, like Apple's", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const modes = page.getByRole("group", { name: "Mode" });
+  const pill = () => modes.evaluate((el) => getComputedStyle(el, "::before").transform);
+  await expect.poll(pill).toBe("matrix(1, 0, 0, 1, 0, 0)");
+  // The pill moves with a spring rather than jumping.
+  expect(await modes.evaluate((el) => getComputedStyle(el, "::before").transitionProperty)).toBe("transform");
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await expect.poll(pill).toBe("matrix(1, 0, 0, 1, 34, 0)");
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect.poll(pill).toBe("matrix(1, 0, 0, 1, 0, 0)");
+});
+
+test("Hiding the sidebar leaves its button where it was, and the account row is Claude's size", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await workspace(page);
+  for (const place of ["Chat", "Code"]) {
+    await page.getByRole("button", { name: place, exact: true }).click();
+    const shown = await page.getByRole("button", { name: "Hide sidebar", exact: true }).boundingBox();
+    await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
+    const hidden = await page.getByRole("button", { name: "Show sidebar", exact: true }).boundingBox();
+    expect(hidden!.x).toBe(shown!.x);
+    expect(hidden!.y).toBe(shown!.y);
+    await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
+  }
+  // Compact like Claude's: a small photo on a row about 44px tall.
+  const foot = page.locator(".sidebar-foot").first();
+  expect((await foot.boundingBox())!.height).toBeLessThanOrEqual(46);
+  expect((await foot.locator(".user-avatar").first().boundingBox())!.width).toBeLessThanOrEqual(22);
+});
