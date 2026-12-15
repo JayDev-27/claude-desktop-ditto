@@ -12506,3 +12506,44 @@ button.duo-activity:hover {
 .inspector.claude [data-card="changes"] {
   order: 7;
 }
+/* Claude Code's composer: with text, waveform, mic, a small chevron, then send;
+   empty, the mic, the waveform and the chevron at the right edge. */
+.claude-code .composer {
+  grid-template-columns: 36px minmax(0, 1fr) 32px 32px 18px 37px;
+}
+.claude-code .composer-bar > .voice-mode {
+  grid-column: 3;
+}
+.claude-code .composer-bar > .voice-toggle {
+  grid-column: 4;
+}
+.claude-code .composer-bar > .voice-options {
+  grid-column: 5;
+  grid-row: 2;
+  justify-self: center;
+  width: 18px;
+  min-width: 18px;
+  height: 28px;
+  padding: 0;
+  color: var(--muted);
+}
+.claude-code .composer-bar > .voice-options svg {
+  width: 13px;
+  height: 13px;
+}
+.claude-code .composer-bar > .send {
+  grid-column: 6;
+}
+.claude-code .composer-bar:has(> .send:disabled) > .voice-toggle {
+  grid-column: 4;
+}
+.claude-code .composer-bar:has(> .send:disabled) > .voice-mode {
+  grid-column: 5;
+}
+.claude-code .composer-bar:has(> .send:disabled) > .voice-options {
+  grid-column: 6;
+  justify-self: start;
+}
+.claude-code .welcome-code .composer-bar > .voice-options {
+  grid-row: 3;
+}

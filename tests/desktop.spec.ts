@@ -5161,6 +5161,16 @@ test("The Code side panel matches Claude's: environment rows, side chat, backgro
   // Voice mode toggles from the composer.
   await b("Voice mode").click();
   await expect(b("Voice mode")).toHaveAttribute("aria-pressed", "true");
+  // Claude Code's chevron after the voice buttons: Voice mode, Read replies aloud, Voice settings.
+  await b("Voice options").click();
+  const voice = page.getByRole("menu", { name: "Voice options" });
+  await expect(voice.getByRole("menuitemcheckbox", { name: /Voice mode/ })).toHaveAttribute("aria-checked", "true");
+  await voice.getByRole("menuitemcheckbox", { name: /Read replies aloud/ }).click();
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings?.autoRead))
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(voice).toHaveCount(0);
   // Memory opens Settings → Personalization.
   await page
     .getByLabel("Environment")

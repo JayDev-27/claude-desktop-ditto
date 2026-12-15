@@ -5810,6 +5810,44 @@ export function App({
               )}
             </button>
           )}
+          {claudeCode && (
+            // Claude Code's small chevron after the voice buttons: voice choices.
+            <button
+              type="button"
+              className="iconbutton voice-options"
+              aria-label="Voice options"
+              aria-haspopup="menu"
+              onClick={(e) =>
+                setMenu({
+                  label: "Voice options",
+                  anchor: {
+                    ...anchorAbove(e.currentTarget),
+                    x: e.currentTarget.getBoundingClientRect().right,
+                    align: "end",
+                  },
+                  items: [
+                    {
+                      label: "Voice mode",
+                      description: "Hold the mic to talk; replies are read aloud",
+                      toggle: true,
+                      checked: !!s.settings.voiceMode,
+                      onSelect: () => patch({ voiceMode: !s.settings.voiceMode }),
+                    },
+                    {
+                      label: "Read replies aloud",
+                      toggle: true,
+                      checked: !!s.settings.autoRead,
+                      onSelect: () => patch({ autoRead: !s.settings.autoRead }),
+                    },
+                    "separator",
+                    { label: "Voice settings", onSelect: () => settings("General") },
+                  ],
+                })
+              }
+            >
+              <ChevronDown />
+            </button>
+          )}
           {!claudeCode && voiceModeButton}
           {!claudeCode && footerControls}
           {/* Send sits at the right edge in every mode, as in Claude. */}
