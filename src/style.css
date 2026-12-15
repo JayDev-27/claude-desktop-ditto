@@ -13887,3 +13887,62 @@ svg.duet-icon .features {
     animation: none;
   }
 }
+
+/* Claude's terminal: a side panel tab, white SF Mono on near black, no title
+   row; the panel around it is the same near black. */
+.terminal-pane {
+  background: #0c0c0c;
+  color: #f2f2f2;
+}
+:root:not([data-theme="light"]) .inspector.claude.side-panel {
+  background: #0c0c0c;
+}
+.side-panel .terminal-pane.docked {
+  flex: 1;
+  margin: -8px -13px -13px;
+  border-top: 0;
+}
+.side-panel .terminal-pane.docked[hidden] {
+  display: none;
+}
+.terminal-pane.docked .terminal-output {
+  padding: 12px 14px;
+}
+.terminal-output .xterm-viewport {
+  background: transparent !important;
+}
+.panel-tab.idle {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  padding-left: 0;
+}
+.panel-tab.idle:hover {
+  color: var(--text);
+}
+.panel-tab-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 4px 0 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.panel-tab-open svg {
+  width: 15px;
+  height: 15px;
+}
+/* Claude's side panel edges: a clear line down its side, and one under its
+   tab row from edge to edge. */
+.inspector.claude.side-panel,
+.inspector.claude.session-details {
+  border-left: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
+}
+.inspector.claude.side-panel > .panel-tabs.panel-title {
+  margin: 0 -13px;
+  padding: 0 10px;
+  height: 44px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
+}

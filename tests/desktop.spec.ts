@@ -5927,3 +5927,45 @@ test("A failed Code turn shows Claude's quiet error card with Retry, after the d
   await expect(card.locator(".turn-error-text")).toHaveText(/^Free usage limit reached\./);
   await expect(card.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
 });
+
+test("Claude Code's terminal is a side panel tab in Claude's colours that keeps its shell behind other tabs", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Code").click();
+  await b("Open side panel").click();
+  await b("Files").click();
+  await b("Choose a project folder").click();
+  await b("Back to side panel").click();
+  await b("Terminal").click();
+  const term = page.locator(".side-panel .terminal-pane.docked");
+  await expect(term).toBeVisible();
+  // No title row or resize bar of its own: the tab says Terminal, like Claude's.
+  await expect(page.locator(".side-panel .panel-tab")).toContainText("Terminal");
+  await expect(b("Close terminal")).toHaveCount(0);
+  await expect(page.getByRole("separator", { name: "Resize terminal" })).toHaveCount(0);
+  await expect(term).toHaveCSS("background-color", "rgb(12, 12, 12)");
+  // Clear separation lines: down the panel's side, and under its tab row from edge to edge.
+  await expect(page.locator(".side-panel")).toHaveCSS("border-left-width", "1px");
+  const [row, side] = [
+    await page.locator(".side-panel > .panel-tabs").boundingBox(),
+    await page.locator(".side-panel").boundingBox(),
+  ];
+  expect(row!.x + row!.width).toBe(side!.x + side!.width);
+  await expect(page.locator(".side-panel > .panel-tabs")).toHaveCSS("border-bottom-width", "1px");
+  await page.locator(".terminal-output textarea").focus();
+  await page.keyboard.type("ls");
+  await page.keyboard.press("Enter");
+  // Another tab in front keeps the shell: the Terminal tab waits beside it.
+  await b("Back to side panel").click();
+  await b("Files").click();
+  await expect(term).toBeHidden();
+  await page.locator(".panel-tab.idle").getByRole("button", { name: "Terminal", exact: true }).click();
+  await expect(term).toBeVisible();
+  expect(await page.evaluate(() => (window as any).terminalInput?.join(""))).toBe("ls\r");
+  // Its × closes the shell; the bottom terminal pane is never used in Claude's layout.
+  await b("Close Terminal").click();
+  await expect(page.locator(".terminal-pane")).toHaveCount(0);
+});

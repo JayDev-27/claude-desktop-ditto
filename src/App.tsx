@@ -748,7 +748,7 @@ export function App({
     [contextReport, setContextReport] = useState<ContextReport | null>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
     [sidebar, setSidebar] = useState(!windowSession && !narrowWindow()),
-    [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | "tasks" | null>(null),
+    [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | "tasks" | "terminal" | null>(null),
     // Claude Code's session details column, opened from its list button; remembered.
     [details, setDetails] = useState(() => localStorage.getItem("sessionDetails") === "1"),
     // A file the side panel opens with, and a key that reopens it on the same tab.
@@ -827,6 +827,8 @@ export function App({
     [instructions, setInstructions] = useState<string | null>(null),
     [initialInstructions, setInitialInstructions] = useState<string | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
+  // Whether Code uses Claude's layout, for handlers set up before it is known.
+  const claudeCodeRef = useRef(false);
   /** The next new chat is incognito (Chat mode only). */
   const [incognito, setIncognito] = useState(false);
   const [projectPicker, setProjectPicker] = useState<DOMRect | null>(null);
@@ -1068,7 +1070,9 @@ export function App({
       const w = window as unknown as { dittoRunQueue?: string[] };
       if (!document.querySelector(".terminal-pane")) (w.dittoRunQueue ??= []).push(cmd);
       else window.dispatchEvent(new CustomEvent("ditto:terminal-run", { detail: cmd }));
-      setTerminalOpen(true);
+      // Claude Code runs it in the side panel's Terminal tab.
+      if (claudeCodeRef.current) setInspector("terminal");
+      else setTerminalOpen(true);
     };
     window.addEventListener("ditto:run", onRun);
     return () => window.removeEventListener("ditto:run", onRun);
@@ -3720,7 +3724,8 @@ export function App({
       } else if (engine !== "direct" && el) (v === "model-menu" ? modelMenu : effortMenu)(anchorAbove(el));
       else if (v === "model-menu") chooseModel();
     } else if (v === "terminal") {
-      if (root) setTerminalOpen((b) => !b);
+      if (root && claudeCode) setInspector((x) => (x === "terminal" ? null : "terminal"));
+      else if (root) setTerminalOpen((b) => !b);
     } else if (v === "changes") setInspector((x) => (x === "diff" ? null : "diff"));
     else if (v === "browser") setInspector((x) => (x === "browser" ? null : "browser"));
     else if (v === "files") setInspector((x) => (x === "files" ? null : "files"));
@@ -4546,6 +4551,7 @@ export function App({
     };
   }, [page, s.root, instructions, instructionsFile, projectTick]);
   const claudeCode = code && s.settings.codeLayout === "claude";
+  claudeCodeRef.current = claudeCode;
   const latestUsage = thread?.messages
     .slice()
     .reverse()
@@ -7850,7 +7856,7 @@ export function App({
                 )}
               </div>
             )}
-            {terminalOpen && root && page === "home" && (
+            {terminalOpen && root && page === "home" && !claudeCode && (
               <Suspense fallback={<small>Opening terminal…</small>}>
                 <TerminalPanel root={root} close={() => setTerminalOpen(false)} />
               </Suspense>
@@ -8063,6 +8069,7 @@ export function App({
                   chooseProject={() => void addProject()}
                   openTerminal={async () => {
                     if (!root && !(await addProject())) return;
+                    if (claudeCode) return setInspector("terminal");
                     setTerminalOpen(true);
                     setInspector(null);
                   }}

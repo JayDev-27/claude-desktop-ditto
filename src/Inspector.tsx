@@ -2,6 +2,7 @@ import { keyLabel } from "./shortcuts";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { diffLines } from "diff";
 const BrowserPanel = lazy(() => import("./BrowserPanel").then((v) => ({ default: v.BrowserPanel })));
+const TerminalPanel = lazy(() => import("./TerminalPanel"));
 import {
   ArrowLeft,
   Terminal,
@@ -121,11 +122,15 @@ export function Inspector({
   claudeLayout: boolean;
   openTerminal: () => void;
   chooseProject: () => void;
-  initialTab: "home" | "files" | "browser" | "diff" | "tasks" | "simulator";
+  initialTab: "home" | "files" | "browser" | "diff" | "tasks" | "simulator" | "terminal";
   close: () => void;
   attach: (v: Attachment) => void;
 }) {
-  const [tab, setTab] = useState<"home" | "files" | "diff" | "browser" | "tasks" | "simulator">(initialTab),
+  const [tab, setTab] = useState<"home" | "files" | "diff" | "browser" | "tasks" | "simulator" | "terminal">(
+      initialTab,
+    ),
+    // Claude's terminal is a side panel tab that keeps its shell until you close the tab.
+    [terminalOn, setTerminalOn] = useState(initialTab === "terminal"),
     [branch, setBranch] = useState(""),
     [now, setNow] = useState(Date.now()),
     [list, setList] = useState<string[]>([]),
@@ -214,7 +219,7 @@ export function Inspector({
     setContent("");
     setError("");
     setList([]);
-    if (!root || tab === "home" || tab === "browser" || tab === "tasks") {
+    if (!root || tab === "home" || tab === "browser" || tab === "tasks" || tab === "terminal" || tab === "simulator") {
       setBusy(false);
       return;
     }
@@ -249,6 +254,10 @@ export function Inspector({
   }, [path, root]);
   const details = claudeLayout && part === "details",
     panelOnly = claudeLayout && part === "panel";
+  const closeTerminal = () => {
+    setTerminalOn(false);
+    if (tab === "terminal") setTab("home");
+  };
   const tabName =
     tab === "files"
       ? "Files"
@@ -258,7 +267,9 @@ export function Inspector({
           ? "Background tasks"
           : tab === "simulator"
             ? "iOS Simulator"
-            : "Changes";
+            : tab === "terminal"
+              ? "Terminal"
+              : "Changes";
   const tabIcon =
     tab === "files" ? (
       <Folder />
@@ -268,6 +279,8 @@ export function Inspector({
       <TasksIcon />
     ) : tab === "simulator" ? (
       <AppleMark />
+    ) : tab === "terminal" ? (
+      <Terminal />
     ) : (
       <ChangesIcon />
     );
@@ -287,11 +300,26 @@ export function Inspector({
         <div className="panel-title panel-tabs">
           {/* The browser's own tabs sit in this row, as in Claude. */}
           <span className="panel-tab-slot" ref={setTabSlot} hidden={tab !== "browser"} />
+          {terminalOn && tab !== "terminal" && (
+            <span className="panel-tab idle">
+              <button className="panel-tab-open" onClick={() => setTab("terminal")}>
+                <Terminal />
+                Terminal
+              </button>
+              <button className="panel-tab-close" aria-label="Close Terminal" onClick={closeTerminal}>
+                <X />
+              </button>
+            </span>
+          )}
           {tab !== "home" && tab !== "browser" && (
             <span className="panel-tab">
               {tabIcon}
               {tabName}
-              <button className="panel-tab-close" aria-label={"Close " + tabName} onClick={() => setTab("home")}>
+              <button
+                className="panel-tab-close"
+                aria-label={"Close " + tabName}
+                onClick={() => (tab === "terminal" ? closeTerminal() : setTab("home"))}
+              >
                 <X />
               </button>
             </span>
@@ -307,11 +335,16 @@ export function Inspector({
               <LayoutGrid />
             </IconButton>
           )}
-          {tab !== "home" && tab !== "browser" && tab !== "tasks" && tab !== "simulator" && root && (
-            <IconButton onClick={() => setRefresh((n) => n + 1)} label="Refresh project">
-              <RefreshCw />
-            </IconButton>
-          )}
+          {tab !== "home" &&
+            tab !== "browser" &&
+            tab !== "tasks" &&
+            tab !== "simulator" &&
+            tab !== "terminal" &&
+            root && (
+              <IconButton onClick={() => setRefresh((n) => n + 1)} label="Refresh project">
+                <RefreshCw />
+              </IconButton>
+            )}
           <IconButton onClick={close} label="Close project panel">
             <X />
           </IconButton>
@@ -324,11 +357,16 @@ export function Inspector({
             </IconButton>
           )}
           <b>{claudeLayout ? (tab === "home" ? "Open in side panel" : tabName) : "Project"}</b>
-          {tab !== "home" && tab !== "browser" && tab !== "tasks" && tab !== "simulator" && root && (
-            <IconButton onClick={() => setRefresh((n) => n + 1)} label="Refresh project">
-              <RefreshCw />
-            </IconButton>
-          )}
+          {tab !== "home" &&
+            tab !== "browser" &&
+            tab !== "tasks" &&
+            tab !== "simulator" &&
+            tab !== "terminal" &&
+            root && (
+              <IconButton onClick={() => setRefresh((n) => n + 1)} label="Refresh project">
+                <RefreshCw />
+              </IconButton>
+            )}
           <IconButton onClick={close} label="Close project panel">
             <X />
           </IconButton>
@@ -617,7 +655,14 @@ export function Inspector({
             Files
             <kbd aria-hidden="true">{keyLabel("⇧⌘F")}</kbd>
           </button>
-          <button onClick={openTerminal}>
+          <button
+            onClick={() => {
+              if (panelOnly && root) {
+                setTerminalOn(true);
+                setTab("terminal");
+              } else openTerminal();
+            }}
+          >
             <Terminal />
             Terminal
             <kbd aria-hidden="true">{keyLabel("⌘J")}</kbd>
@@ -669,6 +714,11 @@ export function Inspector({
         </div>
       )}
       {simulator && <SimulatorPanel visible={tab === "simulator"} notify={notify} />}
+      {panelOnly && terminalOn && root && (
+        <Suspense fallback={<small>Opening terminal…</small>}>
+          <TerminalPanel docked root={root} visible={tab === "terminal"} close={closeTerminal} />
+        </Suspense>
+      )}
       {claudeLayout && (
         <Suspense fallback={<small>Opening browser…</small>}>
           <BrowserPanel visible={tab === "browser"} root={root} tabSlot={panelOnly ? tabSlot : undefined} />
@@ -1025,8 +1075,9 @@ function AppleMark() {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M12 7.5c-1.2-1-2.4-1.3-3.6-1.1C6 6.8 4.5 9 4.5 12c0 3.6 2.4 8 4.6 8 1 0 1.6-.6 2.9-.6s1.9.6 2.9.6c2.2 0 4.6-4.4 4.6-8 0-3-1.5-5.2-3.9-5.6-1.2-.2-2.4.1-3.6 1.1Z" />
-      <path d="M12 7.5c0-2 1.2-3.6 3-4" />
+      {/* An apple with its bite on the right and a leaf above, like Claude's mark. */}
+      <path d="M12.1 7.6c-.9-.6-1.9-1-3-1C6.4 6.6 4.6 9 4.6 12.2c0 3.7 2.3 8.3 4.5 8.3.9 0 1.6-.6 2.9-.6s2 .6 2.9.6c1.6 0 3.1-2.3 3.9-4.8-1.6-.6-2.7-2.1-2.7-3.9 0-1.5.8-2.8 2-3.5-.8-1.1-2.1-1.7-3.4-1.7-1.3 0-2.6.4-3.6 1Z" />
+      <path d="M12.3 6.1c0-1.9 1.3-3.4 3.1-3.6.1 1.9-1.2 3.5-3.1 3.6Z" />
     </svg>
   );
 }

@@ -7,7 +7,43 @@ import { TerminalSquare, X } from "lucide-react";
 import { native } from "./bridge";
 import { leaf, uid } from "./model";
 import { IconButton } from "./UI";
-export default function TerminalPanel({ root, close }: { root: string; close: () => void }) {
+/** Claude's terminal colours: white text on near black, in SF Mono. */
+export const claudeTerminalTheme = {
+  background: "#0c0c0c",
+  foreground: "#f2f2f2",
+  cursor: "#f2f2f2",
+  cursorAccent: "#0c0c0c",
+  selectionBackground: "#ffffff33",
+  black: "#1c1c1c",
+  red: "#ff7b72",
+  green: "#7ee787",
+  yellow: "#e3b341",
+  blue: "#79c0ff",
+  magenta: "#d2a8ff",
+  cyan: "#76e3ea",
+  white: "#e6e6e6",
+  brightBlack: "#8b8b8b",
+  brightRed: "#ffa198",
+  brightGreen: "#56d364",
+  brightYellow: "#f0c75e",
+  brightBlue: "#a5d6ff",
+  brightMagenta: "#e2c5ff",
+  brightCyan: "#b3f0ff",
+  brightWhite: "#ffffff",
+};
+export default function TerminalPanel({
+  root,
+  close,
+  docked = false,
+  visible = true,
+}: {
+  root: string;
+  close: () => void;
+  /** In Claude Code's side panel: a tab of its own, no title row or resize bar. */
+  docked?: boolean;
+  /** A docked terminal keeps its shell while another tab is in front. */
+  visible?: boolean;
+}) {
   const view = useRef<HTMLDivElement>(null),
     [error, setError] = useState(""),
     // Drag the top edge up or down to resize, like Claude's terminal pane.
@@ -19,10 +55,12 @@ export default function TerminalPanel({ root, close }: { root: string; close: ()
     const id = uid(),
       channel = new Channel<{ bytes?: number[]; exit?: number }>(),
       term = new Terminal({
-        fontFamily: "Menlo, monospace",
-        fontSize: 12,
-        cursorBlink: true,
-        theme: { background: "#1c1b1a", foreground: "#e7e3df" },
+        fontFamily: '"SF Mono", ui-monospace, Menlo, Consolas, monospace',
+        fontSize: docked ? 13 : 12.5,
+        lineHeight: 1.2,
+        cursorBlink: false,
+        cursorStyle: "block",
+        theme: claudeTerminalTheme,
       }),
       fit = new FitAddon();
     term.loadAddon(fit);
@@ -88,7 +126,15 @@ export default function TerminalPanel({ root, close }: { root: string; close: ()
       term.dispose();
       if (started) native("close_terminal", { id }).catch(() => {});
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root]);
+  if (docked)
+    return (
+      <section className="terminal-pane docked" hidden={!visible} aria-label="Terminal">
+        {error && <small className="notice">{error}</small>}
+        <div ref={view} className="terminal-output" />
+      </section>
+    );
   return (
     <section className="terminal-pane" style={{ height }}>
       <div
