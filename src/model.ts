@@ -82,6 +82,8 @@ export type Message = {
   model?: string;
   provider?: string;
   reasoning?: string;
+  /** Pinned from Claude Code's reply actions; listed under Pinned in the side panel. */
+  pinned?: boolean;
   /** Thumbs up or down on a reply, with an optional note. Kept on this Mac. */
   feedback?: "up" | "down";
   feedbackNote?: string;

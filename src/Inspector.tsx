@@ -27,6 +27,7 @@ import {
   Target,
   ChevronRight,
   Laptop,
+  Pin,
 } from "lucide-react";
 import { TodoList, type Todo } from "./ClaudeCode";
 import { GitBar } from "./GitBar";
@@ -40,6 +41,7 @@ export function Inspector({
   attach,
   claudeLayout,
   outputs,
+  pinned,
   openTerminal,
   chooseProject,
   initialTab,
@@ -97,6 +99,8 @@ export function Inspector({
   todos?: Todo[];
   /** Connector names and a way to manage them, for the Connectors card. */
   connectors?: { names: string[]; manage: () => void };
+  /** Replies pinned from their actions; each scrolls to its message. */
+  pinned?: { id: string; text: string; open: () => void }[];
   /** Files the session wrote, for Claude Code's Outputs section. */
   outputs?: string[];
   /** Rail cards turned off by right-clicking a card header. */
@@ -133,6 +137,7 @@ export function Inspector({
     ["tasks", "Tasks"],
     ["connectors", "Connectors"],
     ["outputs", "Outputs"],
+    ["pinned", "Pinned"],
     ["environment", "Environment"],
   ];
   const shows = (id: string) => !hiddenCards.includes(id);
@@ -400,6 +405,17 @@ export function Inspector({
               )}
             </div>
           )}
+          {claudeLayout && pinned?.length && shows("pinned") ? (
+            <div className="session-card" data-card="pinned" aria-label="Pinned">
+              <span className="card-title">Pinned</span>
+              {pinned.map((v) => (
+                <button key={v.id} className="env-row env-link" title={v.text} onClick={v.open}>
+                  <Pin />
+                  <span className="env-text">{v.text || "Reply"}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
           {claudeLayout && root && outputs?.length && shows("outputs") ? (
             <div className="session-card" data-card="outputs" aria-label="Outputs">
               <span className="card-title">Outputs</span>

@@ -87,6 +87,7 @@ import {
   PawPrint,
   Smartphone,
   Pin,
+  Split,
   Star,
   StarOff,
   Plug,
@@ -521,6 +522,38 @@ function stampNew(prev: Store, next: Store): Store {
   return changed ? { ...next, threads } : next;
 }
 /** "3:42 PM" today, "Yesterday 3:42 PM", or "Dec 5, 3:42 PM". */
+/** Claude Code's relative time under a reply: "just now", "5 minutes ago", "3 days ago". */
+function timeAgo(at: number, now = Date.now()) {
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  const unit = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"} ago`;
+  if (s < 60) return "just now";
+  if (s < 3600) return unit(Math.floor(s / 60), "minute");
+  if (s < 86400) return unit(Math.floor(s / 3600), "hour");
+  if (s < 30 * 86400) return unit(Math.floor(s / 86400), "day");
+  if (s < 365 * 86400) return unit(Math.floor(s / (30 * 86400)), "month");
+  return unit(Math.floor(s / (365 * 86400)), "year");
+}
+/** Claude Code's "ask about this" mark: a speech bubble with a magnifier. */
+function AskAboutIcon() {
+  return (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M11 20.5a8.5 8.5 0 1 1 8.3-10.4" />
+      <path d="M2.5 21.5 4 17" />
+      <circle cx="17" cy="16" r="3.5" />
+      <path d="m19.6 18.6 2.4 2.4" />
+    </svg>
+  );
+}
 function messageTime(at: number, now = new Date()) {
   const d = new Date(at);
   const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -3691,7 +3724,8 @@ export function App({
     t.title +
     "\n\n" +
     t.messages.map((m) => "## " + (m.role === "user" ? "You" : "Claude") + "\n\n" + m.content).join("\n\n");
-  const forkThread = (t: Thread) => {
+  /** Copies a session into a new one; from a message, only up to and including it (Claude Code's Fork from here). */
+  const forkThread = (t: Thread, upTo?: number) => {
     const copy: Thread = {
       ...t,
       id: uid(),
@@ -3700,7 +3734,7 @@ export function App({
       pinned: false,
       unread: false,
       harnessSession: undefined,
-      messages: t.messages.map((m) => ({ ...m, id: uid() })),
+      messages: t.messages.slice(0, upTo === undefined ? undefined : upTo + 1).map((m) => ({ ...m, id: uid() })),
     };
     update((a) => ({ ...a, threads: [copy, ...a.threads] }));
     go(copy);
@@ -6879,7 +6913,48 @@ export function App({
                                     >
                                       <Copy />
                                     </IconButton>
-                                    {m.role === "assistant" && !!m.content && (
+                                    {m.role === "assistant" && !!m.content && claudeCode && (
+                                      // Claude Code's row: copy, fork, pin, read aloud, ask in side chat, then the time.
+                                      <>
+                                        <IconButton label="Fork from here" onClick={() => forkThread(thread, i)}>
+                                          <Split className="fork-icon" />
+                                        </IconButton>
+                                        <IconButton
+                                          label={m.pinned ? "Unpin message" : "Pin message"}
+                                          active={!!m.pinned}
+                                          onClick={() =>
+                                            modifyThread(thread.id, (v) => ({
+                                              ...v,
+                                              messages: v.messages.map((x) =>
+                                                x.id === m.id ? { ...x, pinned: !x.pinned } : x,
+                                              ),
+                                            }))
+                                          }
+                                        >
+                                          {m.pinned ? <PinOff /> : <Pin />}
+                                        </IconButton>
+                                        <IconButton
+                                          label={reading === m.id ? "Stop reading" : "Read aloud"}
+                                          active={reading === m.id}
+                                          onClick={() => readAloud(m.id, m.content)}
+                                        >
+                                          {reading === m.id ? <Square /> : <Volume2 />}
+                                        </IconButton>
+                                        <IconButton
+                                          label="Ask about this in side chat"
+                                          onClick={() => {
+                                            const quote = m.content.replace(/\s+/g, " ").trim();
+                                            setDraft(
+                                              `/btw About “${quote.slice(0, 60)}${quote.length > 60 ? "…" : ""}”: `,
+                                            );
+                                            focusDraft();
+                                          }}
+                                        >
+                                          <AskAboutIcon />
+                                        </IconButton>
+                                      </>
+                                    )}
+                                    {m.role === "assistant" && !!m.content && !claudeCode && (
                                       <>
                                         <IconButton
                                           label={reading === m.id ? "Stop reading" : "Read aloud"}
@@ -6997,7 +7072,7 @@ export function App({
                                         dateTime={new Date(m.at).toISOString()}
                                         title={new Date(m.at).toLocaleString()}
                                       >
-                                        {messageTime(m.at)}
+                                        {claudeCode && m.role === "assistant" ? timeAgo(m.at) : messageTime(m.at)}
                                       </time>
                                     )}
                                   </div>
@@ -7752,6 +7827,20 @@ export function App({
               }
               todos={thread?.messages.filter((m) => m.todos?.length).at(-1)?.todos}
               outputs={sessionOutputs(thread, root)}
+              pinned={thread?.messages
+                .filter((m) => m.pinned)
+                .map((m) => ({
+                  id: m.id,
+                  text: m.content
+                    .replace(/[#*_`>]/g, "")
+                    .trim()
+                    .split("\n")[0]
+                    .slice(0, 80),
+                  open: () =>
+                    document
+                      .querySelector(`[data-mid="${m.id}"]`)
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                }))}
               connectors={{ names: s.servers.map((v) => v.name), manage: () => openPlugins("servers") }}
               hiddenCards={s.settings.hiddenCards}
               setHiddenCards={(hiddenCards) => patch({ hiddenCards })}

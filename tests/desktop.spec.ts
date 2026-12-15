@@ -5296,6 +5296,33 @@ test("a Code turn that edits files ends with Claude Code's Changed files card", 
   // Undo asks first, like Restore code.
   await card.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("dialog", { name: "Restore code?" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Claude Code's reply row: copy, fork, pin, read aloud, ask in side chat and "just now".
+  const reply = page.locator(".message.assistant").last();
+  await reply.hover();
+  await expect(reply.locator(".msg-time")).toHaveText("just now");
+  await expect(reply.getByRole("button", { name: "Give positive feedback" })).toHaveCount(0);
+  await reply.getByRole("button", { name: "Ask about this in side chat" }).click();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(/^\/btw About “Run this:/);
+  await reply.getByRole("button", { name: "Pin message" }).click();
+  await expect(reply.getByRole("button", { name: "Unpin message" })).toBeVisible();
+  // The panel is still open on Changes from View changes.
+  await b("Back to side panel").click();
+  await expect(page.getByLabel("Pinned").getByRole("button", { name: /Run this:/ })).toBeVisible();
+  await reply.hover();
+  await reply.getByRole("button", { name: "Fork from here" }).click();
+  await expect(page.getByText("What is the test command? (fork)").first()).toBeVisible();
+  // The fork keeps the conversation up to and including that reply.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        JSON.parse(localStorage.getItem("workspace") || "{}")
+          .threads?.find((t: any) => t.title.endsWith("(fork)"))
+          ?.messages.at(-1)
+          ?.content.startsWith("Run this:"),
+      ),
+    )
+    .toBe(true);
 });
 
 test("Output style and Fast mode in Code settings go to Claude Code turns", async ({ page }) => {

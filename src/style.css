@@ -12633,3 +12633,37 @@ button.duo-activity:hover {
   font-family: inherit;
   font-size: 13px;
 }
+.inspector.claude [data-card="pinned"] {
+  order: 6;
+}
+.inspector.claude .env-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Claude Code's reply row: small icons on the left, then "3 days ago". */
+.claude-code .message.assistant .msg-actions {
+  gap: 0;
+}
+.claude-code .message.assistant .msg-actions .iconbutton {
+  width: 26px;
+  height: 26px;
+}
+.claude-code .message.assistant .msg-actions .iconbutton svg {
+  width: 15px;
+  height: 15px;
+}
+.claude-code .message.assistant .msg-actions .msg-time {
+  font-size: 12px;
+  margin-left: 4px;
+}
+.claude-code .message.assistant .msg-actions.latest .msg-mark {
+  display: none;
+}
+.claude-code .message.assistant .msg-actions.latest {
+  margin-left: -6px;
+}
+.claude-code .msg-actions .fork-icon {
+  transform: rotate(90deg);
+}
