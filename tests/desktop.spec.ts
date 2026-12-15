@@ -6087,3 +6087,14 @@ test("Desktop app settings open like Claude's: the version first, Run on startup
     /selected/,
   );
 });
+
+test("The account menu's rows sit about 28px apart with 17px icons, like Claude's", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Account menu" }).click();
+  const items = page.getByRole("menu", { name: "Account" }).getByRole("menuitem");
+  await expect.poll(async () => (await items.nth(0).boundingBox())?.height).toBe(28);
+  const a = (await items.nth(0).boundingBox())!;
+  const b = (await items.nth(1).boundingBox())!;
+  expect(Math.round(b.y - a.y)).toBe(28);
+  await expect(items.nth(0).locator(".menu-icon svg")).toHaveCSS("width", "17px");
+});

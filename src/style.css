@@ -14597,3 +14597,15 @@ button.plugin-sheet-on[aria-expanded="true"] {
 .settings-version {
   font-variant-numeric: tabular-nums;
 }
+/* Claude's account menu: rows about 28px apart, with 17px icons drawn a little
+   bolder than the rest of the menus. */
+.menu[aria-label="Account"] [role^="menuitem"] {
+  min-height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.menu[aria-label="Account"] [role^="menuitem"] > .menu-icon svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.8;
+}
