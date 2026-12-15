@@ -12778,3 +12778,20 @@ button.duo-activity:hover {
 .context-popover-parts li.free > i {
   background: color-mix(in srgb, var(--text) 30%, transparent);
 }
+/* Claude Code's "What's new" link, blue text beside the side-panel button. */
+header .whats-new {
+  margin-left: auto;
+  padding: 4px 6px;
+  background: none;
+  border: 0;
+  color: #5b9cf5;
+  font-size: 13px;
+  -webkit-app-region: no-drag;
+}
+header .whats-new:hover {
+  background: var(--hover);
+  border-radius: 6px;
+}
+header .whats-new + .icon-button {
+  margin-left: 2px;
+}

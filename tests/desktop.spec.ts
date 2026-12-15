@@ -4629,6 +4629,20 @@ test("A narrow window tucks the sidebar away and widening brings it back, like C
   await page.setViewportSize({ width: 1200, height: 780 });
   await expect(page.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
 });
+test("Claude Code's new session header links to What's new", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  const link = page.locator("header").getByRole("button", { name: "What's new", exact: true });
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).links?.at(-1)?.url))
+    .toBe("https://github.com/JayDev-27/claude-desktop-ditto/releases/latest");
+  // Chat's home has no such link.
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(page.locator("header").getByRole("button", { name: "What's new", exact: true })).toHaveCount(0);
+});
+
 test("Claude's menu bar items (⌘N, ⌘K, ⌘B, ⌘, ⌘/, Go and New Cowork Task) do what they say", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();

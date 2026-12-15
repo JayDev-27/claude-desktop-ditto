@@ -6500,6 +6500,12 @@ export function App({
                 <Terminal />
               </IconButton>
             )}
+            {claudeCode && !thread && page === "home" && (
+              // Claude Code's new-session header links to what changed in the latest release.
+              <button className="whats-new" onClick={() => openWeb(DITTO_REPO + "/releases/latest")}>
+                What's new
+              </button>
+            )}
             {page === "home" && (claudeCode || root) && mode !== "chat" && (
               <IconButton
                 label={claudeCode ? "Open side panel" : "Inspect project"}
