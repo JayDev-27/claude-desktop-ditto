@@ -178,7 +178,7 @@ export function History({
             >
               <strong>{t.title}</strong>
               <small>
-                {t.mode === "code" ? "Code" : t.mode === "cowork" ? "Cowork" : "Chat"} · Last message {ago(t.at)}
+                {t.mode === "code" ? "Code" : "Chat"} · Last message {ago(t.at)}
               </small>
             </button>
           </div>

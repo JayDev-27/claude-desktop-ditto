@@ -938,10 +938,9 @@ const MENU_KEYS: [(&str, &str, &str); 7] = [
 ];
 
 /// Where each item sits in Claude's menu bar: File, View, Go, Help, or the app menu.
-/// Items without a key (Cowork, Chat, Code …) are listed here too.
-const MENU_PLACES: [(&str, &str); 14] = [
+/// Items without a key (Chat, Code …) are listed here too.
+const MENU_PLACES: [(&str, &str); 13] = [
     ("new", "File"),
-    ("new-cowork", "File"),
     ("project", "File"),
     ("close-session", "File"),
     ("sidebar", "View"),
@@ -958,7 +957,6 @@ const MENU_PLACES: [(&str, &str); 14] = [
 
 fn menu_label(id: &str) -> &'static str {
     match id {
-        "new-cowork" => "New Cowork Task…",
         "changes" => "Toggle Changes",
         "terminal" => "Toggle Terminal",
         "go-chat" => "Chat",

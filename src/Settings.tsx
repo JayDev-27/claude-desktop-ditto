@@ -267,7 +267,7 @@ export function Settings({
               <HarnessSetup />
               <div className="harness-picker">
                 <strong>Coding harness</strong>
-                <small>Code sessions run on this agent. Cowork always uses Claude Code.</small>
+                <small>Code sessions run on this agent.</small>
                 <div className="form" role="radiogroup" aria-label="Coding harness">
                   {(
                     [

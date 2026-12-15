@@ -39,7 +39,7 @@ export const petRows: Record<PetState, { row: number; frames: number; ms: number
 const oneShot: PetState[] = ["jumping", "waving"];
 /**
  * Map the workspace status to an animation. While working, the pet types on a
- * laptop in Code and cooks in Chat and Cowork; it reads when a turn finishes.
+ * laptop in Code and cooks in Chat; it reads when a turn finishes.
  */
 export const stateFor = (status: string, mode = "chat"): PetState =>
   (

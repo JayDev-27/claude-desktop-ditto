@@ -1,4 +1,4 @@
-export type Mode = "chat" | "code" | "cowork";
+export type Mode = "chat" | "code";
 export type Engine = "direct" | "codex" | "claude-codex" | "claude" | "opencode" | "deepseek" | "ditto";
 export type Page =
   "home" | "projects" | "project" | "artifacts" | "explore" | "scheduled" | "duo" | "plugins" | "archive";
@@ -458,6 +458,8 @@ export const memoriesIn = (text: string) =>
 export const guidance = (prefs: Settings) =>
   [
     prefs.instructions,
+    // Like Claude, what you do stays private in the sidebar and only shapes answers.
+    prefs.work ? "The user's work: " + prefs.work + "." : "",
     prefs.useMemory !== false && prefs.memory?.length
       ? "Things to remember about the user:\n" + prefs.memory.map((m) => "- " + m).join("\n")
       : "",
@@ -632,31 +634,23 @@ export function wireMessages(messages: Message[], provider?: string) {
 }
 
 /** A fresh greeting for each new session, varied by time of day like Claude Desktop. */
-export function greeting(mode: Mode, name: string, now = new Date(), pick = Math.random()) {
+export function greeting(name: string, now = new Date(), pick = Math.random()) {
   const n = name.trim();
   const h = now.getHours();
   const day = now.toLocaleDateString(undefined, { weekday: "long" });
   const part = h < 5 ? "night" : h < 12 ? "morning" : h < 17 ? "afternoon" : h < 22 ? "evening" : "night";
   const you = (a: string, b: string) => (n ? a.replace("{n}", n) : b);
-  const options =
-    mode === "cowork"
-      ? [
-          "What would you like to get done?",
-          you("Let's get to work, {n}", "Let's get to work"),
-          "What can we take off your plate?",
-          you("Ready when you are, {n}", "Ready when you are"),
-        ]
-      : [
-          part === "night"
-            ? you("Burning the midnight oil, {n}?", "Burning the midnight oil?")
-            : you(`Good ${part}, {n}`, `Good ${part}`),
-          you(`Happy ${day}, {n}`, `Happy ${day}`),
-          you("Back at it, {n}", "Back at it"),
-          you("{n} returns!", "Welcome back"),
-          part === "morning" ? "Coffee and Claude time?" : "What's on your mind?",
-          you("How can I help, {n}?", "How can I help you today?"),
-          "What shall we think through?",
-        ];
+  const options = [
+    part === "night"
+      ? you("Burning the midnight oil, {n}?", "Burning the midnight oil?")
+      : you(`Good ${part}, {n}`, `Good ${part}`),
+    you(`Happy ${day}, {n}`, `Happy ${day}`),
+    you("Back at it, {n}", "Back at it"),
+    you("{n} returns!", "Welcome back"),
+    part === "morning" ? "Coffee and Claude time?" : "What's on your mind?",
+    you("How can I help, {n}?", "How can I help you today?"),
+    "What shall we think through?",
+  ];
   return options[Math.floor(pick * options.length) % options.length];
 }
 

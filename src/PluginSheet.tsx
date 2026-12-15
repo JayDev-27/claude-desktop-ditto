@@ -243,8 +243,7 @@ export default function PluginSheet({
                 () => setTab("Developer"),
               )}
               <p className="plugin-sheet-note">
-                Connectors are shared across Ditto. Connecting or disconnecting one here does the same in Chat, Cowork
-                and Code.
+                Connectors are shared across Ditto. Connecting or disconnecting one here does the same in Chat and Code.
               </p>
               {shelf(
                 "most-used",

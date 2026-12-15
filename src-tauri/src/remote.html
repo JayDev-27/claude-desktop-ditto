@@ -194,7 +194,7 @@
                   (v) =>
                     '<button class="session" data-id="' + esc(v.id) + '"><strong>' + esc(v.title || "Untitled") + "</strong><small>" +
                     (v.approvals && v.approvals.length ? '<span class="badge">Needs you</span>' : "") +
-                    esc(v.busy ? "Working…" : v.mode === "code" ? "Code session" : v.mode === "cowork" ? "Cowork" : "Chat") +
+                    esc(v.busy ? "Working…" : v.mode === "code" ? "Code session" : "Chat") +
                     (v.host ? " · " + esc(v.host) : "") +
                     "</small></button>",
                 )

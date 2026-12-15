@@ -906,26 +906,6 @@ test("Claude Code works without signing in by using the selected provider", asyn
   expect(turn.inference).toBe("provider");
 });
 
-test("Cowork runs tasks on Claude Code and tracks progress and files", async ({ page }) => {
-  await workspace(page);
-  // Adding a folder to a chat starts Cowork, as Claude does.
-  await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Project or folder" }).click();
-  await page.getByRole("dialog", { name: "Project or folder" }).getByRole("button", { name: "Add folder" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Summarize documents" }).click();
-  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(/summary/);
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
-  const panel = page.getByRole("complementary", { name: "Task progress" });
-  await expect(panel.getByText("Writing summary.md")).toBeVisible();
-  await expect(panel.getByText("summary.md", { exact: true })).toBeVisible();
-  // A file it wrote opens from the panel, shown in Finder.
-  await panel.getByRole("button", { name: "summary.md" }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).revealed)).toMatchObject({ app: "finder" });
-  await expect(panel.getByText("kit")).toBeVisible();
-  expect(await page.evaluate(() => (window as any).agentTurn.engine)).toBe("claude");
-});
-
 test("plugins page lists Claude Code plugins and toggles them", async ({ page }) => {
   await workspace(page);
   await openWorkspacePage(page, "Plugins");
@@ -1526,8 +1506,14 @@ test("account menu opens from the sidebar and Account settings keep the profile"
   await page.getByRole("button", { name: "Close dialog" }).click();
   const button = page.getByRole("button", { name: "Account menu" });
   await expect(button).toContainText("Ada Lovelace");
-  await expect(button).toContainText("Researcher");
+  // Like Claude, what you do stays out of the sidebar and only shapes the model's answers.
+  await expect(button).not.toContainText("Researcher");
   await expect(button.locator(".user-avatar")).toHaveText("AL");
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).chats?.length ?? 0)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (window as any).chats.at(-1)[0])).toContain("The user's work: Researcher.");
   // The composer has no harness button; Code uses Claude Code by default.
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await expect(page.locator(".engine-picker")).toHaveCount(0);
@@ -1629,16 +1615,11 @@ test("a new chat starts with no project, and the picker searches, picks and adds
   await picker.getByRole("button", { name: "Add folder" }).click();
   await expect(picker).toHaveCount(0);
   await expect(page.locator(".composer-meta .project-button")).toContainText("workspace");
-  // As in Claude, a chat with a folder added is Cowork, and asks how much it may do alone.
-  await expect(page.locator(".app")).toHaveClass(/\bcowork\b/);
-  await expect(page.getByRole("button", { name: "Cowork", exact: true })).toHaveClass(/selected/);
-  await expect(page.getByRole("button", { name: /^Permission mode:/ })).toBeVisible();
-  // New starts a fresh Cowork task in the same folder, as Code does; Chat goes back to a plain chat
-  // with no project.
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Cowork", exact: true })).toHaveClass(/selected/);
-  await expect(page.locator(".composer-meta .project-button")).toContainText("workspace");
-  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  // Claude has no Cowork any more: a chat with a folder stays a chat.
+  await expect(page.locator(".app")).toHaveClass(/\bchat\b/);
+  await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveClass(/selected/);
+  await expect(page.getByRole("button", { name: "Cowork", exact: true })).toHaveCount(0);
+  // A new chat goes back to no project.
   await page.getByRole("button", { name: "New", exact: true }).click();
   await expect(page.getByRole("button", { name: "Project or folder" })).toBeVisible();
   await page.getByRole("button", { name: "Project or folder" }).click();
@@ -1880,7 +1861,7 @@ test("On its own login, Claude Code's /context breakdown and plan limits fill th
 test("a chat with a project folder sends the project's files to the model", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  // A project from the list keeps a plain chat that reads the folder; Add folder would start Cowork.
+  // A project from the list keeps a plain chat that reads the folder.
   await openWorkspacePage(page, "Projects");
   await page.getByRole("button", { name: "Open folder" }).click();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Improve the welcome text");
@@ -1895,7 +1876,7 @@ test("a chat with a project folder sends the project's files to the model", asyn
 test("a chat with a project stays out of Code's sidebar, so Code never opens Chat", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  // A project from the list keeps a plain chat that reads the folder; Add folder would start Cowork.
+  // A project from the list keeps a plain chat that reads the folder.
   await openWorkspacePage(page, "Projects");
   await page.getByRole("button", { name: "Open folder" }).click();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Polish the welcome page");
@@ -4649,7 +4630,7 @@ test("Claude Code's new session header links to What's new", async ({ page }) =>
   await expect(page.locator("header").getByRole("button", { name: "What's new", exact: true })).toHaveCount(0);
 });
 
-test("Claude's menu bar items (⌘N, ⌘K, ⌘B, ⌘, ⌘/, Go and New Cowork Task) do what they say", async ({ page }) => {
+test("Claude's menu bar items (⌘N, ⌘K, ⌘B, ⌘, ⌘/ and Go) do what they say", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   const menu = (id: string) => page.evaluate((v) => (window as any).fire("menu-action", { id: v, to: "main" }), id);
@@ -4672,15 +4653,13 @@ test("Claude's menu bar items (⌘N, ⌘K, ⌘B, ⌘, ⌘/, Go and New Cowork Ta
   await menu("new");
   await expect(page.getByText("Here is the greeting.")).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("");
-  // Claude's Go menu switches places, and File → New Cowork Task starts Cowork in a folder.
+  // Claude's Go menu switches places.
   await menu("go-code");
   await expect(page.getByRole("button", { name: "Code", exact: true })).toHaveClass(/selected/);
   await menu("go-chat");
   await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveClass(/selected/);
   await menu("go-projects");
   await expect(page.getByRole("heading", { name: "Projects" }).first()).toBeVisible();
-  await menu("new-cowork");
-  await expect(page.getByRole("button", { name: "Cowork", exact: true })).toHaveClass(/selected/);
 });
 test("An artifact opened from its chat sits beside the chat, like Claude's", async ({ page }) => {
   await page.addInitScript(() => {

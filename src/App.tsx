@@ -42,7 +42,6 @@ import remarkGfm from "remark-gfm";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  BriefcaseBusiness,
   Archive,
   ArrowDownToLine,
   ArrowUp,
@@ -1113,7 +1112,6 @@ export function App({
   // opening one from Code never drops you into a Chat (chats can have folders too).
   const sections = s.sections ?? [];
   const inSection = (t: Thread) => !!t.section && sections.some((v) => v.id === t.section);
-  // Chat's sidebar lists Cowork tasks too, since Cowork is a chat with a folder.
   const modeRecent = recent.filter((t) => (s.mode === "code" ? t.mode === "code" : t.mode !== "code")),
     sidebarRecent = modeRecent.filter((t) => !t.done && !inSection(t)),
     doneRecent = modeRecent.filter((t) => t.done);
@@ -1132,8 +1130,7 @@ export function App({
         .map((c) => c.id),
     ) ?? [],
   );
-  const engine: Engine =
-    mode === "chat" ? "direct" : mode === "cowork" ? "claude" : (thread?.engine ?? s.settings.engine);
+  const engine: Engine = mode === "chat" ? "direct" : (thread?.engine ?? s.settings.engine);
   // Which harness CLIs are installed, for the model menu's empty state.
   useEffect(() => {
     if (!desktop || mode === "chat") return;
@@ -1158,7 +1155,7 @@ export function App({
         .catch(() => {});
   }, []);
   const hello = useMemo(
-    () => greeting(mode, s.settings.displayName || systemName),
+    () => greeting(s.settings.displayName || systemName),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mode, s.active, s.settings.displayName, systemName, fresh],
   );
@@ -1640,15 +1637,14 @@ export function App({
     setReview(null);
     setIncognito(false);
     update((a) => {
-      // New stays in the place you're in: Chat, Cowork or Code.
+      // New stays in the place you're in: Chat or Code.
       const next = m ?? a.mode;
       return {
         ...a,
         threads: a.threads.filter((t) => !t.incognito),
         mode: next,
         active: null,
-        // A new chat starts with no project, like Claude; Code and Cowork keep
-        // the last folder.
+        // A new chat starts with no project, like Claude; Code keeps the last folder.
         root: folder ?? (next === "chat" ? "" : a.root || a.projects[a.projects.length - 1] || ""),
         projects:
           folder && a.projects.includes(folder)
@@ -1758,7 +1754,7 @@ export function App({
   };
   const [dragging, setDragging] = useState(false);
   const setMode = (m: Mode) => {
-    // Like Claude Desktop, Chat / Cowork / Code are separate places: switching
+    // Like Claude Desktop, Chat and Code are separate places: switching
     // opens that mode's new-session page and never converts the open session.
     const open = ref.current.threads.find((t) => t.id === ref.current.active);
     if (open && open.mode !== m) return newChat(m);
@@ -1911,8 +1907,7 @@ export function App({
       }));
     };
     try {
-      const selectedEngine =
-        t.mode === "chat" ? "direct" : t.mode === "cowork" ? "claude" : (t.engine ?? a.settings.engine);
+      const selectedEngine = t.mode === "chat" ? "direct" : (t.engine ?? a.settings.engine);
       if (selectedEngine !== "direct") {
         const native_ = selectedEngine === "claude";
         const account =
@@ -3691,8 +3686,7 @@ export function App({
     if (v === "settings") settings();
     else if (v === "new") newChat();
     else if (v === "search") nav("search");
-    // Claude's menu bar: File → New Cowork Task, and Go → Chat, Code and Projects.
-    else if (v === "new-cowork") void addProject("cowork");
+    // Claude's menu bar: Go → Chat, Code and Projects.
     else if (v === "go-chat") setMode("chat");
     else if (v === "go-code") setMode("code");
     else if (v === "go-projects") nav("projects");
@@ -5175,14 +5169,11 @@ export function App({
               className="title-modes"
               role="group"
               aria-label="Mode"
-              style={{ "--at": code ? 2 : mode === "cowork" ? 1 : 0 } as React.CSSProperties}
+              style={{ "--at": code ? 1 : 0 } as React.CSSProperties}
             >
-              {/* Claude's three places: Chat, Cowork (tasks in a folder) and Code. */}
-              <IconButton label="Chat" active={mode === "chat"} onClick={() => setMode("chat")}>
+              {/* Claude's two places: Chat and Code. */}
+              <IconButton label="Chat" active={!code} onClick={() => setMode("chat")}>
                 <ChatBubbleIcon />
-              </IconButton>
-              <IconButton label="Cowork" active={mode === "cowork"} onClick={() => setMode("cowork")}>
-                <CoworkIcon />
               </IconButton>
               <IconButton label="Code" active={code} onClick={() => setMode("code")}>
                 <Code2 />
@@ -5208,10 +5199,10 @@ export function App({
         onClick={(e) => (menu?.label === "Account" ? setMenu(null) : openAccountMenu(e.currentTarget))}
       >
         <Avatar name={profileName} src={s.settings.avatar} size={22} />
-        {/* One line, like Claude's "Jatin · Pro". */}
+        {/* One line, like Claude's "Jatin · Pro": your plan, never what you do. */}
         <span>
           {profileName || "Set up your profile"}
-          <small>{s.settings.work || (accountInference && plan) || "Ditto"}</small>
+          <small>{(accountInference && plan) || "Ditto"}</small>
         </span>
         <ChevronDown />
       </button>
@@ -5243,7 +5234,7 @@ export function App({
         <Avatar name={profileName} src={s.settings.avatar} size={22} />
         <span>
           {profileName || "Set up your profile"}
-          <small>{s.settings.work || "Ditto"}</small>
+          <small>{(accountInference && plan) || "Ditto"}</small>
         </span>
       </button>
       <IconButton
@@ -5654,9 +5645,7 @@ export function App({
                     ? "Type / for commands"
                     : "Describe a task or ask a question"
                   : "Do anything"
-                : mode === "cowork"
-                  ? "Describe a task or choose a project…"
-                  : "How can I help you today?"
+                : "How can I help you today?"
           }
           value={draft}
           onChange={(e) => {
@@ -6040,11 +6029,6 @@ export function App({
                 <Folder />
                 {leaf(root)}
               </>
-            ) : mode === "cowork" ? (
-              <>
-                <Folder />
-                Choose a folder
-              </>
             ) : (
               "Project or folder"
             )}
@@ -6061,28 +6045,6 @@ export function App({
             >
               <span>{model ? modelLabel(model) : "Select model"}</span>
             </button>
-          )}
-          {mode === "cowork" && (
-            <>
-              <button
-                className="inline-model cowork-permission"
-                data-menu="permissions"
-                aria-haspopup="menu"
-                aria-label={"Permission mode: " + modeName(s.settings.permissionMode)}
-                onClick={(e) => permissionMenu(anchorAbove(e.currentTarget))}
-              >
-                <SlidersHorizontal />
-                <span>{modeName(s.settings.permissionMode)}</span>
-              </button>
-              <button
-                className="inline-model"
-                data-menu="model"
-                aria-haspopup="menu"
-                onClick={(e) => (engine !== "direct" ? modelMenu(anchorAbove(e.currentTarget)) : chooseModel())}
-              >
-                <span>{harnessModelLabel + (s.settings.effort ? " · " + effortName(s.settings.effort) : "")}</span>
-              </button>
-            </>
           )}
         </div>
       )}
@@ -6681,40 +6643,6 @@ export function App({
                           ))}
                         </div>
                       )}
-                    </div>
-                  )}
-                  {mode === "cowork" && (
-                    <div className="cowork-starters">
-                      {[
-                        [
-                          "Organize files",
-                          "Organize the files in this folder into a clear structure and tell me what you moved.",
-                        ],
-                        [
-                          "Summarize documents",
-                          "Read the documents in this folder and write a one-page summary of the key points as summary.md.",
-                        ],
-                        [
-                          "Build a spreadsheet",
-                          "Turn the notes in this folder into a CSV spreadsheet with sensible columns.",
-                        ],
-                        [
-                          "Draft a report",
-                          "Draft a report from the material in this folder. Ask me questions first if anything is unclear.",
-                        ],
-                      ].map(([title, prompt]) => (
-                        <button
-                          key={title}
-                          onClick={() => {
-                            setDraft(prompt);
-                            if (!root) setDialog("project");
-                            draftInput.current?.focus();
-                          }}
-                        >
-                          <BriefcaseBusiness />
-                          {title}
-                        </button>
-                      ))}
                     </div>
                   )}
                   {!code && library.length > 0 && (
@@ -7871,7 +7799,7 @@ export function App({
               }}
             />
           )}
-          {page === "home" && ((mode === "cowork" && thread) || ((root || claudeCode) && inspector)) && (
+          {page === "home" && (root || claudeCode) && inspector && (
             <Divider
               label="Resize side panel"
               value={panelWidth}
@@ -7884,75 +7812,6 @@ export function App({
                 patch({ panelWidth: v });
               }}
             />
-          )}
-          {mode === "cowork" && thread && page === "home" && (
-            <aside className="cowork-panel" aria-label="Task progress">
-              <section>
-                <h3>Progress</h3>
-                {(() => {
-                  const todos = thread.messages.filter((m) => m.todos?.length).at(-1)?.todos;
-                  return todos ? (
-                    <TodoList todos={todos} />
-                  ) : (
-                    <p className="muted">
-                      {busy ? "Claude is getting started…" : "Steps appear here as Claude plans the task."}
-                    </p>
-                  );
-                })()}
-              </section>
-              <section>
-                <h3>Files</h3>
-                {(() => {
-                  const touched = [
-                    ...new Set(
-                      thread.messages
-                        .flatMap((m) => m.activity ?? [])
-                        .filter((a) => /^(Write|Edit|MultiEdit|NotebookEdit) · /.test(a))
-                        .map((a) => a.split(" · ")[1]),
-                    ),
-                  ];
-                  return touched.length ? (
-                    touched.map((f) => (
-                      // Like Claude's Cowork, a file it made opens from here (shown in Finder).
-                      <button
-                        key={f}
-                        className="cowork-file"
-                        title={revealLabel}
-                        onClick={() =>
-                          native("reveal_path", {
-                            path:
-                              /^[a-zA-Z]:/.test(f) || f.startsWith("/") || f.startsWith("\\") || !thread.root
-                                ? f
-                                : thread.root.replace(/[\\/]$/, "") + "/" + f,
-                            app: "finder",
-                          }).catch((e) => notify(String(e)))
-                        }
-                      >
-                        <FileText size={13} />
-                        {f}
-                      </button>
-                    ))
-                  ) : (
-                    <p className="muted">Files Claude creates or edits are listed here.</p>
-                  );
-                })()}
-              </section>
-              <section>
-                <h3>Context</h3>
-                <div className="cowork-file">
-                  <Folder size={13} />
-                  {thread.root ? leaf(thread.root) : "Scratch folder"}
-                </div>
-                {catalog?.plugins
-                  .filter((v) => v.enabled)
-                  .map((v) => (
-                    <div key={v.id} className="cowork-file">
-                      <Plug size={13} />
-                      {v.name}
-                    </div>
-                  ))}
-              </section>
-            </aside>
           )}
           {art && artDocked && (
             <ArtifactView
@@ -8480,7 +8339,7 @@ export function App({
             <Mark size={44} />
             <strong>Ditto</strong>
             <small>Version {DITTO_VERSION}</small>
-            <p>A desktop workspace for chat, Cowork and Code that runs on your own models and harnesses.</p>
+            <p>A desktop workspace for chat and Code that runs on your own models and harnesses.</p>
             <div className="actions">
               <button type="button" onClick={() => openWeb(DITTO_REPO + "/releases")}>
                 Release notes
@@ -9108,9 +8967,7 @@ export function App({
           setOrder={(v) => patch({ projectOrder: v })}
           choose={(p) => {
             setProjectPicker(null);
-            // Cowork is a chat with a folder: without one it's a plain chat again.
-            const want = mode === "cowork" && !p ? "chat" : mode;
-            if (want !== mode || (thread && thread.root !== p)) newChat(want, p);
+            if (thread && thread.root !== p) newChat(mode, p);
             else update((a) => ({ ...a, root: p }));
           }}
           create={async (name) => {
@@ -9124,8 +8981,7 @@ export function App({
           }}
           addFolder={() => {
             setProjectPicker(null);
-            // Like Claude, adding a folder to a chat starts Cowork, which works in it.
-            void addProject(code ? undefined : "cowork");
+            void addProject();
           }}
           close={() => setProjectPicker(null)}
         />
@@ -9284,27 +9140,6 @@ function ListIcon() {
     <svg {...svgProps}>
       <path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10" />
       <path d="M5 6.5h.01M5 12h.01M5 17.5h.01" strokeWidth="2.4" />
-    </svg>
-  );
-}
-
-/** Claude's Cowork mark: a tray with a handle, for tasks done in a folder. */
-function CoworkIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M9 6.5V5.2c0-.7.5-1.2 1.2-1.2h3.6c.7 0 1.2.5 1.2 1.2v1.3" />
-      <rect x="3.5" y="6.5" width="17" height="13" rx="2.5" />
-      <path d="M3.5 12h5l1 1.6h5l1-1.6h5" />
     </svg>
   );
 }

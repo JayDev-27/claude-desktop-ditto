@@ -19,9 +19,13 @@ export async function loadStore(): Promise<Store> {
     const title = /^#\s+(.+)$/m.exec(content)?.[1].trim() || starterId.replace(/-/g, " ");
     return [{ id: "explore-draft-" + starterId, starterId, title, content, updated: 0 }];
   });
+  // Cowork was removed, as in Claude: its saved tasks open as chats.
+  const plain = (m: string) => (m === "cowork" ? "chat" : m) as Store["mode"];
   return {
     ...structuredClone(defaults),
     ...data,
+    mode: plain(data.mode ?? defaults.mode),
+    threads: (data.threads ?? []).map((t) => ({ ...t, mode: plain(t.mode) })),
     exploreDrafts: undefined,
     exploreVersions: drafts.length ? [...versions, ...drafts] : data.exploreVersions,
     settings: {

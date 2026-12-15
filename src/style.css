@@ -1866,9 +1866,6 @@ input[type="radio"] {
   align-items: center;
   padding: 3px;
 }
-.cowork .assistant .message-text {
-  font-family: var(--font-serif);
-}
 .code .sidebar .switcher button {
   font-size: 10px;
 }
@@ -1965,8 +1962,7 @@ body.resizing * {
   cursor: col-resize !important;
   user-select: none !important;
 }
-.work-area .inspector,
-.work-area .cowork-panel {
+.work-area .inspector {
   width: var(--panel-width, 320px);
 }
 .title-modes {
@@ -2812,7 +2808,7 @@ html.companion #root {
   color: var(--danger);
 }
 
-/* Claude Code harness: slash menu, tasks, permission cards and Cowork. */
+/* Claude Code harness: slash menu, tasks and permission cards. */
 .slash-menu {
   position: absolute;
   left: 0;
@@ -3056,75 +3052,6 @@ html.companion #root {
   white-space: nowrap;
   font-size: 12px;
 }
-.cowork-environment {
-  margin-bottom: 7px;
-}
-.cowork-starters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-  margin-top: 16px;
-  max-width: 660px;
-}
-.cowork-starters button {
-  gap: 6px;
-  padding: 7px 12px;
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.cowork-starters button:hover {
-  color: var(--text);
-}
-.cowork-starters svg {
-  width: 14px;
-  height: 14px;
-}
-.cowork-panel {
-  width: 272px;
-  flex: none;
-  border-left: 1px solid var(--line);
-  padding: 14px 14px 20px;
-  overflow-y: auto;
-  font-size: 13px;
-}
-.cowork-panel section + section {
-  margin-top: 18px;
-}
-.cowork-panel h3 {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  margin: 0 0 8px;
-}
-.cowork-panel .todo-list {
-  margin: 0;
-}
-.cowork-panel .muted {
-  font-size: 12.5px;
-  margin: 0;
-}
-.cowork-file {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  padding: 4px 0;
-  overflow-wrap: anywhere;
-}
-.cowork-file svg {
-  flex: none;
-  color: var(--muted);
-}
-button.cowork-file {
-  width: 100%;
-  justify-content: flex-start;
-  text-align: left;
-  padding: 4px 6px;
-  margin: 0 -6px;
-  font-size: inherit;
-}
 .command-list {
   display: flex;
   flex-direction: column;
@@ -3157,11 +3084,6 @@ button.cowork-file {
 .plugin-row h3 {
   font-size: 14px;
   margin: 0 0 2px;
-}
-@media (max-width: 950px) {
-  .cowork-panel {
-    display: none;
-  }
 }
 .claude-plugins .cards {
   margin-top: 16px;
@@ -14487,34 +14409,4 @@ svg.duet-icon .features {
 }
 .three-upcoming span:last-child {
   opacity: 0.55;
-}
-/* Three places fit in the sidebar's title row, like Claude's. */
-.title-row .title-modes .iconbutton {
-  width: 30px;
-}
-.title-row .title-modes::before {
-  width: 29px;
-  transform: translateX(calc(var(--at, 0) * 30px));
-}
-.cowork-permission {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: #d97757;
-}
-.cowork-permission svg {
-  width: 14px;
-  height: 14px;
-}
-/* Claude spaces its place icons about 24px apart, so Chat, Cowork and Code fit
-   even the narrowest sidebar. */
-.title-row .title-modes {
-  margin-left: 2px;
-}
-.title-row .title-modes .iconbutton {
-  width: 25px;
-}
-.title-row .title-modes::before {
-  width: 25px;
-  transform: translateX(calc(var(--at, 0) * 25px));
 }
