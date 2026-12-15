@@ -12951,3 +12951,8 @@ header .whats-new + .icon-button {
 .three-mosaic-caption strong {
   font-weight: 500;
 }
+/* Ditto Duet's pixel cat keeps its own colour, like Claude Duet's creature. */
+svg.duet-icon {
+  fill: var(--accent, #d97757);
+  stroke: none;
+}

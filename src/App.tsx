@@ -292,7 +292,7 @@ const chatNavItems = [
   ["projects", "Projects", ProjectsIcon],
   ["artifacts", "Your library", LibraryBig],
   ["scheduled", "Scheduled", Clock3],
-  ["duo", "Companion", PawPrint],
+  ["duo", "Ditto Duet", DuetIcon],
   ["explore", "Explore", ExploreIcon],
   ["plugins", "Plugins", PluginsIcon],
 ] as const;
@@ -576,6 +576,36 @@ function ChatSidebarIcon() {
     <svg {...svgProps}>
       <rect x="3" y="4" width="18" height="16" rx="2.5" />
       <path d="M9.5 4v16" />
+    </svg>
+  );
+}
+/** Like Claude Duet's pixel creature in the sidebar: Ditto's own pixel cat, in its accent colour. */
+function DuetIcon() {
+  // Rows of a 12 by 10 pixel cat: ears, head with two eyes, a body.
+  const cat = [
+    ".##......##.",
+    ".###....###.",
+    ".##########.",
+    "############",
+    "##.######.##",
+    "############",
+    ".##########.",
+    ".##########.",
+    "..########..",
+    "..##....##..",
+  ];
+  return (
+    <svg
+      className="duet-icon"
+      width="24"
+      height="24"
+      viewBox="-1 -2 14 14"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {cat.flatMap((row, y) =>
+        [...row].map((c, x) => (c === "#" ? <rect key={x + "-" + y} x={x} y={y} width="1" height="1" /> : null)),
+      )}
     </svg>
   );
 }
@@ -6076,8 +6106,8 @@ export function App({
           <IconButton label="Explore" onClick={() => nav("explore")}>
             <Compass />
           </IconButton>
-          <IconButton label={s.duo?.name ?? "Companion"} onClick={() => nav("duo")}>
-            <PawPrint />
+          <IconButton label="Ditto Duet" onClick={() => nav("duo")}>
+            <DuetIcon />
           </IconButton>
           <IconButton label="Plugins" onClick={() => nav("plugins")}>
             <LayoutGrid />

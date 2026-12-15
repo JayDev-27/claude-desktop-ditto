@@ -6,7 +6,7 @@ test("capture", async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Companion", exact: true }).click();
+  await page.getByRole("button", { name: "Ditto Duet", exact: true }).click();
   await page.screenshot({ path: info.outputPath("1-welcome.png") });
   await page.getByRole("radio", { name: "ember" }).click();
   await page.getByRole("button", { name: /^Start with/ }).click();
@@ -41,7 +41,7 @@ test("capture light and narrow", async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Companion", exact: true }).click();
+  await page.getByRole("button", { name: "Ditto Duet", exact: true }).click();
   await page.getByRole("radio", { name: "Off" }).click();
   await page.getByRole("button", { name: /^Start with/ }).click();
   await page.evaluate(() => {

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { workspace } from "./mock";
 
-test("Chat shows Claude's destinations, with Cowork inside it, and Companion", async ({ page }) => {
+test("Chat shows Claude's destinations, with Cowork inside it, and Ditto Duet", async ({ page }) => {
   await workspace(page);
   const primary = page.locator(".sidebar nav button");
   // Claude's top bar has two places, Chat and Code; Cowork is a chat with a folder.
@@ -14,14 +14,14 @@ test("Chat shows Claude's destinations, with Cowork inside it, and Companion", a
     "Projects",
     "Your library",
     "Scheduled",
-    "Companion",
+    "Ditto Duet",
     "ExploreBeta",
     "Plugins",
   ]);
   await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
   await expect(page.locator(".app > :is(.sidebar, .rail)")).toHaveCount(0);
   await page.getByRole("button", { name: "Show sidebar", exact: true }).click();
-  await primary.filter({ hasText: /^Companion$/ }).click();
+  await primary.filter({ hasText: /^Ditto Duet$/ }).click();
   await expect(page.getByRole("heading", { name: "Meet your companion" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open settings", exact: true })).toHaveCount(0);
 });
@@ -161,7 +161,7 @@ test("More appears once something is hidden, and Edit sidebar moves them back", 
   await expect(dialog.locator("li", { hasText: "Projects" })).toContainText("Always shown");
   await dialog.getByRole("switch", { name: "Show Scheduled in the sidebar" }).click();
   await dialog.getByRole("switch", { name: "Show Plugins in the sidebar" }).click();
-  await expect(primary).toHaveText(["New", "Search", "Projects", "Your library", "Scheduled", "Companion", "More"]);
+  await expect(primary).toHaveText(["New", "Search", "Projects", "Your library", "Scheduled", "Ditto Duet", "More"]);
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toHaveCount(0);
   await more.click();
@@ -169,7 +169,7 @@ test("More appears once something is hidden, and Edit sidebar moves them back", 
   await page.keyboard.press("Escape");
 
   // Right-click moves one to More; the choice is saved.
-  await primary.filter({ hasText: /^Companion$/ }).click({ button: "right" });
+  await primary.filter({ hasText: /^Ditto Duet$/ }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move to More" }).click();
   await expect(primary).toHaveText(["New", "Search", "Projects", "Your library", "Scheduled", "More"]);
   await expect
@@ -191,7 +191,7 @@ test("More appears once something is hidden, and Edit sidebar moves them back", 
     "Projects",
     "Your library",
     "Scheduled",
-    "Companion",
+    "Ditto Duet",
     "ExploreBeta",
     "Plugins",
   ]);

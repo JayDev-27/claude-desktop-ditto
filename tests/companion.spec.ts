@@ -18,7 +18,7 @@ const script = (page: Page, fn: string) =>
 async function meet(page: Page, opts: { name?: string; pet?: string; checkIns?: string } = {}) {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Companion", exact: true }).click();
+  await page.getByRole("button", { name: "Ditto Duet", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Meet your companion" })).toBeVisible();
   if (opts.pet) await page.getByRole("radio", { name: opts.pet }).click();
   if (opts.name) await page.getByRole("textbox", { name: "Companion name" }).fill(opts.name);
@@ -320,7 +320,7 @@ test("it starts coding sessions in your projects and tracks them as tasks", asyn
   await openWorkspacePage(page, "Projects");
   await page.getByRole("button", { name: "Open folder" }).click();
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Companion", exact: true }).click();
+  await page.getByRole("button", { name: "Ditto Duet", exact: true }).click();
   await page.getByRole("radio", { name: "Off" }).click();
   await page.getByRole("button", { name: /^Start with/ }).click();
   await script(
