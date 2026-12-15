@@ -145,7 +145,7 @@ export function Settings({
   }, []);
   const toggleLogin = (on: boolean) =>
     native<boolean>("set_launch_at_login", { on }).then(setAtLogin, (e) =>
-      notify(`Couldn't change Open at login: ${e}`),
+      notify(`Couldn't change Run on startup: ${e}`),
     );
   useEffect(() => {
     setBase(p.base);
@@ -217,7 +217,7 @@ export function Settings({
             <ArrowUpRight />
           </button>
         </aside>
-        <section className="settings-body">
+        <section className={"settings-body" + (tab === "General" ? " desktop-settings" : "")}>
           {/* Claude's Appearance opens straight on its "General" heading. */}
           <h2 className={tab === "Appearance" || tab === "Personalization" ? "sr-only" : undefined}>{tabLabel(tab)}</h2>
           {tab === "Code" && (
@@ -400,6 +400,10 @@ export function Settings({
           {tab === "Cloud" && <CloudSettings prefs={prefs} patch={patch} />}
           {tab === "General" && (
             <>
+              {/* Claude's Desktop app page opens with the app's version. */}
+              <Row name="Desktop app version">
+                <span className="settings-version">{import.meta.env.VITE_APP_VERSION as string}</span>
+              </Row>
               <Row name="Send with Enter" help="Use Shift + Enter for a new line.">
                 <Toggle
                   label="Send with Enter"
@@ -408,10 +412,15 @@ export function Settings({
                 />
               </Row>
               {atLogin !== undefined && (
-                <Row name="Open at login" help="Start Ditto automatically when you log in to your Mac.">
-                  <Toggle label="Open at login" value={atLogin} onChange={toggleLogin} />
+                <Row name="Run on startup" help="Automatically start Ditto when you log in to your computer.">
+                  <Toggle label="Run on startup" value={atLogin} onChange={toggleLogin} />
                 </Row>
               )}
+              <Row name="Keyboard shortcuts" help="See the app's shortcuts and change many of them.">
+                <button type="button" onClick={() => setTab("Keyboard shortcuts")}>
+                  Manage
+                </button>
+              </Row>
               <Row name="Menu bar" help="Show Ditto in the menu bar, with New Session and Quick Entry a click away.">
                 <Toggle
                   label="Show in menu bar"
@@ -490,9 +499,6 @@ export function Settings({
               </Row>
               <Row name="Project tools" help="Let models request file reads and propose edits in Code.">
                 <Toggle label="Project tools" value={prefs.tools} onChange={(tools) => patch({ tools })} />
-              </Row>
-              <Row name="Desktop version">
-                <span>{import.meta.env.VITE_APP_VERSION as string}</span>
               </Row>
             </>
           )}

@@ -14581,3 +14581,19 @@ button.plugin-sheet-on[aria-expanded="true"] {
   padding: 4px 0 10px;
   border-bottom: 1px solid var(--line);
 }
+/* Claude's Desktop app page: its dropdowns sit in filled grey boxes, and the
+   version reads as plain text. */
+.modal:has(.settings) .desktop-settings .row-end > select {
+  min-width: 150px;
+  height: 32px;
+  padding: 0 30px 0 11px;
+  border-radius: 8px;
+  background-color: color-mix(in srgb, var(--text) 7%, transparent);
+  background-position: right 10px center;
+  text-align: left;
+  text-align-last: left;
+  direction: ltr;
+}
+.settings-version {
+  font-variant-numeric: tabular-nums;
+}

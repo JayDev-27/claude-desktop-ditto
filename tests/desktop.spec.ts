@@ -3300,11 +3300,11 @@ test("Keep awake holds off sleep only while a session runs, and only when turned
   await expect.poll(async () => (await calls()).at(-1)).toBe(false);
 });
 
-test("Open at login reads and writes the login item", async ({ page }) => {
+test("Run on startup reads and writes the login item", async ({ page }) => {
   await workspace(page);
   await openSettings(page);
   await page.getByRole("button", { name: "Desktop app", exact: true }).click();
-  const toggle = page.getByRole("switch", { name: "Open at login" });
+  const toggle = page.getByRole("switch", { name: "Run on startup" });
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
@@ -6067,4 +6067,23 @@ test("Settings has Claude's proportions: a 1000px sheet, rows about 52px apart, 
   const n1 = (await nav.nth(2).boundingBox())!;
   const n2 = (await nav.nth(3).boundingBox())!;
   expect(Math.round(n2.y - n1.y)).toBe(32);
+});
+
+test("Desktop app settings open like Claude's: the version first, Run on startup, and Keyboard shortcuts → Manage", async ({
+  page,
+}) => {
+  await workspace(page);
+  await openSettings(page);
+  await page.locator(".settings-nav").getByRole("button", { name: "Desktop app" }).click();
+  const rows = page.locator(".settings-body > .row");
+  await expect(rows.first()).toContainText("Desktop app version");
+  await expect(page.getByRole("switch", { name: "Run on startup" })).toBeVisible();
+  // Its dropdowns sit in filled boxes with the text on the left.
+  const select = page.getByRole("combobox").first();
+  await expect(select).toHaveCSS("text-align", "left");
+  await expect(select).toHaveCSS("border-radius", "8px");
+  await page.getByRole("button", { name: "Manage", exact: true }).click();
+  await expect(page.locator(".settings-nav").getByRole("button", { name: "Keyboard shortcuts" })).toHaveClass(
+    /selected/,
+  );
 });
