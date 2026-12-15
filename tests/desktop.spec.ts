@@ -5995,3 +5995,21 @@ test("Small things look like Claude's: blue switches, a roomy account menu, a + 
     "rgba(0, 0, 0, 0)",
   );
 });
+
+test("A Code session's name in the top bar is regular weight with Claude Code's ··· after it", async ({ page }) => {
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Code").click();
+  await b("Open side panel").click();
+  await b("Files").click();
+  await b("Choose a project folder").click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("What is the test command?");
+  await b("Send message").click();
+  const title = page.locator("header .header-title");
+  await expect(title).toHaveText("What is the test command?");
+  await expect(title).toHaveCSS("font-weight", "400");
+  await expect(title.locator(".lucide-ellipsis")).toBeVisible();
+  // Its menu still opens from the name.
+  await title.click();
+  await expect(page.getByRole("menu").first()).toBeVisible();
+});

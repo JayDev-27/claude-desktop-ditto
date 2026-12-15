@@ -6427,7 +6427,8 @@ export function App({
                   onDoubleClick={() => startRename(thread.id, "header")}
                 >
                   {thread.title}
-                  <ChevronDown />
+                  {/* Claude Code puts a "···" after the session's name; Chat keeps the chevron. */}
+                  {claudeCode ? <Ellipsis className="header-title-more" /> : <ChevronDown />}
                 </button>
               ))}
             {page === "home" && thread && phone.shared.some((v) => v.id === thread.id) && (

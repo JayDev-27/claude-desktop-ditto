@@ -14509,3 +14509,13 @@ button.plugin-sheet-on[aria-expanded="true"] {
   border-radius: 22px;
   padding: 18px 22px;
 }
+/* Claude Code's session name in the top bar: regular weight, then a quiet "···". */
+.claude-code header .header-title {
+  font-weight: 400;
+  gap: 8px;
+}
+.claude-code header .header-title .header-title-more {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
