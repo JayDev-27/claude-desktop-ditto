@@ -908,7 +908,7 @@ test("Claude Code works without signing in by using the selected provider", asyn
 
 test("Cowork runs tasks on Claude Code and tracks progress and files", async ({ page }) => {
   await workspace(page);
-  // Claude folds Cowork into Chat: adding a folder to a chat starts it.
+  // Adding a folder to a chat starts Cowork, as Claude does.
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Project or folder" }).click();
   await page.getByRole("dialog", { name: "Project or folder" }).getByRole("button", { name: "Add folder" }).click();
@@ -1631,9 +1631,14 @@ test("a new chat starts with no project, and the picker searches, picks and adds
   await expect(page.locator(".composer-meta .project-button")).toContainText("workspace");
   // As in Claude, a chat with a folder added is Cowork, and asks how much it may do alone.
   await expect(page.locator(".app")).toHaveClass(/\bcowork\b/);
-  await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveClass(/selected/);
+  await expect(page.getByRole("button", { name: "Cowork", exact: true })).toHaveClass(/selected/);
   await expect(page.getByRole("button", { name: /^Permission mode:/ })).toBeVisible();
-  // A new chat goes back to no project.
+  // New starts a fresh Cowork task in the same folder, as Code does; Chat goes back to a plain chat
+  // with no project.
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Cowork", exact: true })).toHaveClass(/selected/);
+  await expect(page.locator(".composer-meta .project-button")).toContainText("workspace");
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "New", exact: true }).click();
   await expect(page.getByRole("button", { name: "Project or folder" })).toBeVisible();
   await page.getByRole("button", { name: "Project or folder" }).click();
@@ -4675,7 +4680,7 @@ test("Claude's menu bar items (⌘N, ⌘K, ⌘B, ⌘, ⌘/, Go and New Cowork Ta
   await menu("go-projects");
   await expect(page.getByRole("heading", { name: "Projects" }).first()).toBeVisible();
   await menu("new-cowork");
-  await expect(page.locator(".cowork-environment")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cowork", exact: true })).toHaveClass(/selected/);
 });
 test("An artifact opened from its chat sits beside the chat, like Claude's", async ({ page }) => {
   await page.addInitScript(() => {

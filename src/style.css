@@ -14488,3 +14488,33 @@ svg.duet-icon .features {
 .three-upcoming span:last-child {
   opacity: 0.55;
 }
+/* Three places fit in the sidebar's title row, like Claude's. */
+.title-row .title-modes .iconbutton {
+  width: 30px;
+}
+.title-row .title-modes::before {
+  width: 29px;
+  transform: translateX(calc(var(--at, 0) * 30px));
+}
+.cowork-permission {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #d97757;
+}
+.cowork-permission svg {
+  width: 14px;
+  height: 14px;
+}
+/* Claude spaces its place icons about 24px apart, so Chat, Cowork and Code fit
+   even the narrowest sidebar. */
+.title-row .title-modes {
+  margin-left: 2px;
+}
+.title-row .title-modes .iconbutton {
+  width: 25px;
+}
+.title-row .title-modes::before {
+  width: 25px;
+  transform: translateX(calc(var(--at, 0) * 25px));
+}

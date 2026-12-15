@@ -1640,8 +1640,8 @@ export function App({
     setReview(null);
     setIncognito(false);
     update((a) => {
-      // Cowork lives inside Chat, so New from a Cowork task opens a plain chat.
-      const next = m ?? (a.mode === "cowork" ? "chat" : a.mode);
+      // New stays in the place you're in: Chat, Cowork or Code.
+      const next = m ?? a.mode;
       return {
         ...a,
         threads: a.threads.filter((t) => !t.incognito),
@@ -5175,11 +5175,14 @@ export function App({
               className="title-modes"
               role="group"
               aria-label="Mode"
-              style={{ "--at": code ? 1 : 0 } as React.CSSProperties}
+              style={{ "--at": code ? 2 : mode === "cowork" ? 1 : 0 } as React.CSSProperties}
             >
-              {/* Claude has two places, Chat and Code; Cowork is a chat with a folder added. */}
-              <IconButton label="Chat" active={mode !== "code"} onClick={() => setMode("chat")}>
+              {/* Claude's three places: Chat, Cowork (tasks in a folder) and Code. */}
+              <IconButton label="Chat" active={mode === "chat"} onClick={() => setMode("chat")}>
                 <ChatBubbleIcon />
+              </IconButton>
+              <IconButton label="Cowork" active={mode === "cowork"} onClick={() => setMode("cowork")}>
+                <CoworkIcon />
               </IconButton>
               <IconButton label="Code" active={code} onClick={() => setMode("code")}>
                 <Code2 />
@@ -5362,35 +5365,6 @@ export function App({
           <small className="btw-foot">
             Side questions aren’t added to the conversation · <kbd>esc</kbd> to dismiss
           </small>
-        </div>
-      )}
-      {mode === "cowork" && (
-        <div className="environment cowork-environment">
-          <button onClick={() => setDialog("project")}>
-            <Folder />
-            {root ? leaf(root) : "Choose a folder"}
-            <ChevronDown />
-          </button>
-          <span className="spacer" />
-          <button
-            className="tool-mode"
-            data-menu="permissions"
-            aria-haspopup="menu"
-            onClick={(e) => permissionMenu(anchorBelow(e.currentTarget, "end"))}
-          >
-            <SlidersHorizontal />
-            {modeName(s.settings.permissionMode)}
-          </button>
-          <button
-            className="modelbtn"
-            data-menu="model"
-            onClick={(e) => (engine !== "direct" ? modelMenu(anchorBelow(e.currentTarget, "end")) : chooseModel())}
-          >
-            <span className="modelbtn-label">
-              {harnessModelLabel + (s.settings.effort ? " · " + effortName(s.settings.effort) : "")}
-            </span>
-            <ChevronDown />
-          </button>
         </div>
       )}
       {code && (
@@ -6066,6 +6040,11 @@ export function App({
                 <Folder />
                 {leaf(root)}
               </>
+            ) : mode === "cowork" ? (
+              <>
+                <Folder />
+                Choose a folder
+              </>
             ) : (
               "Project or folder"
             )}
@@ -6084,14 +6063,26 @@ export function App({
             </button>
           )}
           {mode === "cowork" && (
-            <button
-              className="inline-model"
-              aria-haspopup="menu"
-              aria-label={"Permission mode: " + modeName(s.settings.permissionMode)}
-              onClick={(e) => permissionMenu(anchorAbove(e.currentTarget))}
-            >
-              <span>{modeName(s.settings.permissionMode)}</span>
-            </button>
+            <>
+              <button
+                className="inline-model cowork-permission"
+                data-menu="permissions"
+                aria-haspopup="menu"
+                aria-label={"Permission mode: " + modeName(s.settings.permissionMode)}
+                onClick={(e) => permissionMenu(anchorAbove(e.currentTarget))}
+              >
+                <SlidersHorizontal />
+                <span>{modeName(s.settings.permissionMode)}</span>
+              </button>
+              <button
+                className="inline-model"
+                data-menu="model"
+                aria-haspopup="menu"
+                onClick={(e) => (engine !== "direct" ? modelMenu(anchorAbove(e.currentTarget)) : chooseModel())}
+              >
+                <span>{harnessModelLabel + (s.settings.effort ? " · " + effortName(s.settings.effort) : "")}</span>
+              </button>
+            </>
           )}
         </div>
       )}
@@ -9293,6 +9284,27 @@ function ListIcon() {
     <svg {...svgProps}>
       <path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10" />
       <path d="M5 6.5h.01M5 12h.01M5 17.5h.01" strokeWidth="2.4" />
+    </svg>
+  );
+}
+
+/** Claude's Cowork mark: a tray with a handle, for tasks done in a folder. */
+function CoworkIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9 6.5V5.2c0-.7.5-1.2 1.2-1.2h3.6c.7 0 1.2.5 1.2 1.2v1.3" />
+      <rect x="3.5" y="6.5" width="17" height="13" rx="2.5" />
+      <path d="M3.5 12h5l1 1.6h5l1-1.6h5" />
     </svg>
   );
 }
