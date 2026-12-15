@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Box,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Code2,
@@ -29,6 +30,31 @@ const pageSize = 24;
 const showcaseInterval = 8000;
 const prefersReducedMotion = () =>
   document.documentElement.dataset.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+type Mood = "anything" | "playing" | "learning" | "making";
+const moodSets: Record<Mood, [string, string][]> = {
+  anything: [
+    ["Big worlds", "Step inside and look around."],
+    ["Small toys", "Click, drag, and play."],
+    ["Clever tricks", "See how a scene is made."],
+  ],
+  playing: [
+    ["Games", "Play right in the window."],
+    ["Toys", "Things to poke and spin."],
+    ["Music and motion", "Sound you can see."],
+  ],
+  learning: [
+    ["How things work", "Machines and places, opened up."],
+    ["Light and shade", "Shaders, materials, and light."],
+    ["Space and nature", "Planets, oceans, and weather."],
+  ],
+  making: [
+    ["Starting points", "Scenes to build your own from."],
+    ["Type and image", "Play with photos, colour, and type."],
+    ["Handy helpers", "Small tools for everyday projects."],
+  ],
+};
+const moodOffsets: Record<Mood, number> = { anything: 0, playing: 9, learning: 18, making: 27 };
 
 type Project = {
   id: string;
@@ -387,6 +413,26 @@ export function ThreeExplore({
   const following = picks[(pick + 1) % picks.length];
   // The spotlight shows the first project after the mosaic's.
   const spotlight = items.find((item) => !picks.includes(item) && !mosaic.includes(item));
+  // Claude's three-card collection row, then the "I'm in the mood for" grid, from the projects after the spotlight.
+  const rest = items.filter((item) => !picks.includes(item) && !mosaic.includes(item) && item !== spotlight);
+  const trio = rest.slice(0, 3);
+  const [rowTitle, rowLede] = {
+    showcase: ["Learning about the world around us", "Look inside places, machines, and big ideas."],
+    examples: ["Learning how scenes are made", "Lights, shaders, and geometry you can pull apart."],
+    awwwards: ["Learning from the best sites", "See what makes award-winning work feel alive."],
+  }[collection];
+  const about = (project: Project) =>
+    collection === "examples" && project.group
+      ? `A ${project.group.split(" / ").map(words).join(" / ")} example from the Three.js docs. Open it, then change it.`
+      : collection === "awwwards"
+        ? `An award-winning Three.js site by ${project.credit}. Open it to see how it moves.`
+        : `Built with Three.js and live at ${project.credit}. Open it to look around.`;
+  const [mood, setMood] = useState<Mood>("anything");
+  const moodFrom = rest.slice(3);
+  const moodCards = moodSets[mood].map(([title, lede], index) => {
+    const start = (moodOffsets[mood] + index * 3) % Math.max(moodFrom.length, 1);
+    return { title, lede, projects: [0, 1, 2].flatMap((n) => moodFrom[(start + n) % moodFrom.length] ?? []) };
+  });
   const [mosaicTitle, mosaicLede] = {
     showcase: ["Places you can step into", "Wander in and look around."],
     examples: ["Scenes to take apart", "See how each one is made, then change it."],
@@ -507,6 +553,73 @@ export function ThreeExplore({
           >
             <ProjectMedia project={spotlight} />
           </button>
+        </section>
+      )}
+      {!expanded && trio.length === 3 && (
+        // Claude's collection row: a picture card, a wide tinted card with its picture below the words, and another picture card.
+        <section className="three-row" aria-label={rowTitle}>
+          <p className="three-overline">Collection</p>
+          <h2>{rowTitle}</h2>
+          <p className="three-mosaic-lede">{rowLede}</p>
+          <div className="three-row-cards">
+            {trio.map((project, index) => (
+              <button
+                key={project.id}
+                className={"three-row-card" + (index === 1 ? " wide" : "")}
+                aria-label={"Preview " + project.title}
+                onClick={(event) => openPreview(project, event.currentTarget)}
+              >
+                <ProjectMedia project={project} />
+                <span className="three-row-words">
+                  <strong>{project.title}</strong>
+                  <small>{about(project)}</small>
+                  {index !== 1 && (
+                    <span className="three-row-by">
+                      <i aria-hidden="true">{project.credit[0]?.toUpperCase()}</i>
+                      {project.credit}
+                    </span>
+                  )}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {!expanded && moodFrom.length >= 3 && (
+        // Claude's "I'm in the mood for": pick a mood, then a tall card and two short ones, each with stacked pictures.
+        <section className="three-mood" aria-label="I'm in the mood for">
+          <h2>
+            I’m in the mood for
+            <label className="three-mood-pick">
+              <select aria-label="Mood" value={mood} onChange={(event) => setMood(event.target.value as Mood)}>
+                {(Object.keys(moodSets) as Mood[]).map((key) => (
+                  <option key={key} value={key}>
+                    {key}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" />
+            </label>
+          </h2>
+          <div className="three-mood-grid">
+            {moodCards.map((card, index) => (
+              <article key={card.title} className={"three-mood-card" + (index === 0 ? " tall" : "")}>
+                <h3>{card.title}</h3>
+                <p>{card.lede}</p>
+                <div className="three-mood-stack">
+                  {card.projects.map((project) => (
+                    <button
+                      key={project.id}
+                      aria-label={"Preview " + project.title}
+                      onClick={(event) => openPreview(project, event.currentTarget)}
+                    >
+                      <ProjectMedia project={project} />
+                    </button>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
         </section>
       )}
       {!expanded && start && (

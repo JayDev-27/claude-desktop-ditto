@@ -13976,3 +13976,258 @@ svg.duet-icon .features {
 .claude-code main:has(> .work-area > .inspector.side-panel) > header [aria-label="Open side panel"] {
   display: none;
 }
+
+/* Claude's Explore collection row: three cards in one row, the middle one wide
+   and tinted, with its picture under the words. */
+.three-row {
+  width: var(--feature-width);
+  margin: clamp(48px, 7cqw, 88px) auto 0;
+  text-align: center;
+}
+.three-row > h2,
+.three-mood > h2 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 32px;
+  letter-spacing: -0.01em;
+  margin: 4px 0 6px;
+}
+.three-row-cards {
+  display: grid;
+  grid-template-columns: 1fr 1.55fr 1fr;
+  gap: 10px;
+  width: 100%;
+  margin-top: 34px;
+  text-align: left;
+}
+.three-row-card {
+  position: relative;
+  height: clamp(300px, 34cqw, 400px);
+  border-radius: 18px;
+  overflow: hidden;
+  padding: 0;
+  background: #161514;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.three-row-card > :first-child {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.three-row-card:not(.wide)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 30%, rgba(14, 13, 12, 0.92) 72%);
+}
+.three-row-words {
+  align-self: stretch;
+  text-align: left;
+  align-items: flex-start;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 18px 20px;
+}
+.three-row-words strong {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.three-row-words small {
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.72);
+}
+.three-row-by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.92);
+}
+.three-row-by i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 11px;
+  background: #c96442;
+  color: #fff;
+}
+.three-row-card.wide {
+  background: #3a2a12;
+  justify-content: flex-start;
+}
+.three-row-card.wide > :first-child {
+  inset: auto 0 0 18px;
+  width: calc(100% - 18px);
+  height: 62%;
+  border-top-left-radius: 10px;
+}
+.three-row-card.wide .three-row-words {
+  align-self: flex-start;
+  padding: 22px 18px 0;
+  max-width: 64%;
+}
+.three-row-card:hover > :first-child {
+  transform: scale(1.02);
+}
+.three-row-card > :first-child {
+  transition: transform 0.4s ease;
+}
+
+/* Claude's "I'm in the mood for": an orange mood picker, then a tall card and
+   two short ones, each with pictures stacked at the bottom. */
+.three-mood {
+  width: var(--feature-width);
+  margin: clamp(56px, 8cqw, 104px) auto 0;
+  text-align: center;
+}
+.three-mood > h2 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 40px;
+  line-height: 1.2;
+}
+.three-mood-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #d97757;
+}
+.three-mood-pick select {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  padding: 0 26px 0 0;
+  margin-right: -22px;
+  cursor: pointer;
+}
+.three-mood-pick select option {
+  font-family: var(--sans, system-ui);
+  font-size: 14px;
+  color: var(--text);
+  background: var(--surface);
+}
+.three-mood-pick svg {
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+}
+.three-mood-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 14px;
+  width: 100%;
+  height: clamp(520px, 62cqw, 720px);
+  margin-top: 44px;
+}
+.three-mood-card {
+  text-align: left;
+  position: relative;
+  border-radius: 26px;
+  background: #0f0f0f;
+  border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+  overflow: hidden;
+  padding: 28px 30px 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+:root[data-theme="light"] .three-mood-card {
+  background: #f3f1ec;
+}
+.three-mood-card.tall {
+  grid-row: span 2;
+}
+.three-mood-card h3 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+}
+.three-mood-card p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+.three-mood-stack {
+  position: relative;
+  flex: 1;
+  margin-top: 22px;
+  min-height: 0;
+}
+.three-mood-stack button {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 82%;
+  aspect-ratio: 16 / 10;
+  padding: 0;
+  border-radius: 12px 12px 0 0;
+  overflow: hidden;
+  transform: translateX(-50%);
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
+  transition: transform 0.3s ease;
+}
+.three-mood-stack button > * {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.three-mood-stack button:nth-child(1) {
+  width: 70%;
+  bottom: 34%;
+  opacity: 0.85;
+}
+.three-mood-stack button:nth-child(2) {
+  width: 76%;
+  bottom: 18%;
+}
+.three-mood-stack button:hover {
+  transform: translateX(-50%) translateY(-6px);
+  z-index: 2;
+}
+.three-mood-card:not(.tall) .three-mood-stack button {
+  width: 78%;
+}
+.three-mood-card:not(.tall) .three-mood-stack button:nth-child(1) {
+  display: none;
+}
+.three-mood-card:not(.tall) .three-mood-stack button:nth-child(2) {
+  width: 70%;
+  bottom: 22%;
+}
+@media (max-width: 760px) {
+  .three-row-cards,
+  .three-mood-grid {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .three-mood-card {
+    min-height: 320px;
+  }
+  .three-mood-card.tall {
+    grid-row: auto;
+  }
+}
+.three-row-card .three-media,
+.three-mood-stack .three-media {
+  aspect-ratio: auto;
+}

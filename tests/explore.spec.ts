@@ -268,3 +268,39 @@ test("existing versions and old drafts stay editable and export from Artifacts",
   await expect(library.getByRole("button", { name: "Open Friday Reset", exact: true })).toHaveCount(0);
   await expect(library.getByRole("button", { name: "Open Weekly Reset", exact: true })).toBeVisible();
 });
+
+test("Explore has Claude's three-card collection row and an \"I'm in the mood for\" grid", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: /^Explore/ }).click();
+  // A row of three cards, the middle one wider, each with its maker under the words.
+  const row = page.getByRole("region", { name: "Learning about the world around us" });
+  await row.scrollIntoViewIfNeeded();
+  await expect(row.getByText("Collection", { exact: true })).toBeVisible();
+  const cards = row.locator(".three-row-card");
+  await expect(cards).toHaveCount(3);
+  const [left, middle, right] = [
+    await cards.nth(0).boundingBox(),
+    await cards.nth(1).boundingBox(),
+    await cards.nth(2).boundingBox(),
+  ];
+  expect(middle!.width).toBeGreaterThan(left!.width * 1.3);
+  expect(left!.y).toBe(right!.y);
+  await expect(cards.nth(0).locator(".three-row-by")).toBeVisible();
+  const title = (await cards.nth(0).getAttribute("aria-label"))!.replace(/^Preview /, "");
+  await cards.nth(0).click();
+  await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  // The mood grid: a tall card beside two short ones; choosing a mood changes them.
+  const mood = page.getByRole("region", { name: "I'm in the mood for" });
+  await mood.scrollIntoViewIfNeeded();
+  await expect(mood.getByRole("combobox", { name: "Mood" })).toHaveValue("anything");
+  await expect(mood.locator(".three-mood-card")).toHaveCount(3);
+  const tall = await mood.locator(".three-mood-card.tall").boundingBox();
+  const short = await mood.locator(".three-mood-card:not(.tall)").first().boundingBox();
+  expect(tall!.height).toBeGreaterThan(short!.height * 1.8);
+  await expect(mood.locator(".three-mood-pick")).toHaveCSS("color", "rgb(217, 119, 87)");
+  await mood.getByRole("combobox", { name: "Mood" }).selectOption("playing");
+  await expect(mood.getByRole("heading", { name: "Games" })).toBeVisible();
+});
