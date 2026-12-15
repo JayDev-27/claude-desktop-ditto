@@ -2,12 +2,15 @@
 
 The current source includes these changes. The latest packaged download is still Ditto 0.1.0.
 
-- **Companion.** Keep conversations in channels, schedule check-ins and track tasks. Connector calls show the exact request for approval.
-- **Calls and dictation.** Choose a Companion model and voice independently. Calls support captions, mute and switching to text.
+- **Ditto Duet.** A companion with its own channels, tasks and scheduled check-ins. Connector calls show the exact request and wait for your OK, and the Plugins sheet connects or disconnects an app in a click.
+- **Calls and dictation.** Choose the companion's model and voice independently. Calls support captions, mute and switching to text.
+- **A familiar desktop.** Chat and Code switch from the title bar. Code sessions show their details, changes, a browser, a terminal and the iOS Simulator in the side panel, and the Settings, menus and account menu were reworked to match.
 - **Explore.** Browse rotating showcases of Three.js projects, interactive examples and Awwwards picks.
+- **Windows and Intel Macs.** Ditto builds for both from source, and CI checks the Windows build on every change.
+- **Cowork removed.** Its tasks now live in Chat, Code and Ditto Duet. Saved Cowork chats open in Chat.
 - **Desktop pets.** Create or import animated pets and set their size and position on your desktop.
 
-[Build from source](../installation/#build-from-source) or [view the changes on GitHub](https://github.com/JayDev-27/claude-desktop-ditto/pull/17).
+[Build from source](../installation/#build-from-source) or [view the changes on GitHub](https://github.com/JayDev-27/claude-desktop-ditto/commits/main).
 
 ## Ditto 0.1.0
 

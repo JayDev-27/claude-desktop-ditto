@@ -6,9 +6,9 @@ Ditto is an open source macOS workspace for talking to models and working on loc
 | --- | --- |
 | Chat | Stream a conversation, attach files, images or a screenshot, branch and retry replies, search history, and export Markdown. |
 | Code | Open a project with one of five coding harnesses, review the diff line by line, and answer the recap at the end of each turn. |
-| Cowork | Run a task in a selected folder and follow its progress, touched files, and active plugins. |
+| Ditto Duet | Talk to a companion in channels, hand off tasks, schedule check-ins, make documents together and call it by voice. |
 
-Artifacts, plugins, skills, MCP tools, on-device dictation, read-aloud voices and pixel pets work across all three.
+Artifacts, plugins, skills, MCP tools, on-device dictation, read-aloud voices and pixel pets work across all of them.
 
 ## Where things run
 

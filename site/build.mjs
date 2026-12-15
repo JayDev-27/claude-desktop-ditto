@@ -231,8 +231,8 @@ const previews = [
     "code",
     "Code",
     "code-home.png",
-    "Code workspace with recent local folders",
-    "Pick a project and start a coding session.",
+    "Ditto Code’s new session: a composer with folder, environment and harness pickers",
+    "Pick a folder and start a coding session.",
   ],
   [
     "chat",
@@ -245,7 +245,7 @@ const previews = [
     "local",
     "Local model",
     "local-conversation.png",
-    "A local Qwen model returning Python code in Ditto",
+    "A local Qwen model answering with a Python prime sieve in Ditto Chat",
     "See a local Qwen model answer directly in Ditto.",
   ],
 ];
@@ -285,7 +285,7 @@ ${homeProviders()}
 ${homeWhatsNew()}
 ${homeTour()}
 <section class="content-width showcase" id="workspace">
-<div class="section-heading" data-reveal><div><div class="kicker">THE DESKTOP</div><h2>A place to get to work.</h2></div><p>Start in Chat, open a project in Code, or run tasks in Cowork.</p></div>
+<div class="section-heading" data-reveal><div><div class="kicker">THE DESKTOP</div><h2>A place to get to work.</h2></div><p>Start in Chat, open a project in Code, or hand off a task in Ditto Duet.</p></div>
 <div class="product" data-reveal="panel"><div class="product-top">
 <div role="tablist" aria-label="Workspace previews">${previews.map(([id, label], i) => `<button type="button" id="tab-${id}" role="tab" aria-controls="preview-${id}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${label}</button>`).join("")}</div><span class="product-caption">DITTO ON MACOS</span></div>
 ${previews.map(([id, label, file, alt, caption], i) => `<figure id="preview-${id}" role="tabpanel" aria-labelledby="tab-${id}"${i ? " hidden" : ""}><img src="media/${file}" alt="${alt}" loading="lazy" decoding="async"><figcaption>${caption}</figcaption></figure>`).join("")}</div></section>
@@ -384,6 +384,12 @@ ${homeFooter(repo, mark, brand, "../").replaceAll('src="media/', 'src="../media/
   );
 }
 const index = [];
+// Cowork was removed from Ditto; its old page points to Ditto Duet.
+await mkdir(new URL("cowork/", out), { recursive: true });
+await writeFile(
+  new URL("cowork/index.html", out),
+  `<!doctype html><meta charset="utf-8"><title>Ditto Duet</title><link rel="canonical" href="../duet/"><meta http-equiv="refresh" content="0; url=../duet/"><p><a href="../duet/">Cowork is now part of Ditto Duet.</a></p>`,
+);
 for (const [i, page] of pages.entries()) {
   const root = page.path ? "../../" : "../";
   const docsRoot = page.path ? "../" : "./";

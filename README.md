@@ -16,7 +16,7 @@
 
 [![CI](https://github.com/JayDev-27/claude-desktop-ditto/actions/workflows/ci.yml/badge.svg)](https://github.com/JayDev-27/claude-desktop-ditto/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/JayDev-27/claude-desktop-ditto/actions/workflows/codeql.yml/badge.svg)](https://github.com/JayDev-27/claude-desktop-ditto/actions/workflows/codeql.yml)
-[![Playwright tests: 157](https://img.shields.io/badge/Playwright-157%20tests-2EAD33?logo=playwright&logoColor=white)](tests/desktop.spec.ts)
+[![Playwright tests: 247](https://img.shields.io/badge/Playwright-247%20tests-2EAD33?logo=playwright&logoColor=white)](tests/desktop.spec.ts)
 [![Code style: Prettier](https://img.shields.io/badge/code%20style-prettier-F7B93E?logo=prettier&logoColor=white)](.prettierrc.json)
 [![Dependabot](https://img.shields.io/badge/Dependabot-enabled-025E8C?logo=dependabot&logoColor=white)](.github/dependabot.yml)
 
@@ -41,7 +41,7 @@
 | **Review like a pro** | Comment on diff lines and send them to the chat as a review, restore code to before any message, and keep files, a browser tab and a terminal in the side panel. |
 | **Recaps that ask** | Each working turn ends with a short recap of what changed. When the next move is yours, one question with buttons answers it. |
 | **Cloud & Remote Control** | Run Code sessions on your SSH server or a GitHub Codespace, and steer a running session from your phone. |
-| **Keep each project organized** | Chat, Cowork, and Code keep separate sessions. File them into your own sidebar sections, mark them done, Shift-click to act on several at once, and drag projects into the order you like. |
+| **Keep each project organized** | Chat and Code keep separate sessions. File them into your own sidebar sections, mark them done, Shift-click to act on several at once, and drag projects into the order you like. |
 | **Voice & pixel pets** | On-device dictation, natural read-aloud voices, and a pet that types, cooks or naps as the workspace changes. Import a Codex pet atlas too. |
 
 ## 🎬 Take the tour
@@ -77,7 +77,7 @@
   <a href="https://jaydev-27.github.io/claude-desktop-ditto/"><img src="assets/readme/website-workshop.gif" width="100%" alt="Ditto's pixel-art homepage: a blocky Your models. Your workspace. headline over a three.js room of voxel cats, whose rugs and lamps light up as the pointer sweeps across"></a>
 </p>
 
-The homepage is a pixel-art world drawn live in three.js. Eleven blocky voxel cats cook, read, nap, write code and water plants in a cosy room. Move the mouse and the rugs, lamps and the pixel grid behind the page light up in colour; click a cat to hear it meow and say hello. Further down, **What’s new in 0.1.0** lists the release, and at the very bottom five cats sit on a voxel DITTO wordmark that ripples as you hover.
+The homepage is a pixel-art world drawn live in three.js. Eleven blocky voxel cats cook, read, nap, write code and water plants in a cosy room. Move the mouse and the rugs, lamps and the pixel grid behind the page light up in colour; click a cat to hear it meow and say hello. Further down, **What’s new in source** introduces Ditto Duet, Explore and the rest of what’s landed since 0.1.0, and at the very bottom five cats sit on a voxel DITTO wordmark that ripples as you hover.
 
 <details>
 <summary><b>Mobile preview and local build</b></summary>
@@ -268,16 +268,16 @@ Run `npm run bundle` to build `src-tauri/target/release/bundle/macos/Ditto.app`.
 - **View all** opens chat history with search, multi-select, archive, delete and an Archived tab.
 - Split view (⌥-click) and session-only windows (⌘-click).
 - Background sessions get an unread dot and an optional macOS notification.
-- Chat, Cowork and Code each keep their own sessions, so Code never drops you into Chat.
+- Chat and Code each keep their own sessions, so Code never drops you into Chat.
 - Only one copy of Ditto runs at a time, and a save that would drop sessions keeps a backup first.
 
 </details>
 
 <details>
-<summary><b>🧑‍💻 Projects, Cowork and tools</b></summary>
+<summary><b>🧑‍💻 Projects, Ditto Duet and tools</b></summary>
 
 - Open a project to browse files, review Git changes, run a local terminal, edit instructions or start a session in a detached worktree.
-- **Cowork** runs tasks on Claude Code in a folder, with progress, touched files and active plugins in a side panel.
+- **Ditto Duet** is a companion with channels, tasks, scheduled check-ins, voice calls and a Plugins sheet; connector calls wait for your OK.
 - A native WebKit browser in the side panel, with no access to project tools.
 - Hold the mic to dictate with local Whisper (`npm run prepare:voice`; CMake needed for source builds).
 - Use the macOS screenshot picker from the composer to attach part of your screen.

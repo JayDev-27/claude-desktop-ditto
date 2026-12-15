@@ -1,5 +1,5 @@
 import { test, type Page } from "@playwright/test";
-import { setEngine, workspace } from "./mock";
+import { openSettings, openWorkspacePage, setEngine, workspace } from "./mock";
 
 // Not a test: renders README screenshots from the mocked app. Run with
 // npx playwright test --config playwright.capture.config.ts
@@ -141,6 +141,20 @@ async function storyteller(page: Page) {
             cb({ index, end: true });
             return;
           }
+          if (cmd === "chat" && String(a.body.messages.at(-1).content).includes("primes")) {
+            const cb = cbs.get(a.events.id)!;
+            let index = 0;
+            const push = (message: unknown) => cb({ index: index++, message });
+            const reply =
+              'Here\'s a small sieve that stays fast up to a few million:\n\n```python\ndef primes(limit: int) -> list[int]:\n    sieve = bytearray([1]) * (limit + 1)\n    sieve[:2] = b"\\x00\\x00"\n    for n in range(2, int(limit ** 0.5) + 1):\n        if sieve[n]:\n            sieve[n * n :: n] = bytes(len(range(n * n, limit + 1, n)))\n    return [n for n, keep in enumerate(sieve) if keep]\n\nprint(primes(50))\n```\n\nIt prints `[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47]`. Everything ran on your Mac.';
+            for (const word of reply.split(/(?<= )/)) {
+              push({ choices: [{ delta: { content: word } }] });
+              await sleep(12);
+            }
+            push({ ditto_complete: true });
+            cb({ index, end: true });
+            return;
+          }
           return base(cmd, a);
         };
         inner = v;
@@ -152,7 +166,7 @@ async function storyteller(page: Page) {
 async function codeSession(page: Page, engine: string) {
   await storyteller(page);
   await workspace(page);
-  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await openWorkspacePage(page, "Projects");
   await page.getByRole("button", { name: "Open folder" }).click();
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await page.waitForTimeout(300);
@@ -193,7 +207,9 @@ test("demo video", async ({ page }) => {
 test("OpenCode free models menu", async ({ page }) => {
   await codeSession(page, "opencode");
   await page.locator("[data-menu=model]").first().click();
-  await page.waitForTimeout(300);
+  // Keep the pointer off the menu so no submenu flies out.
+  await page.mouse.move(20, 600);
+  await page.waitForTimeout(400);
   await page.screenshot({ path: out("opencode-models.png") });
 });
 
@@ -212,8 +228,33 @@ test("chat mode", async ({ page }) => {
 
 test("settings harness picker", async ({ page }) => {
   await workspace(page);
-  await page.getByRole("button", { name: "Open settings" }).click();
-  await page.getByRole("button", { name: "Code", exact: true }).last().click();
+  await openSettings(page);
+  await page.locator(".settings-nav").getByRole("button", { name: "Code", exact: true }).click();
+  // Show the harness rows rather than the personal setup above them.
+  await page
+    .getByText("Sessions", { exact: true })
+    .first()
+    .evaluate((e) => e.scrollIntoView({ block: "start" }));
   await page.waitForTimeout(400);
   await page.screenshot({ path: out("settings-harness.png") });
+});
+
+test("local model answer for the website", async ({ page }) => {
+  await storyteller(page);
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Write a Python function that lists primes");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await page.getByText("Everything ran on your Mac.").waitFor();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: "assets/local-conversation.png" });
+  // The website's Code and Chat previews.
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.getByRole("button", { name: "New", exact: true }).first().click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: "docs/images/code-home.png" });
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "New", exact: true }).first().click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: "assets/chat-workspace.png" });
 });

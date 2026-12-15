@@ -1,6 +1,6 @@
 ## Projects and sessions
 
-Choose a folder in **Code**. Add project instructions, or start a session in a detached Git worktree so its changes stay separate from your checkout. Chat, Cowork and Code keep their own sessions. Right-click a session to pin, rename, fork, mark it done, move it into a sidebar section, or open it in its own window.
+Choose a folder in **Code**. Add project instructions, or start a session in a detached Git worktree so its changes stay separate from your checkout. Chat and Code keep their own sessions. Right-click a session to pin, rename, fork, mark it done, move it into a sidebar section, or open it in its own window.
 
 ## Review changes
 

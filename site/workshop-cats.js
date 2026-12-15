@@ -56,7 +56,7 @@ export const characters = {
     duration: 1.55,
     lines: [
       "Careful, tiny sprouts! Grow your workspace with reusable skills and local MCP tools.",
-      "Give your Cowork task a little patch of its own by choosing a folder.",
+      "Give your Code session a little patch of its own: start it in a worktree.",
     ],
   },
   cloud: {

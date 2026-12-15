@@ -141,12 +141,14 @@ const chapters = [
 
 export function homeWhatsNew() {
   const items = [
-    [Workflow, "Companion", "Keep conversations in channels, schedule check-ins and review the exact requests your Companion makes to connected apps."],
-    [CircuitBoard, "Voice calls", "Call your Companion with a model and voice you choose. Switch to typing or turn on captions during a call."],
+    [Workflow, "Ditto Duet", "A companion with its own channels, tasks, check-ins and a Plugins sheet. Connector calls wait for your OK."],
+    [CircuitBoard, "Voice calls", "Call your companion with a model and voice you choose. Switch to typing or turn on captions during a call."],
     [Box, "Explore", "Browse curated Three.js projects, live examples and Awwwards picks in a rotating showcase."],
-    [Laptop, "Desktop pets", "Create or import an animated pet, resize it, and move it to a position Ditto remembers."],
+    [Terminal, "A fuller side panel", "Changes, a browser, a terminal and the iOS Simulator sit beside your Code session, with its details up top."],
+    [Laptop, "Windows and Intel Macs", "Ditto now builds for Windows and Intel Macs from source, checked on every change."],
+    [Plug, "Plugins you can manage", "Connect a plugin in a click, and disconnect it from its Connected menu."],
   ];
-  return `<section class="content-width whats-new" id="whats-new" aria-labelledby="whats-new-title"><div class="section-heading" data-reveal><div><div class="kicker">WHAT’S NEW IN SOURCE</div><h2 id="whats-new-title">Meet Companion and Explore.</h2></div><p>Try these features by <a href="docs/installation/#build-from-source">building Ditto from source</a>. The latest packaged download is <a href="download/">Ditto 0.1.0</a>.</p></div>
+  return `<section class="content-width whats-new" id="whats-new" aria-labelledby="whats-new-title"><div class="section-heading" data-reveal><div><div class="kicker">WHAT’S NEW IN SOURCE</div><h2 id="whats-new-title">Meet Ditto Duet and Explore.</h2></div><p>Try these features by <a href="docs/installation/#build-from-source">building Ditto from source</a>. The latest packaged download is <a href="download/">Ditto 0.1.0</a>.</p></div>
   <div class="px-grid">${items.map(([Icon, title, text], i) => `<article class="px-card" data-reveal style="--d:${i};--px-c:var(--px-${i % 6})"><span class="px-icon">${icon(Icon, 20)}</span><h3>${title}</h3><p>${text}</p></article>`).join("")}</div></section>`;
 }
 
@@ -227,7 +229,7 @@ export function homeFooter(repo, mark, brand, base = "./") {
       [
         ["Overview", "product/"],
         ["Code & harnesses", "code/"],
-        ["Cowork", "cowork/"],
+        ["Ditto Duet", "duet/"],
         ["Artifacts", "artifacts/"],
         ["Plugins & skills", "plugins/"],
       ],
