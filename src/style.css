@@ -14609,3 +14609,46 @@ button.plugin-sheet-on[aria-expanded="true"] {
   height: 17px;
   stroke-width: 1.8;
 }
+/* Claude's Code composer row: its folder, environment and model pickers read
+   at 13px in 28px buttons, and their menus ("Runs on", the folder list) are
+   about 290px wide with 14px rows 28px apart. */
+.claude-code .environment > button,
+.claude-code .environment .modelbtn {
+  font-size: 13px;
+  min-height: 28px;
+}
+.menu[aria-label="Runs on"],
+.menu[aria-label="Folder"] {
+  min-width: 290px;
+  padding: 6px;
+  border-radius: 14px;
+}
+.menu[aria-label="Runs on"] [role^="menuitem"],
+.menu[aria-label="Folder"] [role^="menuitem"] {
+  min-height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 14px;
+}
+.menu[aria-label="Runs on"] .menu-icon svg,
+.menu[aria-label="Folder"] .menu-icon svg {
+  width: 16px;
+  height: 16px;
+}
+/* Claude's folder search is plain text over a rule that runs edge to edge,
+   and the row of pickers starts a little in from the composer's edge. */
+.menu[aria-label="Folder"] .menu-search {
+  margin: -6px -6px 4px;
+  padding: 10px 14px 10px;
+}
+.menu[aria-label="Folder"] .menu-search svg {
+  display: none;
+}
+.claude-code .environment {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+/* In a narrow window the model name gives way first, so the row still fits. */
+.claude-code .environment > .modelbtn {
+  min-width: 64px;
+}

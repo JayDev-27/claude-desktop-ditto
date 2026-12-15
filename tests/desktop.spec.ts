@@ -6098,3 +6098,24 @@ test("The account menu's rows sit about 28px apart with 17px icons, like Claude'
   expect(Math.round(b.y - a.y)).toBe(28);
   await expect(items.nth(0).locator(".menu-icon svg")).toHaveCSS("width", "17px");
 });
+
+test("Code's folder and Runs on menus are sized like Claude's: about 290px wide with 14px rows 28px apart", async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  const env = page.getByRole("button", { name: "Environment: Local" });
+  await expect(env).toHaveCSS("font-size", "13px");
+  await env.click();
+  const runs = page.getByRole("menu", { name: "Runs on" });
+  await expect.poll(async () => (await runs.boundingBox())!.width).toBeGreaterThanOrEqual(288);
+  const item = runs.getByRole("menuitemradio").or(runs.getByRole("menuitem")).first();
+  await expect(item).toHaveCSS("font-size", "14px");
+  await expect.poll(async () => Math.round((await item.boundingBox())!.height)).toBe(28);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Select folder" }).click();
+  const folder = page.getByRole("menu", { name: "Folder" });
+  await expect.poll(async () => (await folder.boundingBox())!.width).toBeGreaterThanOrEqual(288);
+  // Claude's folder search is plain text, with no magnifier.
+  await expect(folder.locator(".menu-search svg")).toBeHidden();
+});
