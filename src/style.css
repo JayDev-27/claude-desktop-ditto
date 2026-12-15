@@ -14338,3 +14338,112 @@ svg.duet-icon .features {
   background: color-mix(in srgb, var(--text) 10%, transparent);
   border: 0;
 }
+
+/* Claude's Settings pages: no large page title, just a small medium heading
+   like "Desktop app" or "Instructions"; a 15px "Settings" title bar; filled
+   text boxes without a border; filled grey buttons. */
+.modal:has(.settings) .modal-head {
+  height: 52px;
+  padding: 0 14px 0 22px;
+}
+.modal:has(.settings) .modal-head strong {
+  font-size: 15px;
+  font-weight: 500;
+}
+.modal:has(.settings) .settings-body > h2:not(.sr-only) {
+  margin: 0 0 6px;
+  font: 500 15px / 1.35 var(--font-sans);
+  letter-spacing: 0;
+  color: var(--text);
+}
+.modal:has(.settings) .settings-body :is(textarea, input[type="text"], input[type="email"], input:not([type])) {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.modal:has(.settings) .settings-body :is(textarea, input):focus {
+  border-color: color-mix(in srgb, var(--text) 22%, transparent);
+  outline: none;
+}
+.modal:has(.settings) .settings-body textarea {
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.modal:has(.settings) .row > :is(button, .actions > button):not(.toggle):not(.theme-icons button) {
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+  font-weight: 450;
+}
+.modal:has(.settings) .row > button:not(.toggle):hover {
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+}
+.instructions-setting {
+  display: flex;
+  flex-direction: column;
+}
+.settings-help {
+  margin: 4px 0 14px;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.modal:has(.settings) .instructions-setting textarea {
+  width: 100%;
+  min-height: 120px;
+}
+.modal:has(.settings) .instructions-setting + .memory > .settings-subhead {
+  margin-top: 40px;
+}
+.modal:has(.settings) .row :is(label.button, .avatar-edit button) {
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+}
+.modal:has(.settings) .settings-body > h2.sr-only + .instructions-setting > .settings-subhead {
+  margin-top: 0;
+}
+/* Claude's account menu is a little wider than the sidebar, with roomy rows. */
+.menu[aria-label="Account"] {
+  min-width: 264px;
+  padding: 6px;
+  border-radius: 14px;
+}
+.menu[aria-label="Account"] .menu-header {
+  padding: 8px 10px 6px;
+  font-size: 13px;
+}
+.menu[aria-label="Account"] [role^="menuitem"] {
+  min-height: 32px;
+  font-size: 14px;
+}
+/* Claude's composer + menu: wider, with room for the toggles. */
+.menu[aria-label="Add context"] {
+  min-width: 272px;
+  padding: 6px;
+  border-radius: 14px;
+}
+.menu[aria-label="Add context"] [role^="menuitem"] {
+  min-height: 32px;
+  font-size: 14px;
+}
+/* Claude's switches are the same everywhere: blue when on, a quiet grey track
+   when off, in Settings, menus, Plugins and panels alike. */
+.toggle {
+  width: 34px;
+  height: 20px;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+.toggle.on {
+  background: #2f7cf6;
+  border-color: #2f7cf6;
+}
+.toggle i {
+  width: 14px;
+  height: 14px;
+}

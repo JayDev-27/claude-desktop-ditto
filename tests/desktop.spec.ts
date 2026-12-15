@@ -5976,3 +5976,38 @@ test("Claude Code's terminal is a side panel tab in Claude's colours that keeps 
   await b("Close Terminal").click();
   await expect(page.locator(".terminal-pane")).toHaveCount(0);
 });
+
+test("Small things look like Claude's: blue switches, a roomy account menu, a + menu that drops below, quiet Settings titles", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true }).first();
+  await b("Chat").click();
+  // On a new chat the composer sits mid-screen, so its + menu opens below it and leaves the greeting clear.
+  const plus = await b("Add context").boundingBox();
+  await b("Add context").click();
+  const menu = page.getByRole("menu", { name: "Add context" });
+  expect((await menu.boundingBox())!.y).toBeGreaterThan(plus!.y + plus!.height);
+  await expect.poll(async () => (await menu.boundingBox())!.width).toBeGreaterThanOrEqual(271);
+  await page.keyboard.press("Escape");
+  // The account menu is wider than the sidebar's row, like Claude's.
+  await b("Account menu").click();
+  await expect
+    .poll(async () => (await page.getByRole("menu", { name: "Account" }).boundingBox())!.width)
+    .toBeGreaterThanOrEqual(263);
+  await page.keyboard.press("Escape");
+  // Switches are Claude's blue wherever they are.
+  await b("Plugins").click();
+  await expect(page.locator(".toggle.on").first()).toHaveCSS("background-color", "rgb(47, 124, 246)");
+  // Settings pages open on a small heading, not a large title; Your Ditto starts at Instructions.
+  await openSettings(page);
+  await page.locator(".settings-nav").getByRole("button", { name: "Desktop app", exact: true }).click();
+  await expect(page.locator(".settings-body > h2")).toHaveCSS("font-size", "15px");
+  await page.locator(".settings-nav").getByRole("button", { name: "Your Ditto", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Instructions", level: 3 })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Custom instructions" })).toHaveCSS(
+    "border-top-color",
+    "rgba(0, 0, 0, 0)",
+  );
+});

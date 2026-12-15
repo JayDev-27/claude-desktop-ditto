@@ -43,6 +43,9 @@ export const anchorAbove = (el: Element): MenuAnchor => {
   const r = el.getBoundingClientRect();
   return { x: r.left, y: r.top - 4, above: true };
 };
+/** Like Claude's composer menus: below the button when there's room (a centred new-chat composer), else above. */
+export const anchorRoomy = (el: Element, room = 380): MenuAnchor =>
+  window.innerHeight - el.getBoundingClientRect().bottom > room ? anchorBelow(el) : anchorAbove(el);
 
 /**
  * Claude-style dropdown and context menu: arrow keys move, Enter selects,

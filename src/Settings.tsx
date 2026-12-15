@@ -219,7 +219,7 @@ export function Settings({
         </aside>
         <section className="settings-body">
           {/* Claude's Appearance opens straight on its "General" heading. */}
-          <h2 className={tab === "Appearance" ? "sr-only" : undefined}>{tabLabel(tab)}</h2>
+          <h2 className={tab === "Appearance" || tab === "Personalization" ? "sr-only" : undefined}>{tabLabel(tab)}</h2>
           {tab === "Code" && (
             <>
               {/* Claude's Code page opens with "Your setup": what every session starts from. */}
@@ -854,16 +854,20 @@ export function Settings({
             </>
           )}
           {tab === "Personalization" && (
-            <label>
-              Custom instructions
+            // Claude's "Your Claude": an Instructions heading, a line about them, then a filled box.
+            <section className="instructions-setting" aria-label="Instructions">
+              <h3 className="settings-subhead">Instructions</h3>
+              <p className="settings-help">
+                Ditto keeps these in mind in every chat. They’re sent with each new model request.
+              </p>
               <textarea
-                rows={8}
+                rows={5}
+                aria-label="Custom instructions"
                 value={prefs.instructions}
                 onChange={(e) => patch({ instructions: e.target.value })}
-                placeholder="What should Ditto know about how you like to work?"
+                placeholder="e.g. keep explanations brief and to the point"
               />
-              <small>Included with each new model request.</small>
-            </label>
+            </section>
           )}
           {tab === "Personalization" && <Memory prefs={prefs} patch={patch} />}
           {tab === "Capabilities" && (
@@ -1768,6 +1772,7 @@ function Memory({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) => 
   };
   return (
     <section className="memory" aria-label="Memory">
+      <h3 className="settings-subhead">Memory</h3>
       <Row name="Memory" help="Ditto remembers these across chats. Save a message with Remember this, or add one here.">
         <Toggle label="Use memory" value={prefs.useMemory !== false} onChange={(useMemory) => patch({ useMemory })} />
       </Row>

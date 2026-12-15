@@ -14,7 +14,7 @@ import { ArtifactThumb, ArtifactView, previewKind } from "./ArtifactView";
 import { Explore } from "./Explore";
 import { ExploreVersionCard, SavedExplore } from "./SavedExplore";
 import ProjectPicker from "./ProjectPicker";
-import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
+import { Menu, anchorBelow, anchorAbove, anchorRoomy, type MenuItem, type MenuAnchor } from "./Menu";
 import { ContextPopover, type ContextReport } from "./ContextPopover";
 import { TurnChanges } from "./TurnChanges";
 import artifactTemplates from "./artifactTemplates.json";
@@ -92,6 +92,7 @@ import {
   Plus,
   Search,
   Settings2,
+  Settings as GearIcon,
   SlidersHorizontal,
   ListFilter,
   Square,
@@ -5124,7 +5125,7 @@ export function App({
       header: profileName || "Ditto",
       // Claude's order: settings and usage, help, feedback; then apps and API keys.
       items: [
-        { label: "Settings", icon: <Settings2 />, shortcut: "⌘ ,", onSelect: () => settings() },
+        { label: "Settings", icon: <GearIcon />, shortcut: "⌘ ,", onSelect: () => settings() },
         { label: "Usage", icon: <Gauge />, onSelect: () => setDialog("usage") },
         {
           label: "Help",
@@ -5731,7 +5732,7 @@ export function App({
             onClick={(e) =>
               setMenu({
                 label: "Add context",
-                anchor: anchorAbove(e.currentTarget),
+                anchor: anchorRoomy(e.currentTarget),
                 items: [
                   // Like Claude's: a few ways to add context first, then tools and plugins.
                   {
