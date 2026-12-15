@@ -931,6 +931,12 @@ test("the Plugins sheet, like Claude Duet's, browses apps by category, connects 
   await expect(sheet.locator(".plugin-marquee")).toHaveClass(/paused/);
   await sheet.getByRole("button", { name: "Play" }).click();
   await expect(sheet.locator(".plugin-marquee")).not.toHaveClass(/paused/);
+  // Like Duet's, category chips with a few logos drift among the apps and open their tab.
+  const chip = sheet.locator(".plugin-marquee-category", { hasText: "Research" }).first();
+  await expect(chip.locator(".plugin-logo, img").first()).toBeVisible();
+  await chip.dispatchEvent("click");
+  await expect(sheet.getByRole("tab", { name: "Research" })).toHaveAttribute("aria-selected", "true");
+  await expect(sheet.locator(".plugin-sheet-item button").first()).toHaveCSS("border-top-width", "0px");
 
   // A category tab shows only its apps; Connect signs in through the browser.
   await sheet.getByRole("tab", { name: "Work & tasks" }).click();

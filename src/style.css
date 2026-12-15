@@ -12257,3 +12257,43 @@ button.duo-activity:hover {
     grid-template-columns: minmax(0, 1fr) 330px;
   }
 }
+/* Claude Duet's Plugins sheet: category chips among the apps, filled Connect
+   buttons and a smaller floating search. */
+.plugin-marquee button.plugin-marquee-category {
+  padding: 7px 10px 7px 16px;
+}
+.plugin-marquee-category span {
+  display: inline-flex;
+  gap: 3px;
+}
+.plugin-sheet-item > button {
+  min-width: 76px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  font-weight: 500;
+}
+.plugin-sheet-item > button:hover {
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+}
+.plugin-sheet-search {
+  width: min(480px, 100%);
+  padding: 10px 16px;
+}
+.plugin-sheet-search input {
+  font-size: 14.5px;
+}
+/* Claude Duet's feed: cards narrower than the composer, with slightly smaller
+   text that still follows the text-size setting. */
+.duo-feed-inner {
+  max-width: 680px;
+}
+.duo-card {
+  font-size: calc(var(--message-size) - 1px);
+  border-radius: 18px;
+  padding: 16px 20px;
+}
+.duo-user {
+  font-size: calc(var(--message-size) - 1px);
+}

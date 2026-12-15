@@ -149,13 +149,42 @@ export default function PluginSheet({
         <div className={"plugin-marquee" + (paused ? " paused" : "")} aria-hidden="true">
           {rows.map((list, r) => (
             <div key={r} className={"plugin-marquee-row" + (r % 2 ? " reverse" : "")}>
-              {/* Twice over, so the row loops without a seam. */}
-              {[...list, ...list].map((e, i) => (
-                <button key={e.url + i} tabIndex={-1} onClick={() => setQuery(e.name)}>
-                  <ConnectorLogo server={e} size={24} />
-                  {e.name}
-                </button>
-              ))}
+              {/* Twice over, so the row loops without a seam. Like Duet's, a category
+                  chip with a few of its apps' logos sits among the apps. */}
+              {[0, 1].map((pass) =>
+                list.flatMap((e, i) => {
+                  const app = (
+                    <button key={pass + e.url} tabIndex={-1} onClick={() => setQuery(e.name)}>
+                      <ConnectorLogo server={e} size={24} />
+                      {e.name}
+                    </button>
+                  );
+                  if (i % 5 !== 2) return [app];
+                  const c = categories[(r * 2 + Math.floor(i / 5)) % categories.length];
+                  return [
+                    <button
+                      key={pass + "cat" + i}
+                      className="plugin-marquee-category"
+                      tabIndex={-1}
+                      onClick={() => {
+                        setQuery("");
+                        setTab(c);
+                      }}
+                    >
+                      {categoryNames[c]}
+                      <span>
+                        {connectorDirectory
+                          .filter((v) => v.category === c)
+                          .slice(0, 3)
+                          .map((v) => (
+                            <ConnectorLogo key={v.url} server={v} size={16} />
+                          ))}
+                      </span>
+                    </button>,
+                    app,
+                  ];
+                }),
+              )}
             </div>
           ))}
         </div>
