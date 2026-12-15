@@ -409,6 +409,7 @@ export function ThreeExplore({
   const centre = mosaic[centreAt];
   const sides = ["a", "b", "d", "e"];
   const mosaicAreas = mosaic.map((_, index) => (index === centreAt ? "m" : sides.shift()!));
+  const previous = picks[(pick - 1 + picks.length) % picks.length];
   const following = picks[(pick + 1) % picks.length];
   // The spotlight shows the first project after the mosaic's.
   const spotlight = items.find((item) => !picks.includes(item) && !mosaic.includes(item));
@@ -427,6 +428,10 @@ export function ThreeExplore({
         ? `An award-winning Three.js site by ${project.credit}. Open it to see how it moves.`
         : `Built with Three.js and live at ${project.credit}. Open it to look around.`;
   const [mood, setMood] = useState<Mood>("anything");
+  // The shelf takes projects from the end of the rest, so it doesn't repeat the row or the first moods.
+  const shelfItems = rest.length >= 12 ? rest.slice(-6) : rest.slice(0, 6);
+  const [shelfAt, setShelfAt] = useState(0);
+  const shelfStep = (by: number) => setShelfAt((at) => (at + by + shelfItems.length) % shelfItems.length);
   const moodFrom = rest.slice(3);
   const moodCards = moodSets[mood].map(([title, lede], index) => {
     const start = (moodOffsets[mood] + index * 3) % Math.max(moodFrom.length, 1);
@@ -452,8 +457,64 @@ export function ThreeExplore({
   };
   return (
     <>
+      {!expanded && current && picks.length > 1 && (
+        // Claude's carousel lets the slides before and after peek in at the sides.
+        <div className="three-peeks" aria-hidden="true">
+          <ProjectMedia key={"prev-" + previous.id} project={previous} />
+          <ProjectMedia key={"next-" + following.id} project={following} />
+        </div>
+      )}
+      {!expanded && current && (
+        <section
+          className="three-feature"
+          aria-label="Featured projects"
+          onMouseEnter={() => setHovering(true)}
+          onMouseLeave={() => setHovering(false)}
+          onFocus={() => setShowcaseFocused(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setShowcaseFocused(false);
+          }}
+        >
+          {/* The top of Claude's Explore: a large picture, then its title with the next ones fading
+              beside it, the arrows and Open. */}
+          <button
+            className="three-hero-image"
+            aria-label={"Preview " + current.title}
+            onClick={(event) => openPreview(current, event.currentTarget)}
+          >
+            <ProjectMedia key={current.id} project={current} featured />
+          </button>
+          <div className="three-feature-footer">
+            <div className="three-title-strip">
+              <i className="three-maker" aria-hidden="true">
+                {(current.credit[0] ?? "").toUpperCase()}
+              </i>
+              <h2>{current.title}</h2>
+              {picks.length > 2 && (
+                <span className="three-upcoming" aria-hidden="true">
+                  <span>{following.title}</span>
+                  <span>{picks[(pick + 2) % picks.length].title}</span>
+                </span>
+              )}
+            </div>
+            {picks.length > 1 && (
+              <div className="three-steps">
+                <button className="three-step" aria-label="Previous project" onClick={() => step(-1)}>
+                  <ChevronLeft />
+                </button>
+                <button className="three-step" aria-label="Next project" onClick={() => step(1)}>
+                  <ChevronRight />
+                </button>
+              </div>
+            )}
+            <button className="three-open" onClick={(event) => openPreview(current, event.currentTarget)}>
+              Open
+            </button>
+          </div>
+        </section>
+      )}
       {!expanded && start && (
-        // Claude's Explore opens with "Make yours next": a creator's prompt you can change, then send to chat.
+        // Then Claude's "Make yours next": a creator's prompt you can change, then send to chat.
         <section className="three-make" aria-label="Make yours next">
           <h2>
             Make <em>yours</em> next
@@ -507,67 +568,48 @@ export function ThreeExplore({
           </div>
         </section>
       )}
-      {!expanded && current && (
-        // Claude's "Things to play with": a lighter panel with its name and arrows on top, the picture
-        // with the next one peeking in at the right, and a small caption with Open under it.
-        <section
-          className="three-feature three-shelf"
-          aria-label="Featured projects"
-          onMouseEnter={() => setHovering(true)}
-          onMouseLeave={() => setHovering(false)}
-          onFocus={() => setShowcaseFocused(true)}
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setShowcaseFocused(false);
-          }}
-        >
+      {!expanded && shelfItems.length > 1 && (
+        // Claude's "Things to play with": a lighter panel with its name and arrows on top, a picture
+        // with the next one peeking in at the right, and a small caption with Open under each.
+        <section className="three-shelf" aria-label={shelfTitle}>
           <header className="three-shelf-head">
             <div>
               <p className="three-overline">Collection</p>
               <h2>{shelfTitle}</h2>
             </div>
-            {picks.length > 1 && (
-              <div className="three-steps">
-                <button className="three-step" aria-label="Previous project" onClick={() => step(-1)}>
-                  <ChevronLeft />
-                </button>
-                <button className="three-step" aria-label="Next project" onClick={() => step(1)}>
-                  <ChevronRight />
-                </button>
-              </div>
-            )}
+            <div className="three-steps">
+              <button className="three-step" aria-label="Scroll shelf back" onClick={() => shelfStep(-1)}>
+                <ChevronLeft />
+              </button>
+              <button className="three-step" aria-label="Scroll shelf on" onClick={() => shelfStep(1)}>
+                <ChevronRight />
+              </button>
+            </div>
           </header>
           <div className="three-shelf-track">
-            <div className="three-shelf-item">
-              <button
-                className="three-hero-image"
-                aria-label={"Preview " + current.title}
-                onClick={(event) => openPreview(current, event.currentTarget)}
-              >
-                <ProjectMedia key={current.id} project={current} featured />
-              </button>
-              <div className="three-feature-footer">
-                <span>
-                  <h3>{current.title}</h3>
-                  {collection !== "showcase" && <span className="three-credit">{current.credit}</span>}
-                </span>
-                <button className="three-open small" onClick={(event) => openPreview(current, event.currentTarget)}>
-                  Open
+            {[shelfItems[shelfAt], shelfItems[(shelfAt + 1) % shelfItems.length]].map((project, index) => (
+              <div key={project.id} className={"three-shelf-item" + (index ? " three-shelf-next" : "")}>
+                <button
+                  className="three-shelf-image"
+                  aria-label={"Preview " + project.title}
+                  tabIndex={index ? -1 : 0}
+                  onClick={(event) => openPreview(project, event.currentTarget)}
+                >
+                  <ProjectMedia project={project} />
                 </button>
-              </div>
-            </div>
-            {picks.length > 1 && (
-              <div className="three-shelf-item three-shelf-next" aria-hidden="true" onClick={() => step(1)}>
-                <div className="three-shelf-peek">
-                  <ProjectMedia key={"next-" + following.id} project={following} />
-                </div>
-                <div className="three-feature-footer">
+                <div className="three-shelf-caption">
                   <span>
-                    <strong>{following.title}</strong>
-                    <span className="three-credit">{following.credit}</span>
+                    <h3>{project.title}</h3>
+                    <span className="three-credit">{project.credit}</span>
                   </span>
+                  {!index && (
+                    <button className="three-open small" onClick={(event) => openPreview(project, event.currentTarget)}>
+                      Open
+                    </button>
+                  )}
                 </div>
               </div>
-            )}
+            ))}
           </div>
         </section>
       )}

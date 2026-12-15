@@ -19,18 +19,15 @@ test("Explore leads with the published Three.js showcase and browses its full ca
   await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
   const featured = page.getByRole("region", { name: "Featured projects" });
   const open = featured.getByRole("button", { name: "Open", exact: true });
-  // Like Claude's, Explore opens with "Make yours next"; the shelf of picks follows it.
-  await open.scrollIntoViewIfNeeded();
   await expect(open).toBeInViewport({ ratio: 1 });
-  await expect(featured.getByRole("heading", { level: 2 })).toHaveText("Things to play with");
-  await expect(featured.getByRole("heading", { level: 3 })).toHaveText("Shopify BFCM 2026");
+  await expect(featured.getByRole("heading")).toHaveText("Shopify BFCM 2026");
   await expect(featured.getByText("bfcm.shopify.com")).toHaveCount(0);
   await expect(featured.locator(".three-hero-image img")).toHaveAttribute("src", /share-CULONpUG\.jpg$/);
   await expect(page.getByRole("button", { name: "Starters", exact: true })).toHaveCount(0);
   // Like Claude's Explore, arrows beside Open step through the picks.
   await expect(featured.getByRole("button", { name: /^(Next|Previous) project$/ })).toHaveCount(2);
   await page.clock.fastForward(8050);
-  await expect(featured.getByRole("heading", { level: 3 })).toHaveText("Lost Marbles");
+  await expect(featured.getByRole("heading")).toHaveText("Lost Marbles");
   await open.click();
   const preview = page.getByRole("dialog", { name: "Lost Marbles" });
   await expect(preview.frameLocator("iframe").getByText("Lost Marbles demo")).toBeVisible();
@@ -137,7 +134,7 @@ test("Explore rotates without visible playback buttons and pauses during interac
     ["Awwwards", "Globe Switch", "3D Planet Slider"],
   ]) {
     await button(collection).click();
-    await expect(featured.getByRole("heading", { level: 3 })).toHaveText(first);
+    await expect(featured.getByRole("heading")).toHaveText(first);
     await expect(featured.getByRole("button", { name: /pause|resume/i })).toHaveCount(0);
     if (collection === "Examples") {
       const poster = featured.locator(".three-hero-image img");
@@ -146,22 +143,22 @@ test("Explore rotates without visible playback buttons and pauses during interac
     }
     await featured.getByRole("button", { name: "Open", exact: true }).hover();
     await page.clock.fastForward(17_000);
-    await expect(featured.getByRole("heading", { level: 3 })).toHaveText(first);
+    await expect(featured.getByRole("heading")).toHaveText(first);
     await button(collection).hover();
     await page.clock.fastForward(8050);
-    await expect(featured.getByRole("heading", { level: 3 })).toHaveText(second);
+    await expect(featured.getByRole("heading")).toHaveText(second);
     await featured.getByRole("button", { name: "Open", exact: true }).click();
     await page.clock.fastForward(17_000);
     await expect(page.getByRole("dialog", { name: second })).toBeVisible();
-    await expect(page.locator(".three-feature h3")).toHaveText(second);
+    await expect(page.locator(".three-feature h2")).toHaveText(second);
     await button("Close dialog").click();
   }
   // The arrows step through the picks by hand, both ways.
   await button("Discover").click();
   await featured.getByRole("button", { name: "Next project" }).click();
-  await expect(featured.getByRole("heading", { level: 3 })).toHaveText("Lost Marbles");
+  await expect(featured.getByRole("heading")).toHaveText("Lost Marbles");
   await featured.getByRole("button", { name: "Previous project" }).click();
-  await expect(featured.getByRole("heading", { level: 3 })).toHaveText("Shopify BFCM 2026");
+  await expect(featured.getByRole("heading")).toHaveText("Shopify BFCM 2026");
   // "Make yours next" starts a chat from a pick's prompt, and you can switch the pick.
   const make = page.getByRole("region", { name: "Make yours next" });
   await expect(make.getByRole("textbox", { name: "Starting prompt" })).toHaveValue(
@@ -174,7 +171,7 @@ test("Explore rotates without visible playback buttons and pauses during interac
   await page.emulateMedia({ reducedMotion: "reduce" });
   await button("Discover").click();
   await page.clock.fastForward(17_000);
-  await expect(featured.getByRole("heading", { level: 3 })).toHaveText("Shopify BFCM 2026");
+  await expect(featured.getByRole("heading")).toHaveText("Shopify BFCM 2026");
   await make.getByRole("textbox", { name: "Starting prompt" }).fill("Make a tiny marble run");
   await make.getByRole("button", { name: "Try in chat" }).click();
   await expect(page.getByRole("textbox", { name: "Message" })).toContainText("Make a tiny marble run");
@@ -187,16 +184,29 @@ test("Explore follows Claude's layout: a peeking carousel, a collection mosaic, 
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: /^Explore/ }).click();
-  // Like Claude's Explore, "Make yours next" comes first, then a shelf panel: its name and arrows on
-  // top, the current picture, and the next one peeking in at the right edge.
+  // Like the top of Claude's Explore, the slides before and after peek in at the sides, and the
+  // next titles fade out beside the current one.
+  const hero = await page.locator(".three-feature .three-hero-image").boundingBox();
+  const peeks = page.locator(".three-peeks > .three-media");
+  await expect(peeks).toHaveCount(2);
+  expect((await peeks.first().boundingBox())!.x + (await peeks.first().boundingBox())!.width).toBeLessThan(hero!.x);
+  expect((await peeks.last().boundingBox())!.x).toBeGreaterThan(hero!.x + hero!.width);
+  await expect(page.locator(".three-feature .three-upcoming")).toContainText("Lost Marbles");
+  // Then "Make yours next", then the "Things to play with" shelf: its name and arrows on top, a picture
+  // with a caption and Open, and the next one peeking in at the right edge.
   const make = await page.getByRole("region", { name: "Make yours next" }).boundingBox();
-  const shelf = page.getByRole("region", { name: "Featured projects" });
-  const hero = await shelf.locator(".three-hero-image").boundingBox();
-  expect(make!.y).toBeLessThan(hero!.y);
-  await expect(shelf.getByRole("heading", { level: 2 })).toHaveText("Things to play with");
-  const next = await shelf.locator(".three-shelf-next").boundingBox();
-  expect(next!.x).toBeGreaterThan(hero!.x + hero!.width);
-  await expect(shelf.locator(".three-shelf-next")).toContainText("Lost Marbles");
+  expect(make!.y).toBeGreaterThan(hero!.y + hero!.height);
+  const shelf = page.getByRole("region", { name: "Things to play with" });
+  expect((await shelf.boundingBox())!.y).toBeGreaterThan(make!.y);
+  await shelf.scrollIntoViewIfNeeded();
+  const [first, next] = [
+    await shelf.locator(".three-shelf-item").first().boundingBox(),
+    await shelf.locator(".three-shelf-next").boundingBox(),
+  ];
+  expect(next!.x).toBeGreaterThan(first!.x + first!.width);
+  const nextTitle = await shelf.locator(".three-shelf-next h3").innerText();
+  await shelf.getByRole("button", { name: "Scroll shelf on" }).click();
+  await expect(shelf.locator(".three-shelf-item").first().locator("h3")).toHaveText(nextTitle);
   const mosaic = page.getByRole("region", { name: "Places you can step into" });
   await expect(mosaic.getByText("Collection", { exact: true })).toBeVisible();
   await expect(mosaic.locator(".three-mosaic-tile")).toHaveCount(5);

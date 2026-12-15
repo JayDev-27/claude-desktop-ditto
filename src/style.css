@@ -14231,19 +14231,11 @@ svg.duet-icon .features {
 .three-mood-stack .three-media {
   aspect-ratio: auto;
 }
-/* Claude's Explore opens with "Make yours next"; the carousel follows it. */
-.explore-header + .three-make {
-  margin-top: clamp(8px, 2cqw, 24px);
-}
-.three-make + .three-peeks,
-.three-make + .three-feature {
-  margin-top: clamp(48px, 7cqw, 88px);
-}
 
 /* Claude's "Things to play with" shelf: a lighter rounded panel wider than the
    column, the heading and arrows on top, the picture with the next one peeking
    in at the right edge, and a small caption with an Open pill under it. */
-.three-feature.three-shelf {
+.three-shelf {
   --shelf-inset: calc((100% - var(--feature-width)) / 2);
   width: calc(100% - 2 * clamp(10px, 1.4cqw, 20px));
   margin: clamp(48px, 7cqw, 88px) auto 0;
@@ -14252,10 +14244,10 @@ svg.duet-icon .features {
   background: #262624;
   overflow: hidden;
 }
-:root[data-theme="light"] .three-feature.three-shelf {
+:root[data-theme="light"] .three-shelf {
   background: #efede6;
 }
-.explore-header + .three-feature.three-shelf {
+.explore-header + .three-shelf {
   margin-top: clamp(16px, 2cqw, 28px);
 }
 .three-shelf-head {
@@ -14286,13 +14278,16 @@ svg.duet-icon .features {
   width: calc(var(--feature-width) * 0.78);
   min-width: 0;
 }
-.three-shelf .three-hero-image {
+.three-shelf-image {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
   border: 0;
   border-radius: clamp(12px, 1.6cqw, 18px);
   box-shadow: none;
 }
-.three-shelf .three-hero-image .three-media,
-.three-shelf-peek .three-media {
+.three-shelf-image .three-media {
   height: auto;
   aspect-ratio: 16 / 8.5;
 }
@@ -14301,20 +14296,20 @@ svg.duet-icon .features {
   border-radius: clamp(12px, 1.6cqw, 18px);
   cursor: pointer;
 }
-.three-shelf .three-feature-footer {
+.three-shelf-caption {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-top: 12px;
 }
-.three-shelf .three-feature-footer > span {
+.three-shelf-caption > span {
   display: flex;
   align-items: baseline;
   gap: 8px;
   min-width: 0;
 }
-.three-shelf .three-feature-footer :is(h3, strong) {
+.three-shelf-caption h3 {
   margin: 0;
   font: 500 14px / 1.3 var(--font-sans, inherit);
   letter-spacing: 0;
@@ -14322,7 +14317,7 @@ svg.duet-icon .features {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.three-shelf .three-feature-footer .three-credit {
+.three-shelf-caption .three-credit {
   font-size: 13px;
 }
 .three-shelf .three-open.small {
@@ -14446,4 +14441,50 @@ svg.duet-icon .features {
 .toggle i {
   width: 14px;
   height: 14px;
+}
+
+.three-shelf-next {
+  cursor: default;
+}
+/* Claude's Explore title strip: the maker, the current title, then the next
+   titles fading out beside it. */
+.three-title-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.three-title-strip h2 {
+  margin: 0;
+  flex: none;
+  font: 400 clamp(20px, 2.5cqw, 30px) / 1.15 var(--font-serif);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.three-maker {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 14px;
+  background: #c96442;
+  color: #fff;
+}
+.three-upcoming {
+  display: flex;
+  gap: 18px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font: 400 clamp(20px, 2.5cqw, 30px) / 1.15 var(--font-serif);
+  color: color-mix(in srgb, var(--text) 38%, transparent);
+  mask-image: linear-gradient(to right, #000 55%, transparent);
+}
+.three-upcoming span:last-child {
+  opacity: 0.55;
 }
