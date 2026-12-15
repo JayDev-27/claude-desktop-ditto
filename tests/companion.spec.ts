@@ -1003,3 +1003,23 @@ test("Opening Duet keeps the sidebar button where it was, beside the window butt
   expect(after.x).toBe(before.x);
   expect(after.y).toBe(before.y);
 });
+
+test("Duet's small details look like Claude's: a bright greeting, stacked-cards Make, a light chosen tab and category icons", async ({
+  page,
+}) => {
+  await meet(page, { name: "Pip" });
+  await expect(page.locator(".duo-hi")).toHaveCSS("font-weight", "500");
+  await expect(page.locator(".duo-intro")).toHaveCSS("border-radius", "22px");
+  await expect(page.getByRole("button", { name: "Make", exact: true }).locator("svg")).toHaveClass(/lucide-copy/);
+  await page.getByRole("button", { name: "Connect apps" }).click();
+  const sheet = page.getByRole("dialog", { name: "Plugins" });
+  // The chosen tab is a light pill with dark text, unlike the others.
+  const all = sheet.getByRole("tab", { name: "All" });
+  const colour = await all.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const text = await all.evaluate((el) => getComputedStyle(el).color);
+  const light = (c: string) => (c.match(/\d+/g) ?? []).slice(0, 3).reduce((a, v) => a + Number(v), 0) > 500;
+  expect(light(colour)).toBe(true);
+  expect(light(text)).toBe(false);
+  // Category chips among the drifting apps lead with a line icon.
+  await expect(sheet.locator(".plugin-marquee-category .plugin-marquee-icon").first()).toBeAttached();
+});

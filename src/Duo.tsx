@@ -18,6 +18,7 @@ import {
   ImagePlus,
   Laptop,
   Layers,
+  Copy,
   LayoutGrid,
   List,
   ListFilter,
@@ -356,7 +357,8 @@ function Companion(p: DuoProps & { duo: Duo }) {
                 {open.length > 0 && <span className="duo-count">{open.length}</span>}
               </button>
               <button className={view.kind === "make" ? "selected" : ""} onClick={() => setView({ kind: "make" })}>
-                <LayoutGrid />
+                {/* Duet's Make mark: two stacked cards. */}
+                <Copy />
                 Make
               </button>
             </nav>

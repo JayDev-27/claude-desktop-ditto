@@ -1,5 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Loader2, Pause, Play, Search, Shuffle, Unplug, X } from "lucide-react";
+import {
+  BarChart3,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Code2,
+  FlaskConical,
+  ListChecks,
+  Loader2,
+  Palette,
+  Pause,
+  Play,
+  Search,
+  Shuffle,
+  TrendingUp,
+  Unplug,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { connectorDirectory, type DirectoryEntry } from "./connectorDirectory";
 import { ConnectorLogo } from "./Connectors";
 import type { Server } from "./model";
@@ -12,6 +30,16 @@ const categoryNames: Record<DirectoryEntry["category"], string> = {
   Data: "Data",
   Business: "Business & finance",
   Research: "Research",
+};
+
+/** Like Duet's category chips, each category leads with a small line icon. */
+const categoryIcons: Record<DirectoryEntry["category"], LucideIcon> = {
+  Work: ListChecks,
+  Developer: Code2,
+  Design: Palette,
+  Data: BarChart3,
+  Business: TrendingUp,
+  Research: FlaskConical,
 };
 
 /**
@@ -204,6 +232,10 @@ export default function PluginSheet({
                         setTab(c);
                       }}
                     >
+                      {(() => {
+                        const Icon = categoryIcons[c];
+                        return <Icon className="plugin-marquee-icon" aria-hidden="true" />;
+                      })()}
                       {categoryNames[c]}
                       <span>
                         {connectorDirectory
