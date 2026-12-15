@@ -1763,6 +1763,7 @@ function ChromeControl({
 /** Settings → Personalization → Memory: what Ditto keeps in mind across chats. */
 function Memory({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) => void }) {
   const [draft, setDraft] = useState("");
+  const [open, setOpen] = useState(false);
   const items = prefs.memory ?? [];
   const set = (memory: string[]) => patch({ memory });
   const add = () => {
@@ -1773,63 +1774,95 @@ function Memory({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) => 
   return (
     <section className="memory" aria-label="Memory">
       <h3 className="settings-subhead">Memory</h3>
-      <Row name="Memory" help="Ditto remembers these across chats. Save a message with Remember this, or add one here.">
+      <Row
+        name="Memory"
+        help="Ditto remembers these across chats. Save a message with Remember this, or add one under Ditto's memory."
+      >
         <Toggle label="Use memory" value={prefs.useMemory !== false} onChange={(useMemory) => patch({ useMemory })} />
       </Row>
       {prefs.useMemory !== false && (
         <Row
-          name="Remember automatically"
-          help="Let Ditto save lasting facts you mention in chat. You can undo each one."
+          name="Generate memory from chats"
+          help="Allow Ditto to save lasting facts you mention in chat. You can undo each one."
         >
           <Toggle
-            label="Remember automatically"
+            label="Generate memory from chats"
             value={!!prefs.autoMemory}
             onChange={(autoMemory) => patch({ autoMemory })}
           />
         </Row>
       )}
-      <ul className="memory-list">
-        {items.map((m, i) => (
-          <li key={i}>
-            <input
-              aria-label={"Memory " + (i + 1)}
-              value={m}
-              onChange={(e) => set(items.map((v, j) => (j === i ? e.target.value : v)))}
-              onBlur={(e) => !e.target.value.trim() && set(items.filter((_, j) => j !== i))}
-            />
-            <button
-              type="button"
-              aria-label={"Forget memory " + (i + 1)}
-              onClick={() => set(items.filter((_, j) => j !== i))}
-            >
-              <Trash2 size={14} />
-            </button>
-          </li>
-        ))}
-        {!items.length && <li className="muted">Nothing remembered yet.</li>}
-      </ul>
-      <form
-        className="memory-add"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add();
-        }}
-      >
-        <input
-          aria-label="Add to memory"
-          placeholder="Something Ditto should remember"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        <button type="submit" disabled={!draft.trim()}>
-          Add
+      {/* Like Claude: the memory itself opens from a row, and exports as Markdown. */}
+      <Row name="Ditto's memory" help="View, add, edit, or delete what's in memory.">
+        <button type="button" className="memory-open" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {open ? "Close" : "Open"}
         </button>
-        {items.length > 0 && (
-          <button type="button" onClick={() => set([])}>
-            Forget all
-          </button>
-        )}
-      </form>
+      </Row>
+      {open && (
+        <div className="memory-panel">
+          <ul className="memory-list">
+            {items.map((m, i) => (
+              <li key={i}>
+                <input
+                  aria-label={"Memory " + (i + 1)}
+                  value={m}
+                  onChange={(e) => set(items.map((v, j) => (j === i ? e.target.value : v)))}
+                  onBlur={(e) => !e.target.value.trim() && set(items.filter((_, j) => j !== i))}
+                />
+                <button
+                  type="button"
+                  aria-label={"Forget memory " + (i + 1)}
+                  onClick={() => set(items.filter((_, j) => j !== i))}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </li>
+            ))}
+            {!items.length && <li className="muted">Nothing remembered yet.</li>}
+          </ul>
+          <form
+            className="memory-add"
+            onSubmit={(e) => {
+              e.preventDefault();
+              add();
+            }}
+          >
+            <input
+              aria-label="Add to memory"
+              placeholder="Something Ditto should remember"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            <button type="submit" disabled={!draft.trim()}>
+              Add
+            </button>
+            {items.length > 0 && (
+              <button type="button" onClick={() => set([])}>
+                Forget all
+              </button>
+            )}
+          </form>
+        </div>
+      )}
+      <Row name="Export memory" help="Download your memory as a Markdown file.">
+        <button
+          type="button"
+          disabled={!items.length}
+          onClick={() => {
+            const content = "# Ditto's memory\n\n" + items.map((m) => "- " + m).join("\n") + "\n";
+            if (desktop) void native("export_text", { name: "ditto-memory.md", content }).catch(() => {});
+            else {
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(new Blob([content], { type: "text/markdown" }));
+              a.download = "ditto-memory.md";
+              a.click();
+              URL.revokeObjectURL(a.href);
+            }
+          }}
+        >
+          Export
+        </button>
+      </Row>
     </section>
   );
 }

@@ -14571,3 +14571,13 @@ button.plugin-sheet-on[aria-expanded="true"] {
 .modal:has(.settings) .settings-nav > button {
   min-height: 30px;
 }
+/* Claude's instructions box: a fixed, shorter field with no resize grip. */
+.modal:has(.settings) .instructions-setting textarea {
+  resize: none;
+  min-height: 86px;
+  height: 86px;
+}
+.memory-panel {
+  padding: 4px 0 10px;
+  border-bottom: 1px solid var(--line);
+}

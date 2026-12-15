@@ -3683,12 +3683,20 @@ test("Memory: Remember this, edit in Settings, and send with chats", async ({ pa
 
   await openSettings(page);
   await page.getByRole("button", { name: "Your Ditto", exact: true }).click();
+  // Like Claude, the memory opens from its row and exports as Markdown.
+  await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Memory 1" })).toHaveValue("Show a greeting");
   await expect(page.getByRole("textbox", { name: "Memory 2" })).toHaveCount(0);
   await page.getByRole("textbox", { name: "Add to memory" }).fill("I write in British English");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByRole("button", { name: "Forget memory 1" }).click();
   await expect(page.getByRole("textbox", { name: "Memory 1" })).toHaveValue("I write in British English");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).exportedText))
+    .toBe("# Ditto's memory\n\n- I write in British English\n");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Memory 1" })).toHaveCount(0);
   await page.getByRole("button", { name: "Close dialog" }).click();
 
   await box.fill("Show a greeting");
@@ -3724,7 +3732,7 @@ test("Remember automatically saves facts the model marks, hidden from the reply"
 
   await openSettings(page);
   await page.getByRole("button", { name: "Your Ditto", exact: true }).click();
-  await page.getByRole("switch", { name: "Remember automatically" }).click();
+  await page.getByRole("switch", { name: "Generate memory from chats" }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
 
   await box.fill("I write in British English");
