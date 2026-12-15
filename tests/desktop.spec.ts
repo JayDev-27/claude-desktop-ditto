@@ -6119,3 +6119,17 @@ test("Code's folder and Runs on menus are sized like Claude's: about 290px wide 
   // Claude's folder search is plain text, with no magnifier.
   await expect(folder.locator(".menu-search svg")).toBeHidden();
 });
+
+test("Explore's header sits below the title bar like Claude's, with a 28px serif title", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page
+    .locator(".sidebar nav")
+    .getByRole("button", { name: /Explore/ })
+    .click();
+  const title = page.locator(".explore-header h1");
+  await expect(title).toHaveCSS("font-size", "28px");
+  expect((await title.boundingBox())!.y).toBeGreaterThan(44);
+  const header = (await page.locator(".explore-header").boundingBox())!;
+  expect(Math.round(header.height)).toBeGreaterThanOrEqual(100);
+});

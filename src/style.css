@@ -14652,3 +14652,12 @@ button.plugin-sheet-on[aria-expanded="true"] {
 .claude-code .environment > .modelbtn {
   min-width: 64px;
 }
+/* Claude's Explore header sits below the title bar: a 28px serif title, with
+   the rule under it about 109px down. */
+.explore-header {
+  padding-top: 54px;
+  padding-bottom: 22px;
+}
+.explore-header .explore-heading h1 {
+  font-size: 28px;
+}
