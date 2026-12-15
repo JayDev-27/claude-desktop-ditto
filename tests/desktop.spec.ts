@@ -6133,3 +6133,51 @@ test("Explore's header sits below the title bar like Claude's, with a 28px serif
   const header = (await page.locator(".explore-header").boundingBox())!;
   expect(Math.round(header.height)).toBeGreaterThanOrEqual(100);
 });
+
+test("Settings has Claude's Plugins tab: filter, All / Connectors / Skills, and a ··· menu to disconnect or remove", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({
+        version: 1,
+        mode: "code",
+        servers: [
+          { id: "a", name: "Linear", command: "", args: [], url: "https://mcp.linear.app/mcp", enabled: true },
+          { id: "b", name: "Browser", command: "node", args: ["browser.js"], enabled: true },
+        ],
+      }),
+    );
+  });
+  await workspace(page);
+  await openSettings(page);
+  await page.locator(".settings-nav").getByRole("button", { name: "Plugins" }).click();
+  const body = page.locator(".plugin-settings");
+  await expect(body.getByText("Linear")).toBeVisible();
+  await expect(body.getByText("Local MCP server")).toBeVisible();
+  await expect(body.getByText("Code review")).toBeVisible();
+  // Narrow to connectors, then filter.
+  await page.getByRole("tab", { name: "Connectors" }).click();
+  await expect(body.getByText("Code review")).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Filter your plugins" }).fill("lin");
+  await expect(body.getByText("Browser")).toHaveCount(0);
+  // Disconnect a connector from its ··· menu.
+  await page.getByRole("button", { name: "More for Linear" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  await expect(body.getByText("No connectors match.")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (JSON.parse(localStorage.getItem("workspace") || "{}").servers ?? []).map((v: { name: string }) => v.name),
+      ),
+    )
+    .toEqual(["Browser"]);
+  // Skills can be removed the same way.
+  await page.getByRole("tab", { name: "Skills" }).click();
+  await page.getByRole("textbox", { name: "Filter your plugins" }).fill("");
+  await page.getByRole("button", { name: "More for Code review" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await expect(body.getByText("Code review")).toHaveCount(0);
+});

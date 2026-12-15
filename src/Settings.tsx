@@ -27,7 +27,7 @@ import {
   Trash2,
   HeartPulse,
 } from "lucide-react";
-import { activeProvider, providers, type Settings as Prefs, type Store } from "./model";
+import { activeProvider, providers, type Server, type Settings as Prefs, type Store } from "./model";
 import { desktop, native } from "./bridge";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -46,6 +46,7 @@ import { permissionModes } from "./ClaudeCode";
 import { importArt, importCodexPet } from "./petArt";
 import { PetMaker } from "./PetMaker";
 import { CloudSettings } from "./CloudSettings";
+import { PluginSettings, PlugMark } from "./PluginSettings";
 import { builtInPets, getDesign, saveDesign, type PetDesign } from "./petDesign";
 import { Pet, defaultDesktopPetSize, floatPet, type PetState } from "./Pet";
 export type SettingTab =
@@ -60,6 +61,7 @@ export type SettingTab =
   | "Notifications"
   | "Wellbeing"
   | "Mini & Pets"
+  | "Plugins"
   | "Keyboard shortcuts"
   | "Archived chats"
   | "Device storage";
@@ -72,6 +74,7 @@ const groups = [
   ["Notifications", Bell],
   ["Wellbeing", HeartPulse],
   ["Mini & Pets", PawPrint],
+  ["Plugins", PlugMark],
   ["Providers", Plug],
   ["Code", Code2],
   ["Cloud", CloudIcon],
@@ -81,7 +84,7 @@ const groups = [
   ["Device storage", Database],
 ] as const;
 /** Sections that start a new group in the nav. */
-const breaks = new Set<SettingTab>(["Appearance", "Providers", "General"]);
+const breaks = new Set<SettingTab>(["Appearance", "Plugins", "General"]);
 /** What the nav calls a section, as Claude names its own. */
 const tabLabel = (t: SettingTab) => (t === "General" ? "Desktop app" : t === "Personalization" ? "Your Ditto" : t);
 type Props = {
@@ -97,6 +100,9 @@ type Props = {
   catalogs: Record<string, { id: string; name: string }[]>;
   discover: (id: string, base?: string) => Promise<{ id: string; name: string }[]>;
   addServer?: (server: { name: string; command: string; args: string[] }) => void;
+  disconnectServer?: (v: Server) => void;
+  removeSkill?: (id: string) => void;
+  browsePlugins?: () => void;
 };
 export function Settings({
   s,
@@ -111,6 +117,9 @@ export function Settings({
   catalogs,
   discover,
   addServer,
+  disconnectServer,
+  removeSkill,
+  browsePlugins,
 }: Props) {
   const [confirmDelete, setConfirmDelete] = useState("");
   const [maker, setMaker] = useState<"new" | PetDesign | null>(null);
@@ -219,7 +228,11 @@ export function Settings({
         </aside>
         <section className={"settings-body" + (tab === "General" ? " desktop-settings" : "")}>
           {/* Claude's Appearance opens straight on its "General" heading. */}
-          <h2 className={tab === "Appearance" || tab === "Personalization" ? "sr-only" : undefined}>{tabLabel(tab)}</h2>
+          <h2
+            className={tab === "Appearance" || tab === "Personalization" || tab === "Plugins" ? "sr-only" : undefined}
+          >
+            {tabLabel(tab)}
+          </h2>
           {tab === "Code" && (
             <>
               {/* Claude's Code page opens with "Your setup": what every session starts from. */}
@@ -398,6 +411,15 @@ export function Settings({
             </>
           )}
           {tab === "Cloud" && <CloudSettings prefs={prefs} patch={patch} />}
+          {tab === "Plugins" && (
+            <PluginSettings
+              servers={s.servers}
+              skills={s.skills}
+              disconnect={disconnectServer}
+              removeSkill={removeSkill}
+              browse={browsePlugins}
+            />
+          )}
           {tab === "General" && (
             <>
               {/* Claude's Desktop app page opens with the app's version. */}

@@ -8515,6 +8515,15 @@ export function App({
           exportFile={exportFile}
           catalogs={catalogs}
           discover={discover}
+          disconnectServer={(v) => disconnectServer(v, update, notify)}
+          removeSkill={(id) => {
+            update((a) => ({ ...a, skills: a.skills.filter((k) => k.id !== id) }));
+            notify("Removed the skill");
+          }}
+          browsePlugins={() => {
+            setDialog(null);
+            openPlugins("browse");
+          }}
           addServer={(server) =>
             update((a) => ({
               ...a,

@@ -14661,3 +14661,156 @@ button.plugin-sheet-on[aria-expanded="true"] {
 .explore-header .explore-heading h1 {
   font-size: 28px;
 }
+/* Settings → Plugins, like Claude's: a filter box beside All / Connectors /
+   Skills, then the active plugins as rows with a ··· menu. */
+.plugin-settings-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 18px;
+}
+.plugin-settings-filter {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--muted);
+}
+.plugin-settings-filter input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  outline: none;
+  box-shadow: none;
+}
+.plugin-settings-kinds {
+  display: flex;
+  gap: 2px;
+}
+.plugin-settings-kinds button {
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+}
+.plugin-settings-kinds button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.plugin-settings-title {
+  margin: 4px 0 10px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+}
+.plugin-settings-group {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.plugin-settings section + section {
+  margin-top: 18px;
+}
+.plugin-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 58px;
+  padding: 8px 0;
+  border-bottom: 0.5px solid var(--border);
+}
+.plugin-settings-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.plugin-settings-name strong {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text);
+}
+.plugin-settings-name small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.plugin-settings-end {
+  position: relative;
+}
+.plugin-settings-more {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+}
+.plugin-settings-more:hover,
+.plugin-settings-more[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.plugin-settings-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  min-width: 150px;
+  padding: 5px;
+  border: 0.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel, var(--bg));
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+}
+.plugin-settings-menu button {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+}
+.plugin-settings-menu button:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.plugin-settings-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.plugin-settings-empty button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+.modal:has(.settings) .settings-body .plugin-settings .plugin-settings-filter input {
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  box-shadow: none;
+}
+.plugin-settings-filter {
+  height: 32px;
+}
