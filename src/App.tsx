@@ -107,6 +107,7 @@ import {
   PinOff,
   Slash,
   RotateCcw,
+  CircleAlert,
   ThumbsUp,
   ThumbsDown,
   Globe,
@@ -184,7 +185,20 @@ import { RemoteDialog, useRemoteControl } from "./RemoteControl";
 import { readEvents, targetLabel, type CloudTarget } from "./cloud";
 import { Pet, defaultDesktopPetSize, floatPet, stateFor } from "./Pet";
 import { builtInPets, deleteDesign } from "./petDesign";
-import { Choice, Divider, Empty, IconButton, Elapsed, LiveMark, Mark, Modal, Smooth, Toggle, Verb } from "./UI";
+import {
+  Choice,
+  Divider,
+  DotSpinner,
+  Empty,
+  IconButton,
+  Elapsed,
+  LiveMark,
+  Mark,
+  Modal,
+  Smooth,
+  Toggle,
+  Verb,
+} from "./UI";
 import {
   ApprovalCard,
   SlashMenu,
@@ -6994,14 +7008,19 @@ export function App({
                                   ))}
                                 {m.role === "assistant" && busy && i === thread.messages.length - 1 && (
                                   <div className="msg-working" role="status">
-                                    <LiveMark phase={m.content ? "writing" : "thinking"} />
-                                    {thread.mode !== "chat" && (
-                                      <span className="working-verb">
-                                        <span className="shimmer">
-                                          <Verb />
+                                    {thread.mode !== "chat" ? (
+                                      // Claude Code's line: four dots, what it is doing now, and the time.
+                                      <>
+                                        <DotSpinner />
+                                        <span className="working-verb">
+                                          <span className="shimmer working-step">
+                                            {m.steps?.at(-1)?.text.replace(/[.…]+$/, "") || <Verb />}
+                                          </span>
+                                          <Elapsed />
                                         </span>
-                                        <Elapsed />
-                                      </span>
+                                      </>
+                                    ) : (
+                                      <LiveMark phase={m.content ? "writing" : "thinking"} />
                                     )}
                                   </div>
                                 )}
@@ -7032,10 +7051,17 @@ export function App({
                                 ) : (
                                   m.error &&
                                   !(i === thread.messages.length - 1 && busy) && (
-                                    <div className="notice">
-                                      {m.error}{" "}
+                                    // Claude's error: a quiet card with an icon, the reason, and Retry at the side.
+                                    <div className="notice turn-error" role="alert">
+                                      <CircleAlert className="turn-error-icon" aria-hidden="true" />
+                                      <span className="turn-error-text">
+                                        {m.error.replace(/^(Internal error|Error):\s*/i, "")}
+                                      </span>
                                       {i === thread.messages.length - 1 && (
-                                        <button onClick={retry}>{cutOff(m) ? "Continue" : "Retry"}</button>
+                                        <button className="turn-error-retry" onClick={retry}>
+                                          <RotateCcw aria-hidden="true" />
+                                          {cutOff(m) ? "Continue" : "Retry"}
+                                        </button>
                                       )}
                                     </div>
                                   )

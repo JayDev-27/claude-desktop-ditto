@@ -500,6 +500,13 @@ export async function workspace(page: Page) {
           w.dittoDecide = undefined;
           return;
         }
+        if (cmd === "agent_turn" && a.turn.engine === "opencode" && String(a.turn.prompt).includes("Hit the limit")) {
+          // OpenCode's free tier running out mid-session: the turn fails with its message.
+          const cb = callbacks.get(a.events.id)!;
+          cb({ index: 0, message: { activity: "Read hello.txt" } });
+          await new Promise((done) => setTimeout(done, 1500));
+          throw "Internal error: Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.";
+        }
         if (cmd === "agent_turn" && a.turn.engine === "opencode" && String(a.turn.prompt).includes("Keep working")) {
           // A long task that runs until it is stopped, for Background tasks and queueing.
           const cb = callbacks.get(a.events.id)!;

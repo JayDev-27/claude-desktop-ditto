@@ -93,13 +93,33 @@ export function Verb() {
   // A new word every few seconds, like the Claude Code spinner.
   return <>{verbs[(pick + Math.floor(secs / 4)) % verbs.length]}…</>;
 }
-/** "(12s · esc to interrupt)" beside the spinner word. */
+/** How long a turn has run, as Claude shows it: "40s", "3m 5s", "1h 26m 39s". */
+export function duration(secs: number) {
+  const h = Math.floor(secs / 3600),
+    m = Math.floor((secs % 3600) / 60),
+    s = secs % 60;
+  return h ? `${h}h ${m}m ${s}s` : m ? `${m}m ${s}s` : `${s}s`;
+}
+/** The time beside the working line, like Claude's. */
 export function Elapsed() {
   const secs = useTicker();
+  return <small className="verb-meta">{duration(secs)}</small>;
+}
+/** Claude Code's working spinner: four dots that swap with their opposite pair, then line up and bounce. */
+export function DotSpinner() {
   return (
-    <small className="verb-meta">
-      ({secs < 60 ? secs + "s" : Math.floor(secs / 60) + "m " + (secs % 60) + "s"} · esc to interrupt)
-    </small>
+    <svg className="dot-spinner" role="img" aria-label="Working" width="18" height="18" viewBox="0 0 20 20">
+      <g className="ring">
+        {[
+          [6, 6],
+          [14, 6],
+          [14, 14],
+          [6, 14],
+        ].map(([cx, cy], i) => (
+          <circle key={i} className={"d d" + (i + 1)} cx={cx} cy={cy} r="2.3" />
+        ))}
+      </g>
+    </svg>
   );
 }
 /**

@@ -814,11 +814,12 @@ test("Claude Code harness offers slash commands, skills and plugins and answers 
   expect(turn.prompt).toBe("/kit:lint src");
   expect(turn.permissionMode).toBe("manual");
   await expect(page.getByText("Writing summary.md")).toBeVisible();
-  // The Ditto mark animates under a reply in progress and keeps changing motion.
-  const live = page.locator(".msg-working .mark-live");
-  await expect(live).toBeVisible();
-  const motion = (await live.getAttribute("data-motion"))!;
-  await expect(live).not.toHaveAttribute("data-motion", motion, { timeout: 4000 });
+  // Claude Code's working line: four dots, what it is doing now, and the time, without "esc to interrupt".
+  const working = page.locator(".msg-working");
+  await expect(working.locator(".dot-spinner circle")).toHaveCount(4);
+  await expect(working.locator(".working-step")).toHaveText(/summary\.md/);
+  await expect(working.locator(".verb-meta")).toHaveText(/^\d+s$/);
+  await expect(working).not.toContainText("esc to interrupt");
   await page.getByRole("button", { name: /Markdown/ }).click();
   await page.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(page.getByText("Summary written.")).toBeVisible();
@@ -5907,4 +5908,22 @@ test("The iOS Simulator panel draws the phone with zoom buttons, and offers Get 
   await expect
     .poll(() => page.evaluate(() => (window as any).links?.at(-1)?.url))
     .toBe("https://apps.apple.com/app/xcode/id497799835");
+});
+
+test("A failed Code turn shows Claude's quiet error card with Retry, after the dots-and-time working line", async ({
+  page,
+}) => {
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Code").click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Hit the limit");
+  await b("Send message").click();
+  const working = page.locator(".msg-working");
+  await expect(working.locator(".working-step")).toHaveText("Read hello.txt");
+  await expect(working).not.toContainText("esc to interrupt");
+  const card = page.getByRole("alert").filter({ hasText: "Free usage limit reached" });
+  await expect(card).toBeVisible();
+  // "Internal error:" is dropped; the reason reads on its own.
+  await expect(card.locator(".turn-error-text")).toHaveText(/^Free usage limit reached\./);
+  await expect(card.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
 });
