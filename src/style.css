@@ -12667,3 +12667,37 @@ button.duo-activity:hover {
 .claude-code .msg-actions .fork-icon {
   transform: rotate(90deg);
 }
+/* Claude Duet's feed: check-ins are snug bubbles, the briefing has a line
+   drawing, and labels are for screen readers only. */
+.duo-kicker {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.duo-card {
+  font-size: 14px;
+  line-height: 1.55;
+  border-radius: 18px;
+  padding: 14px 18px;
+}
+.duo-card.duo-check-in {
+  border-radius: 16px;
+  padding: 10px 14px;
+}
+.duo-briefing-art {
+  display: block;
+  width: 40px;
+  height: 34px;
+  color: var(--text);
+  margin: 2px 0 12px;
+}
+.duo-stamp {
+  font-size: 12px;
+  margin: 16px 0 4px;
+}
+.duo-turn:has(> .duo-card.duo-check-in) + .duo-turn:not(:has(> .duo-stamp)) {
+  margin-top: -4px;
+}

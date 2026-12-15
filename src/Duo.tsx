@@ -35,7 +35,6 @@ import {
   ShieldCheck,
   Square,
   Star,
-  Sunrise,
   Table2,
   Trash2,
   Workflow,
@@ -1204,11 +1203,8 @@ function Feed(
                   <article
                     className={"duo-card" + (kind ? " duo-" + kind : "") + (m.error && !text ? " duo-error" : "")}
                   >
-                    {(kind === "briefing" || kind === "check-in") && (
-                      <span className="duo-card-icon" aria-hidden>
-                        {kind === "briefing" ? <Sunrise /> : <Radar />}
-                      </span>
-                    )}
+                    {/* Like Claude Duet, only the morning briefing gets a drawing; check-ins are plain bubbles. */}
+                    {kind === "briefing" && <BriefingArt />}
                     {kind === "briefing" && <small className="duo-kicker">Morning briefing</small>}
                     {kind === "check-in" && <small className="duo-kicker">Check-in</small>}
                     {text ? (
@@ -1694,6 +1690,32 @@ function TaskDetail({ t, ...p }: { t: DuoTask; close: () => void } & DuoProps & 
  * Claude a task, and what it finished, by day.
  */
 /** Claude Duet's empty Tasks drawing: a checklist page with a flag. */
+/** Claude Duet's briefing drawing: a code window with a check badge. */
+function BriefingArt() {
+  return (
+    <svg className="duo-briefing-art" viewBox="0 0 48 40" fill="none" aria-hidden>
+      <rect x="4" y="9" width="32" height="25" rx="2" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M4 15h32" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M8 12h1.5M11.5 12H13" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      <path
+        d="m16.5 20.5-3 3 3 3M23.5 20.5l3 3-3 3M21.5 19.5l-3 8"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="37" cy="9" r="5.5" fill="var(--surface)" stroke="currentColor" strokeWidth="1.3" />
+      <path
+        d="m34.6 9 1.6 1.6 3.2-3.2"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function TasksArt() {
   return (
     <svg className="duo-tasks-art" viewBox="0 0 48 48" fill="none" aria-hidden>

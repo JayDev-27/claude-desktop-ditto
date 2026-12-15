@@ -268,6 +268,10 @@ test("check-ins: quiet ones leave no trace, findings arrive as cards, a briefing
   const briefing = page.locator(".duo-card.duo-briefing");
   await expect(briefing).toContainText("Good morning! One thing matters today.");
   await expect(briefing).toContainText("Morning briefing");
+  // Like Claude Duet: a line drawing, the label only for screen readers, and "9:00 am" stamps.
+  await expect(briefing.locator(".duo-briefing-art")).toBeVisible();
+  await expect(briefing.locator(".duo-kicker")).toHaveCSS("position", "absolute");
+  await expect(page.locator(".duo-stamp").last()).toHaveText(/\d:\d\d [ap]m$/);
   await expect(briefing.locator(".duo-taskline")).toContainText("Review the launch post");
   await expect(page.locator(".duo-user")).toHaveCount(0);
   // The next look, three hours on, finds nothing: nothing is added.

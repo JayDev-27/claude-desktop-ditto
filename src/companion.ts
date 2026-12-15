@@ -306,7 +306,12 @@ export function dayLabel(at: number, now = Date.now()): string {
 }
 /** "Yesterday 8:23 am", like Duet's separators. */
 export const stamp = (at: number, now = Date.now()) =>
-  dayLabel(at, now) + " " + new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  dayLabel(at, now) +
+  " " +
+  new Date(at)
+    .toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    // Claude Duet writes "1:37 pm".
+    .replace(/\s?([AP])\.?M\.?$/i, (_, h: string) => " " + h.toLowerCase() + "m");
 
 export function ago(at: number | undefined, now = Date.now()): string {
   if (!at) return "Not active yet";
