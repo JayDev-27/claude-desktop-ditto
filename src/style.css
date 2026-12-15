@@ -11217,7 +11217,7 @@ input.duo-identity-name {
   line-height: 1.35;
 }
 .plugin-sheet-item > button {
-  min-width: 84px;
+  min-width: 80px;
   padding: 7px 14px;
   border-radius: 999px;
   border: 1px solid var(--border);
@@ -14518,4 +14518,44 @@ button.plugin-sheet-on[aria-expanded="true"] {
   width: 16px;
   height: 16px;
   color: var(--muted);
+}
+/* Claude Code's session details: rows about 32px apart, section names the size
+   of the rows, and a thin line between sections. */
+.inspector.claude.session-details .session-cards {
+  gap: 0;
+}
+.inspector.claude.session-details .env-card {
+  gap: 2px;
+}
+.inspector.claude.session-details .env-row {
+  font-size: 13.5px;
+}
+.inspector.claude.session-details .card-title {
+  font-size: 13.5px;
+  margin-bottom: 4px;
+}
+.inspector.claude.session-details .session-card:not([data-card="environment"]) {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 11%, transparent);
+}
+/* In a narrow window the model's name gives way with "…" too, so the row never
+   runs past the composer. */
+.claude-code .environment > .modelbtn {
+  flex-shrink: 1;
+  min-width: 80px;
+}
+/* The folder's name gives way first, down to its icon and a few letters. */
+.claude-code .environment > button:first-child {
+  flex-shrink: 3;
+  min-width: 72px;
+}
+.claude-code .environment > button:first-child > svg {
+  flex-shrink: 0;
+}
+.env-folder-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

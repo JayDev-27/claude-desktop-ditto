@@ -6013,3 +6013,31 @@ test("A Code session's name in the top bar is regular weight with Claude Code's 
   await title.click();
   await expect(page.getByRole("menu").first()).toBeVisible();
 });
+
+test("Code's session details are spaced like Claude's, with lines between sections, and the composer row fits a narrow window", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 580 });
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Code").click();
+  await b("Open side panel").click();
+  await b("Files").click();
+  await b("Choose a project folder").click();
+  await b("Close project panel").click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("What is the test command?");
+  await b("Send message").click();
+  const details = page.locator(".session-details");
+  if (!(await details.count())) await b("Session details").click();
+  // Rows about 32px apart, and a thin line above each section after Environment.
+  const rows = details.locator(".env-row");
+  const first = (await rows.nth(0).boundingBox())!;
+  const second = (await rows.nth(1).boundingBox())!;
+  expect(second.y - first.y).toBe(32);
+  await expect(details.locator('[data-card="connectors"]')).toHaveCSS("border-top-width", "1px");
+  await expect(details.locator('[data-card="environment"]')).toHaveCSS("border-top-width", "0px");
+  // The folder and model names give way with "…", so nothing runs past the composer.
+  const row = page.locator(".claude-code .environment");
+  expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(row.locator(".env-folder-name")).toHaveCSS("text-overflow", "ellipsis");
+});

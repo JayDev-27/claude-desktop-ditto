@@ -5366,7 +5366,9 @@ export function App({
             onClick={(e) => void folderMenu(anchorBelow(e.currentTarget))}
           >
             {rootMissing ? <TriangleAlert /> : <Folder />}
-            {rootMissing ? "Folder not found" : root ? leaf(root) : "Select folder"}
+            <span className="env-folder-name">
+              {rootMissing ? "Folder not found" : root ? leaf(root) : "Select folder"}
+            </span>
             <ChevronDown />
           </button>
           {thread?.cloud ? (
