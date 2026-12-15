@@ -6041,3 +6041,22 @@ test("Code's session details are spaced like Claude's, with lines between sectio
   expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await expect(row.locator(".env-folder-name")).toHaveCSS("text-overflow", "ellipsis");
 });
+
+test("Settings has Claude's proportions: a 1000px sheet, rows about 52px apart, nav items 32px apart", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await workspace(page);
+  await openSettings(page);
+  await page.locator(".settings-nav").getByRole("button", { name: "Appearance" }).click();
+  const sheet = (await page.locator(".modal:has(.settings)").boundingBox())!;
+  expect(Math.abs(sheet.width - 1000)).toBeLessThanOrEqual(2);
+  const rows = page.locator(".settings-body > .row");
+  const a = (await rows.nth(1).boundingBox())!;
+  const b = (await rows.nth(2).boundingBox())!;
+  expect(Math.round(b.y - a.y)).toBe(52);
+  const nav = page.locator(".settings-nav > button");
+  const n1 = (await nav.nth(2).boundingBox())!;
+  const n2 = (await nav.nth(3).boundingBox())!;
+  expect(Math.round(n2.y - n1.y)).toBe(32);
+});

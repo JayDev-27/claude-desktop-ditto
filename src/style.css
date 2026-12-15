@@ -14559,3 +14559,15 @@ button.plugin-sheet-on[aria-expanded="true"] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Claude's Settings proportions: a 1000px sheet, rows about 52px apart and
+   navigation items about 32px apart. */
+.modal:has(.settings) {
+  width: min(1000px, 76vw);
+}
+.modal:has(.settings) .row {
+  padding: 11px 0;
+  min-height: 52px;
+}
+.modal:has(.settings) .settings-nav > button {
+  min-height: 30px;
+}
