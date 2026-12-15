@@ -1795,6 +1795,69 @@ test("Claude Code runs on a custom model and reports its context window", async 
   await expect(dialog.getByText("Cost")).toHaveCount(0);
 });
 
+test("On its own login, the Context popover shows Claude Code's own /context breakdown", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.waitForTimeout(300);
+  await page.addInitScript(() => {
+    const raw = localStorage.getItem("workspace");
+    if (!raw || sessionStorage.getItem("account-set")) return;
+    const s = JSON.parse(raw);
+    s.settings.engine = "claude";
+    s.settings.claudeInference = "account";
+    localStorage.setItem("workspace", JSON.stringify(s));
+    sessionStorage.setItem("account-set", "1");
+  });
+  await page.reload();
+  await page.evaluate(() => {
+    (window as any).contextReport = {
+      used: 344500,
+      total: 1000000,
+      categories: [
+        { label: "Messages", tokens: 272400 },
+        { label: "MCP tools", tokens: 32100 },
+        { label: "System tools", tokens: 15300 },
+        { label: "System prompt", tokens: 11500 },
+        { label: "Skills", tokens: 10000 },
+        { label: "Autocompact buffer", tokens: 33000 },
+        { label: "Free space", tokens: 621000 },
+        { label: "MCP tools (deferred)", tokens: 504300 },
+      ],
+      lists: [
+        {
+          title: "Skills",
+          items: [
+            { name: "review", detail: "User", tokens: 50 },
+            { name: "qa", detail: "User", tokens: 40 },
+          ],
+        },
+      ],
+    };
+  });
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Open side panel").click();
+  await b("Files").click();
+  await b("Choose a project folder").click();
+  await b("Close project panel").click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Custom usage check on my login");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Done on the custom model.")).toBeVisible();
+  await page.getByRole("button", { name: /Session usage, context/ }).click();
+  const context = page.getByRole("dialog", { name: "Context" });
+  await expect(context).toContainText("34% used");
+  await expect(context).toContainText("344.5K / 1M");
+  const parts = context.getByRole("list", { name: "Context breakdown" });
+  await expect(parts).toContainText("MCP tools32.1K3.2%");
+  await expect(parts).toContainText("Autocompact buffer33K3.3%");
+  await expect(parts).toContainText("MCP tools (deferred)504.3K—");
+  // It branches off the session without saving, so the report never enters it.
+  const asked = await page.evaluate(() => (window as any).contextAsked.at(-1));
+  expect(asked.session).toBe("custom-session");
+  await context.getByRole("button", { name: /Skills/ }).click();
+  await expect(context.getByRole("list", { name: "Skills" })).toContainText("review");
+  await expect(context.getByRole("button", { name: /Skills/ })).toHaveAttribute("aria-expanded", "true");
+});
+
 test("a chat with a project folder sends the project's files to the model", async ({ page }) => {
   await workspace(page);
   await page.getByRole("button", { name: "Chat", exact: true }).click();

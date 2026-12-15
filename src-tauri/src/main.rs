@@ -1216,6 +1216,7 @@ fn main() {
             simulator::sim_tap,
             simulator::sim_input,
             harness::agent_turn,
+            harness::claude_context,
             harness::stop_agent,
             harness::agent_decision,
             harness::harness_status,

@@ -1,7 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ChevronRight } from "lucide-react";
 
 export type ContextPart = { label: string; tokens: number };
+/** Claude Code's own `/context` report: every category and the lists behind them. */
+export type ContextReport = {
+  used: number;
+  total: number;
+  categories: ContextPart[];
+  lists: { title: string; items: { name: string; detail?: string | null; tokens: number }[] }[];
+};
+/** Space Claude Code holds back or loads on demand: shown apart, as in Claude Code. */
+const reserved = (label: string) => /^(free space|autocompact buffer)$/i.test(label);
+const deferred = (label: string) => /\(deferred\)/i.test(label);
 
 const short = (n: number) =>
   n >= 1_000_000
@@ -18,7 +29,8 @@ export function ContextPopover({
   anchor,
   used,
   total,
-  parts,
+  parts: estimated,
+  report,
   autoCompact,
   details,
   close,
@@ -27,6 +39,8 @@ export function ContextPopover({
   used: number;
   total: number;
   parts: ContextPart[];
+  /** When Claude Code reported its context, its categories replace Ditto's estimate. */
+  report?: ContextReport | null;
   autoCompact?: { at: number; set: (at: number) => void };
   details: () => void;
   close: () => void;
@@ -53,6 +67,16 @@ export function ContextPopover({
       document.removeEventListener("keydown", key);
     };
   }, [close]);
+  const [open, setOpen] = useState<string | null>(null);
+  if (report?.total) {
+    used = report.used;
+    total = report.total;
+  }
+  const parts = report?.total
+    ? report.categories.filter((p) => !reserved(p.label) && !deferred(p.label) && p.tokens > 0)
+    : estimated;
+  const held = report?.total ? report.categories.filter((p) => reserved(p.label)) : [];
+  const later = report?.total ? report.categories.filter((p) => deferred(p.label)) : [];
   const pct = Math.min(100, Math.round((used / total) * 100));
   const free = Math.max(0, total - used);
   const share = (n: number) => ((n / total) * 100).toFixed(1) + "%";
@@ -110,13 +134,58 @@ export function ContextPopover({
             <span>{share(p.tokens)}</span>
           </li>
         ))}
-        <li className="free">
-          <i />
-          Free space
-          <span>{short(free)}</span>
-          <span>{share(free)}</span>
-        </li>
+        {report?.total ? (
+          <>
+            {held.map((p, n) => (
+              <li key={p.label} className={"free" + (n === 0 ? " gap" : "")}>
+                <i />
+                {p.label}
+                <span>{short(p.tokens)}</span>
+                <span>{share(p.tokens)}</span>
+              </li>
+            ))}
+            {later.map((p, n) => (
+              <li key={p.label} className={"free" + (n === 0 ? " gap" : "")}>
+                <i />
+                {p.label}
+                <span>{short(p.tokens)}</span>
+                <span>—</span>
+              </li>
+            ))}
+          </>
+        ) : (
+          <li className="free">
+            <i />
+            Free space
+            <span>{short(free)}</span>
+            <span>{share(free)}</span>
+          </li>
+        )}
       </ul>
+      {!!report?.lists.length && (
+        // Claude Code's lists under the breakdown: MCP tools, Skills … each opens to its items.
+        <ul className="context-popover-lists" aria-label="Context details">
+          {report.lists.map((l) => (
+            <li key={l.title}>
+              <button aria-expanded={open === l.title} onClick={() => setOpen((v) => (v === l.title ? null : l.title))}>
+                <ChevronRight className="chev" />
+                {l.title}
+                <span>{l.items.length}</span>
+              </button>
+              {open === l.title && (
+                <ul aria-label={l.title}>
+                  {l.items.map((it) => (
+                    <li key={it.name + (it.detail ?? "")} title={it.detail ?? undefined}>
+                      <span className="name">{it.name}</span>
+                      <span>{short(it.tokens)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       <button className="context-popover-more" onClick={details}>
         Session usage details
       </button>

@@ -958,3 +958,170 @@ pub async fn check_free(engine: String, model: String, brief: bool) -> Result<()
     }
     Ok(())
 }
+
+/// Claude Code's own context report (its `/context`), for the Context popover.
+#[derive(serde::Serialize, Debug, Default, PartialEq)]
+pub struct ContextReport {
+    pub used: u64,
+    pub total: u64,
+    /// "Messages", "System tools", "Free space", "Autocompact buffer" …
+    pub categories: Vec<ContextEntry>,
+    /// The report's other tables: Skills, MCP Tools, Memory Files …
+    pub lists: Vec<ContextList>,
+}
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct ContextEntry {
+    pub label: String,
+    pub tokens: u64,
+}
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct ContextList {
+    pub title: String,
+    pub items: Vec<ContextItem>,
+}
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct ContextItem {
+    pub name: String,
+    /// Where it comes from: a plugin, an MCP server, a file path.
+    pub detail: Option<String>,
+    pub tokens: u64,
+}
+
+/// "35.5k", "~60", "< 20", "1.2M" as a token count.
+fn context_tokens(v: &str) -> u64 {
+    let v = v.trim().trim_start_matches(['~', '<', ' ']).trim();
+    let (num, mult) = match v.chars().last() {
+        Some('k' | 'K') => (&v[..v.len() - 1], 1_000.0),
+        Some('m' | 'M') => (&v[..v.len() - 1], 1_000_000.0),
+        _ => (v, 1.0),
+    };
+    num.replace(',', "")
+        .trim()
+        .parse::<f64>()
+        .map(|n| (n * mult).round() as u64)
+        .unwrap_or(0)
+}
+
+/// Reads the Markdown that `claude -p /context` prints.
+fn parse_context_report(md: &str) -> ContextReport {
+    let mut r = ContextReport::default();
+    let mut section = String::new();
+    for line in md.lines().map(str::trim) {
+        if let Some(rest) = line.strip_prefix("**Tokens:**") {
+            // "35.5k / 400k (9%)"
+            let mut it = rest.split('/');
+            r.used = context_tokens(it.next().unwrap_or(""));
+            r.total = context_tokens(it.next().unwrap_or("").split('(').next().unwrap_or(""));
+        } else if let Some(title) = line.strip_prefix("### ") {
+            section = title.trim().to_string();
+        } else if line.starts_with('|') && !line.starts_with("|-") && !line.starts_with("| -") {
+            let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+            if cells.len() < 2
+                || cells
+                    .iter()
+                    .all(|c| c.chars().all(|ch| ch == '-' || ch == ':'))
+            {
+                continue;
+            }
+            let category = section.to_lowercase().contains("by category");
+            // Header rows name their columns.
+            if matches!(
+                cells[0],
+                "Category" | "Skill" | "Tool" | "Type" | "Agent" | "Name" | "Server"
+            ) {
+                continue;
+            }
+            if category {
+                r.categories.push(ContextEntry {
+                    label: cells[0].to_string(),
+                    tokens: context_tokens(cells[1]),
+                });
+            } else if !section.is_empty() {
+                let item = ContextItem {
+                    name: cells[0].to_string(),
+                    detail: (cells.len() > 2).then(|| cells[1].to_string()),
+                    tokens: context_tokens(cells[cells.len() - 1]),
+                };
+                match r.lists.last_mut().filter(|l| l.title == section) {
+                    Some(l) => l.items.push(item),
+                    None => r.lists.push(ContextList {
+                        title: section.clone(),
+                        items: vec![item],
+                    }),
+                }
+            }
+        }
+    }
+    r
+}
+
+/// Runs Claude Code's `/context` for a session on its own login, branching off
+/// the session without saving anything, so the report never enters it.
+#[tauri::command]
+pub async fn claude_context(
+    root: String,
+    session: Option<String>,
+    model: Option<String>,
+    ws: State<'_, Workspaces>,
+) -> Result<ContextReport> {
+    let dir = ws.root(&root)?;
+    let mut c = Command::new(executable("claude")?);
+    c.current_dir(&dir).args([
+        "--print",
+        "/context",
+        "--output-format",
+        "json",
+        "--no-session-persistence",
+        "--setting-sources",
+        "user,project,local",
+    ]);
+    if let Some(m) = model
+        .as_deref()
+        .filter(|m| !m.is_empty() && *m != "default")
+    {
+        c.args(["--model", m]);
+    }
+    if let Some(s) = session.as_deref().filter(|s| !s.is_empty()) {
+        c.args(["--resume", s, "--fork-session"]);
+    }
+    crate::claude::clean_env(&mut c);
+    c.env("CLAUDE_CODE_ENTRYPOINT", "ditto-desktop")
+        .env("DISABLE_AUTOUPDATER", "1")
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    {
+        c.creation_flags(0x0800_0000);
+    }
+    let out = tokio::time::timeout(std::time::Duration::from_secs(45), c.output())
+        .await
+        .map_err(|_| "Claude Code took too long to report its context.".to_string())?
+        .map_err(err)?;
+    let v: Value = serde_json::from_slice(&out.stdout)
+        .map_err(|_| "Claude Code didn't report its context.".to_string())?;
+    let report = parse_context_report(v["result"].as_str().unwrap_or(""));
+    if report.total == 0 {
+        return Err("Claude Code didn't report its context.".into());
+    }
+    Ok(report)
+}
+
+#[cfg(test)]
+mod context_report {
+    use super::*;
+    #[test]
+    fn reads_claude_codes_context_report() {
+        let md = "## Context Usage\n\n**Model:** claude-opus-5-5  \n**Tokens:** 35.5k / 400k (9%)\n\n### Estimated usage by category\n\n| Category | Tokens | Percentage |\n|----------|--------|------------|\n| System prompt | 3k | 0.8% |\n| System tools (deferred) | 22.1k | 5.5% |\n| Messages | 1.5k | 0.4% |\n| Free space | 331.5k | 82.9% |\n\n### Skills\n\n| Skill | Source | Tokens |\n|-------|--------|--------|\n| review | User | ~50 |\n| pr | Plugin (x) | < 20 |\n\n### MCP Tools\n\n| Tool | Server | Tokens |\n|---|---|---|\n| mcp__a__b | a | 1.2k |\n";
+        let r = parse_context_report(md);
+        assert_eq!((r.used, r.total), (35_500, 400_000));
+        assert_eq!(r.categories.len(), 4);
+        assert_eq!(r.categories[1].label, "System tools (deferred)");
+        assert_eq!(r.categories[3].tokens, 331_500);
+        assert_eq!(r.lists.len(), 2);
+        assert_eq!(r.lists[0].title, "Skills");
+        assert_eq!(r.lists[0].items[1].tokens, 20);
+        assert_eq!(r.lists[0].items[0].detail.as_deref(), Some("User"));
+        assert_eq!(r.lists[1].items[0].tokens, 1_200);
+        assert_eq!(context_tokens("1.2M"), 1_200_000);
+    }
+}

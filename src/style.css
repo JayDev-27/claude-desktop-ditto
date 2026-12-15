@@ -12701,3 +12701,80 @@ button.duo-activity:hover {
 .duo-turn:has(> .duo-card.duo-check-in) + .duo-turn:not(:has(> .duo-stamp)) {
   margin-top: -4px;
 }
+/* Claude Code's breakdown: more category colours, reserved and deferred
+   space apart, and the lists (MCP tools, Skills …) that open in place. */
+.part-3 {
+  background: #e3a33a;
+}
+.part-4 {
+  background: #a68be0;
+}
+.part-5 {
+  background: #6fb3a6;
+}
+.part-6 {
+  background: #d97ab0;
+}
+.context-popover-parts li.gap {
+  margin-top: 8px;
+}
+.context-popover {
+  max-height: min(78vh, 640px);
+  overflow: auto;
+}
+.context-popover-lists {
+  list-style: none;
+  margin: 4px 0 6px;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--line);
+}
+.context-popover-lists > li > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 0;
+  background: none;
+  border-radius: 0;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.context-popover-lists > li > button .chev {
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+  transition: transform 0.12s;
+}
+.context-popover-lists > li > button[aria-expanded="true"] .chev {
+  transform: rotate(90deg);
+}
+.context-popover-lists > li > button span {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.context-popover-lists ul {
+  list-style: none;
+  margin: 2px 0 6px 18px;
+  padding: 0;
+  max-height: 180px;
+  overflow: auto;
+}
+.context-popover-lists ul li {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 1px 0;
+}
+.context-popover-lists ul li .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.context-popover-parts li.free > i {
+  background: color-mix(in srgb, var(--text) 30%, transparent);
+}

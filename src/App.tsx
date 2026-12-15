@@ -15,7 +15,7 @@ import { Explore } from "./Explore";
 import { ExploreVersionCard, SavedExplore } from "./SavedExplore";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
-import { ContextPopover } from "./ContextPopover";
+import { ContextPopover, type ContextReport } from "./ContextPopover";
 import { TurnChanges } from "./TurnChanges";
 import artifactTemplates from "./artifactTemplates.json";
 import { UsageRing, midnight, spentToday, tokens, type UsageLimit } from "./UsagePopover";
@@ -669,6 +669,8 @@ export function App({
     [requestedCompanionConversation, setRequestedCompanionConversation] = useState<{ id: string }>(),
     [dialog, setDialog] = useState<Dialog>(null),
     [contextPop, setContextPop] = useState<DOMRect | null>(null),
+    /** Claude Code's own /context report for the open popover. */
+    [contextReport, setContextReport] = useState<ContextReport | null>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
     [sidebar, setSidebar] = useState(!windowSession && !narrowWindow()),
     [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | "tasks" | null>(null),
@@ -4517,6 +4519,25 @@ export function App({
   const contextPct = contextUse?.window ? Math.min(100, Math.round((100 * contextUse.used) / contextUse.window)) : null;
   // Rough split (4 characters a token): the conversation, saved memory, and
   // the rest (system prompt, tools, instructions) as reported minus those.
+  // Like Claude Code's popover, its own /context report (run without touching the session)
+  // fills the breakdown when Claude Code runs on its login; otherwise Ditto estimates.
+  const reportFor = contextPop && accountInference && thread?.root ? thread : null;
+  useEffect(() => {
+    setContextReport(null);
+    if (!reportFor) return;
+    let live = true;
+    native<ContextReport>("claude_context", {
+      root: reportFor.root,
+      session: reportFor.harnessSession ?? null,
+      model: contextUse?.model ?? null,
+    })
+      .then((v) => live && setContextReport(v))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reportFor?.id, reportFor?.harnessSession, !!contextPop]);
   const contextParts = (() => {
     if (!contextUse) return [];
     const est = (n: number) => Math.round(n / 4);
@@ -8294,6 +8315,7 @@ export function App({
           used={contextUse.used}
           total={contextUse.window}
           parts={contextParts}
+          report={contextReport}
           autoCompact={
             claudeEngine
               ? { at: s.settings.autoCompactAt ?? 0, set: (at: number) => patch({ autoCompactAt: at }) }

@@ -386,6 +386,11 @@ export async function workspace(page: Page) {
             mcpServers: [],
             model: "opus",
           };
+        if (cmd === "claude_context") {
+          (w.contextAsked ||= []).push(a);
+          if (!w.contextReport) throw "Claude Code didn't report its context.";
+          return w.contextReport;
+        }
         if (cmd === "claude_auth") return w.claudeAuth ?? { loggedIn: true, authMethod: "claude.ai" };
         if (cmd === "user_name") return "Ada";
         if (cmd === "set_claude_plugin") {
