@@ -399,14 +399,14 @@ function SavedVersionPreview({
         </Modal>
       )}
       {dialog === "remove" && (
-        <Modal title="Remove saved version?" close={() => setDialog(null)}>
-          <div className="explore-version-form">
-            <p>Remove “{version.title}” from Artifacts?</p>
+        <Modal confirm title="Remove saved version?" close={() => setDialog(null)}>
+          <div className="form">
+            <p className="confirm-text">
+              <strong>{version.title}</strong> will be removed from Artifacts. This can't be undone.
+            </p>
             <div className="actions end">
-              <button autoFocus onClick={() => setDialog(null)}>
-                Cancel
-              </button>
-              <button className="danger" onClick={remove}>
+              <button onClick={() => setDialog(null)}>Cancel</button>
+              <button className="danger" data-autofocus onClick={remove}>
                 Remove version
               </button>
             </div>

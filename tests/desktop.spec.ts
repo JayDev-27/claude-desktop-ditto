@@ -1563,7 +1563,12 @@ test("a project folder can be removed from the sidebar, archiving its sessions",
   await expect(row).toBeVisible();
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Remove from sidebar" }).click();
-  await expect(page.getByRole("dialog", { name: "Remove workspace?" })).toBeVisible();
+  const ask = page.getByRole("dialog", { name: "Remove workspace?" });
+  await expect(ask).toBeVisible();
+  // Claude's confirmation: a title and buttons, no close button, the safe choice focused.
+  await expect(ask).toHaveClass(/confirm/);
+  await expect(ask.getByRole("button", { name: "Close dialog" })).toHaveCount(0);
+  await expect(ask.getByRole("button", { name: /^(Archive and remove|Remove)$/ })).toBeFocused();
   await page.getByRole("button", { name: /^(Archive and remove|Remove)$/ }).click();
   await expect(row).toHaveCount(0);
   await expect
@@ -5212,6 +5217,8 @@ test("Restore code puts the project back to before a message, as in Claude's che
   await b("Restore code to before this message").click();
   const dialog = page.getByRole("dialog", { name: "Restore code?" });
   await expect(dialog).toContainText("Changes made since then");
+  await expect(dialog).toHaveClass(/confirm/);
+  await expect(dialog.getByRole("button", { name: "Restore code" })).toBeFocused();
   await dialog.getByRole("button", { name: "Restore code" }).click();
   await expect.poll(() => page.evaluate(() => (window as any).restored)).toEqual(["abc1234def"]);
   await expect(page.getByText("Code restored to before that message")).toBeVisible();

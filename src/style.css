@@ -12100,12 +12100,12 @@ button.duo-activity:hover {
   border-radius: 9px;
   font-weight: 500;
 }
-.modal.confirm .form .actions button:not(.danger):not(.plain) {
+.modal.confirm .form .actions button:not(.danger):not(.primary):not(.plain) {
   background: transparent;
   border: 1px solid var(--border);
   color: var(--text);
 }
-.modal.confirm .form .actions button:not(.danger):not(.plain):hover {
+.modal.confirm .form .actions button:not(.danger):not(.primary):not(.plain):hover {
   background: var(--hover);
 }
 .modal.confirm .form .actions button.danger:not(.plain) {
@@ -12115,6 +12115,12 @@ button.duo-activity:hover {
 }
 .modal.confirm .form .actions button.danger:not(.plain):hover {
   background: #d45446;
+}
+.modal.confirm .form small {
+  margin-top: -12px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 .modal.confirm .actions button:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);

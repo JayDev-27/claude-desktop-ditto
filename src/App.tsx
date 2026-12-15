@@ -8500,7 +8500,7 @@ export function App({
           const m = t?.messages.find((v) => v.id === restoreAsk.message);
           if (!t?.root || !m?.checkpoint) return null;
           return (
-            <Modal title="Restore code?" close={() => setRestoreAsk(null)}>
+            <Modal confirm title="Restore code?" close={() => setRestoreAsk(null)}>
               <div className="form">
                 <p className="confirm-text">
                   The files in <strong>{leaf(t.root)}</strong> go back to how they were just before “
@@ -8512,7 +8512,7 @@ export function App({
                   <button onClick={() => setRestoreAsk(null)}>Cancel</button>
                   <button
                     className="danger"
-                    autoFocus
+                    data-autofocus
                     onClick={() => {
                       setRestoreAsk(null);
                       native<number>("git_restore", { root: t.root, tree: m.checkpoint })
@@ -8646,7 +8646,7 @@ export function App({
         (() => {
           const count = s.threads.filter((t) => t.root === removingProject).length;
           return (
-            <Modal title={"Remove " + leaf(removingProject) + "?"} close={() => setDialog(null)}>
+            <Modal confirm title={"Remove " + leaf(removingProject) + "?"} close={() => setDialog(null)}>
               <div className="form">
                 <p className="confirm-text">
                   <strong>{leaf(removingProject)}</strong> will no longer show in the sidebar. The folder and its files
@@ -8664,7 +8664,7 @@ export function App({
                       Delete sessions
                     </button>
                   )}
-                  <button className="primary" autoFocus onClick={() => removeProject(removingProject, "archive")}>
+                  <button className="primary" data-autofocus onClick={() => removeProject(removingProject, "archive")}>
                     {count ? "Archive and remove" : "Remove"}
                   </button>
                 </div>

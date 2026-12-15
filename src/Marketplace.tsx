@@ -314,9 +314,9 @@ export function Marketplace({
         </button>
       )}
       {confirm && (
-        <Modal title={"Install " + confirm.name + "?"} close={() => setConfirm(null)}>
+        <Modal confirm title={"Install " + confirm.name + "?"} close={() => setConfirm(null)}>
           <div className="form">
-            <p>
+            <p className="confirm-text">
               {confirm.name}
               {confirm.developer ? " by " + confirm.developer : ""} installs into {toolName[confirm.tool]} from the{" "}
               <strong>{confirm.marketplace}</strong> marketplace, using {toolName[confirm.tool]}'s own installer.
@@ -324,9 +324,9 @@ export function Marketplace({
             <small>
               Plugins can add skills, commands, hooks and MCP servers that run on your Mac. Install only ones you trust.
             </small>
-            <div className="actions">
+            <div className="actions end">
               <button onClick={() => setConfirm(null)}>Cancel</button>
-              <button className="primary" onClick={() => void install(confirm, true)}>
+              <button className="primary" data-autofocus onClick={() => void install(confirm, true)}>
                 Install
               </button>
             </div>
