@@ -195,6 +195,24 @@ test("declining costs no turn, and each action follows its rule", async ({ page 
   await expect(page.getByRole("combobox", { name: "Research and read" })).toHaveValue("auto");
 });
 
+test("Duet's composer + connects apps or opens the Tasks panel, which has Claude's small header", async ({ page }) => {
+  await meet(page, { name: "Pip" });
+  await expect(composer(page)).toBeVisible();
+  // Only the companion shows at the top; its name is the tooltip.
+  await expect(page.locator(".duo-face-name")).toBeHidden();
+  await page.getByRole("button", { name: "Add apps or a task" }).click();
+  const menu = page.getByRole("menu", { name: "Add" });
+  await expect(menu.getByRole("menuitem")).toHaveText(["Connect apps", "Add a task"]);
+  await menu.getByRole("menuitem", { name: "Add a task" }).click();
+  const panel = page.getByRole("complementary", { name: "Tasks" });
+  await expect(panel.getByRole("heading", { name: "Tasks" })).toHaveCSS("font-size", "14px");
+  await expect(panel.locator(".duo-tasks-art")).toBeVisible();
+  await expect(panel).toContainText("No tasks yet");
+  await page.getByRole("button", { name: "Add apps or a task" }).click();
+  await page.getByRole("menuitem", { name: "Connect apps" }).click();
+  await expect(page.getByRole("dialog", { name: /Plugins/ })).toBeVisible();
+});
+
 test("tasks: add one and it starts, it reports back done, and the views filter and repeat", async ({ page }) => {
   await meet(page, { name: "Pip" });
   await script(
@@ -735,8 +753,10 @@ test("Make builds what you describe, lists it in a grid or list, and templates f
   );
   await page.getByRole("button", { name: "Make", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Make something that works for you" })).toBeVisible();
-  // A web page is what it makes unless you pick something else.
-  await expect(page.getByRole("radio", { name: "Web page" })).toHaveAttribute("aria-checked", "true");
+  // A web page is what it makes unless you pick something else; as in Duet, the
+  // other kinds show only once its chip is removed.
+  await expect(page.getByRole("button", { name: "Remove Web page" })).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "What to make" })).toBeHidden();
   const field = page.getByRole("textbox", { name: "Describe what to build" });
   await expect(page.getByRole("button", { name: "Build it" })).toBeDisabled();
   await field.fill("a counter");
@@ -764,7 +784,7 @@ test("Make builds what you describe, lists it in a grid or list, and templates f
   // A template picks the kind and writes the prompt; you can still edit it.
   await page.getByRole("button", { name: "Make", exact: true }).click();
   await page.getByRole("button", { name: /^Pitch deck/ }).click();
-  await expect(page.getByRole("radio", { name: "Slides" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("button", { name: "Remove Slides" })).toBeVisible();
   await expect(field).toHaveValue(/ten-slide pitch deck/);
   await field.press("Enter");
   await expect

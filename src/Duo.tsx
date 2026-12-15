@@ -5,7 +5,6 @@ import {
   ArrowUp,
   AudioLines,
   Calendar,
-  ClipboardList,
   Check,
   ChevronDown,
   ChevronRight,
@@ -53,6 +52,7 @@ import { desktop, native, type Approval, type DictationPartial, type Model } fro
 import { ApprovalCard as ConnectorApprovalCard } from "./ClaudeCode";
 import { CallVoicePicker, DuoCall } from "./DuoCall";
 import { Divider, IconButton, Modal, Toggle } from "./UI";
+import { Menu, anchorAbove, type MenuAnchor } from "./Menu";
 import { artifacts, defaults, providers, type Artifact, type Server, type Store, type Thread } from "./model";
 import {
   actions,
@@ -500,7 +500,7 @@ function Companion(p: DuoProps & { duo: Duo }) {
             aria-haspopup="dialog"
             onClick={() => setEditingPet(true)}
           >
-            <Pet kind={duo.pet} size={44} state={busy ? "reading" : "idle"} interactive={false} />
+            <Pet kind={duo.pet} size={36} state={busy ? "reading" : "idle"} interactive={false} />
             <span className="duo-face-name">{duo.name}</span>
           </button>
           <div className="duo-actions" role="group" aria-label="Companion actions">
@@ -570,6 +570,7 @@ function Companion(p: DuoProps & { duo: Duo }) {
                 channel={channel}
                 onCall={startCall}
                 openPlugins={() => setPluginsOpen(true)}
+                openTaskPanel={() => setPanel("tasks")}
               />
             )}
           </div>
@@ -959,7 +960,8 @@ function Make(
             <CornerDownLeft />
           </button>
         </form>
-        <div className="duo-make-kinds" role="radiogroup" aria-label="What to make">
+        {/* Like Duet's, the kinds show only once the picked one's chip is removed. */}
+        <div className="duo-make-kinds" role="radiogroup" aria-label="What to make" hidden={!!picked}>
           {makeKinds.map((k) => (
             <button
               key={k.id}
@@ -1084,10 +1086,12 @@ function Feed(
     channel?: { id: string; name: string };
     onCall: () => void;
     openPlugins: () => void;
+    openTaskPanel: () => void;
   },
 ) {
   const { duo, thread } = p;
   const [draft, setDraft] = useState("");
+  const [addMenu, setAddMenu] = useState<MenuAnchor | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const live = thread ? !!p.running[thread.id] : false;
   const shown = (thread?.messages ?? [])
@@ -1259,6 +1263,26 @@ function Feed(
             send();
           }}
         >
+          {/* Claude Duet's composer starts with a + for connecting apps and handing off tasks. */}
+          <IconButton
+            label="Add apps or a task"
+            className="duo-add-menu"
+            active={!!addMenu}
+            onClick={(e) => setAddMenu(addMenu ? null : anchorAbove(e.currentTarget))}
+          >
+            <Plus />
+          </IconButton>
+          {addMenu && (
+            <Menu
+              label="Add"
+              anchor={addMenu}
+              close={() => setAddMenu(null)}
+              items={[
+                { label: "Connect apps", icon: <Blocks />, onSelect: p.openPlugins },
+                { label: "Add a task", icon: <ListTodo />, onSelect: p.openTaskPanel },
+              ]}
+            />
+          )}
           <textarea
             aria-label={"Message " + (p.channel ? "#" + p.channel.name : duo.name)}
             placeholder={"Message " + (p.channel ? "#" + p.channel.name : duo.name)}
@@ -1669,6 +1693,30 @@ function TaskDetail({ t, ...p }: { t: DuoTask; close: () => void } & DuoProps & 
  * Claude Duet's Tasks panel: All, Suggested and Scheduled, a box that hands
  * Claude a task, and what it finished, by day.
  */
+/** Claude Duet's empty Tasks drawing: a checklist page with a flag. */
+function TasksArt() {
+  return (
+    <svg className="duo-tasks-art" viewBox="0 0 48 48" fill="none" aria-hidden>
+      <path d="M11 9.5h17v29H11z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+      <path
+        d="M15 17h2M20 17h5M15 23h2M20 23h5M15 29h2M20 29h5"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+      <path d="M26 5.5v10" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      <path
+        d="M26 6h11l-3 3.5 3 3.5H26z"
+        fill="currentColor"
+        opacity=".55"
+        stroke="currentColor"
+        strokeWidth="1.1"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function TasksPanel(p: DuoProps & { duo: Duo; now: number; close: () => void; openTasks: () => void }) {
   const { duo } = p;
   const [tab, setTab] = useState<TaskTab>("all");
@@ -1756,7 +1804,7 @@ function TasksPanel(p: DuoProps & { duo: Duo; now: number; close: () => void; op
       </form>
       {!list.length && !groups.length ? (
         <div className="duo-panel-empty">
-          <ClipboardList />
+          <TasksArt />
           <strong>{q ? "No matching tasks" : "No tasks yet"}</strong>
           <p className="muted">Tasks {duo.name} takes on for you will show up here.</p>
           {!q && (
