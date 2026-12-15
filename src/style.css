@@ -13946,3 +13946,33 @@ svg.duet-icon .features {
   height: 44px;
   border-bottom: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
 }
+
+/* Claude Code's side panel runs to the top of the window: its tab row sits in
+   the title row beside the conversation's, and the conversation's buttons
+   stop at the panel's edge. */
+.claude-code main:has(> .work-area > .inspector.side-panel) > header {
+  padding-right: calc(var(--panel-width, 320px) + 14px);
+}
+.claude-code main:has(> .work-area > .inspector.side-panel):has(> .work-area > .session-details) > header {
+  padding-right: calc(var(--panel-width, 320px) + 290px + 14px);
+}
+.claude-code main:has(> .work-area > .session-details):not(:has(> .work-area > .inspector.side-panel)) > header {
+  padding-right: 304px;
+}
+.claude-code main > header {
+  /* Drawn inside the row, so the row's buttons stay exactly where they were. */
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--text) 13%, transparent);
+}
+.claude-code .work-area > .inspector.side-panel,
+.claude-code .work-area > .inspector.session-details,
+.claude-code .work-area:has(> .inspector.side-panel) > .col-divider {
+  margin-top: -45px;
+  position: relative;
+  z-index: 3;
+}
+.claude-code .work-area > .inspector.session-details {
+  padding-top: 62px;
+}
+.claude-code main:has(> .work-area > .inspector.side-panel) > header [aria-label="Open side panel"] {
+  display: none;
+}

@@ -6451,7 +6451,7 @@ export function App({
           {accountFoot}
         </aside>
       )}
-      <main>
+      <main style={{ "--panel-width": panelWidth + "px" } as React.CSSProperties}>
         {page === "explore" && (
           <div className={"explore-window-bar" + (!sidebar ? " after-controls" : "")} data-tauri-drag-region />
         )}

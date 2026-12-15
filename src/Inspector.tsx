@@ -297,7 +297,7 @@ export function Inspector({
     >
       {panelOnly ? (
         // Claude's side panel: a tab for what is open, "+" for the list, and the panel's own buttons.
-        <div className="panel-title panel-tabs">
+        <div className="panel-title panel-tabs" data-tauri-drag-region>
           {/* The browser's own tabs sit in this row, as in Claude. */}
           <span className="panel-tab-slot" ref={setTabSlot} hidden={tab !== "browser"} />
           {terminalOn && tab !== "terminal" && (
@@ -346,7 +346,7 @@ export function Inspector({
               </IconButton>
             )}
           <IconButton onClick={close} label="Close project panel">
-            <X />
+            <PanelRightIcon />
           </IconButton>
         </div>
       ) : details ? null : (
@@ -1118,6 +1118,16 @@ function TasksIcon() {
     <svg {...iconProps}>
       <path d="m8.5 5-6 7 6 7 6-7z" />
       <path d="m13 7.6 3.5-2.6 6 7-6 7-3.5-2.6" />
+    </svg>
+  );
+}
+
+/** Claude's side panel button: a window with a bar on its right. */
+function PanelRightIcon() {
+  return (
+    <svg {...iconProps}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+      <path d="M15.5 9v6" />
     </svg>
   );
 }

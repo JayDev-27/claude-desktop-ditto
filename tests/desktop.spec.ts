@@ -5955,6 +5955,13 @@ test("Claude Code's terminal is a side panel tab in Claude's colours that keeps 
   ];
   expect(row!.x + row!.width).toBe(side!.x + side!.width);
   await expect(page.locator(".side-panel > .panel-tabs")).toHaveCSS("border-bottom-width", "1px");
+  // Like Claude's, the panel runs to the top: its tab row shares the title row, and the
+  // panel's own button sits at its right end instead of in the conversation's row.
+  expect(row!.y).toBeLessThan(4);
+  await expect(b("Open side panel")).toBeHidden();
+  await expect(
+    page.locator(".side-panel > .panel-tabs").getByRole("button", { name: "Close project panel" }),
+  ).toBeVisible();
   await page.locator(".terminal-output textarea").focus();
   await page.keyboard.type("ls");
   await page.keyboard.press("Enter");
