@@ -570,6 +570,15 @@ function SidebarIcon() {
     </svg>
   );
 }
+/** Claude Chat's sidebar button: a window split by a full-height line. */
+function ChatSidebarIcon() {
+  return (
+    <svg {...svgProps}>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <path d="M9.5 4v16" />
+    </svg>
+  );
+}
 /** Claude's Projects mark: a tapered jar under two lid lines. */
 function ProjectsIcon() {
   return (
@@ -5111,8 +5120,10 @@ export function App({
     });
   const titleControls = (
     <>
+      {/* Claude draws these per place: in Chat a split panel and a plain bubble,
+          in Code a window with a short bar and two bubbles. */}
       <IconButton label={sidebar ? "Hide sidebar" : "Show sidebar"} onClick={() => setSidebar((v) => !v)}>
-        <SidebarIcon />
+        {code ? <SidebarIcon /> : <ChatSidebarIcon />}
       </IconButton>
       {titleRow && (
         <>
@@ -5131,7 +5142,7 @@ export function App({
             <div className="title-modes" role="group" aria-label="Mode">
               {/* Claude has two places, Chat and Code; Cowork is a chat with a folder added. */}
               <IconButton label="Chat" active={mode !== "code"} onClick={() => setMode("chat")}>
-                <ChatBubbleIcon />
+                {code ? <ChatBubbleIcon /> : <MessageCircle />}
               </IconButton>
               <IconButton label="Code" active={code} onClick={() => setMode("code")}>
                 <Code2 />
