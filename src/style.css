@@ -12547,3 +12547,89 @@ button.duo-activity:hover {
 .claude-code .welcome-code .composer-bar > .voice-options {
   grid-row: 3;
 }
+/* Claude Code's "Changed N files" card at the end of a turn. */
+.turn-changes {
+  max-width: var(--reading-width, 760px);
+  margin: 6px auto 14px;
+  width: 100%;
+  border: 0.5px solid var(--border);
+  border-radius: 12px;
+  font-size: 13px;
+  overflow: hidden;
+}
+.turn-changes header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  border-bottom: 0.5px solid var(--border);
+}
+.turn-changes header button {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 2px 4px;
+}
+.turn-changes header button:hover {
+  color: var(--text);
+}
+.turn-changes ul {
+  list-style: none;
+  margin: 0;
+  padding: 6px 0 0;
+}
+.turn-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 14px;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.turn-file:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.turn-file svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  flex: none;
+}
+.turn-file-name {
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.turn-file.D .turn-file-name,
+.turn-file.D .turn-file-status {
+  color: var(--danger, #e5786d);
+}
+.turn-file.A .turn-file-name,
+.turn-file.A .turn-file-status {
+  color: var(--ok, #5fb86b);
+}
+.turn-file-binary {
+  color: var(--quiet);
+}
+.turn-changes .turn-more {
+  display: block;
+  padding: 4px 14px 4px 38px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.turn-changes .turn-view {
+  display: flex;
+  gap: 6px;
+  padding: 8px 14px 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+.turn-changes .diff-add,
+.turn-changes .diff-del {
+  font-family: inherit;
+  font-size: 13px;
+}

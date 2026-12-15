@@ -664,9 +664,122 @@ pub async fn git_restore(root: String, tree: String, ws: State<'_, Workspaces>) 
     restore(&ws.root(&root)?, &tree).await
 }
 
+/// One file a turn changed, like a row of Claude Code's "Changed N files" card.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct TurnFile {
+    pub path: String,
+    /// A (added), D (deleted) or M (modified).
+    pub status: String,
+    /// Lines added and removed; none for binary files.
+    pub add: Option<u32>,
+    pub del: Option<u32>,
+}
+
+fn is_tree_id(v: &str) -> bool {
+    v.len() >= 7 && v.len() <= 64 && v.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// What changed between two checkpoints, or between one and the files now.
+pub async fn turn_changes(dir: &Path, from: &str, to: Option<&str>) -> Result<Vec<TurnFile>> {
+    if !is_tree_id(from) || to.is_some_and(|t| !is_tree_id(t)) {
+        return Err("Not a checkpoint.".into());
+    }
+    let top = git(dir, &["rev-parse", "--show-toplevel"]).await?;
+    let top = Path::new(&top);
+    let to = match to {
+        Some(t) => t.to_string(),
+        None => checkpoint(top)
+            .await?
+            .ok_or_else(|| "Not a git repository.".to_string())?,
+    };
+    let args = |kind: &'static str| ["diff-tree", "-r", "--no-renames", kind, "-z"];
+    let mut names = args("--name-status").to_vec();
+    names.extend([from, to.as_str()]);
+    let mut nums = args("--numstat").to_vec();
+    nums.extend([from, to.as_str()]);
+    let names = git(top, &names).await?;
+    let nums = git(top, &nums).await?;
+    Ok(parse_turn_changes(&names, &nums))
+}
+
+fn parse_turn_changes(names: &str, nums: &str) -> Vec<TurnFile> {
+    let mut counts = std::collections::HashMap::new();
+    for entry in nums.split('\0').filter(|v| !v.is_empty()) {
+        let mut it = entry.splitn(3, '\t');
+        let (Some(a), Some(d), Some(path)) = (it.next(), it.next(), it.next()) else {
+            continue;
+        };
+        counts.insert(path.to_string(), (a.parse().ok(), d.parse().ok()));
+    }
+    let parts: Vec<&str> = names.split('\0').filter(|v| !v.is_empty()).collect();
+    parts
+        .chunks(2)
+        .filter_map(|c| {
+            let [status, path] = c else { return None };
+            let (add, del) = counts.get(*path).copied().unwrap_or((None, None));
+            Some(TurnFile {
+                path: path.to_string(),
+                status: status.chars().next().unwrap_or('M').to_string(),
+                add,
+                del,
+            })
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub async fn git_turn_changes(
+    root: String,
+    from: String,
+    to: Option<String>,
+    ws: State<'_, Workspaces>,
+) -> Result<Vec<TurnFile>> {
+    turn_changes(&ws.root(&root)?, &from, to.as_deref()).await
+}
+
 #[cfg(test)]
 mod checkpoints {
     use super::*;
+    #[test]
+    fn parses_turn_changes() {
+        let names = "M\0src/a.ts\0A\0b.png\0D\0old.txt\0";
+        let nums = "10\t2\tsrc/a.ts\0-\t-\tb.png\x000\t5\told.txt\0";
+        let v = parse_turn_changes(names, nums);
+        assert_eq!(v.len(), 3);
+        assert_eq!(
+            (v[0].status.as_str(), v[0].add, v[0].del),
+            ("M", Some(10), Some(2))
+        );
+        assert_eq!((v[1].path.as_str(), v[1].add), ("b.png", None));
+        assert_eq!((v[2].status.as_str(), v[2].del), ("D", Some(5)));
+    }
+
+    #[tokio::test]
+    async fn lists_a_turns_changes_and_refuses_bad_ids() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path();
+        std::process::Command::new(GIT_BIN)
+            .current_dir(p)
+            .args(["init", "-q"])
+            .output()
+            .unwrap();
+        std::fs::write(p.join("a.txt"), "one\n").unwrap();
+        std::fs::write(p.join("gone.txt"), "x\n").unwrap();
+        let tree = checkpoint(p).await.unwrap().unwrap();
+        std::fs::write(p.join("a.txt"), "one\ntwo\n").unwrap();
+        std::fs::remove_file(p.join("gone.txt")).unwrap();
+        std::fs::write(p.join("new.txt"), "n\n").unwrap();
+        let v = turn_changes(p, &tree, None).await.unwrap();
+        let by = |f: &str| v.iter().find(|x| x.path == f).unwrap();
+        assert_eq!(
+            (by("a.txt").status.as_str(), by("a.txt").add),
+            ("M", Some(1))
+        );
+        assert_eq!(by("gone.txt").status, "D");
+        assert_eq!(by("new.txt").status, "A");
+        assert!(turn_changes(p, "--output=x", None).await.is_err());
+    }
+
     #[tokio::test]
     async fn restores_edits_new_and_deleted_files() {
         let d = tempfile::tempdir().unwrap();

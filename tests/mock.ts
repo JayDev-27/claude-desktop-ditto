@@ -669,6 +669,10 @@ export async function workspace(page: Page) {
           return null;
         }
         if (cmd === "git_checkpoint") return w.noGit ? null : "abc1234def";
+        if (cmd === "git_turn_changes") {
+          (w.turnChangesAsked ||= []).push([a.from, a.to]);
+          return w.turnChanges ?? [];
+        }
         if (cmd === "git_restore") {
           (w.restored ||= []).push(a.tree);
           return 3;

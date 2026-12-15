@@ -16,6 +16,7 @@ import { ExploreVersionCard, SavedExplore } from "./SavedExplore";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
 import { ContextPopover } from "./ContextPopover";
+import { TurnChanges } from "./TurnChanges";
 import artifactTemplates from "./artifactTemplates.json";
 import { UsageRing, midnight, spentToday, tokens, type UsageLimit } from "./UsagePopover";
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -7003,6 +7004,29 @@ export function App({
                                 )}
                               </article>
                             )}
+                            {(() => {
+                              // Claude Code's "Changed N files" card ends each turn that edited the project.
+                              if (!claudeCode || !thread.root || m.role !== "assistant") return null;
+                              const next = thread.messages.slice(i + 1).find((v) => v.role !== "tool");
+                              if (next && next.role !== "user") return null;
+                              if (!next && busy) return null;
+                              const asked = thread.messages
+                                .slice(0, i)
+                                .reverse()
+                                .find((v) => v.role === "user");
+                              if (!asked?.checkpoint || (next && !next.checkpoint)) return null;
+                              return (
+                                <TurnChanges
+                                  root={thread.root}
+                                  from={asked.checkpoint}
+                                  to={next?.checkpoint}
+                                  undo={
+                                    next ? undefined : () => setRestoreAsk({ thread: thread.id, message: asked.id })
+                                  }
+                                  view={() => setInspector("diff")}
+                                />
+                              );
+                            })()}
                           </React.Fragment>
                         ),
                       )}

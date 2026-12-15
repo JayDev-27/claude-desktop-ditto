@@ -5262,6 +5262,42 @@ test("Restore code puts the project back to before a message, as in Claude's che
   await expect(page.getByText("Code restored to before that message")).toBeVisible();
 });
 
+test("a Code turn that edits files ends with Claude Code's Changed files card", async ({ page }) => {
+  await workspace(page);
+  await page.evaluate(() => {
+    (window as any).turnChanges = [
+      { path: "src/model.ts", status: "M", add: 10, del: 2 },
+      { path: "src/duo.ts", status: "D", add: 0, del: 321 },
+      { path: "src/Duo.tsx", status: "A", add: 1465, del: 62 },
+      { path: "logo.png", status: "A", add: null, del: null },
+      { path: "README.md", status: "M", add: 3, del: 1 },
+    ];
+  });
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Code").click();
+  await b("Open side panel").click();
+  await b("Files").click();
+  await b("Choose a project folder").click();
+  await b("Close project panel").click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("What is the test command?");
+  await b("Send message").click();
+  const card = page.getByRole("region", { name: "Changed 5 files" });
+  await expect(card).toBeVisible();
+  // The latest turn compares its checkpoint with the files now.
+  expect(await page.evaluate(() => (window as any).turnChangesAsked.at(-1))).toEqual(["abc1234def", null]);
+  await expect(card.getByRole("listitem")).toHaveCount(3);
+  await expect(card.getByRole("button", { name: /duo\.ts D \+0 −321/ })).toHaveClass(/ D/);
+  await card.getByRole("button", { name: "Show 2 more" }).click();
+  await expect(card.getByRole("listitem")).toHaveCount(5);
+  await expect(card).toContainText("Binary");
+  await expect(card.getByRole("button", { name: /View changes/ })).toContainText("+1,478 −386");
+  await card.getByRole("button", { name: /View changes/ }).click();
+  await expect(page.locator(".inspector .panel-title b")).toHaveText("Changes");
+  // Undo asks first, like Restore code.
+  await card.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("dialog", { name: "Restore code?" })).toBeVisible();
+});
+
 test("Output style and Fast mode in Code settings go to Claude Code turns", async ({ page }) => {
   await workspace(page);
   await openSettings(page);

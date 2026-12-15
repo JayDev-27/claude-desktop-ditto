@@ -1125,6 +1125,7 @@ fn main() {
             git::git_info,
             git::git_checkpoint,
             git::git_restore,
+            git::git_turn_changes,
             git::git_commit,
             git::git_push,
             git::git_create_pr,
