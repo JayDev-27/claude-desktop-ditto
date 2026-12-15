@@ -15,6 +15,7 @@ import { Explore } from "./Explore";
 import { ExploreVersionCard, SavedExplore } from "./SavedExplore";
 import ProjectPicker from "./ProjectPicker";
 import { Menu, anchorBelow, anchorAbove, type MenuItem, type MenuAnchor } from "./Menu";
+import { ContextPopover } from "./ContextPopover";
 import artifactTemplates from "./artifactTemplates.json";
 import { UsageRing, midnight, spentToday, tokens, type UsageLimit } from "./UsagePopover";
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -580,6 +581,7 @@ export function App({
   const [s, setS] = useState(initial),
     ref = useRef(s),
     remote = useRef<Store | null>(null);
+  const closeContextPop = useCallback(() => setContextPop(null), []);
   const update = useCallback((fn: (v: Store) => Store) => {
     const v = stampNew(ref.current, fn(ref.current));
     ref.current = v;
@@ -632,6 +634,7 @@ export function App({
     [duoCalling, setDuoCalling] = useState(false),
     [requestedCompanionConversation, setRequestedCompanionConversation] = useState<{ id: string }>(),
     [dialog, setDialog] = useState<Dialog>(null),
+    [contextPop, setContextPop] = useState<DOMRect | null>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
     [sidebar, setSidebar] = useState(!windowSession && !narrowWindow()),
     [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | "tasks" | null>(null),
@@ -4472,6 +4475,26 @@ export function App({
         ? [...s.projects].sort((a, b) => leaf(a).localeCompare(leaf(b)))
         : s.projects;
   const contextPct = contextUse?.window ? Math.min(100, Math.round((100 * contextUse.used) / contextUse.window)) : null;
+  // Rough split (4 characters a token): the conversation, saved memory, and
+  // the rest (system prompt, tools, instructions) as reported minus those.
+  const contextParts = (() => {
+    if (!contextUse) return [];
+    const est = (n: number) => Math.round(n / 4);
+    const used = contextUse.used;
+    const messages = Math.min(
+      used,
+      est((thread?.messages ?? []).reduce((n, m) => n + m.content.length + (m.activity ?? []).join("").length, 0)),
+    );
+    const memory = Math.min(used - messages, est((s.settings.memory ?? []).join("\n").length));
+    const system = Math.max(0, used - messages - memory);
+    return [
+      { label: "Messages", tokens: messages },
+      { label: "System prompt and tools", tokens: system },
+      { label: "Memory", tokens: memory },
+    ]
+      .filter((p) => p.tokens > 0)
+      .sort((x, y) => y.tokens - x.tokens);
+  })();
   useEffect(() => {
     const at = s.settings.autoCompactAt;
     if (!at || !thread || !claudeEngine || running[thread.id] || contextPct == null || contextPct < at) return;
@@ -5240,7 +5263,12 @@ export function App({
               {(engine === "codex" || engine === "opencode" || claudeEngine) && (
                 <IconButton
                   label={contextPct != null ? `Session usage, context ${contextPct}% full` : "Session usage"}
-                  onClick={() => setDialog("usage")}
+                  active={!!contextPop}
+                  onClick={(e) =>
+                    contextPct != null
+                      ? setContextPop(contextPop ? null : e.currentTarget.getBoundingClientRect())
+                      : setDialog("usage")
+                  }
                 >
                   {contextPct != null ? (
                     <span className="context-ring" style={{ ["--pct" as string]: contextPct }} />
@@ -7645,30 +7673,7 @@ export function App({
                   ? {
                       used: contextUse.used,
                       total: contextUse.window,
-                      parts: (() => {
-                        // Rough split (4 characters a token): the conversation, saved memory, and
-                        // the rest (system prompt, tools, instructions) as reported minus those.
-                        const est = (n: number) => Math.round(n / 4);
-                        const used = contextUse.used;
-                        const messages = Math.min(
-                          used,
-                          est(
-                            (thread?.messages ?? []).reduce(
-                              (n, m) => n + m.content.length + (m.activity ?? []).join("").length,
-                              0,
-                            ),
-                          ),
-                        );
-                        const memory = Math.min(used - messages, est((s.settings.memory ?? []).join("\n").length));
-                        const system = Math.max(0, used - messages - memory);
-                        return [
-                          { label: "Messages", tokens: messages },
-                          { label: "System prompt and tools", tokens: system },
-                          { label: "Memory", tokens: memory },
-                        ]
-                          .filter((p) => p.tokens > 0)
-                          .sort((x, y) => y.tokens - x.tokens);
-                      })(),
+                      parts: contextParts,
                       autoCompact: claudeEngine
                         ? { at: s.settings.autoCompactAt ?? 0, set: (at: number) => patch({ autoCompactAt: at }) }
                         : undefined,
@@ -8125,6 +8130,24 @@ export function App({
             </div>
           </div>
         </Modal>
+      )}
+      {contextPop && contextUse?.window && (
+        <ContextPopover
+          anchor={contextPop}
+          used={contextUse.used}
+          total={contextUse.window}
+          parts={contextParts}
+          autoCompact={
+            claudeEngine
+              ? { at: s.settings.autoCompactAt ?? 0, set: (at: number) => patch({ autoCompactAt: at }) }
+              : undefined
+          }
+          details={() => {
+            setContextPop(null);
+            setDialog("usage");
+          }}
+          close={closeContextPop}
+        />
       )}
       {dialog === "usage" && (
         <Modal title="Session usage" close={() => setDialog(null)}>

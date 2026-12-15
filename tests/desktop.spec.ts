@@ -97,7 +97,8 @@ test("Codex receives a plan-mode session and a user approval", async ({ page }) 
   await expect(page.getByText("Codex finished.")).toBeVisible();
   expect(await page.evaluate(() => (window as any).decision.allow)).toBe(true);
   await page.getByRole("button", { name: "Session usage" }).click();
-  await expect(page.getByRole("dialog").getByText("150 tokens")).toBeVisible();
+  await page.getByRole("dialog", { name: "Context" }).getByRole("button", { name: "Session usage details" }).click();
+  await expect(page.getByRole("dialog", { name: "Session usage" }).getByText("150 tokens")).toBeVisible();
 });
 test("switching an open companion updates the floating window", async ({ page }) => {
   await workspace(page);
@@ -1771,7 +1772,16 @@ test("Claude Code runs on a custom model and reports its context window", async 
   expect(turn.inference).toBe("provider");
   expect(turn.model).toBe("fixture-model");
   // The provider catalog's window (131,072) wins over Claude Code's guess (200,000).
+  // Like Claude Code's, the ring opens a Context popover first.
   await page.getByRole("button", { name: /Session usage, context 9% full/ }).click();
+  const context = page.getByRole("dialog", { name: "Context" });
+  await expect(context).toContainText("9% used");
+  await expect(context).toContainText("12K / 131.1K");
+  await expect(context.getByRole("meter", { name: "Context used" })).toHaveAttribute("aria-valuenow", "12000");
+  await expect(context.getByRole("list", { name: "Context breakdown" })).toContainText("Free space");
+  await expect(context.getByRole("combobox", { name: "Auto-compact at" })).toBeVisible();
+  await context.getByRole("button", { name: "Session usage details" }).click();
+  await expect(context).toHaveCount(0);
   const dialog = page.getByRole("dialog", { name: "Session usage" });
   await expect(dialog.getByText("12,000 / 131,072 tokens · 9%")).toBeVisible();
   await expect(dialog.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "9");
@@ -1842,6 +1852,13 @@ test("OpenCode harness lists free models and runs on them without a provider", a
   expect(turn.effort).toBe("high");
   expect(turn.planOnly).toBe(false);
   await page.getByRole("button", { name: /Session usage, context 5% full/ }).click();
+  // OpenCode has no auto-compact; Escape closes the popover.
+  const context = page.getByRole("dialog", { name: "Context" });
+  await expect(context.getByRole("combobox", { name: "Auto-compact at" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(context).toHaveCount(0);
+  await page.getByRole("button", { name: /Session usage, context 5% full/ }).click();
+  await context.getByRole("button", { name: "Session usage details" }).click();
   await expect(
     page.getByRole("dialog", { name: "Session usage" }).getByText("10,476 / 200,000 tokens · 5%"),
   ).toBeVisible();
