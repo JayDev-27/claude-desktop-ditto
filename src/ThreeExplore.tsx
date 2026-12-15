@@ -409,7 +409,6 @@ export function ThreeExplore({
   const centre = mosaic[centreAt];
   const sides = ["a", "b", "d", "e"];
   const mosaicAreas = mosaic.map((_, index) => (index === centreAt ? "m" : sides.shift()!));
-  const previous = picks[(pick - 1 + picks.length) % picks.length];
   const following = picks[(pick + 1) % picks.length];
   // The spotlight shows the first project after the mosaic's.
   const spotlight = items.find((item) => !picks.includes(item) && !mosaic.includes(item));
@@ -433,6 +432,9 @@ export function ThreeExplore({
     const start = (moodOffsets[mood] + index * 3) % Math.max(moodFrom.length, 1);
     return { title, lede, projects: [0, 1, 2].flatMap((n) => moodFrom[(start + n) % moodFrom.length] ?? []) };
   });
+  const shelfTitle = { showcase: "Things to play with", examples: "Scenes to try", awwwards: "Sites to explore" }[
+    collection
+  ];
   const [mosaicTitle, mosaicLede] = {
     showcase: ["Places you can step into", "Wander in and look around."],
     examples: ["Scenes to take apart", "See how each one is made, then change it."],
@@ -450,16 +452,66 @@ export function ThreeExplore({
   };
   return (
     <>
-      {!expanded && current && picks.length > 1 && (
-        // Claude's carousel lets the slides before and after peek in at the sides.
-        <div className="three-peeks" aria-hidden="true">
-          <ProjectMedia key={"prev-" + previous.id} project={previous} />
-          <ProjectMedia key={"next-" + following.id} project={following} />
-        </div>
+      {!expanded && start && (
+        // Claude's Explore opens with "Make yours next": a creator's prompt you can change, then send to chat.
+        <section className="three-make" aria-label="Make yours next">
+          <h2>
+            Make <em>yours</em> next
+          </h2>
+          <p>Start from a project and change what you like.</p>
+          <form
+            className="three-make-card"
+            onSubmit={(event) => {
+              event.preventDefault();
+              remix(startDraft ?? remixPrompt(start));
+            }}
+          >
+            <textarea
+              aria-label="Starting prompt"
+              value={startDraft ?? remixPrompt(start)}
+              onChange={(event) => setStartDraft(event.target.value)}
+            />
+            <button type="submit" className="three-make-send" aria-label="Try in chat">
+              <ArrowUp />
+            </button>
+          </form>
+          <div className="three-make-from">
+            <button
+              className="three-make-source"
+              aria-label={"Preview " + start.title}
+              onClick={(event) => openPreview(start, event.currentTarget)}
+            >
+              <ProjectMedia project={start} />
+              <span>
+                <strong>{start.title}</strong>
+                <small>{collection === "showcase" ? name : start.credit}</small>
+              </span>
+              <Maximize2 />
+            </button>
+            <div className="three-make-picks" role="group" aria-label="Other starting points">
+              {picks.map((project, index) =>
+                index === starter % picks.length ? null : (
+                  <button
+                    key={project.id}
+                    aria-label={"Start from " + project.title}
+                    onClick={() => {
+                      setStarter(index);
+                      setStartDraft(null);
+                    }}
+                  >
+                    <ProjectMedia project={project} />
+                  </button>
+                ),
+              )}
+            </div>
+          </div>
+        </section>
       )}
       {!expanded && current && (
+        // Claude's "Things to play with": a lighter panel with its name and arrows on top, the picture
+        // with the next one peeking in at the right, and a small caption with Open under it.
         <section
-          className="three-feature"
+          className="three-feature three-shelf"
           aria-label="Featured projects"
           onMouseEnter={() => setHovering(true)}
           onMouseLeave={() => setHovering(false)}
@@ -468,19 +520,10 @@ export function ThreeExplore({
             if (!event.currentTarget.contains(event.relatedTarget)) setShowcaseFocused(false);
           }}
         >
-          {/* Like the top of Claude's Explore: a large picture, then its name, the arrows and Open. */}
-          <button
-            className="three-hero-image"
-            aria-label={"Preview " + current.title}
-            onClick={(event) => openPreview(current, event.currentTarget)}
-          >
-            <ProjectMedia key={current.id} project={current} featured />
-          </button>
-          <div className="three-feature-footer">
+          <header className="three-shelf-head">
             <div>
-              <p className="three-overline">{name}</p>
-              <h2>{current.title}</h2>
-              {collection !== "showcase" && <p className="three-credit">{current.credit}</p>}
+              <p className="three-overline">Collection</p>
+              <h2>{shelfTitle}</h2>
             </div>
             {picks.length > 1 && (
               <div className="three-steps">
@@ -492,9 +535,39 @@ export function ThreeExplore({
                 </button>
               </div>
             )}
-            <button className="three-open" onClick={(event) => openPreview(current, event.currentTarget)}>
-              Open
-            </button>
+          </header>
+          <div className="three-shelf-track">
+            <div className="three-shelf-item">
+              <button
+                className="three-hero-image"
+                aria-label={"Preview " + current.title}
+                onClick={(event) => openPreview(current, event.currentTarget)}
+              >
+                <ProjectMedia key={current.id} project={current} featured />
+              </button>
+              <div className="three-feature-footer">
+                <span>
+                  <h3>{current.title}</h3>
+                  {collection !== "showcase" && <span className="three-credit">{current.credit}</span>}
+                </span>
+                <button className="three-open small" onClick={(event) => openPreview(current, event.currentTarget)}>
+                  Open
+                </button>
+              </div>
+            </div>
+            {picks.length > 1 && (
+              <div className="three-shelf-item three-shelf-next" aria-hidden="true" onClick={() => step(1)}>
+                <div className="three-shelf-peek">
+                  <ProjectMedia key={"next-" + following.id} project={following} />
+                </div>
+                <div className="three-feature-footer">
+                  <span>
+                    <strong>{following.title}</strong>
+                    <span className="three-credit">{following.credit}</span>
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -619,61 +692,6 @@ export function ThreeExplore({
                 </div>
               </article>
             ))}
-          </div>
-        </section>
-      )}
-      {!expanded && start && (
-        // Claude's "Make yours next": a creator's prompt you can change, then send to chat.
-        <section className="three-make" aria-label="Make yours next">
-          <h2>
-            Make <em>yours</em> next
-          </h2>
-          <p>Start from a project and change what you like.</p>
-          <form
-            className="three-make-card"
-            onSubmit={(event) => {
-              event.preventDefault();
-              remix(startDraft ?? remixPrompt(start));
-            }}
-          >
-            <textarea
-              aria-label="Starting prompt"
-              value={startDraft ?? remixPrompt(start)}
-              onChange={(event) => setStartDraft(event.target.value)}
-            />
-            <button type="submit" className="three-make-send" aria-label="Try in chat">
-              <ArrowUp />
-            </button>
-          </form>
-          <div className="three-make-from">
-            <button
-              className="three-make-source"
-              aria-label={"Preview " + start.title}
-              onClick={(event) => openPreview(start, event.currentTarget)}
-            >
-              <ProjectMedia project={start} />
-              <span>
-                <strong>{start.title}</strong>
-                <small>{collection === "showcase" ? name : start.credit}</small>
-              </span>
-              <Maximize2 />
-            </button>
-            <div className="three-make-picks" role="group" aria-label="Other starting points">
-              {picks.map((project, index) =>
-                index === starter % picks.length ? null : (
-                  <button
-                    key={project.id}
-                    aria-label={"Start from " + project.title}
-                    onClick={() => {
-                      setStarter(index);
-                      setStartDraft(null);
-                    }}
-                  >
-                    <ProjectMedia project={project} />
-                  </button>
-                ),
-              )}
-            </div>
           </div>
         </section>
       )}
