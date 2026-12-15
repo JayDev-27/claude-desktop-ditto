@@ -21,13 +21,14 @@ import {
   GitBranch,
   Brain,
   Smartphone,
-  MessagesSquare,
-  Activity,
   Square,
   Target,
   ChevronRight,
   Laptop,
   Pin,
+  Plus,
+  Folder,
+  LayoutGrid,
 } from "lucide-react";
 import { TodoList, type Todo } from "./ClaudeCode";
 import { GitBar } from "./GitBar";
@@ -63,7 +64,16 @@ export function Inspector({
   background,
   goal,
   simulator,
+  part,
+  openInPanel,
+  initialFile,
 }: {
+  /** From session details: opens Changes, or a file, in the side panel. */
+  openInPanel?: (tab: "diff" | "files", file?: string) => void;
+  /** A file the side panel opens first. */
+  initialFile?: string;
+  /** Claude Code splits the rail in two: "details" (its list button) and "panel" (its side panel button). */
+  part?: "details" | "panel";
   /** Whether the iOS Simulator panel is offered (on a Mac). */
   simulator?: boolean;
   /** Where the session runs: "This computer" or a cloud machine. */
@@ -128,7 +138,9 @@ export function Inspector({
     [stats, setStats] = useState<{ files: number; add: number; del: number } | null>(null),
     /** Why there are no line counts (not a git repository, git missing …). */
     [statsError, setStatsError] = useState(""),
-    [cardMenu, setCardMenu] = useState<{ x: number; y: number } | null>(null);
+    [cardMenu, setCardMenu] = useState<{ x: number; y: number } | null>(null),
+    /** Where the browser puts its tabs in Claude's side panel row. */
+    [tabSlot, setTabSlot] = useState<HTMLElement | null>(null);
   // Right-click a card header to choose which cards the rail shows, like Claude's.
   const cards: [string, string][] = [
     ["changes", "Changes"],
@@ -170,6 +182,12 @@ export function Inspector({
       live = false;
     };
   }, [root, tab, refresh]);
+  // Session details stay open beside the work, so they look again every few seconds.
+  useEffect(() => {
+    if (!(claudeLayout && part === "details")) return;
+    const t = setInterval(() => document.visibilityState === "visible" && setRefresh((n) => n + 1), 3000);
+    return () => clearInterval(t);
+  }, [claudeLayout, part]);
   // The branch for the Environment section.
   useEffect(() => {
     if (tab !== "home" || !root) return setBranch("");
@@ -188,7 +206,7 @@ export function Inspector({
     return () => clearInterval(t);
   }, [tab]);
   // A file picked from Outputs opens once the Files tab has loaded.
-  const openNext = useRef("");
+  const openNext = useRef(initialFile ?? "");
   useEffect(() => {
     let live = true;
     setPath(openNext.current);
@@ -229,42 +247,101 @@ export function Inspector({
       live = false;
     };
   }, [path, root]);
+  const details = claudeLayout && part === "details",
+    panelOnly = claudeLayout && part === "panel";
+  const tabName =
+    tab === "files"
+      ? "Files"
+      : tab === "browser"
+        ? "Browser"
+        : tab === "tasks"
+          ? "Background tasks"
+          : tab === "simulator"
+            ? "iOS Simulator"
+            : "Changes";
+  const tabIcon =
+    tab === "files" ? (
+      <Folder />
+    ) : tab === "browser" ? (
+      <Globe />
+    ) : tab === "tasks" ? (
+      <TasksIcon />
+    ) : tab === "simulator" ? (
+      <AppleMark />
+    ) : (
+      <ChangesIcon />
+    );
   return (
-    <aside className={"inspector" + (claudeLayout ? " claude" : "") + (tab === "home" ? " home" : "")}>
-      <div className="panel-title">
-        {claudeLayout && tab !== "home" && (
-          <IconButton label="Back to side panel" onClick={() => setTab("home")}>
-            <ArrowLeft />
+    <aside
+      className={
+        "inspector" +
+        (claudeLayout ? " claude" : "") +
+        (tab === "home" ? " home" : "") +
+        (details ? " session-details" : "") +
+        (panelOnly ? " side-panel" : "")
+      }
+      aria-label={details ? "Session details" : undefined}
+    >
+      {panelOnly ? (
+        // Claude's side panel: a tab for what is open, "+" for the list, and the panel's own buttons.
+        <div className="panel-title panel-tabs">
+          {/* The browser's own tabs sit in this row, as in Claude. */}
+          <span className="panel-tab-slot" ref={setTabSlot} hidden={tab !== "browser"} />
+          {tab !== "home" && tab !== "browser" && (
+            <span className="panel-tab">
+              {tabIcon}
+              {tabName}
+              <button className="panel-tab-close" aria-label={"Close " + tabName} onClick={() => setTab("home")}>
+                <X />
+              </button>
+            </span>
+          )}
+          {tab !== "browser" && (
+            <IconButton label={tab === "home" ? "New tab" : "Back to side panel"} onClick={() => setTab("home")}>
+              <Plus />
+            </IconButton>
+          )}
+          <b />
+          {tab === "browser" && (
+            <IconButton label="Back to side panel" onClick={() => setTab("home")}>
+              <LayoutGrid />
+            </IconButton>
+          )}
+          {tab !== "home" && tab !== "browser" && tab !== "tasks" && tab !== "simulator" && root && (
+            <IconButton onClick={() => setRefresh((n) => n + 1)} label="Refresh project">
+              <RefreshCw />
+            </IconButton>
+          )}
+          <IconButton onClick={close} label="Close project panel">
+            <X />
           </IconButton>
-        )}
-        <b>
-          {claudeLayout
-            ? tab === "home"
-              ? "Open in side panel"
-              : tab === "files"
-                ? "Files"
-                : tab === "browser"
-                  ? "Browser"
-                  : tab === "tasks"
-                    ? "Background tasks"
-                    : tab === "simulator"
-                      ? "iOS Simulator"
-                      : "Changes"
-            : "Project"}
-        </b>
-        {tab !== "home" && tab !== "browser" && tab !== "tasks" && tab !== "simulator" && root && (
-          <IconButton onClick={() => setRefresh((n) => n + 1)} label="Refresh project">
-            <RefreshCw />
+        </div>
+      ) : details ? null : (
+        <div className="panel-title">
+          {claudeLayout && tab !== "home" && (
+            <IconButton label="Back to side panel" onClick={() => setTab("home")}>
+              <ArrowLeft />
+            </IconButton>
+          )}
+          <b>{claudeLayout ? (tab === "home" ? "Open in side panel" : tabName) : "Project"}</b>
+          {tab !== "home" && tab !== "browser" && tab !== "tasks" && tab !== "simulator" && root && (
+            <IconButton onClick={() => setRefresh((n) => n + 1)} label="Refresh project">
+              <RefreshCw />
+            </IconButton>
+          )}
+          <IconButton onClick={close} label="Close project panel">
+            <X />
           </IconButton>
-        )}
-        <IconButton onClick={close} label="Close project panel">
-          <X />
-        </IconButton>
-      </div>
-      {tab === "home" && (
+        </div>
+      )}
+      {tab === "home" && !panelOnly && (
         <div className="session-cards" onContextMenu={pickCards}>
           {root && shows("changes") && (
-            <button className="session-card" data-card="changes" onClick={() => setTab("diff")}>
+            <button
+              className="session-card"
+              data-card="changes"
+              onClick={() => (openInPanel && part === "details" ? openInPanel("diff") : setTab("diff"))}
+            >
               <span className="card-title">
                 <GitPullRequest />
                 Changes
@@ -425,6 +502,7 @@ export function Inspector({
                   className="env-row env-link"
                   title={f}
                   onClick={() => {
+                    if (openInPanel && part === "details") return openInPanel("files", f);
                     openNext.current = f;
                     setTab("files");
                   }}
@@ -515,11 +593,11 @@ export function Inspector({
           )}
         </div>
       )}
-      {tab === "home" && (
+      {tab === "home" && !details && (
         <div className="panel-launcher" aria-label="Open in side panel">
-          {claudeLayout && <span className="card-title launcher-title">Open in side panel</span>}
+          {claudeLayout && !panelOnly && <span className="card-title launcher-title">Open in side panel</span>}
           <button onClick={() => setTab("diff")}>
-            <GitPullRequest />
+            <ChangesIcon />
             Changes
             {stats && (stats.add || stats.del) ? (
               <span className="launch-stat" aria-hidden="true">
@@ -535,7 +613,7 @@ export function Inspector({
             <kbd aria-hidden="true">{keyLabel("⇧⌘B")}</kbd>
           </button>
           <button onClick={() => setTab("files")}>
-            <Files />
+            <Folder />
             Files
             <kbd aria-hidden="true">{keyLabel("⇧⌘F")}</kbd>
           </button>
@@ -546,14 +624,14 @@ export function Inspector({
           </button>
           {sideChat && (
             <button onClick={sideChat}>
-              <MessagesSquare />
+              <SideChatIcon />
               Side chat
               <kbd aria-hidden="true">{keyLabel("⌘;")}</kbd>
             </button>
           )}
           {background && (
             <button onClick={() => setTab("tasks")}>
-              <Activity />
+              <TasksIcon />
               Background tasks
               {background.length > 0 && (
                 <span className="launch-count" aria-hidden="true">
@@ -593,7 +671,7 @@ export function Inspector({
       {simulator && <SimulatorPanel visible={tab === "simulator"} notify={notify} />}
       {claudeLayout && (
         <Suspense fallback={<small>Opening browser…</small>}>
-          <BrowserPanel visible={tab === "browser"} />
+          <BrowserPanel visible={tab === "browser"} root={root} tabSlot={panelOnly ? tabSlot : undefined} />
         </Suspense>
       )}
       {!claudeLayout && (
@@ -949,6 +1027,46 @@ function AppleMark() {
     >
       <path d="M12 7.5c-1.2-1-2.4-1.3-3.6-1.1C6 6.8 4.5 9 4.5 12c0 3.6 2.4 8 4.6 8 1 0 1.6-.6 2.9-.6s1.9.6 2.9.6c2.2 0 4.6-4.4 4.6-8 0-3-1.5-5.2-3.9-5.6-1.2-.2-2.4.1-3.6 1.1Z" />
       <path d="M12 7.5c0-2 1.2-3.6 3-4" />
+    </svg>
+  );
+}
+
+const iconProps = {
+  viewBox: "0 0 24 24",
+  width: 16,
+  height: 16,
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.7,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+  "aria-hidden": true,
+};
+/** Claude's Changes mark: a plus over a minus in a rounded square. */
+function ChangesIcon() {
+  return (
+    <svg {...iconProps}>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+      <path d="M12 7.5v6M9 10.5h6M9 16.5h6" />
+    </svg>
+  );
+}
+/** Claude's Side chat mark: a speech bubble with a small magnifier. */
+function SideChatIcon() {
+  return (
+    <svg {...iconProps}>
+      <path d="M11 19.5H5.5a1 1 0 0 1-.8-1.6l.9-1.2A8 8 0 1 1 19.5 11" />
+      <circle cx="16.5" cy="16.5" r="3" />
+      <path d="m18.7 18.7 2 2" />
+    </svg>
+  );
+}
+/** Claude's Background tasks mark: two overlapping diamonds. */
+function TasksIcon() {
+  return (
+    <svg {...iconProps}>
+      <path d="m8.5 5-6 7 6 7 6-7z" />
+      <path d="m13 7.6 3.5-2.6 6 7-6 7-3.5-2.6" />
     </svg>
   );
 }

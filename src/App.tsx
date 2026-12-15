@@ -735,6 +735,11 @@ export function App({
     [setting, setSetting] = useState<SettingTab>("General"),
     [sidebar, setSidebar] = useState(!windowSession && !narrowWindow()),
     [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | "tasks" | null>(null),
+    // Claude Code's session details column, opened from its list button; remembered.
+    [details, setDetails] = useState(() => localStorage.getItem("sessionDetails") === "1"),
+    // A file the side panel opens with, and a key that reopens it on the same tab.
+    [panelFile, setPanelFile] = useState<string | undefined>(),
+    [panelKey, setPanelKey] = useState(0),
     [draft, setDraft] = useState(""),
     [files, setFiles] = useState<Attachment[]>([]),
     [skill, setSkill] = useState<Skill | null>(null),
@@ -858,6 +863,10 @@ export function App({
   // says once a day when today's total reaches it.
   const breakEvery = s.settings.breakReminder ?? 0,
     dailyLimit = s.settings.dailyLimit ?? 0;
+  // The side panel reads its first file as it opens; later openings start fresh.
+  useEffect(() => {
+    if (panelFile) setPanelFile(undefined);
+  }, [panelFile]);
   useEffect(() => {
     if ((!breakEvery && !dailyLimit) || windowSession) return;
     let active = 0,
@@ -6524,6 +6533,20 @@ export function App({
                 What's new
               </button>
             )}
+            {page === "home" && claudeCode && (
+              <IconButton
+                label="Session details"
+                active={details}
+                onClick={() =>
+                  setDetails((v) => {
+                    localStorage.setItem("sessionDetails", v ? "0" : "1");
+                    return !v;
+                  })
+                }
+              >
+                <ListIcon />
+              </IconButton>
+            )}
             {page === "home" && (claudeCode || root) && mode !== "chat" && (
               <IconButton
                 label={claudeCode ? "Open side panel" : "Inspect project"}
@@ -7918,118 +7941,140 @@ export function App({
               openChat={() => undefined}
             />
           )}
-          {(root || claudeCode) && inspector && page === "home" && (
-            <Inspector
-              root={root}
-              review={(text) => {
-                setDraft((d) => (d.trim() ? d.trimEnd() + "\n\n" : "") + text);
-                focusDraft(0);
-              }}
-              key={inspector + String(claudeCode)}
-              initialTab={claudeCode || inspector === "diff" ? inspector : "files"}
-              context={
-                contextUse?.window
-                  ? {
-                      used: contextUse.used,
-                      total: contextUse.window,
-                      parts: contextParts,
-                      autoCompact: claudeEngine
-                        ? { at: s.settings.autoCompactAt ?? 0, set: (at: number) => patch({ autoCompactAt: at }) }
-                        : undefined,
-                    }
-                  : null
-              }
-              goal={
-                thread?.goal
-                  ? {
-                      ...thread.goal,
-                      clear: () => modifyThread(thread.id, (v) => ({ ...v, goal: undefined })),
-                    }
-                  : undefined
-              }
-              todos={thread?.messages.filter((m) => m.todos?.length).at(-1)?.todos}
-              outputs={sessionOutputs(thread, root)}
-              pinned={thread?.messages
-                .filter((m) => m.pinned)
-                .map((m) => ({
-                  id: m.id,
-                  text: m.content
-                    .replace(/[#*_`>]/g, "")
-                    .trim()
-                    .split("\n")[0]
-                    .slice(0, 80),
-                  open: () =>
-                    document
-                      .querySelector(`[data-mid="${m.id}"]`)
-                      ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-                }))}
-              connectors={{ names: s.servers.map((v) => v.name), manage: () => openPlugins("servers") }}
-              hiddenCards={s.settings.hiddenCards}
-              setHiddenCards={(hiddenCards) => patch({ hiddenCards })}
-              sessionTitle={thread && thread.title !== "New chat" ? thread.title : undefined}
-              notify={notify}
-              instructions={root ? { file: instructionsFile, edit: editInstructions } : undefined}
-              claudeLayout={claudeCode}
-              place={thread?.cloud ? targetLabel(thread.cloud) : "Local"}
-              memory={{ count: (s.settings.memory ?? []).length, open: () => settings("Personalization") }}
-              remote={
-                thread && !thread.incognito
-                  ? {
-                      on: !!thread.remote || !!s.settings.remoteAll,
-                      set: (on) => {
-                        modifyThread(thread.id, (v) => ({ ...v, remote: on }));
-                        if (on) setRemoteFor(thread.id);
-                        else if (s.settings.remoteAll) notify("Remote Control is on for all sessions in Settings.");
+          {page === "home" &&
+            (() => {
+              // Claude Code's list button shows session details; its panel button shows the side panel.
+              const panel = (part?: "details" | "panel") => (
+                <Inspector
+                  part={part}
+                  initialFile={part === "details" ? undefined : panelFile}
+                  openInPanel={(tab, file) => {
+                    setPanelFile(file);
+                    setInspector(tab);
+                    if (inspector === tab) setPanelKey((n) => n + 1);
+                  }}
+                  key={part === "details" ? "details" : (inspector ?? "") + String(claudeCode) + panelKey}
+                  initialTab={part === "details" ? "home" : claudeCode || inspector === "diff" ? inspector! : "files"}
+                  root={root}
+                  review={(text) => {
+                    setDraft((d) => (d.trim() ? d.trimEnd() + "\n\n" : "") + text);
+                    focusDraft(0);
+                  }}
+                  context={
+                    contextUse?.window
+                      ? {
+                          used: contextUse.used,
+                          total: contextUse.window,
+                          parts: contextParts,
+                          autoCompact: claudeEngine
+                            ? { at: s.settings.autoCompactAt ?? 0, set: (at: number) => patch({ autoCompactAt: at }) }
+                            : undefined,
+                        }
+                      : null
+                  }
+                  goal={
+                    thread?.goal
+                      ? {
+                          ...thread.goal,
+                          clear: () => modifyThread(thread.id, (v) => ({ ...v, goal: undefined })),
+                        }
+                      : undefined
+                  }
+                  todos={thread?.messages.filter((m) => m.todos?.length).at(-1)?.todos}
+                  outputs={sessionOutputs(thread, root)}
+                  pinned={thread?.messages
+                    .filter((m) => m.pinned)
+                    .map((m) => ({
+                      id: m.id,
+                      text: m.content
+                        .replace(/[#*_`>]/g, "")
+                        .trim()
+                        .split("\n")[0]
+                        .slice(0, 80),
+                      open: () =>
+                        document
+                          .querySelector(`[data-mid="${m.id}"]`)
+                          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                    }))}
+                  connectors={{ names: s.servers.map((v) => v.name), manage: () => openPlugins("servers") }}
+                  hiddenCards={s.settings.hiddenCards}
+                  setHiddenCards={(hiddenCards) => patch({ hiddenCards })}
+                  sessionTitle={thread && thread.title !== "New chat" ? thread.title : undefined}
+                  notify={notify}
+                  instructions={root ? { file: instructionsFile, edit: editInstructions } : undefined}
+                  claudeLayout={claudeCode}
+                  place={thread?.cloud ? targetLabel(thread.cloud) : "Local"}
+                  memory={{ count: (s.settings.memory ?? []).length, open: () => settings("Personalization") }}
+                  remote={
+                    thread && !thread.incognito
+                      ? {
+                          on: !!thread.remote || !!s.settings.remoteAll,
+                          set: (on) => {
+                            modifyThread(thread.id, (v) => ({ ...v, remote: on }));
+                            if (on) setRemoteFor(thread.id);
+                            else if (s.settings.remoteAll) notify("Remote Control is on for all sessions in Settings.");
+                          },
+                        }
+                      : undefined
+                  }
+                  sideChat={thread?.messages.length ? sideChat : undefined}
+                  simulator={claudeCode && isMac}
+                  background={Object.keys(running)
+                    .map((id) => s.threads.find((t) => t.id === id))
+                    .filter((t): t is Thread => !!t)
+                    .map((t) => ({
+                      id: t.id,
+                      title: t.title,
+                      since: runSince.current[t.id] ?? Date.now(),
+                      open: () => {
+                        if (t.duo) {
+                          setRequestedCompanionConversation({ id: t.duo });
+                          nav("duo");
+                        } else go(t);
                       },
-                    }
-                  : undefined
-              }
-              sideChat={thread?.messages.length ? sideChat : undefined}
-              simulator={claudeCode && isMac}
-              background={Object.keys(running)
-                .map((id) => s.threads.find((t) => t.id === id))
-                .filter((t): t is Thread => !!t)
-                .map((t) => ({
-                  id: t.id,
-                  title: t.title,
-                  since: runSince.current[t.id] ?? Date.now(),
-                  open: () => {
-                    if (t.duo) {
-                      setRequestedCompanionConversation({ id: t.duo });
-                      nav("duo");
-                    } else go(t);
-                  },
-                  stop: () => stopThread(t.id),
-                }))}
-              chooseProject={() => void addProject()}
-              openTerminal={async () => {
-                if (!root && !(await addProject())) return;
-                setTerminalOpen(true);
-                setInspector(null);
-              }}
-              close={() => setInspector(null)}
-              attach={(v) => {
-                setFiles((a) => [...a, v]);
-                notify("Attached " + v.name);
-              }}
-              autoFix={
-                thread?.root === root && thread.mode === "code"
-                  ? {
-                      on: !!thread.autoFix?.on,
-                      set: (on) => {
-                        modifyThread(thread.id, (x) => ({ ...x, autoFix: on ? { on: true, tries: 0 } : undefined }));
-                        notify(on ? "Auto-fix is on: Ditto checks the pull request every minute" : "Auto-fix is off");
-                      },
-                    }
-                  : undefined
-              }
-              ask={(text, file) => {
-                setFiles((a) => [...a.filter((f) => f.name !== file.name), file]);
-                setDraft(text);
-                window.setTimeout(() => draftInput.current?.focus(), 0);
-              }}
-            />
-          )}
+                      stop: () => stopThread(t.id),
+                    }))}
+                  chooseProject={() => void addProject()}
+                  openTerminal={async () => {
+                    if (!root && !(await addProject())) return;
+                    setTerminalOpen(true);
+                    setInspector(null);
+                  }}
+                  close={part === "details" ? () => setDetails(false) : () => setInspector(null)}
+                  attach={(v) => {
+                    setFiles((a) => [...a, v]);
+                    notify("Attached " + v.name);
+                  }}
+                  autoFix={
+                    thread?.root === root && thread.mode === "code"
+                      ? {
+                          on: !!thread.autoFix?.on,
+                          set: (on) => {
+                            modifyThread(thread.id, (x) => ({
+                              ...x,
+                              autoFix: on ? { on: true, tries: 0 } : undefined,
+                            }));
+                            notify(
+                              on ? "Auto-fix is on: Ditto checks the pull request every minute" : "Auto-fix is off",
+                            );
+                          },
+                        }
+                      : undefined
+                  }
+                  ask={(text, file) => {
+                    setFiles((a) => [...a.filter((f) => f.name !== file.name), file]);
+                    setDraft(text);
+                    window.setTimeout(() => draftInput.current?.focus(), 0);
+                  }}
+                />
+              );
+              return (
+                <>
+                  {claudeCode && details && panel("details")}
+                  {(root || claudeCode) && inspector && panel(claudeCode ? "panel" : undefined)}
+                </>
+              );
+            })()}
         </div>
         {s.settings.pet !== "none" && !(claudeCode && page === "home" && !thread) && (
           <div className="workspace-pet">
@@ -8153,32 +8198,49 @@ export function App({
         </Modal>
       )}
       {instructions !== null && (
-        <Modal title={instructionsFile} close={() => setInstructions(null)}>
-          <div className="form">
-            <label>
-              Project instructions
-              <textarea rows={10} value={instructions} onChange={(e) => setInstructions(e.target.value)} />
-            </label>
-            <button
-              className="primary"
-              onClick={async () => {
-                try {
-                  await native("apply_edit", {
-                    root,
-                    path: instructionsFile,
-                    before: initialInstructions,
-                    after: instructions,
-                  });
-                  setInstructions(null);
-                  notify("Project instructions saved");
-                } catch (e) {
-                  notify(String(e));
-                }
-              }}
-            >
-              Save instructions
-            </button>
-          </div>
+        <Modal title={instructionsFile} close={() => setInstructions(null)} wide>
+          {/* Like Claude's: the file itself in a quiet monospace editor, with Cancel and Save at the bottom right. */}
+          <form
+            className="instructions-editor"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await native("apply_edit", {
+                  root,
+                  path: instructionsFile,
+                  before: initialInstructions,
+                  after: instructions,
+                });
+                setInstructions(null);
+                notify("Project instructions saved");
+              } catch (err) {
+                notify(String(err));
+              }
+            }}
+          >
+            <p className="muted">
+              Read at the start of every session in {root.split(/[\\/]/).filter(Boolean).at(-1) || "this folder"}.
+            </p>
+            <textarea
+              aria-label="Project instructions"
+              placeholder={
+                "# " +
+                (root.split(/[\\/]/).filter(Boolean).at(-1) || "Project") +
+                "\n\nHow to build, test and style this project…"
+              }
+              spellCheck={false}
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+            />
+            <div className="actions">
+              <button type="button" className="button" onClick={() => setInstructions(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="button primary" aria-label="Save instructions">
+                Save
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
       {dialog === "permissions" && claudeEngine && (
@@ -9189,4 +9251,14 @@ function sessionOutputs(thread: Thread | undefined, root: string) {
       seen.add(f);
     }
   return [...seen].slice(-8);
+}
+
+/** Claude Code's session details button: three dotted lines. */
+function ListIcon() {
+  return (
+    <svg {...svgProps}>
+      <path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10" />
+      <path d="M5 6.5h.01M5 12h.01M5 17.5h.01" strokeWidth="2.4" />
+    </svg>
+  );
 }

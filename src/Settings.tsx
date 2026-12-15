@@ -3,6 +3,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Monitor,
+  Sun,
+  Moon,
   BriefcaseBusiness,
   Cloud as CloudIcon,
   Bell,
@@ -216,7 +218,8 @@ export function Settings({
           </button>
         </aside>
         <section className="settings-body">
-          <h2>{tabLabel(tab)}</h2>
+          {/* Claude's Appearance opens straight on its "General" heading. */}
+          <h2 className={tab === "Appearance" ? "sr-only" : undefined}>{tabLabel(tab)}</h2>
           {tab === "Code" && (
             <>
               {/* Claude's Code page opens with "Your setup": what every session starts from. */}
@@ -495,21 +498,29 @@ export function Settings({
           )}
           {tab === "Appearance" && (
             <>
-              <div className="themes">
-                {(["light", "dark", "system"] as const).map((t) => (
-                  <button key={t} className={prefs.theme === t ? "picked" : ""} onClick={() => patch({ theme: t })}>
-                    <div className={"swatch " + t}>
-                      <i />
-                      <span />
-                      <b />
-                    </div>
-                    <span>
-                      {t}
-                      {prefs.theme === t && <Check size={14} />}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              {/* Claude's Appearance: "General" rows with the theme as three icons, then Accessibility. */}
+              <h3 className="settings-subhead">General</h3>
+              <Row name="Theme">
+                <div className="theme-icons" role="group" aria-label="Theme">
+                  {(
+                    [
+                      ["system", "System", Monitor],
+                      ["light", "Light", Sun],
+                      ["dark", "Dark", Moon],
+                    ] as const
+                  ).map(([t, name, Icon]) => (
+                    <button
+                      key={t}
+                      aria-label={name}
+                      title={name}
+                      aria-pressed={prefs.theme === t}
+                      onClick={() => patch({ theme: t })}
+                    >
+                      <Icon />
+                    </button>
+                  ))}
+                </div>
+              </Row>
               <Row name="Interface font">
                 <select
                   aria-label="Interface font"
@@ -543,15 +554,6 @@ export function Settings({
                   <option value="mono">Monospace</option>
                 </select>
               </Row>
-              <figure className="chat appearance-preview">
-                <figcaption>Response preview</figcaption>
-                <div className="assistant">
-                  <p className="message-text">
-                    Run <code>npm test</code> to check your changes. Review any <strong>failed tests</strong> before you
-                    ship.
-                  </p>
-                </div>
-              </figure>
               <Row name="Transcript width">
                 <select
                   aria-label="Transcript width"
@@ -579,26 +581,38 @@ export function Settings({
                 </select>
               </Row>
               <h3 className="settings-subhead appearance-subhead">Accessibility</h3>
-              <Row name="Reduce motion">
-                <Toggle
-                  label="Reduce motion"
-                  value={prefs.reduceMotion}
-                  onChange={(reduceMotion) => patch({ reduceMotion })}
-                />
+              <Row name="Motion" help="Reduce motion in the app, or follow your system setting.">
+                <select
+                  aria-label="Motion"
+                  value={prefs.reduceMotion ? "reduce" : "system"}
+                  onChange={(e) => patch({ reduceMotion: e.target.value === "reduce" })}
+                >
+                  <option value="system">System</option>
+                  <option value="reduce">Reduce</option>
+                </select>
               </Row>
-              <Row name="Increase contrast">
-                <Toggle
-                  label="Increase contrast"
-                  value={prefs.contrast === "high"}
-                  onChange={(on) => patch({ contrast: on ? "high" : "standard" })}
-                />
+              <Row name="Contrast" help="Increase color contrast for text and UI, or follow your system setting.">
+                <select
+                  aria-label="Contrast"
+                  value={prefs.contrast === "high" ? "high" : "system"}
+                  onChange={(e) => patch({ contrast: e.target.value === "high" ? "high" : "standard" })}
+                >
+                  <option value="system">System</option>
+                  <option value="high">Increase</option>
+                </select>
               </Row>
-              <Row name="Keep notifications until dismissed">
-                <Toggle
-                  label="Keep notifications until dismissed"
-                  value={prefs.persistentPopups}
-                  onChange={(persistentPopups) => patch({ persistentPopups })}
-                />
+              <Row
+                name="Popups"
+                help="Keep popups on screen until you close them. Otherwise, they're automatically dismissed after a few seconds."
+              >
+                <select
+                  aria-label="Popups"
+                  value={prefs.persistentPopups ? "keep" : "auto"}
+                  onChange={(e) => patch({ persistentPopups: e.target.value === "keep" })}
+                >
+                  <option value="auto">Auto-dismiss</option>
+                  <option value="keep">Keep open</option>
+                </select>
               </Row>
               <Row name="Scroll to the newest message when sending">
                 <Toggle

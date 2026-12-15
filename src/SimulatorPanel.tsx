@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppWindow, Circle, ExternalLink, Link2, Moon, Power, RefreshCw, Smartphone, Sun } from "lucide-react";
+import { AppWindow, ExternalLink, House, Link2, Moon, Power, Smartphone, Sun, ZoomIn, ZoomOut } from "lucide-react";
 import { native } from "./bridge";
 import { IconButton } from "./UI";
 
@@ -20,7 +20,9 @@ export function SimulatorPanel({ visible, notify }: { visible: boolean; notify?:
     [busy, setBusy] = useState(""),
     [dark, setDark] = useState(false),
     [url, setUrl] = useState(""),
-    [text, setText] = useState("");
+    [text, setText] = useState(""),
+    // The phone's size, like Claude's zoom buttons: fit the panel, or a fixed scale.
+    [zoom, setZoom] = useState<"fit" | number>("fit");
   const live = useRef(true);
   const device = devices?.find((d) => d.udid === udid);
   const booted = device?.state === "Booted";
@@ -83,31 +85,58 @@ export function SimulatorPanel({ visible, notify }: { visible: boolean; notify?:
   };
 
   if (!visible) return null;
+  // Claude's empty states sit inside the phone itself, with one clear action.
+  const intro = (title: string, body: React.ReactNode, action: React.ReactNode) => (
+    <div className="sim-panel" role="region" aria-label="iOS Simulator">
+      <div className="sim-stage">
+        <div className="sim-phone">
+          <div className="sim-glass sim-intro">
+            <span className="sim-intro-icon">
+              <Smartphone />
+            </span>
+            <b>{title}</b>
+            <div className="sim-intro-body">{body}</div>
+            <div className="sim-intro-actions">{action}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
   if (error)
-    return (
-      <div className="sim-panel sim-empty" role="region" aria-label="iOS Simulator">
-        <Smartphone />
-        <b>{/Mac/.test(error) ? "iOS Simulator needs a Mac" : "Set up the iOS Simulator"}</b>
-        <p className="muted">{error}</p>
-        <button onClick={() => void load()}>
-          <RefreshCw />
+    return intro(
+      /Mac/.test(error) ? "iOS Simulator needs a Mac" : "Set up the iOS Simulator",
+      /Xcode/.test(error) ? (
+        <>
+          <p>Watch Ditto test your app. The simulator needs Xcode, Apple's free app.</p>
+          <small>{error}</small>
+        </>
+      ) : (
+        <p>{error}</p>
+      ),
+      <>
+        {/Xcode/.test(error) && (
+          <button
+            className="sim-pill"
+            onClick={() => void native("open_link", { url: "https://apps.apple.com/app/xcode/id497799835" }).catch(say)}
+          >
+            Get Xcode
+          </button>
+        )}
+        <button className="sim-link" onClick={() => void load()}>
           Check again
         </button>
-      </div>
+      </>,
     );
   if (!devices) return <small className="sim-panel muted">Looking for simulators…</small>;
   if (!devices.length)
-    return (
-      <div className="sim-panel sim-empty" role="region" aria-label="iOS Simulator">
-        <Smartphone />
-        <b>No simulators yet</b>
-        <p className="muted">Add one in Xcode under Window → Devices and Simulators, then check again.</p>
-        <button onClick={() => void load()}>
-          <RefreshCw />
-          Check again
-        </button>
-      </div>
+    return intro(
+      "No simulators yet",
+      <p>Add one in Xcode under Window → Devices and Simulators, then check again.</p>,
+      <button className="sim-pill" onClick={() => void load()}>
+        Check again
+      </button>,
     );
+  const width = zoom === "fit" ? undefined : Math.round(300 * zoom);
   return (
     <div className="sim-panel" role="region" aria-label="iOS Simulator">
       <div className="sim-bar">
@@ -119,36 +148,54 @@ export function SimulatorPanel({ visible, notify }: { visible: boolean; notify?:
             </option>
           ))}
         </select>
-        <IconButton label={booted ? "Shut down" : "Boot"} active={booted} onClick={() => void power()}>
-          <Power />
-        </IconButton>
-        <IconButton label="Open in Simulator" onClick={() => void run("", "sim_show")}>
-          <ExternalLink />
-        </IconButton>
+        <span className="sim-zoom" role="group" aria-label="Zoom">
+          <IconButton
+            label="Zoom out"
+            onClick={() => setZoom((z) => Math.max(0.5, Math.round(((z === "fit" ? 1 : z) - 0.25) * 4) / 4))}
+          >
+            <ZoomOut />
+          </IconButton>
+          <IconButton label="Fit to panel" active={zoom === "fit"} onClick={() => setZoom("fit")}>
+            <FitIcon />
+          </IconButton>
+          <IconButton label="Actual size" active={zoom === 1} onClick={() => setZoom(1)}>
+            <OneIcon />
+          </IconButton>
+          <IconButton
+            label="Zoom in"
+            onClick={() => setZoom((z) => Math.min(2, Math.round(((z === "fit" ? 1 : z) + 0.25) * 4) / 4))}
+          >
+            <ZoomIn />
+          </IconButton>
+        </span>
       </div>
       {booted ? (
         <>
-          <div className="sim-screen">
-            {frame ? (
-              <img
-                src={frame}
-                alt={(device?.name ?? "Simulator") + " screen"}
-                onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  void native("sim_tap", {
-                    udid,
-                    x: (e.clientX - r.left) / r.width,
-                    y: (e.clientY - r.top) / r.height,
-                  }).catch(say);
-                }}
-              />
-            ) : (
-              <small className="muted">Starting the screen…</small>
-            )}
+          <div className="sim-stage">
+            <div className="sim-phone" style={width ? { width } : undefined}>
+              <div className="sim-glass sim-screen">
+                {frame ? (
+                  <img
+                    src={frame}
+                    alt={(device?.name ?? "Simulator") + " screen"}
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      void native("sim_tap", {
+                        udid,
+                        x: (e.clientX - r.left) / r.width,
+                        y: (e.clientY - r.top) / r.height,
+                      }).catch(say);
+                    }}
+                  />
+                ) : (
+                  <small className="muted">Starting the screen…</small>
+                )}
+              </div>
+            </div>
           </div>
           <div className="sim-tools" role="toolbar" aria-label="Simulator controls">
             <IconButton label="Home" onClick={() => void run("", "sim_input", { button: "home" })}>
-              <Circle />
+              <House />
             </IconButton>
             <IconButton
               label={dark ? "Light appearance" : "Dark appearance"}
@@ -167,6 +214,12 @@ export function SimulatorPanel({ visible, notify }: { visible: boolean; notify?:
               }}
             >
               <AppWindow />
+            </IconButton>
+            <IconButton label="Open in Simulator" onClick={() => void run("", "sim_show")}>
+              <ExternalLink />
+            </IconButton>
+            <IconButton label="Shut down" onClick={() => void power()}>
+              <Power />
             </IconButton>
           </div>
           <form
@@ -202,16 +255,64 @@ export function SimulatorPanel({ visible, notify }: { visible: boolean; notify?:
           </form>
         </>
       ) : (
-        <div className="sim-off">
-          <Smartphone />
-          <p className="muted">{device?.name} is off. Boot it to see and use it here while Claude works on your app.</p>
-          <button className="primary" onClick={() => void power()} disabled={!!busy}>
-            <Power />
-            Boot {device?.name}
-          </button>
+        <div className="sim-stage">
+          <div className="sim-phone" style={width ? { width } : undefined}>
+            <div className="sim-glass sim-intro sim-off">
+              <span className="sim-intro-icon">
+                <Smartphone />
+              </span>
+              <b>Watch Ditto test your app</b>
+              <div className="sim-intro-body">
+                <p>{device?.name} is off. Boot it to see and use it here while Ditto works on your app.</p>
+              </div>
+              <div className="sim-intro-actions">
+                <button className="sim-pill" onClick={() => void power()} disabled={!!busy}>
+                  Boot {device?.name}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
       {busy && <small className="muted sim-busy">{busy}</small>}
     </div>
+  );
+}
+
+/** Claude's "fit" zoom: a magnifier around a dotted square. */
+function FitIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7.5" />
+      <path d="m20.5 20.5-4-4M8.5 9.5v-1h1M12.5 8.5h1v1M13.5 12.5v1h-1M9.5 13.5h-1v-1" />
+    </svg>
+  );
+}
+/** Claude's "actual size" zoom: a magnifier with a 1. */
+function OneIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7.5" />
+      <path d="m20.5 20.5-4-4M10 9.5l1.5-1.5v6" />
+    </svg>
   );
 }

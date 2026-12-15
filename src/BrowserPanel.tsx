@@ -1,5 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Globe, Plus, RefreshCw, RotateCw, Square, WifiOff, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Globe,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCw,
+  Server,
+  Square,
+  WifiOff,
+  X,
+} from "lucide-react";
 import { native } from "./bridge";
 import { IconButton } from "./UI";
 
@@ -18,11 +31,48 @@ const newTab = (): BrowserTab => ({
   title: "New tab",
   address: "",
 });
-export function BrowserPanel({ visible }: { visible: boolean }) {
+/** A dev server from the project's .claude/launch.json, like Claude's browser lists on a new tab. */
+type LaunchServer = { name: string; port: number; url?: string };
+/** Reads the servers in .claude/launch.json; a missing or broken file lists none. */
+export function launchServers(text: string | null): LaunchServer[] {
+  try {
+    const list = (JSON.parse(text || "{}") as { configurations?: unknown }).configurations;
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((v: { name?: unknown; port?: unknown; url?: unknown }) =>
+      typeof v?.name === "string" && Number.isInteger(v.port) && (v.port as number) > 0 && (v.port as number) < 65536
+        ? [{ name: v.name, port: v.port as number, url: typeof v.url === "string" ? v.url : undefined }]
+        : [],
+    );
+  } catch {
+    return [];
+  }
+}
+export function BrowserPanel({
+  visible,
+  root,
+  tabSlot,
+}: {
+  visible: boolean;
+  /** The project folder, for its .claude/launch.json servers. */
+  root?: string;
+  /** Where Claude's side panel shows tabs; the browser's tabs go there. */
+  tabSlot?: HTMLElement | null;
+}) {
   const [tabs, setTabs] = useState<BrowserTab[]>(() => [newTab()]),
     [active, setActive] = useState(0),
     [address, setAddress] = useState(""),
-    [state, setState] = useState<State>({});
+    [state, setState] = useState<State>({}),
+    [servers, setServers] = useState<LaunchServer[]>([]);
+  useEffect(() => {
+    if (!root) return setServers([]);
+    let live = true;
+    native<string | null>("read_file", { root, path: ".claude/launch.json" })
+      .then((v) => live && setServers(launchServers(v)))
+      .catch(() => live && setServers([]));
+    return () => {
+      live = false;
+    };
+  }, [root]);
   const viewport = useRef<HTMLDivElement>(null),
     tabsRef = useRef(tabs),
     selected = tabs[active];
@@ -127,8 +177,8 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
   useEffect(() => {
     setAddress(selected.address);
   }, [selected.id]);
-  const navigate = async () => {
-    let url = address.trim();
+  const navigate = async (to?: string) => {
+    let url = (to ?? address).trim();
     if (!url) return;
     if (!/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(url)) url = "https://" + url;
     setAddress(url);
@@ -163,24 +213,27 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
       setActive(Math.max(0, index - (index === active ? 1 : 0)));
     }
   };
+  const strip = (
+    <div className="browser-tabs">
+      {tabs.map((tab, i) => (
+        <div className={"browser-tab " + (i === active ? "current" : "")} key={tab.id}>
+          <button className="browser-tab-select" onClick={() => setActive(i)} title={tab.address || "New tab"}>
+            <Globe />
+            <span>{tab.title}</span>
+          </button>
+          <IconButton label={"Close tab " + tab.title} onClick={() => closeTab(i)}>
+            <X />
+          </IconButton>
+        </div>
+      ))}
+      <IconButton label="New tab" onClick={addTab}>
+        <Plus />
+      </IconButton>
+    </div>
+  );
   return (
     <section className="embedded-browser" aria-label="Browser" hidden={!visible}>
-      <div className="browser-tabs">
-        {tabs.map((tab, i) => (
-          <div className={"browser-tab " + (i === active ? "current" : "")} key={tab.id}>
-            <button className="browser-tab-select" onClick={() => setActive(i)} title={tab.address || "New tab"}>
-              <Globe />
-              <span>{tab.title}</span>
-            </button>
-            <IconButton label={"Close tab " + tab.title} onClick={() => closeTab(i)}>
-              <X />
-            </IconButton>
-          </div>
-        ))}
-        <IconButton label="New tab" onClick={addTab}>
-          <Plus />
-        </IconButton>
-      </div>
+      {tabSlot ? (visible ? createPortal(strip, tabSlot) : null) : strip}
       <div className="browser-toolbar">
         <IconButton label="Back" disabled={!state.back} onClick={() => void action("back")}>
           <ArrowLeft />
@@ -201,7 +254,6 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
             void navigate();
           }}
         >
-          <Globe />
           <input
             aria-label="Page URL"
             placeholder="Type a URL"
@@ -234,9 +286,37 @@ export function BrowserPanel({ visible }: { visible: boolean }) {
       >
         {blank && (
           <div className="browser-start">
-            <Globe />
-            <strong>New tab</strong>
-            <span>Type an address above to open a page here, beside your session.</span>
+            {servers.length ? (
+              <ul className="browser-servers" aria-label="Dev servers">
+                {servers.map((v) => (
+                  <li key={v.name}>
+                    <Server />
+                    <span>{v.name}</span>
+                    <small>:{v.port}</small>
+                    <IconButton
+                      label={"Open " + v.name}
+                      onClick={() => {
+                        const url = v.url || "http://localhost:" + v.port;
+                        setAddress(url);
+                        void navigate(url);
+                      }}
+                    >
+                      <Play />
+                    </IconButton>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <>
+                <Globe />
+                <strong>New tab</strong>
+              </>
+            )}
+            <span className="browser-start-note">
+              Open a server to preview your app, or enter a URL.
+              <br />
+              Edit this list in .claude/launch.json.
+            </span>
           </div>
         )}
       </div>

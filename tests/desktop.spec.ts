@@ -74,7 +74,7 @@ test("skills, artifacts, appearance and pets are accessible from the workspace",
   await page.getByRole("button", { name: "Mini & Pets", exact: true }).click();
   await page.getByRole("button", { name: "ember", exact: true }).click();
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
-  await page.getByRole("button", { name: "light", exact: true }).click();
+  await page.getByRole("button", { name: "Light", exact: true }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.getByRole("button", { name: "Play with ember" })).toBeVisible();
@@ -217,7 +217,7 @@ test("Code homepage supports narrow windows, project navigation and persistent p
   await page.getByLabel("Interface font").selectOption("serif");
   await page.getByLabel("Response font").selectOption("mono");
   await page.getByLabel("Transcript width").selectOption("wide");
-  await page.getByLabel("Reduce motion").click();
+  await page.getByLabel("Motion", { exact: true }).selectOption("reduce");
   await button("Close dialog").click();
   await expect
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings?.reduceMotion))
@@ -1355,7 +1355,7 @@ test("side panel shows Changes and Environment cards and Cmd+Shift+D opens the d
   await openWorkspacePage(page, "Projects");
   await page.getByRole("button", { name: "Open folder" }).click();
   await page.getByRole("button", { name: "Code", exact: true }).click();
-  await page.getByRole("button", { name: "Open side panel" }).click();
+  await page.getByRole("button", { name: "Session details" }).click();
   const changes = page.locator(".session-card", { hasText: "Changes" });
   await expect(changes).toContainText("1 file");
   await expect(changes).toContainText("+2");
@@ -1366,7 +1366,7 @@ test("side panel shows Changes and Environment cards and Cmd+Shift+D opens the d
   await expect(environment).toHaveCSS("border-top-width", "0px");
   const [envBox, changesBox] = [await environment.boundingBox(), await changes.boundingBox()];
   expect(envBox!.y).toBeLessThan(changesBox!.y);
-  await page.getByRole("button", { name: "Close project panel" }).click();
+  await page.getByRole("button", { name: "Session details" }).click();
   await page.keyboard.press("Meta+Shift+D");
   await expect(page.getByText("+Hello, Ditto!")).toBeVisible();
 });
@@ -2432,7 +2432,7 @@ test("the session rail shows context, tasks and connectors, and cards can be hid
   await page.getByRole("button", { name: /Markdown/ }).click();
   await page.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(page.getByText("Summary written.").first()).toBeVisible();
-  await page.getByRole("button", { name: "Open side panel" }).click();
+  await page.getByRole("button", { name: "Session details" }).click();
   const rail = page.locator(".session-cards");
   await expect(rail).toContainText("25% used");
   const tasks = rail.getByLabel("Tasks");
@@ -2455,7 +2455,7 @@ test("the session rail shows context, tasks and connectors, and cards can be hid
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings?.hiddenCards))
     .toEqual(["tasks"]);
   await outputs.getByRole("button", { name: "summary.md" }).click();
-  await expect(page.locator(".inspector .panel-title b")).toHaveText("Files");
+  await expect(page.locator(".inspector .panel-tab")).toContainText("Files");
 });
 
 test("sidebar projects sort A to Z and reorder by dragging", async ({ page }) => {
@@ -3059,7 +3059,7 @@ test("Appearance has a code font, Increase contrast and scroll-on-send", async (
   await openSettings(page);
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await page.getByRole("combobox", { name: "Code font" }).selectOption("menlo");
-  await page.getByRole("switch", { name: "Increase contrast" }).click();
+  await page.getByRole("combobox", { name: "Contrast" }).selectOption("high");
   await page.getByRole("switch", { name: "Scroll to the newest message when sending" }).click();
   await page.getByRole("button", { name: "Close dialog" }).click();
 
@@ -5217,6 +5217,8 @@ test("The Code side panel matches Claude's: environment rows, side chat, backgro
   await b("Files").click();
   await b("Choose a project folder").click();
   await b("Back to side panel").click();
+  // Claude's list button opens the session details beside the side panel.
+  await b("Session details").click();
   // A folder that isn't a git repository says so instead of "Checking…" forever.
   await page.evaluate(() => ((window as any).noGit = true));
   await b("Files").click();
@@ -5234,7 +5236,7 @@ test("The Code side panel matches Claude's: environment rows, side chat, backgro
   await expect(b("Changes").last()).toContainText("⇧⌘D");
   await page.keyboard.press("Meta+Shift+F");
   await expect(b("Back to side panel")).toBeVisible();
-  await expect(page.locator(".inspector .panel-title")).toContainText("Files");
+  await expect(page.locator(".inspector .panel-tab")).toContainText("Files");
   await b("Back to side panel").click();
   // A long task: the composer offers to queue, and Background tasks lists it with a timer.
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Keep working on the project");
@@ -5245,7 +5247,7 @@ test("The Code side panel matches Claude's: environment rows, side chat, backgro
   await expect(task).toContainText("Keep working on the project");
   await expect(task).toContainText(/\ds/);
   await b("Stop Keep working on the project").click();
-  await expect(page.getByLabel("Background tasks")).toContainText("Nothing is running in the background.");
+  await expect(page.locator(".bg-tasks")).toContainText("Nothing is running in the background.");
   await b("Back to side panel").click();
   // Remote Control for this session, from the panel.
   await page.getByRole("switch", { name: "Remote Control for this session" }).check();
@@ -5287,6 +5289,7 @@ test("/goal keeps the session working until the goal is met, shown in the side p
   await b("Files").click();
   await b("Choose a project folder").click();
   await b("Back to side panel").click();
+  await b("Session details").click();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Inspect the project");
   await b("Send message").click();
   await expect(page.getByText("done", { exact: true })).toBeVisible();
@@ -5320,7 +5323,7 @@ test("Auto-compact compacts a Claude Code session once context passes the chosen
   await page.getByRole("button", { name: /Markdown/ }).click();
   await page.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(page.locator(".context-warning")).toContainText("Context is 80% full");
-  await page.getByRole("button", { name: "Open side panel" }).click();
+  await page.getByRole("button", { name: "Session details" }).click();
   await page.getByRole("combobox", { name: "Auto-compact at" }).selectOption("75");
   await expect.poll(() => page.evaluate(() => (window as any).agentTurn?.prompt)).toBe("/compact");
 });
@@ -5391,7 +5394,7 @@ test("a Code turn that edits files ends with Claude Code's Changed files card", 
   await expect(card).toContainText("Binary");
   await expect(card.getByRole("button", { name: /View changes/ })).toContainText("+1,478 −386");
   await card.getByRole("button", { name: /View changes/ }).click();
-  await expect(page.locator(".inspector .panel-title b")).toHaveText("Changes");
+  await expect(page.locator(".inspector .panel-tab")).toContainText("Changes");
   // Undo asks first, like Restore code.
   await card.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("dialog", { name: "Restore code?" })).toBeVisible();
@@ -5405,8 +5408,8 @@ test("a Code turn that edits files ends with Claude Code's Changed files card", 
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(/^\/btw About “Run this:/);
   await reply.getByRole("button", { name: "Pin message" }).click();
   await expect(reply.getByRole("button", { name: "Unpin message" })).toBeVisible();
-  // The panel is still open on Changes from View changes.
-  await b("Back to side panel").click();
+  // Pinned replies are listed in the session details, as in Claude.
+  await b("Session details").click();
   await expect(page.getByLabel("Pinned").getByRole("button", { name: /Run this:/ })).toBeVisible();
   await reply.hover();
   await reply.getByRole("button", { name: "Fork from here" }).click();
@@ -5446,9 +5449,9 @@ test("Comments on diff lines in Changes go to the composer with file and line, a
   await openWorkspacePage(page, "Projects");
   await b("Open folder").click();
   await b("Code").click();
-  await b("Open side panel").click();
+  await b("Session details").click();
   await expect(page.locator(".session-card", { hasText: "Changes" })).toContainText("1 file");
-  await b("Close project panel").click();
+  await b("Session details").click();
   await page.keyboard.press("Meta+Shift+D");
   await page.getByRole("button", { name: "Comment on welcome.txt line 2" }).click();
   await page.getByRole("textbox", { name: "Comment on welcome.txt line 2" }).fill("Say it warmer");
@@ -5806,4 +5809,102 @@ test("Code's folder menu searches, starts from scratch, marks moved folders and 
   await folder.click();
   await page.getByRole("menu", { name: "Folder" }).getByRole("menuitem", { name: "Start from scratch" }).click();
   await expect(folder).toHaveText("Untitled");
+});
+
+test("Claude Code's list button shows session details and its panel button opens the tools, each on its own", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(
+    () =>
+      ((window as any).launchJson = JSON.stringify({
+        configurations: [
+          { name: "studio-web", port: 1420 },
+          { name: "website", port: 5173 },
+          { name: "broken", port: "nope" },
+        ],
+      })),
+  );
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Code").click();
+  // The side panel opens on the list of tools alone, with no session cards.
+  await b("Open side panel").click();
+  const panel = page.locator(".inspector.side-panel");
+  await expect(panel.getByRole("button", { name: "Changes", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "iOS Simulator", exact: true })).toBeVisible();
+  await expect(panel.locator(".session-card")).toHaveCount(0);
+  await b("Files").click();
+  await b("Choose a project folder").click();
+  // What is open shows as a tab; "+" goes back to the list.
+  await expect(panel.locator(".panel-tab")).toContainText("Files");
+  await b("Back to side panel").click();
+  // The list button opens session details beside it, and remembers that.
+  await b("Session details").click();
+  const details = page.getByRole("complementary", { name: "Session details" });
+  await expect(details.getByLabel("Environment")).toContainText("workspace");
+  await expect(details.locator(".panel-launcher")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("sessionDetails"))).toBe("1");
+  // Changes in the details opens the diff in the side panel.
+  await details.locator(".session-card", { hasText: "Changes" }).click();
+  await expect(panel.locator(".panel-tab")).toContainText("Changes");
+  await expect(page.getByText("diff --git a/welcome.txt b/welcome.txt")).toBeVisible();
+  // The browser's tabs sit in the panel's tab row, and a new tab lists .claude/launch.json servers.
+  await b("Back to side panel").click();
+  await b("Browser").click();
+  await expect(panel.locator(".panel-tabs .browser-tab")).toHaveCount(1);
+  const servers = page.getByRole("list", { name: "Dev servers" });
+  await expect(servers.getByRole("listitem")).toHaveCount(2);
+  await expect(servers).toContainText("studio-web:1420");
+  await servers.getByRole("button", { name: "Open website" }).click();
+  await expect(page.getByRole("textbox", { name: "Page URL" })).toHaveValue("http://localhost:5173");
+  await b("Session details").click();
+  await expect(details).toHaveCount(0);
+});
+
+test("Settings Appearance reads like Claude's: theme icons, then Motion, Contrast and Popups pickers", async ({
+  page,
+}) => {
+  await workspace(page);
+  await openSettings(page);
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  const theme = page.getByRole("group", { name: "Theme" });
+  await expect(theme.getByRole("button", { name: "System" })).toHaveAttribute("aria-pressed", "true");
+  await theme.getByRole("button", { name: "Dark" }).click();
+  await expect(theme.getByRole("button", { name: "Dark" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByRole("heading", { name: "General" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Popups" }).selectOption("keep");
+  await page.getByRole("combobox", { name: "Motion" }).selectOption("reduce");
+  const prefs = () => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings);
+  await expect.poll(async () => (await prefs())?.persistentPopups).toBe(true);
+  await expect.poll(async () => (await prefs())?.reduceMotion).toBe(true);
+  // Pickers are borderless, like Claude's "Narrow ⌄".
+  await expect(page.getByRole("combobox", { name: "Popups" })).toHaveCSS("border-top-width", "0px");
+});
+
+test("The iOS Simulator panel draws the phone with zoom buttons, and offers Get Xcode without it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await workspace(page);
+  const b = (name: string) => page.getByRole("button", { name, exact: true });
+  await b("Open side panel").click();
+  await b("iOS Simulator").click();
+  const panel = page.getByRole("region", { name: "iOS Simulator" });
+  const phone = panel.locator(".sim-phone");
+  await expect(phone).toContainText("Watch Ditto test your app");
+  await panel.getByRole("button", { name: "Actual size" }).click();
+  await expect.poll(async () => Math.round((await phone.boundingBox())!.width)).toBe(300);
+  await panel.getByRole("button", { name: "Zoom out" }).click();
+  await expect.poll(async () => Math.round((await phone.boundingBox())!.width)).toBe(225);
+  await panel.getByRole("button", { name: "Fit to panel" }).click();
+  await expect(panel.getByRole("button", { name: "Fit to panel" })).toHaveClass(/selected/);
+  // Without Xcode, the phone asks for it and links to it.
+  await page.addInitScript(() => ((window as any).simError = "The iOS Simulator needs Xcode. Install Xcode."));
+  await page.reload();
+  await b("Open side panel").click();
+  await b("iOS Simulator").click();
+  await panel.getByRole("button", { name: "Get Xcode" }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).links?.at(-1)?.url))
+    .toBe("https://apps.apple.com/app/xcode/id497799835");
 });

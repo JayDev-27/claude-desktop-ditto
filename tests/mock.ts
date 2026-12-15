@@ -730,6 +730,7 @@ export async function workspace(page: Page) {
         if (cmd === "git_diff")
           return " M welcome.txt\ndiff --git a/welcome.txt b/welcome.txt\n--- a/welcome.txt\n+++ b/welcome.txt\n@@ -1 +1,2 @@\n-Hi\n+Hello, Ditto!\n+Welcome";
         if (cmd === "project_files") return ["welcome.txt"];
+        if (cmd === "read_file" && a.path === ".claude/launch.json") return w.launchJson ?? null;
         if (cmd === "read_file") return "Original\n";
         if (cmd === "apply_edit") {
           w.applied = a;
