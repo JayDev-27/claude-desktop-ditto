@@ -755,6 +755,8 @@ export function App({
     /** Claude Code's own /context report for the open popover. */
     [contextReport, setContextReport] = useState<ContextReport | null>(null),
     [setting, setSetting] = useState<SettingTab>("General"),
+    // Counts each ask to open a section, so asking again for the same one still goes there.
+    [settingAsk, setSettingAsk] = useState(0),
     [sidebar, setSidebar] = useState(!windowSession && !narrowWindow()),
     [inspector, setInspector] = useState<"files" | "home" | "browser" | "diff" | "tasks" | "terminal" | null>(null),
     // Claude Code's session details column, opened from its list button; remembered.
@@ -1316,6 +1318,7 @@ export function App({
   const settings = (t: SettingTab = "General") => {
     setDialog("settings");
     setSetting(t);
+    setSettingAsk((n) => n + 1);
   };
   const loadCompanionModels = useCallback((id: string) => listModels(activeProvider(ref.current, id)), []);
   const discover = async (id: string, base?: string) => {
@@ -1525,6 +1528,7 @@ export function App({
       ),
       listen("pet-settings", () => {
         setSetting("Mini & Pets");
+        setSettingAsk((n) => n + 1);
         setDialog("settings");
       }),
     ];
@@ -8510,6 +8514,7 @@ export function App({
           s={s}
           patch={patch}
           initial={setting}
+          ask={settingAsk}
           close={() => setDialog(null)}
           notify={notify}
           exportFile={exportFile}
@@ -8523,6 +8528,10 @@ export function App({
           browsePlugins={() => {
             setDialog(null);
             openPlugins("browse");
+          }}
+          usage={{
+            title: planRows.length ? "Plan usage limits" + (plan ? " · " + plan : "") : "Usage limits · " + p.name,
+            limits: usageLimits,
           }}
           addServer={(server) =>
             update((a) => ({

@@ -14861,3 +14861,46 @@ button.plugin-sheet-on[aria-expanded="true"] {
 .memory-import-actions button:disabled {
   opacity: 0.5;
 }
+/* Settings → Usage, like Claude's: name and reset time, a bar, then "N% used". */
+.usage-settings h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.usage-settings-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.usage-settings-row:last-child {
+  border-bottom: 0;
+}
+.usage-settings-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.usage-settings-name strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.usage-settings-name small,
+.usage-settings-pct {
+  color: var(--muted);
+  font-size: 13px;
+}
+.usage-settings .usage-bar {
+  height: 8px;
+}
+.usage-settings-action {
+  grid-column: 2 / 4;
+  justify-self: end;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--hover);
+  font-size: 12px;
+  font-weight: 500;
+}

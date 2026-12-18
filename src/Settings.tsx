@@ -26,6 +26,7 @@ import {
   Code2,
   Trash2,
   HeartPulse,
+  Gauge,
 } from "lucide-react";
 import { activeProvider, providers, type Server, type Settings as Prefs, type Store } from "./model";
 import { desktop, native } from "./bridge";
@@ -47,10 +48,12 @@ import { importArt, importCodexPet } from "./petArt";
 import { PetMaker } from "./PetMaker";
 import { CloudSettings } from "./CloudSettings";
 import { PluginSettings, PlugMark } from "./PluginSettings";
+import { UsageSettings, type UsageLimit } from "./UsagePopover";
 import { builtInPets, getDesign, saveDesign, type PetDesign } from "./petDesign";
 import { Pet, defaultDesktopPetSize, floatPet, type PetState } from "./Pet";
 export type SettingTab =
   | "Account"
+  | "Usage"
   | "General"
   | "Appearance"
   | "Code"
@@ -68,6 +71,7 @@ export type SettingTab =
 // In Claude's order: you, then how it looks and behaves, then plugins and Code, then the desktop app.
 const groups = [
   ["Account", UserRound],
+  ["Usage", Gauge],
   ["Appearance", Palette],
   ["Personalization", NotebookPen],
   ["Capabilities", BriefcaseBusiness],
@@ -92,6 +96,8 @@ type Props = {
   patch: (p: Partial<Prefs>) => void;
   close: () => void;
   initial: SettingTab;
+  /** Bumped each time a section is asked for. */
+  ask?: number;
   restore: (id: string) => void;
   remove: (id: string) => void;
   removeCustomPet: (id: string) => void;
@@ -103,12 +109,15 @@ type Props = {
   disconnectServer?: (v: Server) => void;
   removeSkill?: (id: string) => void;
   browsePlugins?: () => void;
+  /** Plan limits, or today's use when there's no plan, as the usage ring shows them. */
+  usage?: { title: string; limits: UsageLimit[] };
 };
 export function Settings({
   s,
   patch,
   close,
   initial,
+  ask,
   restore,
   remove,
   removeCustomPet,
@@ -120,12 +129,15 @@ export function Settings({
   disconnectServer,
   removeSkill,
   browsePlugins,
+  usage,
 }: Props) {
   const [confirmDelete, setConfirmDelete] = useState("");
   const [maker, setMaker] = useState<"new" | PetDesign | null>(null);
   const [tab, setTab] = useState<SettingTab>(initial),
     [query, setQuery] = useState(""),
     [preview, setPreview] = useState<PetState>("coding");
+  // Opening Settings at another section while it is open (Set one, Manage…) goes there.
+  useEffect(() => setTab(initial), [initial, ask]);
   const prefs = s.settings,
     p = activeProvider(s);
   const [base, setBase] = useState(p.base),
@@ -229,7 +241,11 @@ export function Settings({
         <section className={"settings-body" + (tab === "General" ? " desktop-settings" : "")}>
           {/* Claude's Appearance opens straight on its "General" heading. */}
           <h2
-            className={tab === "Appearance" || tab === "Personalization" || tab === "Plugins" ? "sr-only" : undefined}
+            className={
+              tab === "Appearance" || tab === "Personalization" || tab === "Plugins" || tab === "Usage"
+                ? "sr-only"
+                : undefined
+            }
           >
             {tabLabel(tab)}
           </h2>
@@ -411,6 +427,7 @@ export function Settings({
             </>
           )}
           {tab === "Cloud" && <CloudSettings prefs={prefs} patch={patch} />}
+          {tab === "Usage" && usage && <UsageSettings title={usage.title} limits={usage.limits} />}
           {tab === "Plugins" && (
             <PluginSettings
               servers={s.servers}

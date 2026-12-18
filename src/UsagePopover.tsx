@@ -191,3 +191,39 @@ export function UsageRing({ limits, title, seeAll }: { limits: UsageLimit[]; tit
     </>
   );
 }
+
+/** Settings → Usage, like Claude's: each limit with when it resets, a bar and how much is used. */
+export function UsageSettings({ title, limits }: { title: string; limits: UsageLimit[] }) {
+  return (
+    <section className="usage-settings" aria-label={title}>
+      <h3>{title}</h3>
+      {limits.map((l) => (
+        <div key={l.label} className="usage-settings-row">
+          <div className="usage-settings-name">
+            <strong>{l.label}</strong>
+            {l.detail && <small>{l.detail}</small>}
+          </div>
+          {l.pct != null ? (
+            <>
+              <div
+                className={"usage-bar" + level(l.pct)}
+                role="progressbar"
+                aria-label={l.label}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(l.pct)}
+              >
+                <i style={{ width: Math.min(100, Math.max(l.pct > 0 ? 2 : 0, l.pct)) + "%" }} />
+              </div>
+              <span className="usage-settings-pct">{Math.round(l.pct)}% used</span>
+            </>
+          ) : l.action ? (
+            <button className="usage-settings-action" onClick={l.action.run}>
+              {l.action.label}
+            </button>
+          ) : null}
+        </div>
+      ))}
+    </section>
+  );
+}

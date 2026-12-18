@@ -6202,3 +6202,19 @@ test("Your Ditto imports memory from another assistant like Claude's: copy a pro
   await expect(page.getByRole("textbox", { name: "Memory 2" })).toHaveValue("I prefer short answers");
   await expect(page.getByRole("textbox", { name: "Memory 3" })).toHaveCount(0);
 });
+
+test("Settings has Claude's Usage tab, listing each limit, and Set one opens Wellbeing", async ({ page }) => {
+  await workspace(page);
+  await openSettings(page);
+  const nav = page.locator(".settings-nav");
+  await nav.getByRole("button", { name: "Usage" }).click();
+  const usage = page.locator(".usage-settings");
+  await expect(usage.getByRole("heading", { name: /Usage limits/ })).toBeVisible();
+  await expect(usage.locator(".usage-settings-row")).toHaveCount(3);
+  await expect(usage.getByText("Today · daily limit")).toBeVisible();
+  await usage.getByRole("button", { name: "Set one" }).click();
+  await expect(page.getByRole("heading", { name: "Wellbeing" })).toBeVisible(); // Asking for the same section again still goes there.
+  await nav.getByRole("button", { name: "Usage" }).click();
+  await usage.getByRole("button", { name: "Set one" }).click();
+  await expect(page.getByRole("heading", { name: "Wellbeing" })).toBeVisible();
+});
