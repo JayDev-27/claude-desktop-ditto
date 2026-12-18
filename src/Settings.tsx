@@ -897,7 +897,7 @@ export function Settings({
               />
             </section>
           )}
-          {tab === "Personalization" && <Memory prefs={prefs} patch={patch} />}
+          {tab === "Personalization" && <Memory prefs={prefs} patch={patch} notify={notify} />}
           {tab === "Capabilities" && (
             // Claude's Capabilities: what chats can do. The composer's + menu flips the same switches.
             <>
@@ -1788,10 +1788,39 @@ function ChromeControl({
   );
 }
 
+/** The prompt to paste into another assistant to bring its memory over. */
+const importPrompt =
+  "List everything you remember about me: my work, preferences, projects and how I like answers. One short fact per line, starting each line with a dash. Leave out anything sensitive.";
+/** One memory per line of a pasted reply. When the reply is a list, only its items count, so an intro line like "Here you go:" is left out. */
+export const importLines = (text: string) => {
+  const marker = /^\s*(?:[-*•]|\d+[.)])\s+/;
+  const lines = text.split(/\r?\n/);
+  const listed = lines.some((l) => marker.test(l));
+  return [
+    ...new Set(
+      lines
+        .filter((l) => !listed || marker.test(l))
+        .map((l) => l.replace(marker, "").replace(/\s+/g, " ").trim())
+        .filter((l) => l.length > 2 && !/^#/.test(l) && !/:$/.test(l))
+        .map((l) => l.slice(0, 500)),
+    ),
+  ];
+};
+
 /** Settings → Personalization → Memory: what Ditto keeps in mind across chats. */
-function Memory({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) => void }) {
+function Memory({
+  prefs,
+  patch,
+  notify,
+}: {
+  prefs: Prefs;
+  patch: (p: Partial<Prefs>) => void;
+  notify: (s: string) => void;
+}) {
   const [draft, setDraft] = useState("");
   const [open, setOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [pasted, setPasted] = useState("");
   const items = prefs.memory ?? [];
   const set = (memory: string[]) => patch({ memory });
   const add = () => {
@@ -1870,6 +1899,58 @@ function Memory({ prefs, patch }: { prefs: Prefs; patch: (p: Partial<Prefs>) => 
               </button>
             )}
           </form>
+        </div>
+      )}
+      {/* Like Claude: bring memory over from another assistant with a prompt you paste there. */}
+      <Row
+        name="Import memory from other AI providers"
+        help="Bring what another assistant knows about you into Ditto. Copy the prompt into it, then paste its reply here."
+      >
+        <button type="button" aria-expanded={importing} onClick={() => setImporting((v) => !v)}>
+          {importing ? "Close" : "Import"}
+        </button>
+      </Row>
+      {importing && (
+        <div className="memory-panel memory-import">
+          <p className="memory-import-step">1. Paste this into the other assistant:</p>
+          <div className="memory-import-prompt">
+            <code>{importPrompt}</code>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(importPrompt).catch(() => {});
+                notify("Copied the prompt");
+              }}
+            >
+              Copy prompt
+            </button>
+          </div>
+          <p className="memory-import-step">2. Paste its reply:</p>
+          <textarea
+            aria-label="Reply to import"
+            placeholder="- I'm a designer in Lisbon&#10;- I prefer short answers"
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+          />
+          <div className="memory-import-actions">
+            <button
+              type="button"
+              disabled={!importLines(pasted).length}
+              onClick={() => {
+                const fresh = importLines(pasted).filter((v) => !items.includes(v));
+                set([...items, ...fresh]);
+                notify(
+                  fresh.length
+                    ? `Added ${fresh.length} ${fresh.length === 1 ? "memory" : "memories"}`
+                    : "Ditto already remembers all of that",
+                );
+                setPasted("");
+                setImporting(false);
+              }}
+            >
+              Add to memory
+            </button>
+          </div>
         </div>
       )}
       <Row name="Export memory" help="Download your memory as a Markdown file.">

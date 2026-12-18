@@ -14814,3 +14814,50 @@ button.plugin-sheet-on[aria-expanded="true"] {
 .plugin-settings-filter {
   height: 32px;
 }
+/* Import memory, like Claude's: a prompt to copy, then a box for the reply. */
+.memory-import-step {
+  margin: 6px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.memory-import-prompt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.memory-import-prompt code {
+  flex: 1;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+  background: none;
+  white-space: normal;
+}
+.memory-import-prompt button {
+  flex: none;
+}
+.modal:has(.settings) .settings-body .memory-import textarea {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+}
+.memory-import-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.memory-import-prompt button,
+.memory-import-actions button {
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--hover);
+  font-size: 12px;
+  font-weight: 500;
+}
+.memory-import-actions button:disabled {
+  opacity: 0.5;
+}

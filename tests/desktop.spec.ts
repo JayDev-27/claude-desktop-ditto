@@ -6181,3 +6181,24 @@ test("Settings has Claude's Plugins tab: filter, All / Connectors / Skills, and 
   await page.getByRole("menuitem", { name: "Remove" }).click();
   await expect(body.getByText("Code review")).toHaveCount(0);
 });
+
+test("Your Ditto imports memory from another assistant like Claude's: copy a prompt, paste the reply, keep its list items", async ({
+  page,
+}) => {
+  await workspace(page);
+  await openSettings(page);
+  await page.locator(".settings-nav").getByRole("button", { name: "Your Ditto" }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Copy prompt" })).toBeVisible();
+  const add = page.getByRole("button", { name: "Add to memory", exact: true });
+  await expect(add).toBeDisabled();
+  await page
+    .getByRole("textbox", { name: "Reply to import" })
+    .fill("Here you go:\n- I'm a designer in Lisbon\n- I prefer short answers\n- I prefer short answers");
+  await add.click();
+  await expect(page.getByText("Added 2 memories")).toBeVisible();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Memory 1" })).toHaveValue("I'm a designer in Lisbon");
+  await expect(page.getByRole("textbox", { name: "Memory 2" })).toHaveValue("I prefer short answers");
+  await expect(page.getByRole("textbox", { name: "Memory 3" })).toHaveCount(0);
+});
