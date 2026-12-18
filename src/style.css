@@ -9182,12 +9182,26 @@ input.duo-identity-name {
   line-height: 1.55;
   margin: 0 0 14px;
 }
+/* Faces across the top, then the name and check-ins side by side; each card
+   only as tall as what's in it. */
 .duo-welcome-steps {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 14px;
-  width: min(100%, 980px);
+  width: min(100%, 860px);
   text-align: left;
+}
+.duo-welcome-steps section:first-child {
+  grid-column: 1 / -1;
+}
+.duo-welcome-steps .duo-pet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+  gap: 8px;
+}
+.duo-welcome-steps .duo-pet-grid :is(button, label) {
+  width: auto;
 }
 .duo-welcome-steps section {
   background: var(--float);
@@ -9204,19 +9218,30 @@ input.duo-identity-name {
   width: 100%;
   font-size: 16px;
 }
+/* Check-ins as rounded chips, the chosen one filled, like Claude's pills. */
 .duo-segments {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .duo-segments label {
-  justify-content: flex-start;
-  padding: 8px 11px;
+  padding: 6px 12px;
   font-size: 13.5px;
-  border: 1px solid transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+}
+.duo-segments label:hover {
+  color: var(--text);
+  border-color: var(--border);
 }
 .duo-segments label.current {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--bg);
+  background: var(--text);
+  border-color: var(--text);
+}
+.duo-segments label:focus-within {
+  outline-offset: 1px;
 }
 .duo-start {
   margin-top: 18px;

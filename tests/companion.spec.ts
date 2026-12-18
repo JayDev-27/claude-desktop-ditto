@@ -1031,3 +1031,21 @@ test("Duet's small details look like Claude's: a bright greeting, stacked-cards 
   // Category chips among the drifting apps lead with a line icon.
   await expect(sheet.locator(".plugin-marquee-category .plugin-marquee-icon").first()).toBeAttached();
 });
+
+test("Duet's setup fits a laptop screen: faces on top, name and check-ins side by side", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Ditto Duet", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Meet your companion" })).toBeVisible();
+  // The start button is on screen without scrolling.
+  await expect(page.getByRole("button", { name: /^Start with/ })).toBeInViewport();
+  const name = (await page.getByRole("textbox", { name: "Companion name" }).boundingBox())!;
+  const checks = (await page.getByRole("radiogroup", { name: "Check-ins" }).boundingBox())!;
+  expect(Math.abs(name.y - checks.y)).toBeLessThan(40);
+  expect(checks.x).toBeGreaterThan(name.x + name.width);
+  // The chosen check-in is a filled, rounded chip.
+  const chosen = page.locator(".duo-segments label.current");
+  await expect(chosen).toHaveText("Every 3 hours");
+  await expect(chosen).toHaveCSS("border-top-left-radius", "999px");
+});
