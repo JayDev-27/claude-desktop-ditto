@@ -5386,6 +5386,17 @@ test("a Code turn that edits files ends with Claude Code's Changed files card", 
   await card.getByRole("button", { name: "Show 2 more" }).click();
   await expect(card.getByRole("listitem")).toHaveCount(5);
   await expect(card).toContainText("Binary");
+  // Claude's diff bars: a green and a red pill per file, the deleted file marked D.
+  await expect(card.locator(".turn-file.D .turn-bar.del")).toBeVisible();
+  await expect(card.locator(".turn-file.D .turn-bar.add")).toHaveCount(0);
+  // The card sits above the reply's copy / fork / pin row, as in Claude.
+  expect(
+    await page.evaluate(() => {
+      const c = document.querySelector(".turn-changes")!;
+      const row = c.parentElement!.querySelector(".msg-actions");
+      return !row || !!(c.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }),
+  ).toBe(true);
   await expect(card.getByRole("button", { name: /View changes/ })).toContainText("+1,478 −386");
   await card.getByRole("button", { name: /View changes/ }).click();
   await expect(page.locator(".inspector .panel-tab")).toContainText("Changes");

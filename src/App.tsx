@@ -7178,6 +7178,30 @@ export function App({
                                     </div>
                                   )
                                 )}
+                                {(() => {
+                                  // Claude Code's "Changed N files" card ends each turn that edited the project,
+                                  // above the reply's copy / fork / pin row.
+                                  if (!claudeCode || !thread.root || m.role !== "assistant") return null;
+                                  const next = thread.messages.slice(i + 1).find((v) => v.role !== "tool");
+                                  if (next && next.role !== "user") return null;
+                                  if (!next && busy) return null;
+                                  const asked = thread.messages
+                                    .slice(0, i)
+                                    .reverse()
+                                    .find((v) => v.role === "user");
+                                  if (!asked?.checkpoint || (next && !next.checkpoint)) return null;
+                                  return (
+                                    <TurnChanges
+                                      root={thread.root}
+                                      from={asked.checkpoint}
+                                      to={next?.checkpoint}
+                                      undo={
+                                        next ? undefined : () => setRestoreAsk({ thread: thread.id, message: asked.id })
+                                      }
+                                      view={() => setInspector("diff")}
+                                    />
+                                  );
+                                })()}
                                 {m.content && !busy && editing?.id !== m.id && (
                                   <div
                                     className={
@@ -7362,29 +7386,6 @@ export function App({
                                 )}
                               </article>
                             )}
-                            {(() => {
-                              // Claude Code's "Changed N files" card ends each turn that edited the project.
-                              if (!claudeCode || !thread.root || m.role !== "assistant") return null;
-                              const next = thread.messages.slice(i + 1).find((v) => v.role !== "tool");
-                              if (next && next.role !== "user") return null;
-                              if (!next && busy) return null;
-                              const asked = thread.messages
-                                .slice(0, i)
-                                .reverse()
-                                .find((v) => v.role === "user");
-                              if (!asked?.checkpoint || (next && !next.checkpoint)) return null;
-                              return (
-                                <TurnChanges
-                                  root={thread.root}
-                                  from={asked.checkpoint}
-                                  to={next?.checkpoint}
-                                  undo={
-                                    next ? undefined : () => setRestoreAsk({ thread: thread.id, message: asked.id })
-                                  }
-                                  view={() => setInspector("diff")}
-                                />
-                              );
-                            })()}
                           </React.Fragment>
                         ),
                       )}

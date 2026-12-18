@@ -12487,7 +12487,8 @@ button.duo-activity:hover {
 .claude-code .welcome-code .composer-bar > .voice-options {
   grid-row: 3;
 }
-/* Claude Code's "Changed N files" card at the end of a turn. */
+/* Claude Code's "Changed N files" card at the end of a turn: a header that
+   opens the diff, then each file with its D/A mark and small diff bars. */
 .turn-changes {
   max-width: var(--reading-width, 760px);
   margin: 6px auto 14px;
@@ -12500,34 +12501,68 @@ button.duo-activity:hover {
 .turn-changes header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 9px 14px;
+  gap: 8px;
+  padding: 0 8px 0 0;
   border-bottom: 0.5px solid var(--border);
 }
-.turn-changes header button {
+.turn-changes {
+  margin-top: 12px;
+}
+.turn-changes .turn-view,
+.turn-changes .turn-view:hover {
+  background: none;
+}
+.turn-changes .turn-view {
+  justify-content: flex-start;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+  border-radius: 0;
+}
+.turn-changes .turn-title {
+  font-weight: 500;
+}
+.turn-changes .turn-view-label {
+  margin-left: 4px;
+  color: var(--muted);
+}
+.turn-changes .turn-view:hover .turn-view-label {
+  color: var(--text);
+}
+.turn-changes .turn-undo {
   color: var(--muted);
   font-size: 13px;
-  padding: 2px 4px;
+  padding: 3px 6px;
+  border-radius: 6px;
 }
-.turn-changes header button:hover {
+.turn-changes .turn-undo:hover {
   color: var(--text);
+  background: var(--hover);
 }
 .turn-changes ul {
   list-style: none;
   margin: 0;
-  padding: 6px 0 0;
+  padding: 4px 0 0;
+}
+.turn-changes ul:last-child {
+  padding-bottom: 4px;
 }
 .turn-file {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 4px 14px;
+  padding: 5px 14px;
   border-radius: 0;
   background: none;
   text-align: left;
   font-size: 13px;
-  font-variant-numeric: tabular-nums;
 }
 .turn-file:hover {
   background: color-mix(in srgb, var(--text) 4%, transparent);
@@ -12539,39 +12574,59 @@ button.duo-activity:hover {
   flex: none;
 }
 .turn-file-name {
-  margin-right: auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.turn-file.D .turn-file-name,
+.turn-file .spacer {
+  flex: 1;
+}
+.turn-file-status {
+  font-weight: 500;
+  font-size: 12.5px;
+}
 .turn-file.D .turn-file-status {
   color: var(--danger, #e5786d);
 }
-.turn-file.A .turn-file-name,
 .turn-file.A .turn-file-status {
   color: var(--ok, #5fb86b);
+}
+.turn-bars {
+  display: flex;
+  gap: 3px;
+  width: 130px;
+  justify-content: flex-end;
+  flex: none;
+}
+.turn-bar {
+  height: 5px;
+  border-radius: 999px;
+}
+.turn-bar.add {
+  background: var(--ok, #5fb86b);
+}
+.turn-bar.del {
+  background: var(--danger, #e5786d);
+  opacity: 0.85;
 }
 .turn-file-binary {
   color: var(--quiet);
 }
 .turn-changes .turn-more {
   display: block;
-  padding: 4px 14px 4px 38px;
+  padding: 5px 14px 9px 38px;
   color: var(--muted);
   font-size: 13px;
 }
-.turn-changes .turn-view {
-  display: flex;
-  gap: 6px;
-  padding: 8px 14px 10px;
-  font-size: 13px;
+.turn-changes .turn-more:hover {
   color: var(--text);
 }
 .turn-changes .diff-add,
 .turn-changes .diff-del {
   font-family: inherit;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 .inspector.claude [data-card="pinned"] {
   order: 6;
