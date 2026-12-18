@@ -959,34 +959,56 @@ export function App({
   // Read aloud: one message at a time, in the voice chosen in Settings → General.
   const [reading, setReading] = useState<string | null>(null);
   const reader = useRef<{ stop: () => void } | null>(null);
-  const readAloud = (id: string, text: string) => {
+  /** Reads a message aloud; `after` runs only if it was read to the end, not stopped. */
+  const readAloud = (id: string, text: string, after?: () => void, thread?: string) => {
     if (typeof speechSynthesis === "undefined") return notify("Read aloud isn't available here.");
     reader.current?.stop();
     if (reading === id) return setReading(null);
     setReading(id);
     const prefs = ref.current.settings;
+    let stopped = false;
+    readingIn.current = thread ?? ref.current.active ?? undefined;
     const run = speak(text, {
       kind: prefs.voice ?? "female",
       natural: prefs.naturalVoice,
       rate: prefs.voiceRate ?? 1,
       onEnd: () => {
-        if (reader.current === run) {
+        if (reader.current === handle) {
           reader.current = null;
           setReading((v) => (v === id ? null : v));
         }
+        if (!stopped) after?.();
       },
     });
-    reader.current = run;
+    const handle = {
+      stop: () => {
+        stopped = true;
+        run.stop();
+      },
+    };
+    reader.current = handle;
   };
   const autoRead = (threadId: string, messageId: string) => {
     if (!ref.current.settings.autoRead && !ref.current.settings.voiceMode) return;
     window.setTimeout(() => {
       const m = ref.current.threads.find((t) => t.id === threadId)?.messages.find((v) => v.id === messageId);
-      if (m?.content && !m.error) readAloud(m.id, m.content);
+      // In voice mode, like Claude's, Ditto listens again once the reply has been read.
+      if (m?.content && !m.error)
+        readAloud(
+          m.id,
+          m.content,
+          () => {
+            if (ref.current.settings.voiceMode && ref.current.active === threadId) void listenHandsFree();
+          },
+          threadId,
+        );
     }, 0);
   };
-  // Stop reading when leaving the session.
-  useEffect(() => () => reader.current?.stop(), [s.active]);
+  // Stop reading when leaving the session (not when the same session re-renders).
+  const readingIn = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (readingIn.current && readingIn.current !== s.active) reader.current?.stop();
+  }, [s.active]);
   /** Adds items to memory (Settings → Personalization) with an Undo popup. */
   const rememberAll = (list: string[], label?: string) => {
     const known = ref.current.settings.memory ?? [];
@@ -1552,7 +1574,8 @@ export function App({
     if (!desktop || windowSession) return;
     floatPet(s.settings.floatingPet ? s.settings.pet : "none").catch((e) => notify(String(e)));
   }, [s.settings.pet, s.settings.floatingPet, notify, windowSession]);
-  const startVoiceRecording = async () => {
+  /** Starts the microphone; true when words stream live (so a pause can end the turn). */
+  const startVoiceRecording = async (): Promise<boolean | undefined> => {
     if (recorderBusy.current || recordingRef.current) return;
     recorderBusy.current = true;
     const generation = ++recordGeneration.current;
@@ -1567,7 +1590,8 @@ export function App({
       setRecording(true);
       setRecordSeconds(0);
       setLiveWords(live ? "" : null);
-      if (!live) notify("Recording · release to transcribe on this Mac");
+      if (!live && !handsFree.current) notify("Recording · release to transcribe on this Mac");
+      return live;
     } catch (e) {
       notify(String(e));
     } finally {
@@ -1576,6 +1600,7 @@ export function App({
   };
   const stopVoiceRecording = async () => {
     recordGeneration.current++;
+    handsFree.current = false;
     if (!recordingRef.current) return;
     recordingRef.current = false;
     setRecording(false);
@@ -1613,6 +1638,39 @@ export function App({
       recorderBusy.current = false;
     }
   };
+  // Hands-free voice mode, like Claude's sound wave: Ditto listens, and a pause sends.
+  const handsFree = useRef(false);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const listenHandsFree = async () => {
+    if (!desktop || recordingRef.current || draftRef.current.trim()) return;
+    handsFree.current = true;
+    const live = await startVoiceRecording();
+    // Without live words there's no way to hear the pause: hold the mic instead.
+    if (live === false) {
+      await cancelHandsFree();
+      notify("Hold the mic to talk: this Mac transcribes after you let go");
+    } else if (live === undefined) handsFree.current = false;
+  };
+  const cancelHandsFree = async () => {
+    handsFree.current = false;
+    recordGeneration.current++;
+    if (!recordingRef.current) return;
+    recordingRef.current = false;
+    setRecording(false);
+    setLiveWords(null);
+    await native("cancel_recording").catch(() => {});
+  };
+  // A pause of 1.5 seconds after some words ends the turn; ten quiet seconds stop listening.
+  useEffect(() => {
+    if (!recording || !handsFree.current) return;
+    const words = (liveWords ?? "").trim();
+    const timer = window.setTimeout(
+      () => void (words ? stopVoiceRecording() : cancelHandsFree()),
+      words ? 1500 : 10_000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [recording, liveWords]);
   // Voice conversation: the dictated words are sent once they're in the draft.
   const sendAfterDictation = useRef(false);
   useEffect(() => {
@@ -2350,6 +2408,73 @@ export function App({
     btwJob.current = "";
     setBtw(null);
   };
+  /** Quick write's "Ditto, …": writes just the text to type, with no preamble. */
+  const quickDraft = async (instruction: string) => {
+    const rid = uid();
+    const a = ref.current,
+      provider = activeProvider(a);
+    const ask =
+      "Write the text the user asks for below, to be typed straight into another app. Reply with only that text: no quotes, no preamble, no notes.\n\n" +
+      instruction;
+    let out = "";
+    if (engine === "direct")
+      await stream(
+        rid,
+        provider,
+        {
+          model,
+          stream: true,
+          messages: [
+            {
+              role: "system",
+              content: [guidance(a.settings), "You are Ditto. Write in the user's voice."].filter(Boolean).join("\n\n"),
+            },
+            { role: "user", content: ask },
+          ],
+        },
+        (content) => (out = content),
+      );
+    else {
+      const claude = engine === "claude";
+      await agentTurn(
+        rid,
+        provider,
+        {
+          planOnly: true,
+          engine,
+          root,
+          model: claude && accountInference ? a.settings.claudeModel : model,
+          prompt: ask,
+          permissionMode: "plan",
+          inference: claude && accountInference ? "account" : "provider",
+        },
+        (ev) => {
+          if (ev.text !== undefined) out = ev.text;
+        },
+      );
+    }
+    return out.trim();
+  };
+  const quickDraftRef = useRef(quickDraft);
+  quickDraftRef.current = quickDraft;
+  // Quick write, like Claude's: the main window types what was said into the app in front.
+  useEffect(() => {
+    if (!desktop || windowSession) return;
+    if (ref.current.settings.quickWrite) native("set_quick_write", { on: true }).catch((e) => notify(String(e)));
+    const off = listen<{ phase: string; text?: string; message?: string }>("quick-write", async (e) => {
+      const { phase, text = "", message } = e.payload;
+      if (phase === "error") return notify(message ?? "Quick write couldn't hear that");
+      if (phase !== "text" || !text.trim()) return;
+      try {
+        const ask = text.match(/^\s*(?:hey\s+)?ditto\b[\s,:.!-]*(.+)$/is);
+        const typed = ask ? await quickDraftRef.current(ask[1]) : text;
+        await native("type_into_app", { text: typed });
+      } catch (err) {
+        notify(String(err).replace(/^Error: /, ""));
+      }
+    });
+    return () => void off.then((f) => f());
+  }, []);
   const askBtw = async (q: string) => {
     const rid = uid();
     btwJob.current = rid;
@@ -5347,7 +5472,15 @@ export function App({
       onClick={() => {
         const on = !s.settings.voiceMode;
         patch({ voiceMode: on });
-        notify(on ? "Voice mode on: hold the mic to talk, and replies are read aloud" : "Voice mode off");
+        if (on) {
+          // Like Claude's: start talking right away; a pause sends, and the reply is read aloud.
+          notify("Voice mode on: talk, and pause to send. Replies are read aloud.");
+          void listenHandsFree();
+        } else {
+          notify("Voice mode off");
+          reader.current?.stop();
+          void cancelHandsFree();
+        }
       }}
     >
       <AudioLines />

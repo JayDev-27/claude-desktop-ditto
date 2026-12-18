@@ -16,6 +16,7 @@ mod opencode;
 mod pets;
 mod preview;
 mod provider;
+mod quick_write;
 mod remote;
 mod simulator;
 #[cfg(any(target_os = "windows", test))]
@@ -1146,8 +1147,16 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
-                    if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                .with_handler(|app, shortcut, event| {
+                    use std::str::FromStr;
+                    use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
+                    let pressed = event.state == ShortcutState::Pressed;
+                    // Quick write is held down; quick entry toggles on a press.
+                    if Shortcut::from_str(quick_write::SHORTCUT)
+                        .is_ok_and(|q| q.id() == shortcut.id())
+                    {
+                        quick_write::on_key(app, pressed);
+                    } else if pressed {
                         toggle_quick_entry(app);
                     }
                 })
@@ -1323,6 +1332,8 @@ fn main() {
             workspace::import_plugin,
             mcp::mcp,
             voice::start_recording,
+            quick_write::set_quick_write,
+            quick_write::type_into_app,
             voice::stop_recording,
             voice::cancel_recording,
             browser_control,

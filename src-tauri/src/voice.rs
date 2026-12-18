@@ -325,7 +325,7 @@ pub async fn start_recording(app: AppHandle, owner: Option<String>) -> Result<bo
         .map_err(|e| format!("Could not start the microphone: {e}"))?
 }
 
-fn start_input(app: AppHandle, owner: Option<String>) -> Result<bool> {
+pub(crate) fn start_input(app: AppHandle, owner: Option<String>) -> Result<bool> {
     let state = app.state::<VoiceState>();
     let mut active = lock(&state)?;
     if active.is_some() {
@@ -423,7 +423,7 @@ pub async fn stop_recording(app: AppHandle, owner: Option<String>) -> Result<Str
         .map_err(|e| format!("Transcription failed: {e}"))?
 }
 
-fn transcribe(app: AppHandle, owner: Option<String>) -> Result<String> {
+pub(crate) fn transcribe(app: AppHandle, owner: Option<String>) -> Result<String> {
     let state = app.state::<VoiceState>();
     let mut active = lock(&state)?;
     let recording =
@@ -494,7 +494,7 @@ pub async fn cancel_recording(app: AppHandle, owner: Option<String>) -> Result<(
         .map_err(|e| format!("Could not stop the microphone: {e}"))?
 }
 
-fn cancel_input(app: AppHandle, owner: Option<String>) -> Result<()> {
+pub(crate) fn cancel_input(app: AppHandle, owner: Option<String>) -> Result<()> {
     let state = app.state::<VoiceState>();
     let mut active = lock(&state)?;
     match take_input(&mut active, owner) {

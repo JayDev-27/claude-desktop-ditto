@@ -6303,3 +6303,88 @@ test("The + menu's Memory switch, like Claude's, keeps memory out of one new cha
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect.poll(system).toContain("British English");
 });
+
+test("Voice mode is hands-free like Claude's: it listens, a pause sends, and it listens again after the reply", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.spoken = [];
+    w.liveDictation = true;
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        getVoices: () => [{ name: "Samantha", voiceURI: "com.apple.voice.compact.en-US.Samantha", lang: "en-US" }],
+        // Each utterance finishes at once, so the reply is "read to the end".
+        speak: (u: any) => {
+          w.spoken.push(u.text);
+          setTimeout(() => u.onend?.(), 10);
+        },
+        cancel: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+    w.SpeechSynthesisUtterance = function (this: any, text: string) {
+      this.text = text;
+    };
+  });
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Voice mode" }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).recordingStarted))).toBe(true);
+  await page.evaluate(() => (window as any).fire("dictation-partial", { owner: null, text: "Make a coding plan" }));
+  // No Send press: the pause sends it.
+  await expect(page.locator("article.message.user")).toContainText("Make a coding plan", { timeout: 5000 });
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).spoken.join(" "))).toContain("Here is the greeting.");
+  // Read to the end, so it listens for the next turn.
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).recordingStarted))).toBe(true);
+  // Turning voice mode off stops listening.
+  await page.getByRole("button", { name: "Voice mode" }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).recordingStarted))).toBe(false);
+});
+
+test('Quick write, like Claude\'s: turned on in Desktop app, it types what you said or drafts after "Ditto,"', async ({
+  page,
+}) => {
+  await workspace(page);
+  await page.evaluate(() => {
+    const w = window as any;
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.typed = [];
+    w.__TAURI_INTERNALS__.invoke = async (cmd: string, a: any) => {
+      if (cmd === "set_quick_write") return void (w.quickWrite = a.on);
+      if (cmd === "type_into_app") return void w.typed.push(a.text);
+      return invoke(cmd, a);
+    };
+  });
+  await openSettings(page);
+  await page.locator(".settings-nav").getByRole("button", { name: "Desktop app" }).click();
+  await page.getByRole("switch", { name: "Quick write" }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).quickWrite)).toBe(true);
+  await expect(page.getByText("Quick write is on: hold ⌃⌥Space in any app and speak")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings?.quickWrite))
+    .toBe(true);
+  // Plain words are typed as said.
+  await page.evaluate(() => (window as any).fire("quick-write", { phase: "text", text: "See you at noon" }));
+  await expect.poll(() => page.evaluate(() => (window as any).typed)).toEqual(["See you at noon"]);
+  // "Ditto, …" asks the model and types its draft.
+  await page.evaluate(() =>
+    (window as any).fire("quick-write", { phase: "text", text: "Ditto, reply that Friday works" }),
+  );
+  await expect.poll(() => page.evaluate(() => (window as any).typed.length)).toBe(2);
+  // Code mode's engine writes the draft, without tools (plan only).
+  const turn = await page.evaluate(() => (window as any).agentTurn);
+  expect(turn.planOnly).toBe(true);
+  const ask = turn.prompt as string;
+  expect(ask).toContain("reply that Friday works");
+  expect(ask).toContain("Reply with only that text");
+  // Errors show, and it's listed with the shortcuts.
+  await page.evaluate(() =>
+    (window as any).fire("quick-write", { phase: "error", message: "Microphone access is off." }),
+  );
+  await expect(page.getByText("Microphone access is off.")).toBeVisible();
+  await page.locator(".settings-nav").getByRole("button", { name: "Keyboard shortcuts" }).click();
+  await expect(page.getByText("Quick write (hold, from any app)")).toBeVisible();
+});

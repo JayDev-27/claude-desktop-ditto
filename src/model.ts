@@ -272,6 +272,8 @@ export type Settings = {
   quietTo?: string;
   /** Days quiet hours start on (0 = Sunday), like Claude's day picker; every day when unset. */
   quietDays?: number[];
+  /** Quick write, like Claude's: hold ⌃⌥Space in any app, speak, and Ditto types it. */
+  quickWrite?: boolean;
   /** Transcript view: Normal hides steps, Focus shows only the words, Thinking shows reasoning, Verbose shows everything. */
   transcriptView: "normal" | "focus" | "thinking" | "verbose";
   /** Settings → Code: prefix for new worktree branches. */

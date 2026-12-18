@@ -455,6 +455,26 @@ export function Settings({
                   <Toggle label="Run on startup" value={atLogin} onChange={toggleLogin} />
                 </Row>
               )}
+              {desktop && (
+                <Row
+                  name="Quick write"
+                  badge="Beta"
+                  help='Talk instead of type in almost any app: hold ⌃⌥Space, speak, and let go. Start with "Ditto," to have it write for you, like "Ditto, reply that Friday works".'
+                >
+                  <Toggle
+                    label="Quick write"
+                    value={!!prefs.quickWrite}
+                    onChange={(quickWrite) =>
+                      void native("set_quick_write", { on: quickWrite })
+                        .then(() => {
+                          patch({ quickWrite });
+                          if (quickWrite) notify("Quick write is on: hold ⌃⌥Space in any app and speak");
+                        })
+                        .catch((e) => notify(String(e)))
+                    }
+                  />
+                </Row>
+              )}
               <Row name="Keyboard shortcuts" help="See the app's shortcuts and change many of them.">
                 <button type="button" onClick={() => setTab("Keyboard shortcuts")}>
                   Manage
