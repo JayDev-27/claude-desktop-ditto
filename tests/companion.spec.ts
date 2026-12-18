@@ -930,6 +930,14 @@ test("the Plugins sheet, like Claude Duet's, browses apps by category, connects 
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("button", { name: /0 connected/ })).toBeVisible();
   await expect(sheet.getByRole("region", { name: "Popular with engineers" })).toBeVisible();
+  // Apps sit three to a row on a laptop-sized window, as in Claude Duet, so descriptions aren't cut short.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect(
+    await sheet
+      .getByRole("region", { name: "Popular with engineers" })
+      .locator("ul")
+      .evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length),
+  ).toBe(3);
   // The drifting rows pause and play.
   await sheet.getByRole("button", { name: "Pause" }).click();
   await expect(sheet.locator(".plugin-marquee")).toHaveClass(/paused/);
