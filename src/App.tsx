@@ -2461,8 +2461,14 @@ export function App({
   useEffect(() => {
     if (!desktop || windowSession) return;
     if (ref.current.settings.quickWrite) native("set_quick_write", { on: true }).catch((e) => notify(String(e)));
+    // One hold types once, even if the same result arrives twice.
+    let last = { text: "", at: 0 };
     const off = listen<{ phase: string; text?: string; message?: string }>("quick-write", async (e) => {
       const { phase, text = "", message } = e.payload;
+      if (phase === "text") {
+        if (text === last.text && Date.now() - last.at < 2000) return;
+        last = { text, at: Date.now() };
+      }
       const done = () => native("hide_quick_write_pill").catch(() => {});
       if (phase === "error") {
         void done();
@@ -7146,7 +7152,8 @@ export function App({
                                 /^(Stopped|Interrupted|Cancel)/i.test(m.error) ? (
                                   // You stopped it: a quiet note, as in Claude, not an error box.
                                   <div className="stopped-note">
-                                    <Square aria-hidden="true" />
+                                    {/* A small solid stop mark, not an outline that reads as a checkbox. */}
+                                    <span className="stopped-mark" aria-hidden="true" />
                                     {/^Interrupted/i.test(m.error) ? "Interrupted" : "Stopped"}
                                     {i === thread.messages.length - 1 && cutOff(m) && (
                                       <button onClick={retry}>Continue</button>

@@ -6368,8 +6368,14 @@ test('Quick write, like Claude\'s: turned on in Desktop app, it types what you s
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings?.quickWrite))
     .toBe(true);
   // Plain words are typed as said.
-  await page.evaluate(() => (window as any).fire("quick-write", { phase: "text", text: "See you at noon" }));
+  // Plain words are typed as said, once, even if the result arrives twice.
+  await page.evaluate(() => {
+    (window as any).fire("quick-write", { phase: "text", text: "See you at noon" });
+    (window as any).fire("quick-write", { phase: "text", text: "See you at noon" });
+  });
   await expect.poll(() => page.evaluate(() => (window as any).typed)).toEqual(["See you at noon"]);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as any).typed)).toEqual(["See you at noon"]);
   // The pill goes away before the words are typed.
   expect(await page.evaluate(() => (window as any).pillHidden)).toBe(1);
   // "Ditto, …" asks the model and types its draft.
@@ -6409,4 +6415,39 @@ test("Quick write's pill shows the words as you speak, then Typing or Writing, l
   await page.evaluate(() => (window as any).fire("quick-write", { phase: "listening" }));
   await page.evaluate(() => (window as any).fire("quick-write", { phase: "text", text: "Ditto, say yes" }));
   await expect(pill).toHaveText("Writing…");
+});
+
+test("An interrupted reply ends with Claude's quiet note: a small solid stop mark, not a checkbox", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const threads = [
+      {
+        id: "c1",
+        title: "Plan a cache",
+        mode: "chat",
+        root: "",
+        at: Date.now(),
+        messages: [
+          { id: "u1", role: "user", content: "Write a haiku about caches" },
+          {
+            id: "a1",
+            role: "assistant",
+            content: "Fast memory waits,",
+            error: "Interrupted before the reply finished.",
+          },
+        ],
+      },
+    ];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", active: "c1", threads }));
+  });
+  await workspace(page);
+  const note = page.locator(".stopped-note");
+  await expect(note).toContainText("Interrupted");
+  await expect(note.locator("svg")).toHaveCount(0);
+  const mark = note.locator(".stopped-mark");
+  await expect(mark).toHaveCSS("width", "7px");
+  expect(await mark.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  await expect(note.getByRole("button", { name: "Continue" })).toBeVisible();
 });

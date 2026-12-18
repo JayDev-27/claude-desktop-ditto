@@ -28,10 +28,10 @@ pub fn set_quick_write(app: AppHandle, on: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Sent once to every window: the main window acts on it, the pill shows it.
+/// (Sending a copy to each window doubled it, since the main window hears both.)
 fn send(app: &AppHandle, value: serde_json::Value) {
-    // The main window acts on it; the pill shows it.
-    let _ = app.emit_to("main", "quick-write", value.clone());
-    let _ = app.emit_to(PILL, "quick-write", value);
+    let _ = app.emit("quick-write", value);
 }
 
 const PILL: &str = "quick-write-pill";
