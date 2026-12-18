@@ -5809,7 +5809,7 @@ export function App({
           aria-label="Message"
           placeholder={
             busy && thread
-              ? keyLabel(s.settings.sendEnter ? "⏎" : "⌘⏎") + " to queue"
+              ? "Queue another message"
               : code
                 ? claudeCode
                   ? thread
@@ -6084,7 +6084,6 @@ export function App({
           {/* Claude keeps only + on the left; dictation, voice and send sit on the right. */}
           {mode !== "code" && <span className="spacer" />}
           {/* Claude Code puts the waveform before the mic. */}
-          {claudeCode && voiceModeButton}
           {(claudeCode || mode !== "code") && (
             <button
               type="button"
@@ -6137,6 +6136,8 @@ export function App({
               )}
             </button>
           )}
+          {/* Claude Code: the mic, then the sound wave. */}
+          {claudeCode && voiceModeButton}
           {claudeCode && (
             // Claude Code's small chevron after the voice buttons: voice choices.
             <button
@@ -6155,7 +6156,7 @@ export function App({
                   items: [
                     {
                       label: "Voice mode",
-                      description: "Hold the mic to talk; replies are read aloud",
+                      description: "Talk hands-free: a pause sends, and replies are read aloud",
                       toggle: true,
                       checked: !!s.settings.voiceMode,
                       onSelect: () => patch({ voiceMode: !s.settings.voiceMode }),
@@ -6187,7 +6188,7 @@ export function App({
             disabled={!busy && ((!draft.trim() && !files.length) || requests.length > 0)}
           >
             {busy && !draft.trim() && !files.length ? (
-              <Square size={13} fill="currentColor" />
+              <Square size={11} fill="currentColor" strokeWidth={0} />
             ) : claudeCode ? (
               <CornerDownLeft size={17} />
             ) : (
@@ -8570,14 +8571,14 @@ export function App({
           <div className="form">
             {usage || costs.length ? (
               <>
-                <strong>{contextUse?.model || latestUsage?.model || costModel}</strong>
+                <strong className="usage-model">{contextUse?.model || latestUsage?.model || costModel}</strong>
                 {contextUse && (
                   <div className="context-meter" role="group" aria-label="Context window">
                     <div className="context-meter-label">
                       <span>Context window</span>
                       <span>
-                        {contextUse.used.toLocaleString()}
-                        {contextUse.window ? " / " + contextUse.window.toLocaleString() : ""} tokens
+                        {tokens(contextUse.used)}
+                        {contextUse.window ? " / " + tokens(contextUse.window) : ""} tokens
                         {contextPct != null ? ` · ${contextPct}%` : ""}
                       </span>
                     </div>
@@ -8598,32 +8599,32 @@ export function App({
                   {usage ? (
                     <>
                       <dt>Latest turn</dt>
-                      <dd>{usage.last.totalTokens.toLocaleString()} tokens</dd>
+                      <dd>{tokens(usage.last.totalTokens)} tokens</dd>
                       <dt>Session input</dt>
-                      <dd>{usage.total.inputTokens.toLocaleString()} tokens</dd>
+                      <dd>{tokens(usage.total.inputTokens)} tokens</dd>
                       <dt>Session output</dt>
-                      <dd>{usage.total.outputTokens.toLocaleString()} tokens</dd>
+                      <dd>{tokens(usage.total.outputTokens)} tokens</dd>
                       <dt>Session total</dt>
-                      <dd>{usage.total.totalTokens.toLocaleString()} tokens</dd>
+                      <dd>{tokens(usage.total.totalTokens)} tokens</dd>
                     </>
                   ) : (
                     <>
                       <dt>Turns</dt>
                       <dd>{costs.length}</dd>
                       <dt>Latest turn</dt>
-                      <dd>{((costs.at(-1)?.input ?? 0) + (costs.at(-1)?.output ?? 0)).toLocaleString()} tokens</dd>
+                      <dd>{tokens((costs.at(-1)?.input ?? 0) + (costs.at(-1)?.output ?? 0))} tokens</dd>
                       <dt>Session input</dt>
-                      <dd>{costs.reduce((a, c) => a + (c.input ?? 0), 0).toLocaleString()} tokens</dd>
+                      <dd>{tokens(costs.reduce((a, c) => a + (c.input ?? 0), 0))} tokens</dd>
                       <dt>…read from cache</dt>
-                      <dd>{costs.reduce((a, c) => a + (c.cacheRead ?? 0), 0).toLocaleString()} tokens</dd>
+                      <dd>{tokens(costs.reduce((a, c) => a + (c.cacheRead ?? 0), 0))} tokens</dd>
                       <dt>…written to cache</dt>
-                      <dd>{costs.reduce((a, c) => a + (c.cacheWrite ?? 0), 0).toLocaleString()} tokens</dd>
+                      <dd>{tokens(costs.reduce((a, c) => a + (c.cacheWrite ?? 0), 0))} tokens</dd>
                       <dt>Session output</dt>
-                      <dd>{costs.reduce((a, c) => a + (c.output ?? 0), 0).toLocaleString()} tokens</dd>
+                      <dd>{tokens(costs.reduce((a, c) => a + (c.output ?? 0), 0))} tokens</dd>
                       {costs.at(-1)?.maxOutput ? (
                         <>
                           <dt>Max output per reply</dt>
-                          <dd>{costs.at(-1)!.maxOutput!.toLocaleString()} tokens</dd>
+                          <dd>{tokens(costs.at(-1)!.maxOutput!)} tokens</dd>
                         </>
                       ) : null}
                       <dt>Time</dt>

@@ -563,8 +563,18 @@ header .spacer {
   height: 18px;
   stroke-width: 2;
 }
+/* Stop, like Claude's: the same orange button with a small white square. */
 .send.stop {
-  background: var(--text);
+  background: var(--accent);
+  color: #fff;
+}
+.send.stop:hover {
+  background: color-mix(in srgb, var(--accent) 86%, #000);
+}
+.send.stop svg {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
 }
 .composer-meta,
 .environment {
@@ -15001,4 +15011,12 @@ html.pill-window #root {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* Session usage: the model as a quiet label above the meter, like Claude's context card. */
+.usage-model {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }

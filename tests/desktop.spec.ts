@@ -1775,10 +1775,10 @@ test("Claude Code runs on a custom model and reports its context window", async 
   await context.getByRole("button", { name: "Session usage details" }).click();
   await expect(context).toHaveCount(0);
   const dialog = page.getByRole("dialog", { name: "Session usage" });
-  await expect(dialog.getByText("12,000 / 131,072 tokens · 9%")).toBeVisible();
+  await expect(dialog.getByText("12K / 131K tokens · 9%")).toBeVisible();
   await expect(dialog.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "9");
-  await expect(dialog.getByText("9,000 tokens", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("2,000 tokens", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("9.0K tokens", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("2.0K tokens", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Cost")).toHaveCount(0);
 });
 
@@ -1927,9 +1927,7 @@ test("OpenCode harness lists free models and runs on them without a provider", a
   await expect(context).toHaveCount(0);
   await page.getByRole("button", { name: /Session usage, context 5% full/ }).click();
   await context.getByRole("button", { name: "Session usage details" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "Session usage" }).getByText("10,476 / 200,000 tokens · 5%"),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Session usage" }).getByText("10K / 200K tokens · 5%")).toBeVisible();
 });
 
 test("the thinking trail stays collapsed until you open it", async ({ page }) => {
@@ -5234,7 +5232,10 @@ test("The Code side panel matches Claude's: environment rows, side chat, backgro
   // A long task: the composer offers to queue, and Background tasks lists it with a timer.
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Keep working on the project");
   await b("Send message").click();
-  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveAttribute("placeholder", /to queue/);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveAttribute(
+    "placeholder",
+    "Queue another message",
+  );
   await b("Background tasks").click();
   const task = page.getByLabel("Background tasks").locator(".bg-task");
   await expect(task).toContainText("Keep working on the project");
