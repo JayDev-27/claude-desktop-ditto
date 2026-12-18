@@ -6484,3 +6484,30 @@ test("Your library opens a page with the same name as its sidebar row", async ({
   await page.getByRole("button", { name: "Your library", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Your library" })).toBeVisible();
 });
+
+test("A table in a reply reads like Claude's: left-aligned, lines between rows, no box", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const content = "| Option | Speed |\n| --- | --- |\n| Redis | Fast |\n| CDN | Varies |";
+    const threads = [
+      {
+        id: "c1",
+        title: "Caching",
+        mode: "chat",
+        root: "",
+        at: Date.now(),
+        messages: [
+          { id: "u1", role: "user", content: "Compare" },
+          { id: "a1", role: "assistant", content },
+        ],
+      },
+    ];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", active: "c1", threads }));
+  });
+  await workspace(page);
+  const th = page.locator(".message-text th").first();
+  await expect(th).toHaveText("Option");
+  await expect(th).toHaveCSS("text-align", "left");
+  await expect(th).toHaveCSS("border-left-width", "0px");
+  await expect(page.locator(".message-text td").first()).toHaveCSS("border-top-width", "0px");
+});
