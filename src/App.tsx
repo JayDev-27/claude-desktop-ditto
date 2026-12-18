@@ -7816,7 +7816,7 @@ export function App({
                   Workspace
                 </div>
                 <div className="page-title">
-                  <h1 tabIndex={-1}>Artifacts</h1>
+                  <h1 tabIndex={-1}>Your library</h1>
                   <div className="page-title-actions">
                     <button onClick={() => nav("explore")}>
                       <Compass /> Explore

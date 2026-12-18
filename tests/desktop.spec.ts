@@ -6477,3 +6477,10 @@ test("An interrupted reply ends with Claude's quiet note: a small solid stop mar
   expect(await mark.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
   await expect(note.getByRole("button", { name: "Continue" })).toBeVisible();
 });
+
+test("Your library opens a page with the same name as its sidebar row", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Your library", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Your library" })).toBeVisible();
+});
