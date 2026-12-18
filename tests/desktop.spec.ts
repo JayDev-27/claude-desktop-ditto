@@ -6519,3 +6519,33 @@ test("A table in a reply reads like Claude's: left-aligned, lines between rows, 
   await expect(th).toHaveCSS("border-left-width", "0px");
   await expect(page.locator(".message-text td").first()).toHaveCSS("border-top-width", "0px");
 });
+
+test("Dialog buttons sit at the bottom right, like Claude's", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const threads = [
+      {
+        id: "c1",
+        title: "Plan",
+        mode: "chat",
+        root: "",
+        at: Date.now(),
+        messages: [
+          { id: "u1", role: "user", content: "Hi" },
+          { id: "a1", role: "assistant", content: "Hello there" },
+        ],
+      },
+    ];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", active: "c1", threads }));
+  });
+  await workspace(page);
+  await page.locator(".message.assistant").last().hover();
+  await page.getByRole("button", { name: "Give negative feedback" }).click();
+  const dialog = page.getByRole("dialog", { name: "Give feedback" });
+  const box = (await dialog.boundingBox())!;
+  const submit = (await dialog.getByRole("button", { name: "Submit" }).boundingBox())!;
+  const cancel = (await dialog.getByRole("button", { name: "Cancel" }).boundingBox())!;
+  expect(box.x + box.width - (submit.x + submit.width)).toBeLessThan(30);
+  expect(cancel.x).toBeLessThan(submit.x);
+  expect(submit.width).toBeLessThan(box.width / 3);
+});

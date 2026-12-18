@@ -15122,3 +15122,14 @@ html.pill-window #root {
   font-weight: 500;
   overflow-wrap: anywhere;
 }
+/* Every dialog ends like Claude's: its buttons at the bottom right, never
+   stretched across the dialog or left on their own at the left edge. */
+.modal .form > .actions {
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.modal .form > button.primary,
+.modal .form > button[type="submit"]:not(.listrow):not(.choice) {
+  align-self: flex-end;
+  padding-inline: 14px;
+}
