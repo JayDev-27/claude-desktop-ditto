@@ -4604,6 +4604,14 @@ test("Empty Scheduled and Artifacts pages offer starting points, like Claude's",
   await expect(form.getByRole("textbox", { name: "Task name" })).toHaveValue("Weekly project summary");
   await expect(form.getByRole("textbox", { name: "Prompt" })).toHaveValue(/Summarise what changed/);
   await expect(form.getByRole("combobox", { name: "Repeat every" })).toHaveValue("10080");
+  // Claude's dialog footer: Cancel, then the main button, which waits for a name and a prompt.
+  await expect(form.getByRole("button", { name: "Create schedule" })).toBeEnabled();
+  await form.getByRole("textbox", { name: "Task name" }).fill("");
+  await expect(form.getByRole("button", { name: "Create schedule" })).toBeDisabled();
+  await expect(form.getByRole("textbox", { name: "Task name" })).toHaveAttribute("placeholder", "Morning news digest");
+  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form).toHaveCount(0);
+  await page.getByRole("button", { name: "Weekly project summary" }).click();
   await form.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await openWorkspacePage(page, "Artifacts");

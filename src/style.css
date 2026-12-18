@@ -9202,6 +9202,8 @@ input.duo-identity-name {
 }
 .duo-welcome-steps .duo-pet-grid :is(button, label) {
   width: auto;
+  height: 92px;
+  justify-content: flex-end;
 }
 .duo-welcome-steps section {
   background: var(--float);

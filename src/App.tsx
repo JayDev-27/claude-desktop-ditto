@@ -8927,11 +8927,21 @@ export function App({
           >
             <label>
               Task name
-              <input required value={schedName} onChange={(e) => setSchedName(e.target.value)} />
+              <input
+                required
+                placeholder="Morning news digest"
+                value={schedName}
+                onChange={(e) => setSchedName(e.target.value)}
+              />
             </label>
             <label>
               Prompt
-              <textarea required value={schedPrompt} onChange={(e) => setSchedPrompt(e.target.value)} />
+              <textarea
+                required
+                placeholder="What should Ditto do each time it runs?"
+                value={schedPrompt}
+                onChange={(e) => setSchedPrompt(e.target.value)}
+              />
             </label>
             <label>
               Repeat every
@@ -8943,9 +8953,16 @@ export function App({
               </select>
             </label>
             <small>
-              {p.name} · {model}
+              Runs while Ditto is open, with {p.name} · {model}.
             </small>
-            <button className="primary">Create schedule</button>
+            <div className="actions end">
+              <button type="button" className="subtle" onClick={() => setDialog(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="primary" disabled={!schedName.trim() || !schedPrompt.trim()}>
+                Create schedule
+              </button>
+            </div>
           </form>
         </Modal>
       )}
