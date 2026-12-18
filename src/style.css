@@ -14904,3 +14904,22 @@ button.plugin-sheet-on[aria-expanded="true"] {
   font-size: 12px;
   font-weight: 500;
 }
+/* Wellbeing → Quiet days: Claude's row of day buttons. */
+.quiet-days {
+  display: inline-flex;
+  gap: 4px;
+}
+.quiet-days button {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.quiet-days button.on {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}

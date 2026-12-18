@@ -268,6 +268,8 @@ export type Settings = {
   quietHours?: boolean;
   quietFrom?: string;
   quietTo?: string;
+  /** Days quiet hours start on (0 = Sunday), like Claude's day picker; every day when unset. */
+  quietDays?: number[];
   /** Transcript view: Normal hides steps, Focus shows only the words, Thinking shows reasoning, Verbose shows everything. */
   transcriptView: "normal" | "focus" | "thinking" | "verbose";
   /** Settings → Code: prefix for new worktree branches. */
@@ -690,7 +692,10 @@ export function modelLabel(id: string) {
 }
 
 /** Whether a time falls in quiet hours; a range like 22:00 to 07:00 crosses midnight. */
-export function inQuietHours(prefs: Pick<Settings, "quietHours" | "quietFrom" | "quietTo">, at = new Date()) {
+export function inQuietHours(
+  prefs: Pick<Settings, "quietHours" | "quietFrom" | "quietTo" | "quietDays">,
+  at = new Date(),
+) {
   if (!prefs.quietHours) return false;
   const minutes = (v: string) => {
     const [h, m] = v.split(":").map(Number);
@@ -699,5 +704,9 @@ export function inQuietHours(prefs: Pick<Settings, "quietHours" | "quietFrom" | 
   const from = minutes(prefs.quietFrom ?? "22:00"),
     to = minutes(prefs.quietTo ?? "07:00"),
     now = at.getHours() * 60 + at.getMinutes();
-  return from <= to ? now >= from && now < to : now >= from || now < to;
+  // A night that crosses midnight belongs to the day it started on.
+  const on = (day: number) => !prefs.quietDays || prefs.quietDays.includes((day + 7) % 7);
+  if (from <= to) return now >= from && now < to && on(at.getDay());
+  if (now >= from) return on(at.getDay());
+  return now < to && on(at.getDay() - 1);
 }

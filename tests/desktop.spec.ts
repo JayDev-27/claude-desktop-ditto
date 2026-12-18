@@ -6218,3 +6218,32 @@ test("Settings has Claude's Usage tab, listing each limit, and Set one opens Wel
   await usage.getByRole("button", { name: "Set one" }).click();
   await expect(page.getByRole("heading", { name: "Wellbeing" })).toBeVisible();
 });
+
+test("Wellbeing quiet hours pick their days like Claude's, and a night belongs to the day it starts", async ({
+  page,
+}) => {
+  await workspace(page);
+  await openSettings(page);
+  await page.getByRole("button", { name: "Wellbeing", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Quiet days" })).toHaveCount(0);
+  await page.getByRole("switch", { name: "Quiet hours" }).click();
+  const days = page.getByRole("group", { name: "Quiet days" });
+  await expect(days.getByRole("button", { pressed: true })).toHaveCount(7);
+  await days.getByRole("button", { name: "Saturday" }).click();
+  await days.getByRole("button", { name: "Sunday" }).click();
+  await expect(days.getByRole("button", { name: "Saturday" })).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("workspace") || "{}").settings?.quietDays))
+    .toEqual([1, 2, 3, 4, 5]);
+  // Friday 23:00 is quiet; Saturday 01:00 still is (Friday's night); Saturday 23:00 is not.
+  const quiet = await page.evaluate(async () => {
+    const { inQuietHours } = await import("/src/model.ts");
+    const p = { quietHours: true, quietFrom: "22:00", quietTo: "07:00", quietDays: [1, 2, 3, 4, 5] };
+    return [
+      inQuietHours(p, new Date(2026, 11, 18, 23)),
+      inQuietHours(p, new Date(2026, 11, 19, 1)),
+      inQuietHours(p, new Date(2026, 11, 19, 23)),
+    ];
+  });
+  expect(quiet).toEqual([true, true, false]);
+});

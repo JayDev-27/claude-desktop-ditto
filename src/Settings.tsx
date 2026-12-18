@@ -1048,6 +1048,31 @@ export function Settings({
                   </span>
                 )}
               </Row>
+              {prefs.quietHours && (
+                <Row
+                  name="Quiet days"
+                  help="Quiet hours start on these days, like Claude's. Click a day to turn it off."
+                >
+                  <span className="quiet-days" role="group" aria-label="Quiet days">
+                    {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => {
+                      const days = prefs.quietDays ?? [0, 1, 2, 3, 4, 5, 6];
+                      const on = days.includes(i);
+                      const name = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][i];
+                      return (
+                        <button
+                          key={i}
+                          aria-label={name}
+                          aria-pressed={on}
+                          className={on ? "on" : undefined}
+                          onClick={() => patch({ quietDays: on ? days.filter((x) => x !== i) : [...days, i].sort() })}
+                        >
+                          {d}
+                        </button>
+                      );
+                    })}
+                  </span>
+                </Row>
+              )}
             </>
           )}
           {tab === "Mini & Pets" && (

@@ -940,7 +940,9 @@ export function App({
     };
   }, []);
   // Quiet hours: say once when they begin while Ditto is open.
-  const quiet = s.settings.quietHours ? `${s.settings.quietFrom ?? "22:00"}-${s.settings.quietTo ?? "07:00"}` : "";
+  const quiet = s.settings.quietHours
+    ? `${s.settings.quietFrom ?? "22:00"}-${s.settings.quietTo ?? "07:00"}-${s.settings.quietDays?.join(",") ?? "all"}`
+    : "";
   useEffect(() => {
     if (!quiet || windowSession) return;
     let was = inQuietHours(ref.current.settings);
