@@ -281,7 +281,9 @@ async fn remote_once(
         Some("oauth") => crate::oauth::token(&server.id, false).await.ok(),
         _ => None,
     };
+    // Name ourselves: some servers turn away requests with no User-Agent.
     let client = reqwest::Client::builder()
+        .user_agent(concat!("Ditto/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(60))
         .build()
         .map_err(|e| e.to_string())?;

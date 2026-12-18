@@ -323,4 +323,11 @@ export const connectorDirectory: DirectoryEntry[] = [
     category: "Research",
     description: "Web search built for AI.",
   },
+  {
+    name: "Health Vietnam",
+    url: "https://healthvietnam.com/mcp",
+    auth: "none",
+    category: "Research",
+    description: "Medical guides, WHO Asia-Pacific health calculators and healthcare jobs in Vietnam.",
+  },
 ];
