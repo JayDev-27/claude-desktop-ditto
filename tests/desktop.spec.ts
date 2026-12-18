@@ -6355,6 +6355,7 @@ test('Quick write, like Claude\'s: turned on in Desktop app, it types what you s
     w.__TAURI_INTERNALS__.invoke = async (cmd: string, a: any) => {
       if (cmd === "set_quick_write") return void (w.quickWrite = a.on);
       if (cmd === "type_into_app") return void w.typed.push(a.text);
+      if (cmd === "hide_quick_write_pill") return void (w.pillHidden = (w.pillHidden ?? 0) + 1);
       return invoke(cmd, a);
     };
   });
@@ -6369,6 +6370,8 @@ test('Quick write, like Claude\'s: turned on in Desktop app, it types what you s
   // Plain words are typed as said.
   await page.evaluate(() => (window as any).fire("quick-write", { phase: "text", text: "See you at noon" }));
   await expect.poll(() => page.evaluate(() => (window as any).typed)).toEqual(["See you at noon"]);
+  // The pill goes away before the words are typed.
+  expect(await page.evaluate(() => (window as any).pillHidden)).toBe(1);
   // "Ditto, …" asks the model and types its draft.
   await page.evaluate(() =>
     (window as any).fire("quick-write", { phase: "text", text: "Ditto, reply that Friday works" }),
@@ -6387,4 +6390,23 @@ test('Quick write, like Claude\'s: turned on in Desktop app, it types what you s
   await expect(page.getByText("Microphone access is off.")).toBeVisible();
   await page.locator(".settings-nav").getByRole("button", { name: "Keyboard shortcuts" }).click();
   await expect(page.getByText("Quick write (hold, from any app)")).toBeVisible();
+});
+
+test("Quick write's pill shows the words as you speak, then Typing or Writing, like Claude's", async ({ page }) => {
+  await workspace(page);
+  await page.goto(page.url().replace(/\?.*$/, "") + "?pill=1");
+  const pill = page.getByRole("status");
+  await expect(pill).toHaveText("Listening…");
+  await page.evaluate(() =>
+    (window as any).fire("dictation-partial", { owner: "quick-write", text: "See you at noon" }),
+  );
+  await expect(pill).toHaveText("See you at noon");
+  // Another window's dictation stays out of it.
+  await page.evaluate(() => (window as any).fire("dictation-partial", { owner: null, text: "Chat words" }));
+  await expect(pill).toHaveText("See you at noon");
+  await page.evaluate(() => (window as any).fire("quick-write", { phase: "text", text: "See you at noon" }));
+  await expect(pill).toHaveText("Typing…");
+  await page.evaluate(() => (window as any).fire("quick-write", { phase: "listening" }));
+  await page.evaluate(() => (window as any).fire("quick-write", { phase: "text", text: "Ditto, say yes" }));
+  await expect(pill).toHaveText("Writing…");
 });

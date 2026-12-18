@@ -1334,6 +1334,7 @@ fn main() {
             voice::start_recording,
             quick_write::set_quick_write,
             quick_write::type_into_app,
+            quick_write::hide_quick_write_pill,
             voice::stop_recording,
             voice::cancel_recording,
             browser_control,

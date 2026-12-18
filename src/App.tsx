@@ -2463,13 +2463,20 @@ export function App({
     if (ref.current.settings.quickWrite) native("set_quick_write", { on: true }).catch((e) => notify(String(e)));
     const off = listen<{ phase: string; text?: string; message?: string }>("quick-write", async (e) => {
       const { phase, text = "", message } = e.payload;
-      if (phase === "error") return notify(message ?? "Quick write couldn't hear that");
-      if (phase !== "text" || !text.trim()) return;
+      const done = () => native("hide_quick_write_pill").catch(() => {});
+      if (phase === "error") {
+        void done();
+        return notify(message ?? "Quick write couldn't hear that");
+      }
+      if (phase !== "text") return;
+      if (!text.trim()) return void done();
       try {
         const ask = text.match(/^\s*(?:hey\s+)?ditto\b[\s,:.!-]*(.+)$/is);
         const typed = ask ? await quickDraftRef.current(ask[1]) : text;
+        await done();
         await native("type_into_app", { text: typed });
       } catch (err) {
+        void done();
         notify(String(err).replace(/^Error: /, ""));
       }
     });

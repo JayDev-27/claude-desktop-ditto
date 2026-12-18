@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { QuickWritePill } from "./QuickWritePill";
 import { App } from "./App";
 import { loadStore } from "./bridge";
 import { PetWindow } from "./Pet";
@@ -26,6 +27,7 @@ if (import.meta.env.DEV && params.get("selftest")) {
 }
 if (pet) root.render(<PetWindow kind={pet} />);
 else if (params.get("quick")) root.render(<QuickEntry />);
+else if (params.get("pill")) root.render(<QuickWritePill />);
 else
   loadStore()
     .then((initial) => {

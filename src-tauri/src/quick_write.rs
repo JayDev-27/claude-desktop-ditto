@@ -29,7 +29,63 @@ pub fn set_quick_write(app: AppHandle, on: bool) -> Result<(), String> {
 }
 
 fn send(app: &AppHandle, value: serde_json::Value) {
-    let _ = app.emit_to("main", "quick-write", value);
+    // The main window acts on it; the pill shows it.
+    let _ = app.emit_to("main", "quick-write", value.clone());
+    let _ = app.emit_to(PILL, "quick-write", value);
+}
+
+const PILL: &str = "quick-write-pill";
+const PILL_WIDTH: f64 = 300.0;
+const PILL_HEIGHT: f64 = 52.0;
+
+/// Claude's listening pill: a small bar near the bottom of the screen that never
+/// takes focus, so the words still go to the app you were typing in.
+fn show_pill(app: &AppHandle) {
+    use tauri::Manager;
+    let window = match app.get_webview_window(PILL) {
+        Some(w) => w,
+        None => match tauri::WebviewWindowBuilder::new(
+            app,
+            PILL,
+            tauri::WebviewUrl::App("index.html?pill=1".into()),
+        )
+        .title("Quick write")
+        .inner_size(PILL_WIDTH, PILL_HEIGHT)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .focusable(false)
+        .visible(false)
+        .build()
+        {
+            Ok(w) => w,
+            Err(e) => return eprintln!("Quick write pill unavailable: {e}"),
+        },
+    };
+    if let Ok(Some(monitor)) = window.primary_monitor() {
+        let scale = monitor.scale_factor();
+        let size = monitor.size().to_logical::<f64>(scale);
+        let origin = monitor.position().to_logical::<f64>(scale);
+        let _ = window.set_position(tauri::LogicalPosition::new(
+            origin.x + (size.width - PILL_WIDTH) / 2.0,
+            origin.y + size.height - PILL_HEIGHT - 96.0,
+        ));
+    }
+    let _ = window.show();
+}
+
+/// Hides the pill once the words are typed (or nothing came of it).
+#[tauri::command]
+pub fn hide_quick_write_pill(app: AppHandle) {
+    use tauri::Manager;
+    if let Some(w) = app.get_webview_window(PILL) {
+        let _ = w.hide();
+    }
 }
 
 /// Hold to listen; let go to transcribe.
@@ -47,10 +103,12 @@ pub fn on_key(app: &AppHandle, pressed: bool) {
             match crate::voice::start_input(app.clone(), Some(OWNER.into())) {
                 Ok(_) => {
                     cue();
+                    show_pill(&app);
                     send(&app, serde_json::json!({ "phase": "listening" }));
                 }
                 Err(e) => {
                     HELD.store(false, Ordering::SeqCst);
+                    hide_quick_write_pill(app.clone());
                     send(&app, serde_json::json!({ "phase": "error", "message": e }));
                 }
             }

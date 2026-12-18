@@ -14942,3 +14942,58 @@ button.plugin-sheet-on[aria-expanded="true"] {
 .project-card-more[aria-expanded="true"] {
   opacity: 1;
 }
+/* Quick write's listening pill, like Claude's: dark, rounded, near the bottom of the screen. */
+html.pill-window,
+html.pill-window body,
+html.pill-window #root {
+  background: transparent !important;
+  overflow: hidden;
+}
+.quick-write-pill {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  margin: 4px;
+  padding: 0 16px 0 12px;
+  border-radius: 22px;
+  background: rgba(31, 30, 29, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #f5f4ef;
+  font: 500 13px/1.2 var(--sans, -apple-system, BlinkMacSystemFont, sans-serif);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.quick-write-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #d97757;
+  color: #fff;
+  flex: none;
+}
+.quick-write-mark svg {
+  width: 14px;
+  height: 14px;
+}
+.quick-write-pill.listening .quick-write-mark {
+  animation: quick-write-pulse 1.2s ease-in-out infinite;
+}
+@keyframes quick-write-pulse {
+  50% {
+    transform: scale(1.12);
+    opacity: 0.8;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick-write-pill.listening .quick-write-mark {
+    animation: none;
+  }
+}
+.quick-write-words {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

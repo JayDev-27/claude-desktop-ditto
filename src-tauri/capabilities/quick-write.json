@@ -1,0 +1,6 @@
+{
+  "identifier": "quick-write-pill",
+  "description": "Quick write's listening pill",
+  "windows": ["quick-write-pill"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}
