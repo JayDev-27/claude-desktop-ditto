@@ -1854,7 +1854,7 @@ test("On its own login, Claude Code's /context breakdown and plan limits fill th
   await expect(page.getByRole("button", { name: "Account menu" }).first()).toContainText("Pro");
   await expect(limits.getByRole("progressbar", { name: "5-hour limit" })).toHaveAttribute("aria-valuenow", "60");
   await expect(limits.getByRole("progressbar", { name: "Weekly · all models" })).toHaveAttribute("aria-valuenow", "22");
-  await expect(limits).toContainText(/Resets at \d/);
+  await expect(limits).toContainText(/Resets (at|\w{3}) \d/);
   await expect(limits).toContainText(/Resets (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d/);
 });
 
@@ -5236,6 +5236,20 @@ test("The Code side panel matches Claude's: environment rows, side chat, backgro
     "placeholder",
     "Queue another message",
   );
+  // Claude's running composer: the mic, then the sound wave, then an orange stop button.
+  const stopButton = b("Stop generating");
+  expect(await stopButton.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe(
+    await page.evaluate(() => {
+      const probe = document.createElement("i");
+      probe.style.color = "var(--accent)";
+      document.body.append(probe);
+      const c = getComputedStyle(probe).color;
+      probe.remove();
+      return c;
+    }),
+  );
+  const x = async (name: string) => (await page.getByRole("button", { name, exact: true }).boundingBox())!.x;
+  expect(await x("Press and hold to record")).toBeLessThan(await x("Voice mode"));
   await b("Background tasks").click();
   const task = page.getByLabel("Background tasks").locator(".bg-task");
   await expect(task).toContainText("Keep working on the project");

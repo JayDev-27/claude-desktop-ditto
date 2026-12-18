@@ -661,7 +661,7 @@ header .spacer {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.code .send:not(:disabled) {
+.code .send:not(:disabled):not(.stop) {
   background: var(--text);
   color: var(--bg);
 }
@@ -12446,15 +12446,15 @@ button.duo-activity:hover {
 .inspector.claude [data-card="changes"] {
   order: 7;
 }
-/* Claude Code's composer: with text, waveform, mic, a small chevron, then send;
-   empty, the mic, the waveform and the chevron at the right edge. */
+/* Claude Code's composer: the mic, the waveform and a small chevron, then
+   send or stop; empty, the same three at the right edge. */
 .claude-code .composer {
   grid-template-columns: 36px minmax(0, 1fr) 32px 32px 18px 37px;
 }
-.claude-code .composer-bar > .voice-mode {
+.claude-code .composer-bar > .voice-toggle {
   grid-column: 3;
 }
-.claude-code .composer-bar > .voice-toggle {
+.claude-code .composer-bar > .voice-mode {
   grid-column: 4;
 }
 .claude-code .composer-bar > .voice-options {
