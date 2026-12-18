@@ -14923,3 +14923,22 @@ button.plugin-sheet-on[aria-expanded="true"] {
   border-color: var(--text);
   color: var(--bg);
 }
+/* Projects: Claude's ··· in each card's corner, shown on hover or focus. */
+.project-card-wrap {
+  position: relative;
+  display: flex;
+}
+.project-card-wrap > .project-card {
+  flex: 1;
+}
+.project-card-more {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  opacity: 0;
+}
+.project-card-wrap:hover .project-card-more,
+.project-card-more:focus-visible,
+.project-card-more[aria-expanded="true"] {
+  opacity: 1;
+}

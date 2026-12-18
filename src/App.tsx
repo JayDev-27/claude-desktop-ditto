@@ -7388,27 +7388,36 @@ export function App({
                       const chats = s.threads.filter((t) => t.root === v && !t.archived);
                       const last = Math.max(0, ...chats.map((t) => t.at));
                       return (
-                        <button
-                          className="card project-card"
-                          key={v}
-                          title={v}
-                          onClick={() => openProject(v)}
-                          onContextMenu={(e) => {
-                            e.preventDefault();
-                            openProjectMenu(v, { x: e.clientX, y: e.clientY });
-                          }}
-                        >
-                          <Folder />
-                          {(s.settings.starredProjects ?? []).includes(v) && (
-                            <Star className="card-star" aria-label="Starred" />
-                          )}
-                          <h3>{leaf(v)}</h3>
-                          <p>{projectGoals[v] || v}</p>
-                          <small>
-                            {chatCount(chats.length)}
-                            {last ? " · Updated " + ago(last) : ""}
-                          </small>
-                        </button>
+                        <div className="project-card-wrap" key={v}>
+                          <button
+                            className="card project-card"
+                            title={v}
+                            onClick={() => openProject(v)}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              openProjectMenu(v, { x: e.clientX, y: e.clientY });
+                            }}
+                          >
+                            <Folder />
+                            {(s.settings.starredProjects ?? []).includes(v) && (
+                              <Star className="card-star" aria-label="Starred" />
+                            )}
+                            <h3>{leaf(v)}</h3>
+                            <p>{projectGoals[v] || v}</p>
+                            <small>
+                              {chatCount(chats.length)}
+                              {last ? " · Updated " + ago(last) : ""}
+                            </small>
+                          </button>
+                          {/* Like Claude's cards: a ··· button in the corner for the project's actions. */}
+                          <IconButton
+                            className="project-card-more"
+                            label={"Project options for " + leaf(v)}
+                            onClick={(e) => openProjectMenu(v, anchorBelow(e.currentTarget, "end"))}
+                          >
+                            <Ellipsis />
+                          </IconButton>
+                        </div>
                       );
                     })}
                   </div>

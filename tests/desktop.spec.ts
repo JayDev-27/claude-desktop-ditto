@@ -6247,3 +6247,21 @@ test("Wellbeing quiet hours pick their days like Claude's, and a night belongs t
   });
   expect(quiet).toEqual([true, true, false]);
 });
+
+test("Project cards show Claude's ··· button on hover, opening the project's menu", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({ version: 1, mode: "chat", threads: [], projects: ["/Users/ada/site"], settings: {} }),
+    );
+  });
+  await workspace(page);
+  await openWorkspacePage(page, "Projects");
+  const more = page.getByRole("button", { name: "Project options for site" });
+  await expect(more).toHaveCSS("opacity", "0");
+  await page.locator(".project-card", { hasText: "site" }).hover();
+  await expect(more).toHaveCSS("opacity", "1");
+  await more.click();
+  await expect(page.getByRole("menu", { name: "Project options for site" })).toBeVisible();
+});
