@@ -120,6 +120,8 @@ export type Thread = {
   archived?: boolean;
   /** Incognito chat: never saved to disk or shown in history. */
   incognito?: boolean;
+  /** Like Claude's per-chat Memory switch: this chat neither uses nor adds memory. */
+  noMemory?: boolean;
   /** Finished while you were looking at another session. */
   unread?: boolean;
   /** Marked done: listed under Done until you send in it again. */

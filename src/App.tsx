@@ -841,6 +841,8 @@ export function App({
   const claudeCodeRef = useRef(false);
   /** The next new chat is incognito (Chat mode only). */
   const [incognito, setIncognito] = useState(false);
+  /** The next new chat skips memory (the + menu's Memory switch, before the first message). */
+  const [memoryOff, setMemoryOff] = useState(false);
   const [projectPicker, setProjectPicker] = useState<DOMRect | null>(null);
   const [removingProject, setRemovingProject] = useState("");
   const [schedName, setSchedName] = useState(""),
@@ -1650,6 +1652,7 @@ export function App({
     setPage("home");
     setReview(null);
     setIncognito(false);
+    setMemoryOff(false);
     update((a) => {
       // New stays in the place you're in: Chat or Code.
       const next = m ?? a.mode;
@@ -1960,8 +1963,13 @@ export function App({
             .join("\n\n");
         // Claude Code keeps its own transcript: send the newest message as typed so
         // slash commands and skills reach the harness unchanged.
-        const autoMem = a.settings.useMemory !== false && !!a.settings.autoMemory;
-        const guide = [guidance(a.settings), autoMem ? autoMemoryPrompt : ""].filter(Boolean).join("\n\n");
+        const autoMem = a.settings.useMemory !== false && !t.noMemory && !!a.settings.autoMemory;
+        const guide = [
+          guidance(t.noMemory ? { ...a.settings, useMemory: false } : a.settings),
+          autoMem ? autoMemoryPrompt : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n");
         let raw = "";
         let prompt =
           keepsTranscript && (session || messages.length === 1)
@@ -2082,7 +2090,7 @@ export function App({
           [...t.messages].reverse().find((m) => m.role === "user")?.content ?? "",
         );
       }
-      const autoMem = a.settings.useMemory !== false && !!a.settings.autoMemory;
+      const autoMem = a.settings.useMemory !== false && !t.noMemory && !!a.settings.autoMemory;
       const openRouter = ["openrouter", "free"].includes(provider.id);
       const localWeb = t.mode === "chat" && (!!a.settings.research || (!!a.settings.webSearch && !openRouter));
       // Tool steps since your last message; Research may take many more.
@@ -2142,7 +2150,7 @@ export function App({
       const system = [
         persona || "You are Ditto, a desktop assistant. Respond clearly and use Markdown where helpful.",
         chartPrompt,
-        guidance(a.settings),
+        guidance(t.noMemory ? { ...a.settings, useMemory: false } : a.settings),
         autoMem ? autoMemoryPrompt : "",
         t.mode === "chat" ? styleOf(a.settings).prompt : "",
         localWeb ? webPrompt(!!a.settings.research, new Date().toDateString()) : "",
@@ -2690,6 +2698,7 @@ export function App({
           at: Date.now(),
           messages: [msg],
           ...(incognito && mode === "chat" ? { incognito: true } : {}),
+          ...(memoryOff && mode === "chat" ? { noMemory: true } : {}),
           ...(cloud ? { cloud } : {}),
         };
     update((a) => ({
@@ -5761,6 +5770,18 @@ export function App({
                               settings: { ...a.settings, extendedThinking: !a.settings.extendedThinking },
                             })),
                         },
+                        // Claude's per-chat Memory switch: set before the first message.
+                        ...(!thread?.messages.length && s.settings.useMemory !== false
+                          ? [
+                              {
+                                label: "Memory",
+                                icon: <Brain />,
+                                toggle: true,
+                                checked: !memoryOff,
+                                onSelect: () => setMemoryOff((v) => !v),
+                              },
+                            ]
+                          : []),
                         {
                           label: "Web search",
                           icon: <Globe />,

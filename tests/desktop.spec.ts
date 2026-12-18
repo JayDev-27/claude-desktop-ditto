@@ -6265,3 +6265,41 @@ test("Project cards show Claude's ··· button on hover, opening the project's 
   await more.click();
   await expect(page.getByRole("menu", { name: "Project options for site" })).toBeVisible();
 });
+
+test("The + menu's Memory switch, like Claude's, keeps memory out of one new chat", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    localStorage.setItem(
+      "workspace",
+      JSON.stringify({
+        version: 1,
+        mode: "chat",
+        threads: [],
+        projects: [],
+        settings: { memory: ["I write in British English"] },
+      }),
+    );
+  });
+  await workspace(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Add context" }).click();
+  const item = page.getByRole("menuitemcheckbox", { name: /^Memory/ });
+  await expect(item).toHaveAttribute("aria-checked", "true");
+  await item.click();
+  await page.keyboard.press("Escape");
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("Here is the greeting.")).toBeVisible();
+  const system = () => page.evaluate(() => (window as any).chatBodies.at(-1).messages[0].content as string);
+  expect(await system()).not.toContain("British English");
+  // Once the chat has started, the switch is gone from the menu.
+  await page.getByRole("button", { name: "Add context" }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: /^Memory/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // A new chat uses memory again.
+  await page.getByRole("button", { name: "New", exact: true }).first().click();
+  await box.fill("Show a greeting");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect.poll(system).toContain("British English");
+});
