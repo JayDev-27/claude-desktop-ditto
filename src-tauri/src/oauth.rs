@@ -27,7 +27,9 @@ fn random() -> String {
     )
 }
 fn client() -> reqwest::Client {
+    // Name ourselves, as the MCP client does: some servers refuse anonymous requests.
     reqwest::Client::builder()
+        .user_agent(concat!("Ditto/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(30))
         .build()
         .unwrap_or_default()
