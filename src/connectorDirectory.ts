@@ -328,6 +328,6 @@ export const connectorDirectory: DirectoryEntry[] = [
     url: "https://healthvietnam.com/mcp",
     auth: "none",
     category: "Research",
-    description: "Search medical guides, WHO Asia-Pacific clinical calculators, and healthcare data.",
+    description: "Medical guides, WHO Asia-Pacific health calculators and healthcare jobs in Vietnam.",
   },
 ];
