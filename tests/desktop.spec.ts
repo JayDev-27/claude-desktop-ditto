@@ -4477,7 +4477,11 @@ test("New project asks what it's for and makes the folder, like Claude's", async
   // The project page starts a chat straight from its message box.
   await page.locator(".project-card", { hasText: "Trip to Kyoto" }).click();
   const box = page.getByRole("textbox", { name: "Message this project" });
+  // Like the chat box, send shows only once there's something to send.
+  const start = page.getByRole("button", { name: "Start a chat in this project" });
+  await expect(start).toBeHidden();
   await box.fill("Show a greeting");
+  await expect(start).toBeVisible();
   await box.press("Enter");
   await expect(page.getByText("Here is the greeting.")).toBeVisible();
   await expect

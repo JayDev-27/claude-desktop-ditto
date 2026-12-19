@@ -6631,8 +6631,9 @@ button.sectionlabel.section-toggle:hover {
   background: var(--accent);
   color: #fff;
 }
+/* Like the chat box, send shows only once there's something to send. */
 .project-composer .send:disabled {
-  opacity: 0.4;
+  visibility: hidden;
 }
 .project-composer .send svg {
   width: 16px;
