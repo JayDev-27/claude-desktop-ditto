@@ -4613,6 +4613,8 @@ test("Empty Scheduled and Artifacts pages offer starting points, like Claude's",
   await form.getByRole("textbox", { name: "Task name" }).fill("");
   await expect(form.getByRole("button", { name: "Create schedule" })).toBeDisabled();
   await expect(form.getByRole("textbox", { name: "Task name" })).toHaveAttribute("placeholder", "Morning news digest");
+  // The label is bold; what you type stays regular weight.
+  await expect(form.getByRole("textbox", { name: "Task name" })).toHaveCSS("font-weight", "400");
   await form.getByRole("button", { name: "Cancel" }).click();
   await expect(form).toHaveCount(0);
   await page.getByRole("button", { name: "Weekly project summary" }).click();

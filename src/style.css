@@ -15188,3 +15188,14 @@ svg.stop-glyph {
   stroke-width: 0;
   border-radius: 2px;
 }
+/* Labels are bold, but what you type, hints and notes inside them stay
+   regular weight, as in Claude. */
+.form label :is(input, textarea, select, small, p),
+.settings-body > label :is(input, textarea, select, small, p),
+.settings-body > label > button {
+  font-weight: 400;
+}
+.form label small,
+.settings-body > label small {
+  color: var(--muted);
+}
