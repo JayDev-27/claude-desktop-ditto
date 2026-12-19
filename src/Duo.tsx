@@ -1309,7 +1309,7 @@ function Feed(
               disabled={dictation.busy || (p.calling && !dictation.on)}
               onClick={() => void (dictation.on ? dictation.stop() : dictation.start())}
             >
-              {dictation.on ? <Square /> : <Mic />}
+              {dictation.on ? <Square className="stop-glyph" fill="currentColor" /> : <Mic />}
             </IconButton>
           )}
           {live && thread ? (

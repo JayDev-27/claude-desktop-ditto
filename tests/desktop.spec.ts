@@ -5266,6 +5266,8 @@ test("The Code side panel matches Claude's: environment rows, side chat, backgro
   const task = page.getByLabel("Background tasks").locator(".bg-task");
   await expect(task).toContainText("Keep working on the project");
   await expect(task).toContainText(/\ds/);
+  // Stop is a small solid square, not an outline that reads as a checkbox.
+  await expect(b("Stop Keep working on the project").locator("svg.stop-glyph")).toHaveAttribute("fill", "currentColor");
   await b("Stop Keep working on the project").click();
   await expect(page.locator(".bg-tasks")).toContainText("Nothing is running in the background.");
   await b("Back to side panel").click();

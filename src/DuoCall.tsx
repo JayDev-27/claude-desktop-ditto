@@ -116,7 +116,7 @@ export function CallVoicePicker({
             });
           }}
         >
-          {playing ? <Square /> : <Play />}
+          {playing ? <Square className="stop-glyph" fill="currentColor" /> : <Play />}
         </button>
       </div>
       {problem && <small role="status">{problem}</small>}

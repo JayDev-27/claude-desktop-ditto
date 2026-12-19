@@ -245,7 +245,7 @@ export function BrowserPanel({
           label={state.loading ? "Stop loading" : "Reload"}
           onClick={() => void action(state.loading ? "stop" : "reload")}
         >
-          {state.loading ? <Square /> : <RefreshCw />}
+          {state.loading ? <Square className="stop-glyph" fill="currentColor" /> : <RefreshCw />}
         </IconButton>
         <form
           className="browser-address"

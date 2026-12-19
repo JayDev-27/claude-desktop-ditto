@@ -704,7 +704,7 @@ export function Inspector({
                   <small>{elapsed(now - t.since)}</small>
                 </button>
                 <IconButton label={"Stop " + t.title} onClick={t.stop}>
-                  <Square />
+                  <Square className="stop-glyph" fill="currentColor" />
                 </IconButton>
               </div>
             ))

@@ -7245,7 +7245,11 @@ export function App({
                                           active={reading === m.id}
                                           onClick={() => readAloud(m.id, m.content)}
                                         >
-                                          {reading === m.id ? <Square /> : <Volume2 />}
+                                          {reading === m.id ? (
+                                            <Square className="stop-glyph" fill="currentColor" />
+                                          ) : (
+                                            <Volume2 />
+                                          )}
                                         </IconButton>
                                         <IconButton
                                           label="Ask about this in side chat"
@@ -7268,7 +7272,11 @@ export function App({
                                           active={reading === m.id}
                                           onClick={() => readAloud(m.id, m.content)}
                                         >
-                                          {reading === m.id ? <Square /> : <Volume2 />}
+                                          {reading === m.id ? (
+                                            <Square className="stop-glyph" fill="currentColor" />
+                                          ) : (
+                                            <Volume2 />
+                                          )}
                                         </IconButton>
                                         <IconButton
                                           label="Give positive feedback"
