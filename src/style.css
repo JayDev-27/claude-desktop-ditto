@@ -15147,3 +15147,24 @@ html.pill-window #root {
   align-self: flex-end;
   padding-inline: 14px;
 }
+/* Approval cards: what will be sent sits in its own quiet box, and the card
+   is as round as the conversation around it (rounder still in Duet's feed). */
+.approval-card {
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.approval-card pre {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--field);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 0;
+}
+.duo-feed .approval-card {
+  border-radius: 20px;
+  padding: 14px 18px 14px;
+  background: var(--surface);
+  border-color: var(--line);
+}

@@ -59,6 +59,11 @@ test("Companion asks for the exact connector call even with a chat grant and Sto
   await expect(approval).toContainText('"query": "release checklist"');
   await expect(approval.getByRole("button", { name: "Always allow" })).toHaveCount(0);
   expect(await invocations()).toHaveLength(0);
+  // As round as the feed around it, with what will be sent in its own quiet box.
+  await expect(approval).toHaveCSS("border-top-left-radius", "20px");
+  expect(await approval.locator("pre").evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(
+    "rgba(0, 0, 0, 0)",
+  );
   await approval.getByRole("button", { name: "Allow once" }).click();
   await expect.poll(invocations).toMatchObject([{ tool: "search_issues", arguments: { query: "release checklist" } }]);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
