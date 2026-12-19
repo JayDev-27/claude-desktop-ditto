@@ -6549,3 +6549,12 @@ test("Dialog buttons sit at the bottom right, like Claude's", async ({ page }) =
   expect(cancel.x).toBeLessThan(submit.x);
   expect(submit.width).toBeLessThan(box.width / 3);
 });
+
+test("Code's empty side panel has no stray line under its tab row", async ({ page }) => {
+  await workspace(page);
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await page.getByRole("button", { name: "Open side panel", exact: true }).click();
+  const launcher = page.locator(".inspector.side-panel.home .panel-launcher");
+  await expect(launcher.getByRole("button", { name: /Changes/ })).toBeVisible();
+  await expect(launcher).toHaveCSS("border-top-width", "0px");
+});

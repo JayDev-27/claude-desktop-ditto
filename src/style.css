@@ -13332,6 +13332,8 @@ svg.duet-icon .features {
   height: 13px;
 }
 .inspector.claude.side-panel.home .panel-launcher {
+  /* No stray rule under the tab row: the row has its own edge-to-edge line. */
+  border-top: 0;
   flex: 1;
   align-content: center;
   justify-content: center;
