@@ -1313,9 +1313,16 @@ function Feed(
             </IconButton>
           )}
           {live && thread ? (
-            <IconButton label="Stop" onClick={() => p.stop(thread.id)}>
-              <Square />
-            </IconButton>
+            // Stop, like the chat box's: an orange button with a small solid square.
+            <button
+              type="button"
+              className="duo-send duo-stop"
+              aria-label="Stop"
+              title="Stop"
+              onClick={() => p.stop(thread.id)}
+            >
+              <Square fill="currentColor" strokeWidth={0} />
+            </button>
           ) : draft.trim() ? (
             <>
               {!p.calling && (

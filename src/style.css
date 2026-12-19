@@ -15168,3 +15168,16 @@ html.pill-window #root {
   background: var(--surface);
   border-color: var(--line);
 }
+/* Duet's stop: the chat box's orange button with a small solid square. */
+.duo-composer .duo-send.duo-stop {
+  background: var(--accent);
+  color: #fff;
+}
+.duo-composer .duo-send.duo-stop:hover {
+  background: color-mix(in srgb, var(--accent) 86%, #000);
+}
+.duo-composer .duo-send.duo-stop svg {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+}

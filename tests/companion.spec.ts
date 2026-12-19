@@ -69,7 +69,10 @@ test("Companion asks for the exact connector call even with a chat grant and Sto
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
   await say(page, "Look up the release checklist");
   await expect(approval).toBeVisible();
-  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  // Stop looks like the chat box's: a filled button, not an outlined square.
+  const stopButton = page.getByRole("button", { name: "Stop", exact: true });
+  expect(await stopButton.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  await stopButton.click();
   await expect(approval).toHaveCount(0);
   await expect(page.getByRole("alert")).toContainText("Stopped");
   expect(await invocations()).toHaveLength(1);
