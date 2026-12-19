@@ -6562,3 +6562,31 @@ test("Code's empty side panel has no stray line under its tab row", async ({ pag
   await expect(launcher.getByRole("button", { name: /Changes/ })).toBeVisible();
   await expect(launcher).toHaveCSS("border-top-width", "0px");
 });
+
+test("The mistakes note stays on one line, and steps aside in a narrow window", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("workspace")) return;
+    const threads = [
+      {
+        id: "c1",
+        title: "Plan",
+        mode: "chat",
+        root: "",
+        at: Date.now(),
+        messages: [
+          { id: "u1", role: "user", content: "Hi" },
+          { id: "a1", role: "assistant", content: "Hello there" },
+        ],
+      },
+    ];
+    localStorage.setItem("workspace", JSON.stringify({ version: 1, mode: "chat", active: "c1", threads }));
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await workspace(page);
+  const note = page.locator(".msg-actions .disclaimer");
+  await expect(note).toBeVisible();
+  await expect(note).toHaveCSS("white-space", "nowrap");
+  await page.setViewportSize({ width: 820, height: 700 });
+  await expect(note).toBeHidden();
+  await expect(page.getByRole("button", { name: "Copy response" })).toBeVisible();
+});

@@ -3855,6 +3855,17 @@ html.companion #root {
   font-size: 11.5px;
   margin-right: 6px;
   font-family: var(--font-sans);
+  /* One quiet line; in a narrow window it steps aside rather than wrap
+     against the reply's buttons. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+@media (max-width: 980px) {
+  .msg-actions .disclaimer {
+    display: none;
+  }
 }
 
 .bottom-composer {
