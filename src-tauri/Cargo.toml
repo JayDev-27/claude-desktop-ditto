@@ -50,9 +50,9 @@ security-framework = "3"
 # the versions Tauri uses, so Tauri's WebView2 environment can be handed to wry.
 wry = { version = "0.58", default-features = false }
 webview2-com = "0.39"
-windows-core = "0.62"
+windows-core = "0.101"
 # Snipping Tool screenshots (clipboard), the browser tab (UI Automation) and mailto: links.
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_System_Com",
     "Win32_System_DataExchange",
