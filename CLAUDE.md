@@ -1,0 +1,5 @@
+- Run `npm run check` before finishing; it covers format, lint, types and Playwright tests.
+- If you changed Rust, run `cd src-tauri && cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test`.
+- Add a Playwright test for new UI behaviour, using `tests/mock.ts`, and add a row to `docs/coverage.md`.
+- Add a `Co-authored-by` trailer for an AI agent only when it actually wrote part of the change.
+- Make sure every change still compiles for Windows, since the Windows build is required on main.
